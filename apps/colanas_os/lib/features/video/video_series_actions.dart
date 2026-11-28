@@ -24,6 +24,9 @@ import 'video_series_detail_page.dart';
 
 /// 右键区域：菜单项需要先异步算（剧卡得先拉全集，才知道是不是已经全看完），
 /// 算完再在鼠标位置弹出 —— `NasContextMenuRegion` 只支持同步菜单项。
+///
+/// 触屏长按走同一份结果：先算，再弹底部动作面板。桌面右键 / 手机长按
+/// 永远是同一批动作，不会一边加了一项另一边忘了。
 class NasAsyncMenuRegion extends StatelessWidget {
   const NasAsyncMenuRegion({
     super.key,
@@ -43,6 +46,11 @@ class NasAsyncMenuRegion extends StatelessWidget {
         final items = await entries();
         if (!context.mounted || items.isEmpty) return;
         await showNasContextMenu(context, pos, items);
+      },
+      onLongPress: () async {
+        final items = await entries();
+        if (!context.mounted || items.isEmpty) return;
+        await showNasActionSheet(context, items);
       },
       child: child,
     );
@@ -68,11 +76,15 @@ Future<List<VideoItem>> loadSeriesEpisodes(
 }
 
 /// 剧卡右键菜单（整部剧口径）。
+///
+/// `onMultiSelect` 非空时才出现「多选」项（收藏 / 合集页这类没有多选态的
+/// 列表传 null，菜单里就不会有点了没反应的死项）。
 Future<List<NasMenuEntry>> seriesMenuEntries(
   BuildContext context,
   VideoSeriesItem item, {
   String? libraryId,
   VoidCallback? onChanged,
+  VoidCallback? onMultiSelect,
 }) async {
   final eps = await loadSeriesEpisodes(item.name, libraryId: libraryId);
   final ids = eps.map((e) => e.id).toList();
@@ -96,6 +108,12 @@ Future<List<NasMenuEntry>> seriesMenuEntries(
         onChanged: onChanged,
       ),
     ),
+    if (onMultiSelect != null)
+      NasMenuEntry(
+        label: tr('video.list.multiSelect'),
+        icon: Icons.checklist,
+        onSelected: onMultiSelect,
+      ),
     NasMenuEntry(
       label: tr('video.action.locateFile'),
       icon: Icons.open_in_new,
@@ -161,6 +179,7 @@ List<NasMenuEntry> seasonMenuEntries(
   BuildContext context, {
   required List<VideoItem> episodes,
   VoidCallback? onChanged,
+  VoidCallback? onMultiSelect,
 }) {
   final ids = episodes.map((e) => e.id).toList();
   final allWatched = episodes.isNotEmpty && episodes.every((e) => e.watched);
@@ -180,6 +199,12 @@ List<NasMenuEntry> seasonMenuEntries(
               onChanged: onChanged,
             ),
     ),
+    if (onMultiSelect != null)
+      NasMenuEntry(
+        label: tr('video.list.multiSelect'),
+        icon: Icons.checklist,
+        onSelected: onMultiSelect,
+      ),
     const NasMenuEntry.divider(),
     NasMenuEntry(
       label: tr('video.action.deleteSeason', {'count': '${ids.length}'}),

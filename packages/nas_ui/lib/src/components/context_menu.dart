@@ -43,10 +43,17 @@ class NasContextMenuRegion extends StatelessWidget {
     super.key,
     required this.entries,
     required this.child,
+    this.longPressSheet = false,
   });
 
   final List<NasMenuEntry> entries;
   final Widget child;
+
+  /// 移动端 / 触屏：长按等同右键，把同一份 [entries] 弹成底部动作面板。
+  ///
+  /// 只有真正需要「长按出菜单」的卡片才打开（默认关）：很多页面自己已经挂了
+  /// `onLongPress`（进多选、拖拽等），在这里再挂一个会和它们抢同一个手势。
+  final bool longPressSheet;
 
   @override
   Widget build(BuildContext context) {
@@ -99,10 +106,74 @@ class NasContextMenuRegion extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onSecondaryTapDown: (details) =>
             controller.open(position: details.localPosition),
+        onLongPress: longPressSheet
+            ? () => showNasActionSheet(context, entries)
+            : null,
         child: child,
       ),
     );
   }
+}
+
+/// 把同一份菜单项渲染成**底部动作面板**（移动端长按 / 「更多」按钮用）。
+///
+/// 存在的意义：右键菜单与长按面板必须永远是同一批动作。页面只写一份
+/// [NasMenuEntry] 列表，桌面右键盘走 [NasContextMenuRegion]，触屏长按走这里 ——
+/// 两边不会因为你漏改一处而错位。
+Future<void> showNasActionSheet(
+  BuildContext context,
+  List<NasMenuEntry> entries,
+) {
+  // 分隔线只夹在两段动作之间，首尾的空分隔线不显示
+  final visible = <NasMenuEntry>[];
+  for (final e in entries) {
+    if (e.isDivider) {
+      if (visible.isEmpty || visible.last.isDivider) continue;
+      visible.add(e);
+    } else if (e.enabled) {
+      visible.add(e);
+    }
+  }
+  while (visible.isNotEmpty && visible.last.isDivider) {
+    visible.removeLast();
+  }
+  if (visible.isEmpty) return Future<void>.value();
+  final scheme = Theme.of(context).colorScheme;
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          for (final e in visible)
+            if (e.isDivider)
+              const Divider(height: 9, thickness: 1)
+            else
+              ListTile(
+                dense: true,
+                leading: e.icon == null
+                    ? null
+                    : Icon(
+                        e.icon,
+                        size: 20,
+                        color: e.danger ? scheme.error : null,
+                      ),
+                title: Text(
+                  e.label,
+                  style: e.danger ? TextStyle(color: scheme.error) : null,
+                ),
+                onTap: () {
+                  // 先收起面板再跑动作：动作里大多会再弹确认框，
+                  // 面板盖在上面会把确认框挡住。
+                  Navigator.pop(ctx);
+                  e.onSelected?.call();
+                },
+              ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// 在任意位置弹出一组菜单项（给「空白处右键」这类场景用）。

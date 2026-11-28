@@ -448,7 +448,12 @@ class VideoSeasonGrid extends StatelessWidget {
               onTap: onTap == null ? null : () => onTap!(e.key),
             );
             if (menu.isEmpty || selectionMode) return card;
-            return NasContextMenuRegion(entries: menu, child: card);
+            // 桌面右键 / 手机长按同一份菜单（标记本季已看 / 多选 / 删除本季）
+            return NasContextMenuRegion(
+              entries: menu,
+              longPressSheet: true,
+              child: card,
+            );
           },
         );
       },

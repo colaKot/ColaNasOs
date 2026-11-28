@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:nas_core/nas_core.dart';
@@ -8,9 +10,11 @@ import '../../shell/shell_back.dart';
 
 import '../../core/session.dart';
 import 'video_card.dart';
+import 'video_item_actions.dart' show confirmVideoDelete;
 import 'video_media_viewer_page.dart'
     show openMediaViewer, openVideoPlayer;
 import 'video_page.dart';
+import 'video_series_actions.dart' show scrapeVideos;
 import 'video_series_widgets.dart' show episodeStillFallbackUrl;
 
 /// 媒体浏览：库 → 来源 → 目录 三层。
@@ -62,11 +66,30 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
   /// false = 封面图（刮削海报），true = 缩略图（视频截图）
   bool _thumb = false;
 
+  /// 多选：记的是**条目 key**而不是文件路径 —— 剧卡是一组文件、
+  /// 单影片文件夹是一张卡，只有用它自己那一个 key 才不会被删错。
+  final NasSelectionController _sel = NasSelectionController();
+  bool get _selectionMode => _sel.active;
+  Set<String> get _selected => _sel.ids;
+
   @override
   void initState() {
     super.initState();
     _thumb = SettingsStore.instance.getBool(_keyThumb) ?? false;
+    _sel.addListener(_onSelectionChanged);
     _loadLibraries();
+  }
+
+  @override
+  void dispose() {
+    _sel
+      ..removeListener(_onSelectionChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onSelectionChanged() {
+    if (mounted) setState(() {});
   }
 
   // ------------------------------------------------------------------ 数据
@@ -97,6 +120,9 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
     final libId = _libraryId;
     final sourceId = _sourceId;
     if (libId == null || sourceId == null) return;
+    // 换目录 / 刷新 / 删完都必须退出多选：选中的 key 是相对当前目录算的，
+    // 留着只会在新目录里误删别的条目。
+    _sel.exit();
     setState(() {
       _loading = true;
       _error = null;
@@ -150,6 +176,7 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
   // ------------------------------------------------------------------ 导航
 
   void _openLibrary(VideoLibraryItem lib) {
+    _sel.exit();
     setState(() {
       _libraryId = lib.id;
       _sourceId = null;
@@ -179,7 +206,10 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
     _load();
   }
 
-  void _openSeries(String key) => setState(() => _seriesKey = key);
+  void _openSeries(String key) {
+    _sel.exit();
+    setState(() => _seriesKey = key);
+  }
 
   void _setThumb(bool thumb) {
     if (_thumb == thumb) return;
@@ -190,6 +220,7 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
   /// 返回：集列表 → 目录 → 来源 → 库
   void _up() {
     if (_seriesKey != null) {
+      _sel.exit();
       setState(() => _seriesKey = null);
       return;
     }
@@ -322,44 +353,129 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
     );
   }
 
-  /// 右键菜单：目录只给「打开 / 复制路径 / 删除」；影片和图片多一条语义化入口，
-  /// 其余动作（刮削、改匹配）在详情页里做。
-  List<NasMenuEntry> _browseMenuEntries(VideoBrowseItem item) {
-    final full = _joinPath(_rootPath, item.path);
+  // ------------------------------------------------------- 条目 key / 内容
+
+  /// 多选用的稳定 key（当前目录内唯一）：剧卡是一组文件、单影片文件夹是一张卡，
+  /// 只有用「卡片自己」的 key 才不会把别的条目一起删掉。
+  String _entryKey(_BrowseEntry e) {
+    switch (e.kind) {
+      case _BrowseEntryKind.series:
+        return 'series:${e.seriesKey}';
+      case _BrowseEntryKind.video:
+        return 'folder:${e.folder!.path}';
+      case _BrowseEntryKind.item:
+        final it = e.item!;
+        return it.dir ? 'folder:${it.path}' : 'file:${it.path}';
+    }
+  }
+
+  _BrowseEntry? _entryByKey(String key) {
+    for (final e in _entries()) {
+      if (_entryKey(e) == key) return e;
+    }
+    return null;
+  }
+
+  /// 这张卡能定位到的已索引影片 —— 刮削只认 id，定位不到就不出这一项
+  List<VideoItem> _indexedOf(_BrowseEntry e) {
+    switch (e.kind) {
+      case _BrowseEntryKind.video:
+        return [e.video!];
+      case _BrowseEntryKind.series:
+        final out = <VideoItem>[];
+        for (final it in e.items ?? const <VideoBrowseItem>[]) {
+          final v = _videoItemOf(it);
+          if (v != null) out.add(v);
+        }
+        return out;
+      case _BrowseEntryKind.item:
+        final it = e.item!;
+        if (!it.dir) {
+          final v = _videoItemOf(it);
+          return v == null ? const <VideoItem>[] : [v];
+        }
+        final single = _singleVideoOf(it);
+        return single == null ? const <VideoItem>[] : [single];
+    }
+  }
+
+  /// 这张卡删除时要删的路径（剧卡删它的每一集，文件夹删整个目录）
+  List<String> _deletePathsOf(_BrowseEntry e) {
+    switch (e.kind) {
+      case _BrowseEntryKind.series:
+        return [for (final it in e.items ?? const <VideoBrowseItem>[]) it.path];
+      case _BrowseEntryKind.video:
+        return [if (e.folder != null) e.folder!.path];
+      case _BrowseEntryKind.item:
+        return [if (e.item != null) e.item!.path];
+    }
+  }
+
+  // ------------------------------------------------------------------ 菜单
+
+  /// 右键 / 长按菜单。**只有这一份定义**：桌面右键在指针位置弹出，
+  /// 手机长按弹出底部面板，两边永远是同一批动作。
+  List<NasMenuEntry> _entryMenuEntries(_BrowseEntry e) {
+    final ids = [for (final v in _indexedOf(e)) v.id];
+    final paths = _deletePathsOf(e);
+    final full = paths.isEmpty ? '' : _joinPath(_rootPath, paths.first);
+    final isFolderCard =
+        e.kind == _BrowseEntryKind.series || (e.item?.dir ?? false);
+
     return [
       NasMenuEntry(
         label: tr('common.open'),
-        icon: item.dir ? Icons.folder_open_outlined : Icons.play_arrow_outlined,
-        onSelected: item.dir
-            ? () => _enter(item)
-            : item.mediaType == 'video'
-                ? () {
-                    final v = _videoItemOf(item);
-                    if (v != null) {
-                      _play(v);
-                    } else {
-                      _openVideo(item);
-                    }
-                  }
-                : item.mediaType == 'image'
-                    ? () => _openImage(item)
-                    : null,
+        icon: isFolderCard
+            ? Icons.folder_open_outlined
+            : Icons.play_arrow_outlined,
+        onSelected: () {
+          if (e.kind == _BrowseEntryKind.series) {
+            _openSeries(e.seriesKey!);
+            return;
+          }
+          if (e.kind == _BrowseEntryKind.video) {
+            _play(e.video!);
+            return;
+          }
+          final it = e.item!;
+          if (it.dir) {
+            _enter(it);
+          } else if (it.mediaType == 'video') {
+            final v = _videoItemOf(it);
+            if (v != null) {
+              _play(v);
+            } else {
+              _openVideo(it);
+            }
+          } else if (it.mediaType == 'image') {
+            _openImage(it);
+          }
+        },
       ),
       NasMenuEntry(
-        label: tr('video.action.copyPath'),
-        icon: Icons.copy_all_outlined,
-        onSelected: full.isEmpty ? null : () => _copyPath(full),
+        label: tr('video.list.multiSelect'),
+        icon: Icons.checklist,
+        onSelected: () => _sel.enter(initialId: _entryKey(e)),
       ),
+      if (paths.length == 1)
+        NasMenuEntry(
+          label: tr('video.action.copyPath'),
+          icon: Icons.copy_all_outlined,
+          onSelected: full.isEmpty ? null : () => _copyPath(full),
+        ),
+      const NasMenuEntry.divider(),
+      if (ids.isNotEmpty)
+        NasMenuEntry(
+          label: tr('video.action.scrape'),
+          icon: Icons.auto_awesome_outlined,
+          onSelected: () => scrapeVideos(context, ids, onChanged: () => _load()),
+        ),
       const NasMenuEntry.divider(),
       NasMenuEntry(
         label: tr('common.delete'),
         icon: Icons.delete_outline,
         danger: true,
-        onSelected: () => _confirmDelete(
-          path: item.path,
-          name: item.dir ? item.name : _stripExt(item.name),
-          isFolder: item.dir,
-        ),
+        onSelected: () => _deleteEntries([e]),
       ),
     ];
   }
@@ -376,66 +492,98 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
     NasSnack.showOn(messenger, tr('common.copied'));
   }
 
-  /// 删除一个文件 / 整个文件夹（进回收站，索引一起清）
-  Future<void> _confirmDelete({
-    required String path,
-    required String name,
-    required bool isFolder,
-  }) async {
+  /// 删除卡片（可批量）：先走**全站公用确认框** —— 勾「删除到回收站」就进回收站，
+  /// 不勾就是永久删除；确认之后再逐条删（文件夹 / 未索引文件也能删）。
+  Future<void> _deleteEntries(List<_BrowseEntry> entries) async {
     final libId = _libraryId;
-    if (libId == null || path.isEmpty) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('common.delete')),
-        content: Text(
-          isFolder
-              ? tr('video.browse.deleteFolderBody', {'name': name})
-              : tr('files.deleteConfirm', {'name': name}),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('common.cancel'))),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('common.delete')),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    try {
-      final res = await ApiSession.instance.client.videoBrowseDelete(
-        body: VideoBrowseDeleteBody(
-          libraryId: libId,
-          sourceId: _sourceId,
-          path: path,
-        ),
-      );
-      if (!mounted) return;
-      if (res.failed > 0) {
-        NasSnack.show(
-          context,
-          tr('video.dup.deletePartial', {
-            'done': '${res.removed}',
-            'failed': '${res.failed}',
-          }),
-        );
-      } else {
-        NasSnack.show(context, tr('files.deletedToTrash'));
+    if (libId == null) return;
+    final paths = <String>[];
+    for (final e in entries) {
+      for (final p in _deletePathsOf(e)) {
+        if (p.isNotEmpty && !paths.contains(p)) paths.add(p);
       }
-      // 删掉的是当前目录里的东西 → 刷新列表；删的是当前所在的文件夹 → 退一级
-      if (isFolder && _path == path) {
-        _up();
-      } else {
-        await _load();
-      }
-    } catch (e) {
-      if (!mounted) return;
-      NasSnack.show(context, tr('common.deleteFailed', {'error': '$e'}));
     }
+    if (paths.isEmpty) return;
+    final toTrash = await confirmVideoDelete(context, count: paths.length);
+    if (toTrash == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    var done = 0;
+    var failed = 0;
+    for (final path in paths) {
+      try {
+        final res = await ApiSession.instance.client.videoBrowseDelete(
+          body: VideoBrowseDeleteBody(
+            libraryId: libId,
+            sourceId: _sourceId,
+            path: path,
+            permanent: !toTrash,
+          ),
+        );
+        if (res.failed > 0) {
+          failed += 1;
+        } else {
+          done += 1;
+        }
+      } catch (_) {
+        failed += 1;
+      }
+    }
+    if (!mounted) return;
+    if (failed > 0) {
+      NasSnack.showOn(
+        messenger,
+        tr('video.dup.deletePartial', {'done': '$done', 'failed': '$failed'}),
+      );
+    } else if (toTrash) {
+      NasSnack.showOn(messenger, tr('files.deletedToTrash'));
+    } else {
+      NasSnack.showOn(messenger, tr('video.delete.done', {'count': '$done'}));
+    }
+    // 删掉的正好是当前所在的文件夹 → 退一级；否则刷新当前目录
+    if (paths.contains(_path)) {
+      _up();
+    } else {
+      await _load();
+    }
+  }
+
+  /// 多选浮层条：刮削 / 删除都按「选中卡片」映射到具体影片与路径
+  Widget _selectionBar(BuildContext context) {
+    final keys = [for (final e in _entries()) _entryKey(e)];
+    final ids = <String>[];
+    for (final k in _selected) {
+      final e = _entryByKey(k);
+      if (e != null) ids.addAll(_indexedOf(e).map((v) => v.id));
+    }
+    final empty = _selected.isEmpty;
+    return NasSelectionFloatingBar(
+      title: tr('video.list.selected', {'count': '${_selected.length}'}),
+      allSelected: keys.isNotEmpty && keys.every(_selected.contains),
+      onToggleAll: () => _sel.toggleAll(keys),
+      onClose: _sel.exit,
+      actions: [
+        NasSelectionAction(
+          label: tr('video.action.scrape'),
+          icon: Icons.auto_awesome_outlined,
+          enabled: !empty && ids.isNotEmpty,
+          onPressed: () => scrapeVideos(context, ids, onChanged: () => _load()),
+        ),
+        NasSelectionAction(
+          label: tr('common.delete'),
+          icon: Icons.delete_outline,
+          danger: true,
+          enabled: !empty,
+          onPressed: () {
+            final picked = <_BrowseEntry>[];
+            for (final k in _selected) {
+              final e = _entryByKey(k);
+              if (e != null) picked.add(e);
+            }
+            unawaited(_deleteEntries(picked));
+          },
+        ),
+      ],
+    );
   }
 
   // ------------------------------------------------------------------ 构建
@@ -464,7 +612,13 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
     return Column(
       children: [
         _toolbar(),
-        Expanded(child: _body()),
+        Expanded(
+          // 多选浮层：和电视剧列表 / 影片列表同一款操作条
+          child: NasSelectionOverlay(
+            bar: _selectionMode ? _selectionBar(context) : null,
+            child: _body(),
+          ),
+        ),
       ],
     );
   }
@@ -526,6 +680,11 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
             ),
             const SizedBox(width: NasTokens.spaceXs),
           ],
+          if (_level == 2)
+            NasSelectionToggleButton(
+              active: _selectionMode,
+              onPressed: () => _selectionMode ? _sel.exit() : _sel.enter(),
+            ),
           if (_level == 2) NasRefreshButton(onPressed: _load),
         ],
       ),
@@ -588,6 +747,7 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
 
   /// 回到库列表
   void _goLibraries() {
+    _sel.exit();
     setState(() {
       _libraryId = null;
       _sourceId = null;
@@ -965,20 +1125,52 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
   // ------------------------------------------------------------ 单张卡
 
   Widget _tile(_BrowseEntry entry, double width, double imageH) {
+    final card = _card(entry, width, imageH);
+    // 多选态：点一下 = 勾选，卡片自己的点击（播放 / 进目录）必须让位
+    if (_selectionMode) return _selectable(entry, card);
+    // 桌面右键 / 手机长按同一份菜单
+    return NasContextMenuRegion(
+      entries: _entryMenuEntries(entry),
+      longPressSheet: true,
+      child: card,
+    );
+  }
+
+  /// 选中态包一层：左上角圆勾 + 点击切换（与全站多选口径一致）
+  Widget _selectable(_BrowseEntry entry, Widget card) {
+    final key = _entryKey(entry);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _sel.toggle(key),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          IgnorePointer(child: card),
+          Positioned(
+            top: 6,
+            left: 6,
+            child: IgnorePointer(
+              child: NasSelectChip(selected: _selected.contains(key)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 纯卡片（不带右键 / 长按），菜单统一在 [_tile] 里包
+  Widget _card(_BrowseEntry entry, double width, double imageH) {
     if (entry.kind == _BrowseEntryKind.series) {
       return _seriesCard(entry, width, imageH);
     }
     if (entry.kind == _BrowseEntryKind.video) {
       // 文件夹里只有这一条影片：直接当影片卡显示，一点就播
       final item = entry.video!;
-      return NasContextMenuRegion(
-        entries: _singleVideoMenuEntries(entry),
-        child: VideoPosterCard(
-          item: item,
-          width: width,
-          showFanart: _thumb,
-          onTap: () => _play(item),
-        ),
+      return VideoPosterCard(
+        item: item,
+        width: width,
+        showFanart: _thumb,
+        onTap: () => _play(item),
       );
     }
     final it = entry.item!;
@@ -986,50 +1178,12 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
     if (_showsImages) return _imageCell(entry, width, imageH);
     final item = _videoItemOf(it);
     if (item == null) return _missingCard(it, width, imageH);
-    return NasContextMenuRegion(
-      entries: _browseMenuEntries(it),
-      child: VideoPosterCard(
-        item: item,
-        width: width,
-        showFanart: _thumb,
-        onTap: () => openVideoDetail(context, item),
-      ),
+    return VideoPosterCard(
+      item: item,
+      width: width,
+      showFanart: _thumb,
+      onTap: () => openVideoDetail(context, item),
     );
-  }
-
-  /// 单影片文件夹的右键菜单：播放 / 复制影片路径 / 打开所在文件夹 / 删除文件夹
-  List<NasMenuEntry> _singleVideoMenuEntries(_BrowseEntry entry) {
-    final item = entry.video!;
-    final folder = entry.folder!;
-    return [
-      NasMenuEntry(
-        label: tr('video.series.play'),
-        icon: Icons.play_arrow_outlined,
-        onSelected: () => _play(item),
-      ),
-      NasMenuEntry(
-        label: tr('video.action.copyPath'),
-        icon: Icons.copy_all_outlined,
-        onSelected: () => _copyPath(item.path),
-      ),
-      NasMenuEntry(
-        label: tr('video.browse.openFolder'),
-        icon: Icons.folder_open_outlined,
-        onSelected: () => _enter(folder),
-      ),
-      const NasMenuEntry.divider(),
-      NasMenuEntry(
-        label: tr('common.delete'),
-        icon: Icons.delete_outline,
-        danger: true,
-        // 这张卡代表整个文件夹（一片一目录），删就删文件夹，别留个只剩 nfo 的空壳
-        onSelected: () => _confirmDelete(
-          path: folder.path,
-          name: folder.name,
-          isFolder: true,
-        ),
-      ),
-    ];
   }
 
   /// 图片库 / 混合库的格子：固定 4:3 图区 + 一行名字（与图片库列表一致）。
@@ -1056,84 +1210,78 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
       url =
           '$base/api/v1/files/thumb?path=${Uri.encodeComponent(_joinPath(_rootPath, it.path))}&size=$size';
     }
-    return NasContextMenuRegion(
-      entries: _browseMenuEntries(it),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        // 视频直接起播（播放器里上下拖动切换同目录的其它视频）
-        onTap: () => it.mediaType == 'video'
-            ? (item != null ? _play(item) : _openVideo(it))
-            : _openImage(it),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: imageH,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: NasCoverImage(
-                  url: url,
-                  headers: headers,
-                  fit: BoxFit.cover,
-                  fallbackText: _stripExt(it.name),
-                  icon: it.mediaType == 'video'
-                      ? Icons.movie_outlined
-                      : Icons.image_outlined,
-                  cacheWidth: size,
-                ),
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      // 视频直接起播（播放器里上下拖动切换同目录的其它视频）
+      onTap: () => it.mediaType == 'video'
+          ? (item != null ? _play(item) : _openVideo(it))
+          : _openImage(it),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: imageH,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: NasCoverImage(
+                url: url,
+                headers: headers,
+                fit: BoxFit.cover,
+                fallbackText: _stripExt(it.name),
+                icon: it.mediaType == 'video'
+                    ? Icons.movie_outlined
+                    : Icons.image_outlined,
+                cacheWidth: size,
               ),
             ),
-            const SizedBox(height: 2),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: Text(
-                _stripExt(it.name),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: NasTokens.fontMicro),
-              ),
+          ),
+          const SizedBox(height: 2),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Text(
+              _stripExt(it.name),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: NasTokens.fontMicro),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
   /// 文件夹卡：与影片卡同宽同高的图区，里面放文件夹图标
   Widget _folderCard(VideoBrowseItem it, double width, double imageH) {
-    return NasContextMenuRegion(
-      entries: _browseMenuEntries(it),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(NasTokens.radiusSm),
-        onTap: () => _enter(it),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: imageH,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: context.nasStyle.panelColor,
-                  borderRadius: BorderRadius.circular(NasTokens.radiusSm),
-                  border: Border.all(color: context.nasStyle.panelBorderColor),
-                ),
-                child: const Center(child: Icon(Icons.folder_outlined, size: 40)),
+    return InkWell(
+      borderRadius: BorderRadius.circular(NasTokens.radiusSm),
+      onTap: () => _enter(it),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: imageH,
+            child: Container(
+              decoration: BoxDecoration(
+                color: context.nasStyle.panelColor,
+                borderRadius: BorderRadius.circular(NasTokens.radiusSm),
+                border: Border.all(color: context.nasStyle.panelBorderColor),
               ),
+              child: const Center(child: Icon(Icons.folder_outlined, size: 40)),
             ),
-            const SizedBox(height: 4),
-            Text(
-              it.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: NasTokens.fontCaption,
-                fontWeight: FontWeight.w600,
-              ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            it.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: NasTokens.fontCaption,
+              fontWeight: FontWeight.w600,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1141,54 +1289,51 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
   /// 还没索引的影片：没有封面也没有详情，只给图标 + 文件名 + 大小
   Widget _missingCard(VideoBrowseItem it, double width, double imageH) {
     final size = it.size ?? 0;
-    return NasContextMenuRegion(
-      entries: _browseMenuEntries(it),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(NasTokens.radiusSm),
-        onTap: () => _openVideo(it),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: imageH,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: context.nasStyle.panelColor,
-                  borderRadius: BorderRadius.circular(NasTokens.radiusSm),
-                  border: Border.all(color: context.nasStyle.panelBorderColor),
-                ),
-                child: Center(
-                  child: Icon(
-                    Icons.movie_outlined,
-                    size: 36,
-                    color: context.nasTextSecondary,
-                  ),
+    return InkWell(
+      borderRadius: BorderRadius.circular(NasTokens.radiusSm),
+      onTap: () => _openVideo(it),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: imageH,
+            child: Container(
+              decoration: BoxDecoration(
+                color: context.nasStyle.panelColor,
+                borderRadius: BorderRadius.circular(NasTokens.radiusSm),
+                border: Border.all(color: context.nasStyle.panelBorderColor),
+              ),
+              child: Center(
+                child: Icon(
+                  Icons.movie_outlined,
+                  size: 36,
+                  color: context.nasTextSecondary,
                 ),
               ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              _stripExt(it.name),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: NasTokens.fontCaption,
-                fontWeight: FontWeight.w600,
-              ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _stripExt(it.name),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: NasTokens.fontCaption,
+              fontWeight: FontWeight.w600,
             ),
-            Text(
-              size > 0 ? formatBytes(size) : tr('video.browse.unindexed'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: NasTokens.fontMicro,
-                color: context.nasTextSecondary,
-              ),
+          ),
+          Text(
+            size > 0 ? formatBytes(size) : tr('video.browse.unindexed'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: NasTokens.fontMicro,
+              color: context.nasTextSecondary,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

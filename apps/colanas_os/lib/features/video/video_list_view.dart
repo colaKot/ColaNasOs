@@ -1208,9 +1208,10 @@ class _VideoListViewState extends State<VideoListView> {
           itemBuilder: (context, i) {
             final item = _items[i];
             final selected = _selected.contains(item.id);
-            // 桌面 / Web 右键：与长按菜单同一批动作
+            // 桌面 / Web 右键，触屏长按：与「更多」按钮同一批动作
             return NasContextMenuRegion(
               entries: _videoMenuEntries(item),
+              longPressSheet: true,
               child: VideoPosterCard(
                 item: item,
                 width: itemWidth,
@@ -1260,7 +1261,7 @@ class _VideoListViewState extends State<VideoListView> {
             ),
             ListTile(
               leading: const Icon(Icons.checklist, size: 22),
-              title: Text(tr('video.list.selected', {'count': '0'})),
+              title: Text(tr('video.list.multiSelect')),
               onTap: () => Navigator.pop(ctx, 'select'),
             ),
             ListTile(
@@ -1327,7 +1328,7 @@ class _VideoListViewState extends State<VideoListView> {
       onSelected: () => _videoAction('watched', item),
     ),
     NasMenuEntry(
-      label: tr('video.list.selected', {'count': '0'}),
+      label: tr('video.list.multiSelect'),
       icon: Icons.checklist,
       onSelected: () => _videoAction('select', item),
     ),

@@ -374,11 +374,18 @@ class _VideoSeriesDetailPageState extends State<VideoSeriesDetailPage> {
                   if (!_seasonSel.remove(s)) _seasonSel.add(s);
                 }),
                 onTap: (s) => _openSeason(context, b, s),
-                // 季卡右键：本季标记已看 / 删除本季
+                // 季卡右键 / 长按：本季标记已看 / 多选 / 删除本季
                 menuEntries: (season, eps) => seasonMenuEntries(
                   context,
                   episodes: eps,
                   onChanged: () => _load(silent: true),
+                  // 右键「多选」直接进多选态，并把这一季一起选上
+                  onMultiSelect: () => setState(() {
+                    _seasonSelection = true;
+                    _seasonSel
+                      ..clear()
+                      ..add(season);
+                  }),
                 ),
               ),
             ],
@@ -496,6 +503,18 @@ class _VideoSeriesDetailPageState extends State<VideoSeriesDetailPage> {
             ids,
             watched: false,
             count: ids.length,
+            onChanged: () => _load(silent: true),
+          ),
+        ),
+        // 选中的季（= 这些季的全部集）一起删；确认框里再问放不放进回收站
+        NasSelectionAction(
+          label: tr('common.delete'),
+          icon: Icons.delete_outline,
+          danger: true,
+          enabled: !empty,
+          onPressed: () => deleteVideos(
+            context,
+            ids,
             onChanged: () => _load(silent: true),
           ),
         ),

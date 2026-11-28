@@ -915,7 +915,12 @@ SliverPadding videoEpisodeGridSliver({
         final menu = menuEntries?.call(ep) ?? const <NasMenuEntry>[];
         final wrapped = (menu.isEmpty || selectionMode)
             ? cell
-            : NasContextMenuRegion(entries: menu, child: cell);
+            // 桌面右键 / 手机长按：单集也有删除、标已看这些动作
+            : NasContextMenuRegion(
+                entries: menu,
+                longPressSheet: true,
+                child: cell,
+              );
         return Tooltip(message: ep.title, child: wrapped);
       }, childCount: episodes.length),
     ),

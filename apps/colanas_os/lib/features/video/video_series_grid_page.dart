@@ -526,13 +526,16 @@ class _VideoSeriesGridPageState extends State<VideoSeriesGridPage> {
           itemBuilder: (context, i) {
             final s = _items[i];
             final selected = _selected.contains(s.name);
-            // 桌面右键：整部剧口径的菜单（标记已看 / 定位文件 / 删除整部剧）
+            // 桌面右键 / 手机长按：整部剧口径的菜单
+            // （标记已看 / 多选 / 定位文件 / 刮削 / 删除整部剧）
             return NasAsyncMenuRegion(
               entries: () => seriesMenuEntries(
                 context,
                 s,
                 libraryId: widget.libraryId,
                 onChanged: () => _load(silent: true),
+                // 右键「多选」直接进入多选态，并把这部剧一起选上
+                onMultiSelect: () => _selection.enter(initialId: s.name),
               ),
               child: SeriesPosterCard(
                 item: s,
