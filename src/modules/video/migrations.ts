@@ -995,4 +995,22 @@ export const VIDEO_MIGRATIONS: Migration[] = [
         }
       },
     },
+    {
+      /**
+       * 按人名搜头像的「已搜过」时间。
+       *
+       * 没有这一列，任务每轮启动都会把「没有头像源」的演员（1000+）重新搜一遍，
+       * 白白烧 TMDB 额度；记下时间戳之后，一个人只会被搜一次，新入库的演员下一轮
+       * 自然被扫到（`thumb_search_at is null`）。
+       */
+      id: '195_video_actor_thumb_search',
+      async up(db) {
+        const cols = (
+          await sql<{ name: string }>`pragma table_info('jp_actors')`.execute(db)
+        ).rows.map((r) => r.name);
+        if (!cols.includes('thumb_search_at')) {
+          await sql.raw('alter table jp_actors add column thumb_search_at integer').execute(db);
+        }
+      },
+    },
 ];

@@ -247,6 +247,8 @@ export const MIGRATION_ORDER: readonly string[] = Object.freeze([
   '193_video_search_idx',
   // 演员头像本地化：jp_actors 记本地文件名 / 来源 / 上次失败时间
   '194_video_actor_avatar',
+  // 按人名搜过头像的标记（避免每轮启动把没有头像的演员重搜一遍）
+  '195_video_actor_thumb_search',
 ]);
 
 export interface OrderCheck {

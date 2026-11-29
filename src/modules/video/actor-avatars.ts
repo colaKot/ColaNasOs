@@ -49,6 +49,42 @@ export interface ActorAvatarRow {
   profile: string | null;
 }
 
+/**
+ * 头像地址必须是「一张图」。
+ *
+ * NFO 里的 `<actor><thumb>` 是随抓取源写的，偶尔会写进**网页地址**
+ * （例如 `https://www.javbus.com/ABW-331`）—— 拿去下载必然拿到 HTML，
+ * 前面判 `content-type` 会失败，白跑一趟还要吃 30 分钟冷却。入口先挡掉。
+ * JavDB 的 `actor_unknow.jpg` 是「此人无头像」的占位图，同样不算数。
+ */
+const IMAGE_URL_RE = /\.(jpe?g|png|webp|gif|avif)(\?|$)/i;
+
+function looksLikeImage(url: string): boolean {
+  if (!/^https?:\/\//i.test(url)) return false;
+  if (/actor_unknow/i.test(url)) return false;
+  return IMAGE_URL_RE.test(url);
+}
+
+/**
+ * 防盗链 Referer。
+ *
+ * 不能直接用图片自己的 origin：`pics.javbus.com` 校验的是**主站** referer，
+ * 传 `https://pics.javbus.com/` 一样 403。按站点映射到主站，其余保持 origin。
+ */
+function refererOf(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase();
+    if (/(^|\.)javbus\.com$/.test(host)) return 'https://www.javbus.com/';
+    if (/(^|\.)jdbstatic\.com$/.test(host) || /(^|\.)javdb\.com$/.test(host)) {
+      return 'https://javdb.com/';
+    }
+    return `${u.origin}/`;
+  } catch {
+    return '';
+  }
+}
+
 export function avatarDirOf(k: KernelApi): string {
   return path.join(k.paths.dataDir, SUBDIR);
 }
@@ -116,12 +152,12 @@ export function actorAvatarUrlOf(row: {
   profile?: string | null;
 }): string | null {
   const file = String(row.avatar_file ?? '').trim();
-  const thumb = String(row.thumb_path ?? '').trim();
-  if (!file && !thumb) {
-    // 档案里也可能带一张（JavDB 搜人拿到的），有就还能救一次
-    const fromProfile = profileAvatar(row.profile);
-    if (!fromProfile) return null;
-  }
+  // 只认「图」：网页地址 / 占位图都不给，客户端直接画占位图标，省一次必然 404
+  const ok =
+    file !== '' ||
+    looksLikeImage(String(row.thumb_path ?? '').trim()) ||
+    looksLikeImage(profileAvatar(row.profile));
+  if (!ok) return null;
   return `/api/v1/video/actor/avatar?key=${encodeURIComponent(row.id)}`;
 }
 
@@ -139,9 +175,9 @@ export function profileAvatar(profile: string | null | undefined): string {
 
 function sourceUrlOf(row: ActorAvatarRow): string {
   const thumb = String(row.thumb_path ?? '').trim();
-  if (/^https?:\/\//i.test(thumb)) return thumb;
+  if (looksLikeImage(thumb)) return thumb;
   const fromProfile = profileAvatar(row.profile);
-  return /^https?:\/\//i.test(fromProfile) ? fromProfile : '';
+  return looksLikeImage(fromProfile) ? fromProfile : '';
 }
 
 /** 同一演员同时被多个请求要 → 只下载一次 */
@@ -204,13 +240,7 @@ export async function ensureActorAvatar(
         headers: {
           'user-agent': UA,
           accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-          referer: (() => {
-            try {
-              return new URL(url).origin + '/';
-            } catch {
-              return '';
-            }
-          })(),
+          referer: refererOf(url),
         },
       });
       if (!res.ok) throw new Error(`http ${res.status}`);
@@ -422,4 +452,129 @@ export async function fillActorThumbsFromTmdb(
     if (done % 3 === 0 || done === rows.length) opts.onProgress?.(done, rows.length);
   }
   return { movies: rows.length, matched, skipped: false };
+}
+
+export interface SearchThumbResult {
+  /** 本轮按人名搜了几位 */
+  scanned: number;
+  /** 搜到并写进 `thumb_path` 的 */
+  matched: number;
+  /** 没配 TMDB Key */
+  skipped: boolean;
+}
+
+/** `nao.（小池ひとみ）` 这类带括注的名字，整串搜不到时再取括注外的主体 */
+function queryVariants(name: string): string[] {
+  const one = name.replace(/\s+/g, ' ').trim();
+  const out = [one];
+  const base = one.split(/[（(]/)[0].trim();
+  if (base && base !== one) out.push(base);
+  return out;
+}
+
+/**
+ * 按**演员姓名**去 TMDB 找人，补 `thumb_path`。
+ *
+ * 前一级（`fillActorThumbsFromTmdb`）只顺着「影片 → credits」找，覆盖不到
+ * 两类人：① 影片没写 `nfo_tmdb_id` 的；② credits 里排在后面或属于 crew 的。
+ * 这里直接 `/search/person`，一次一位，命中率明显更高。
+ *
+ * 两个必须踩过的坑：
+ *  - `language=zh-CN` 回包给的是**中文译名**，和库里的英文原名对不上 →
+ *    名字带拉丁字母时先用 `en-US` 查，反之先 `zh-CN`，另一个兜底。
+ *  - 只认「同名」（含 `also_known_as`），或**全站唯一一个人且他有照片**；
+ *    其余一律不认，宁可空着也不给错人。
+ *
+ * 搜过的人写 `thumb_search_at`，所以每张脸只会被搜一次，任务不会每次启动
+ * 都重跑一遍 1000 多次请求。
+ */
+export async function fillActorThumbsBySearch(
+  k: KernelApi,
+  opts: { limit?: number; onProgress?: (done: number, total: number) => void } = {},
+): Promise<SearchThumbResult> {
+  const { readScrapeSettings, tmdbConfigOf } = await import('./scrape');
+  const { tmdbGet, imageUrl } = await import('../discover/tmdb');
+  const settings = readScrapeSettings(k);
+  if (!settings.apiKey) return { scanned: 0, matched: 0, skipped: true };
+  const cfg = tmdbConfigOf(settings);
+
+  const limit = Math.max(1, Math.min(Number(opts.limit) || 400, 20000));
+  const rows = (
+    await sql<{ id: string; name: string }>`
+      select id, name
+        from jp_actors
+       where coalesce(thumb_path, '') = ''
+         and coalesce(thumb_search_at, 0) = 0
+       order by updated_at desc
+       limit ${limit}
+    `.execute(k.db)
+  ).rows;
+  if (rows.length === 0) return { scanned: 0, matched: 0, skipped: false };
+
+  let done = 0;
+  let matched = 0;
+  opts.onProgress?.(0, rows.length);
+  for (const row of rows) {
+    const name = String(row.name ?? '').trim();
+    let picked: { path: string } | null = null;
+    if (name) {
+      const want = actorKey(name);
+      const langs = /[a-z]/i.test(name) ? ['en-US', 'zh-CN'] : ['zh-CN', 'en-US'];
+      for (const q of queryVariants(name)) {
+        for (const language of langs) {
+          let data: unknown;
+          try {
+            data = await tmdbGet(cfg, '/search/person', {
+              query: q,
+              language,
+              include_adult: 'false',
+            });
+          } catch (err) {
+            // 被墙 / 限流：这个人这轮先不算「搜过」，下次启动再来
+            k.log.debug(
+              { name, err: String((err as Error)?.message || err) },
+              'tmdb person search failed',
+            );
+            picked = null;
+            continue;
+          }
+          const results = Array.isArray((data as { results?: unknown })?.results)
+            ? ((data as { results: Array<Record<string, unknown>> }).results ?? [])
+            : [];
+          const withImg = results.filter((r) => String(r?.profile_path ?? '').trim() !== '');
+          const exact = withImg.filter((r) => {
+            const names = [r?.name, ...(Array.isArray(r?.also_known_as) ? r.also_known_as : [])];
+            return names.some((n) => n && actorKey(String(n)) === want);
+          });
+          const cand =
+            exact[0] ?? (results.length === 1 && withImg.length === 1 ? withImg[0] : null);
+          if (cand) {
+            picked = { path: String(cand.profile_path).trim() };
+            break;
+          }
+        }
+        if (picked) break;
+      }
+    }
+
+    if (picked) {
+      const url = imageUrl(cfg, picked.path, 'w185');
+      const res = await sql`
+        update jp_actors
+           set thumb_path = ${url}, thumb_search_at = ${nowSec()}, updated_at = ${nowSec()}
+         where id = ${row.id}
+           and coalesce(thumb_path, '') = ''
+      `.execute(k.db);
+      matched += Number(res.numAffectedRows ?? 0);
+    } else {
+      // 搜过没搜到也记一笔：否则这批人会每轮启动都被重搜一遍
+      await sql`
+        update jp_actors set thumb_search_at = ${nowSec()}
+         where id = ${row.id} and coalesce(thumb_search_at, 0) = 0
+      `.execute(k.db);
+    }
+    done += 1;
+    if (done % 5 === 0 || done === rows.length) opts.onProgress?.(done, rows.length);
+  }
+  return { scanned: rows.length, matched, skipped: false };
 }

@@ -63,7 +63,7 @@ import { registerVideoSmartAlbums } from './routes/smart-albums';
 import { registerVideoScrape } from './routes/scrape';
 import { registerVideoSearch } from './routes/search';
 import { registerVideoActorAvatar } from './routes/actor-avatar';
-import { cacheActorAvatars, fillActorThumbsFromTmdb } from './actor-avatars';
+import { cacheActorAvatars, fillActorThumbsBySearch, fillActorThumbsFromTmdb } from './actor-avatars';
 import { computeScrapeStats, saveScrapeStats } from './scrape-stats';
 import { registerVideoSettings, hlsRoot, transcodeConf } from './routes/settings';
 import { scrapeItem } from './scrape';
@@ -297,21 +297,29 @@ export const video: ServerModule = {
     // 普通电影 / 剧集的演员头像没有来源（NFO 不带 actor thumb，刮削只取名字）：
     // 按已有 tmdb_id 回查一次 credits 把 profile_path 补进 thumb_path。
     // 只补空头像，已有 NFO 头像的演员一律不动。
+    // 第二阶段再按**人名**搜一遍：没有 tmdb_id 的片、credits 里排在后面的人
+    // 前者都覆盖不到，这两级合起来才是「尽量都有头像」。
     k.tasks.register('video.actor.tmdbThumbs', async (payload, ctx) => {
       const p = payload as { limit?: number } | null;
-      const r = await fillActorThumbsFromTmdb(k, {
+      const byCredits = await fillActorThumbsFromTmdb(k, {
         limit: p?.limit,
         onProgress: (done, total) =>
           void ctx.progress(total > 0 ? Math.round((done / total) * 100) : 100, done, total),
       });
-      k.log.info(r, 'video.actor.tmdbThumbs');
+      const byName = await fillActorThumbsBySearch(k, {
+        limit: p?.limit,
+        onProgress: (done, total) =>
+          void ctx.progress(total > 0 ? Math.round((done / total) * 100) : 100, done, total),
+      });
+      const matched = byCredits.matched + byName.matched;
+      k.log.info({ byCredits, byName, matched }, 'video.actor.tmdbThumbs');
       // 刚补上的地址还没落盘：补源之后立刻再排一趟下载，用户不用等下一次启动
-      if (r.matched > 0) {
+      if (matched > 0) {
         void k.tasks
           .enqueueIfIdle('video.actor.avatarCache', {}, { maxAttempts: 1 })
           .catch(() => null);
       }
-      return r.matched;
+      return matched;
     });
     // 演员头像本地化：把 NFO / 档案里的第三方头像地址抓回本地目录，
     // 之后客户端只读本机（`/video/actor/avatar`）。首次全量约 500 张、
