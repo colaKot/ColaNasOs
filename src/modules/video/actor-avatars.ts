@@ -5,6 +5,7 @@ import path from 'node:path';
 import { sql } from 'kysely';
 import { proxyFetch } from '../../../kernel/proxy-fetch';
 import type { KernelApi } from '../../../kernel/types';
+import { actorKey } from './jp-actor';
 
 /**
  * 演员头像本地缓存。
@@ -322,4 +323,103 @@ export async function cacheActorAvatars(
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, total || 1) }, worker));
   return { total, saved, failed, cached };
+}
+
+// ---------------------------------------------------------------- TMDB 补源
+
+/**
+ * 普通电影 / 剧集的演员头像**没有来源**：NFO 里通常不带 `<actor><thumb>`，
+ * 刮削时也只取了 cast 的名字（`names(cast,'name')`），头像被丢掉。所以
+ * 「电影库演员头像全空」不是缓存问题，是压根没有 URL。
+ *
+ * 这里按已有的 `nfo_tmdb_id` 回查一次 credits（每部片一次请求），把
+ * `profile_path` 补进 `jp_actors.thumb_path`，之后交给上面的下载流程。
+ *
+ * 只补**空头像**，且要求「这位演员确实关联着这部电影」（`jp_actor_items`），
+ * 同名不同人不会互相覆盖；已经有 NFO 头像的演员一个都不动。
+ */
+export interface TmdbThumbResult {
+  /** 扫了几部片 */
+  movies: number;
+  /** 补上地址的演员数 */
+  matched: number;
+  /** 没配 TMDB Key 时直接跳过 */
+  skipped: boolean;
+}
+
+export async function fillActorThumbsFromTmdb(
+  k: KernelApi,
+  opts: { limit?: number; onProgress?: (done: number, total: number) => void } = {},
+): Promise<TmdbThumbResult> {
+  const { readScrapeSettings, tmdbConfigOf } = await import('./scrape');
+  const { tmdbGet, imageUrl } = await import('../discover/tmdb');
+  const settings = readScrapeSettings(k);
+  if (!settings.apiKey) return { movies: 0, matched: 0, skipped: true };
+  const cfg = tmdbConfigOf(settings);
+
+  const limit = Math.max(1, Math.min(Number(opts.limit) || 400, 20000));
+  const rows = (
+    await sql<{ id: string; tmdb: string; media_type: string }>`
+      select id, nfo_tmdb_id as tmdb, media_type
+        from video_items
+       where coalesce(nfo_tmdb_id, '') <> ''
+         and media_type = 'video'
+         and exists (
+           select 1 from jp_actor_items ai
+             join jp_actors a on a.id = ai.actor_id
+            where ai.item_id = video_items.id
+              and coalesce(a.thumb_path, '') = ''
+         )
+       order by created_at desc
+       limit ${limit}
+    `.execute(k.db)
+  ).rows;
+  if (rows.length === 0) return { movies: 0, matched: 0, skipped: false };
+
+  let done = 0;
+  let matched = 0;
+  opts.onProgress?.(0, rows.length);
+  for (const row of rows) {
+    const tmdbId = String(row.tmdb).trim();
+    // nfo_tmdb_id 可能是 "12345" 或 "tv/12345"，只认最后一段数字
+    const numId = /(\d+)\s*$/.exec(tmdbId)?.[1] ?? '';
+    const isTv = /^tv\//i.test(tmdbId) || String(row.media_type) === 'tv';
+    if (numId) {
+      try {
+        const data = isTv
+          ? await tmdbGet(cfg, `/tv/${numId}/aggregate_credits`, { language: cfg.language })
+          : await tmdbGet(cfg, `/movie/${numId}/credits`, { language: cfg.language });
+        const cast = Array.isArray(data?.cast)
+          ? (data.cast as Array<Record<string, unknown>>)
+          : Array.isArray(data?.aggregate_cast)
+            ? (data.aggregate_cast as Array<Record<string, unknown>>)
+            : [];
+        for (const c of cast.slice(0, 40)) {
+          const name = String(c?.name ?? '').trim();
+          const path = String(c?.profile_path ?? '').trim();
+          if (!name || !path) continue;
+          const key = actorKey(name);
+          if (!key) continue;
+          const url = imageUrl(cfg, path, 'w185');
+          const res = await sql`
+            update jp_actors
+               set thumb_path = ${url}, updated_at = ${nowSec()}
+             where id = ${key}
+               and coalesce(thumb_path, '') = ''
+               and exists (
+                 select 1 from jp_actor_items ai
+                  where ai.actor_id = ${key} and ai.item_id = ${row.id}
+               )
+          `.execute(k.db);
+          matched += Number(res.numAffectedRows ?? 0);
+        }
+      } catch (err) {
+        // 单部失败（被墙 / 限流）不影响其它片，下一次启动任务还会重试
+        k.log.debug({ tmdb: tmdbId, err: String((err as Error)?.message || err) }, 'tmdb credits failed');
+      }
+    }
+    done += 1;
+    if (done % 3 === 0 || done === rows.length) opts.onProgress?.(done, rows.length);
+  }
+  return { movies: rows.length, matched, skipped: false };
 }
