@@ -1,106 +1,126 @@
 {
   "schema": 1,
   "channel": "pre",
-  "releasedAt": "2026-11-24T04:35:58.949Z",
+  "releasedAt": "2026-11-29T12:44:48.805Z",
   "keyId": "k2026a",
   "notes": {
-    "zh": "1.5 正式版：影视媒体浏览三层重做（封面卡、同名图当封面、右键删文件）、播客新闻显示播报稿、电视遥控器长按左右键加速拖动、杜比视界关隧道并合并播放钉 DV 轨；修音乐/播客媒体面板不显示、切源与播客段间的爆音/咔哒声。"
+    "zh": "1.7.2：演员头像本地缓存（服务端落盘 + 电影库 TMDB 补源）、影视全局统一搜索、电影/剧库右键与长按菜单、演员详情秒开、多选操作条实色、音乐不再自动弹输入法。"
   },
   "components": {
     "server": {
-      "semver": "1.5.0",
-      "version": 10500,
+      "semver": "1.7.2",
+      "version": 10702,
       "delta": {
         "from": [
-          "1.4.1"
+          "1.7.0"
         ],
         "files": [
           {
             "path": "web/main.dart.js",
-            "size": 6178825,
-            "sha256": "342783523daa5360437bc50225463ec4a9766fa5365fd241c8d49e260ce010d7",
+            "size": 6310820,
+            "sha256": "30ccb9b24d8fe758d48a6f7e3723392582463b12472237a9f441135eb32e4f40",
             "br": {
-              "size": 1289655,
-              "sha256": "e71eeaf8ac9fe6f34a7f669aa11fc82d6fe49ecbfdccf40611f292b1fecffd98"
+              "size": 1312528,
+              "sha256": "c2754d621dfeb8fd91dd8a0fe26281f7341b5988c5f7701f906c446b5e17c7ab"
             },
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.5.0/0-342783523daa-main.dart.js.br"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.7.2/0-30ccb9b24d8f-main.dart.js.br"
             ]
           }
         ],
         "bundles": [
           {
-            "name": "smallfiles-1cd4d0aaf23a.brb",
-            "size": 7231,
-            "sha256": "1cd4d0aaf23ab642df41d6f46e7e1a847e67ae6e1027a89c8cbd479d12e77fc0",
+            "name": "smallfiles-655ccb145124.brb",
+            "size": 171892,
+            "sha256": "655ccb145124ed73ad558d2e510303b862e1f79d3d2710853dc0b91adf420edd",
             "members": [
-              "kernel/tts/engine.js",
+              "kernel/migrations/manifest.js",
+              "src/modules/photo/scan.js",
+              "src/modules/system/settings.js",
+              "src/modules/video/actor-avatars.js",
+              "src/modules/video/index.js",
+              "src/modules/video/jp-routes.js",
+              "src/modules/video/migrations.js",
+              "src/modules/video/routes/actor-avatar.js",
+              "src/modules/video/routes/items.js",
+              "src/modules/video/routes/search.js",
+              "src/modules/video/schemas.js",
               "version.json",
               "web/.last_build_id",
+              "web/assets/assets/i18n/en-US.json",
+              "web/assets/assets/i18n/zh-CN.json",
+              "web/assets/fonts/MaterialIcons-Regular.otf",
               "web/version.json"
             ],
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.5.0/smallfiles-1cd4d0aaf23a.brb"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.7.2/smallfiles-655ccb145124.brb"
             ]
           }
         ],
         "urlBase": [
-          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.5.0"
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.7.2"
         ],
         "manifest": {
-          "size": 64966,
-          "sha256": "2b76efcd664c749c5fa9ff5e7c9e5a6f8525a51f7aed3acaae18c20cdebe18f4",
+          "size": 65725,
+          "sha256": "d35aab98a80233257e08e708629144066f05889ec173121d35314fecd09733af",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.5.0/manifest-D10500-2b76efcd664c.json"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.7.2/manifest-D10702-d35aab98a802.json"
           ]
         }
       },
       "full": {
-        "size": 577594487,
-        "sha256": "586cd0addae19f37aa29b8d4823dcaa42edd183a61273a50e7ebe981eb40b62e",
+        "size": 577647848,
+        "sha256": "9b8087d1287b7e4978ca0451bc0cc0544bf3de71711615d9dbea8cecb3a59123",
         "urls": [
-          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.5.0/ColaNasOs-Server-1.5.0-Setup.exe"
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.7.2/ColaNasOs-Server-1.7.2-Setup.exe"
         ]
       }
     },
     "client_pc": {
-      "semver": "1.5.0",
-      "version": 10500,
-      "versionCode": 70,
+      "semver": "1.7.2",
+      "version": 10702,
+      "versionCode": 94,
       "assets": {
         "setup": {
-          "size": 30678920,
-          "sha256": "8b4547ee4346a81b7efe75fe2799e412fcc6890258790f988231b216bc0d861d",
+          "size": 30771584,
+          "sha256": "4df453d3590a947d79d65d0d05e1f5f8e20c26f6d63a33e7cb709aa9838bca2a",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.5.0/ColaNasOs-Client-1.5.0-Setup.exe"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.7.2/ColaNasOs-Client-1.7.2-Setup.exe"
           ]
         },
         "portable": {
-          "size": 40597378,
-          "sha256": "48606423d2695ed362767e128f4af86366fcbc09e66e7071f3208f2eda4b5f12",
+          "size": 40723553,
+          "sha256": "baffa22e5621955b4316678a73285ddb0d806f6d99b71a0a0d598d5e6aa29dff",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.5.0/ColaNasOs-Client-1.5.0-windows-x64.zip"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.7.2/ColaNasOs-Client-1.7.2-windows-x64.zip"
           ]
         }
       }
     },
     "client_android": {
-      "semver": "1.5.0",
-      "version": 10500,
-      "versionCode": 70,
+      "semver": "1.7.2",
+      "version": 10702,
+      "versionCode": 94,
       "assets": {
         "apk": {
-          "size": 47079662,
-          "sha256": "7920946261eda53266304014fa0be0ba831d7f6e92b0ae28ee3d354d121c7d14",
+          "size": 47279354,
+          "sha256": "357991557d36918b7e8716970b4f7c5b134a11bd17e04d6380acacc02ad1bb26",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.5.0/ColaNasOs-Client-1.5.0-android-arm64.apk"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.7.2/ColaNasOs-Client-1.7.2-android-arm64.apk"
           ]
         },
         "apk_tv": {
-          "size": 47079662,
-          "sha256": "3aa03e77d9bfc08c7d0454b4287c771206e49061ea7130e2d75c54b1cc70d939",
+          "size": 47279354,
+          "sha256": "85a7aeaf1d6691894f18ba80ce747dda8d7bc16250c3d395f6236b368976efdc",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.5.0/ColaNasOs-Client-1.5.0-android-arm64-tv.apk"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.7.2/ColaNasOs-Client-1.7.2-android-arm64-tv.apk"
+          ]
+        },
+        "apk_photo": {
+          "size": 47279358,
+          "sha256": "3e8b69b19c9f021828417f3d62c6d5bf33ff4b804bc1c93ccfe9fcbfe34738ba",
+          "urls": [
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.7.2/ColaNasOs-Photo-1.7.2-android-arm64.apk"
           ]
         }
       }
