@@ -677,11 +677,27 @@ class _CustomExpandableSearchBarState extends State<CustomExpandableSearchBar> {
       widget.controller ?? TextEditingController();
   Timer? _debounce;
 
+  /// 输入框的焦点节点。
+  ///
+  /// **绝不 `autofocus`**：这个搜索框在音乐二级页里是常显的（`defaultExpanded`），
+  /// 以前固定 `autofocus: true`，一进页面 / 一切二级菜单就把焦点塞进输入框，
+  /// 移动端立刻弹出软键盘，整页列表被盖住。现在只有用户自己点开搜索框才要焦点。
+  final FocusNode _focus = FocusNode(debugLabel: 'expandable-search');
+
   @override
   void dispose() {
     _debounce?.cancel();
+    _focus.dispose();
     if (widget.controller == null) _c.dispose();
     super.dispose();
+  }
+
+  /// 收起 → 展开：这时才把焦点交给输入框（并等这一帧画完，节点才在树上）。
+  void _expand() {
+    setState(() => _expanded = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
   }
 
   void _submit() => widget.onSubmitted?.call(_c.text);
@@ -707,7 +723,7 @@ class _CustomExpandableSearchBarState extends State<CustomExpandableSearchBar> {
         alignment: widget.alignment,
         child: IconButton(
           icon: const Icon(Icons.search, size: 20),
-          onPressed: () => setState(() => _expanded = true),
+          onPressed: _expand,
           visualDensity: VisualDensity.compact,
         ),
       );
@@ -719,7 +735,7 @@ class _CustomExpandableSearchBarState extends State<CustomExpandableSearchBar> {
         height: widget.height,
         child: TextField(
           controller: _c,
-          autofocus: true,
+          focusNode: _focus,
           onChanged: _emit,
           textInputAction: TextInputAction.search,
           // 回车直接搜：以前这里没有 onSubmitted，按回车什么都不发生
@@ -758,6 +774,8 @@ class _CustomExpandableSearchBarState extends State<CustomExpandableSearchBar> {
                     _c.clear();
                     widget.onClear?.call();
                     widget.onChanged?.call('');
+                    // 收起时一并把焦点放掉，否则软键盘会留在屏幕上
+                    _focus.unfocus();
                     setState(() => _expanded = false);
                   },
                 ),

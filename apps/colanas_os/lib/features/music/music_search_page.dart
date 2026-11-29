@@ -10,6 +10,7 @@ import '../../core/settings_store.dart';
 import 'music_library_pages.dart';
 import 'music_playlists_page.dart';
 import 'music_track_view.dart';
+import 'shell/compat/cola_device_utils.dart';
 
 /// 音乐 · 统一搜索。
 ///
@@ -409,7 +410,9 @@ class _MusicSearchPageState extends State<MusicSearchPage> {
         controller: _input,
         hintText: tr('music.search.placeholder'),
         focusNode: _inputFocus,
-        autofocus: !tv,
+        // 手机端不默认抢焦点：一进来就弹软键盘会把整页结果盖住，
+        // 桌面 / 大屏没有软键盘，直接聚焦才好打字。
+        autofocus: !tv && !DeviceUtils.isPhone(context),
         onSubmitted: (v) => _remember(v),
         onClear: () => setState(() {}),
       ),

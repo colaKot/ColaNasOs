@@ -70,6 +70,26 @@ class _MusicShellViewState extends State<MusicShellView> {
     // 这里注入到统一桌面壳（AppShell.openApp）。
     AppRoutes.toFilesHandler = (_) => AppShell.openApp('files');
     AppRoutes.toHomeHandler = () => AppShell.openApp('home');
+    // 首次进入也走一次：顶栏搜索框若被别处抢到焦点，这里统一收回。
+    WidgetsBinding.instance.addPostFrameCallback((_) => _releaseInputFocus());
+  }
+
+  /// 把焦点从输入框上拿开。
+  ///
+  /// 音乐二级页的顶栏搜索框是常显的，移动端只要它拿到焦点就会弹出软键盘、
+  /// 把整页列表盖掉。切二级菜单 / 首次进入时统一放掉输入焦点，
+  /// 焦点落回页面本身（不会多出焦点框，也不会挡住列表）。
+  void _releaseInputFocus() {
+    if (!mounted) return;
+    // 「音乐搜索」这一页本身就是打字用的，焦点留在输入框里是正确的
+    if (_activeKey == 'search') return;
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus == null) return;
+    // 只动输入框的焦点：桌面用键盘 Tab 到按钮上的焦点不动它
+    if (focus.context?.findAncestorStateOfType<EditableTextState>() == null) {
+      return;
+    }
+    focus.unfocus();
   }
 
   @override
@@ -169,7 +189,10 @@ class _MusicShellViewState extends State<MusicShellView> {
     if (_activeKey != key) {
       _activeKey = key;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _detail.closeAll();
+        if (!mounted) return;
+        _detail.closeAll();
+        // 新页面的搜索框已经建好，这时再把焦点从输入框上拿开
+        _releaseInputFocus();
       });
     }
 
