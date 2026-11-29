@@ -7,6 +7,7 @@ import 'package:nas_ui/nas_ui.dart';
 import '../../core/session.dart';
 import 'cola_video_detail_page.dart' show openVideoDetail;
 import 'detail/video_detail_router.dart';
+import 'actor_avatar.dart';
 import 'video_card.dart' show videoPosterUrl, videoArtHeaders;
 import 'video_jp_pages.dart' show openVideoJpActor;
 import 'video_series_detail_page.dart' show openVideoSeries;
@@ -350,7 +351,8 @@ class _VideoSearchPageState extends State<VideoSearchPage> {
           width: 40,
           height: 40,
           child: NasCoverImage(
-            url: a.avatarUrl,
+            url: actorAvatarSrc(a.avatarUrl),
+            headers: actorAvatarHeaders(a.avatarUrl),
             icon: Icons.person_outline,
             cacheWidth: 96,
           ),
@@ -358,7 +360,12 @@ class _VideoSearchPageState extends State<VideoSearchPage> {
       ),
       title: a.name,
       subtitle: tr('video.search.actorWorks', {'count': '${a.count}'}),
-      onTap: () => openVideoJpActor(context, name: a.name),
+      // 带上搜索结果里的头像：演员页首屏直接有图，不用等档案接口
+      onTap: () => openVideoJpActor(
+        context,
+        name: a.name,
+        avatarUrl: a.avatarUrl,
+      ),
     );
   }
 

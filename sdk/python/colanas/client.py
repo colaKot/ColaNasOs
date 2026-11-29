@@ -1651,6 +1651,10 @@ class ColanasClient:
         """编辑账号（用户名 / 密码 / 手机 / 备注）"""
         return self._request("POST", "/api/v1/accounts/users/update", params, "body")
 
+    def video_actor_avatar(self, **params):
+        """演员头像（读本地缓存，缺图时即时抓一次并落盘）"""
+        return self._request("GET", "/api/v1/video/actor/avatar", params, "query")
+
     def video_actor_avatars(self, **params):
         """按演员名批量取头像与档案（详情页演职人员区用）"""
         return self._request("POST", "/api/v1/video/actor/avatars", params, "body")

@@ -7,6 +7,7 @@ import type { KernelApi } from '../../../kernel/types';
 import { filesRoot, resolveAnyPath } from '../files/fs-root';
 import { jpMetaOf } from './media-type';
 import { actorKey, actorProfileOrPlaceholder } from './jp-actor';
+import { actorAvatarUrlOf, ensureActorAvatar } from './actor-avatars';
 import {
   parseActorNames,
   pruneOrphanActors,
@@ -338,10 +339,21 @@ export async function registerJpRoutes(app: any, k: KernelApi): Promise<void> {
           name = excluded.name, thumb_path = excluded.thumb_path,
           profile = excluded.profile, updated_at = excluded.updated_at
       `.execute(k.db);
+      // 档案里带了（新的）头像地址 → 立刻在后台落一份到本地，
+      // 下次打开演员页 / 详情页就是磁盘命中，不用再等公网
+      if (String(profile.avatarUrl ?? '').trim()) {
+        void ensureActorAvatar(k, key, { force: true }).catch(() => null);
+      }
       return {
         key: profile.key,
         name: profile.name,
-        avatarUrl: profile.avatarUrl,
+        // 与列表 / 详情页同一个出口；档案刚拿到的地址还没落盘，
+        // 客户端第一次取图时这个接口会即时抓一次
+        avatarUrl: actorAvatarUrlOf({
+          id: profile.key,
+          thumb_path: profile.avatarUrl,
+          avatar_file: null,
+        }),
         birthday: profile.birthday,
         heightCm: profile.heightCm,
         bust: profile.bust,
@@ -400,6 +412,7 @@ export async function registerJpRoutes(app: any, k: KernelApi): Promise<void> {
           actor_id: string;
           name: string;
           thumb_path: string | null;
+          avatar_file: string | null;
           profile: string | null;
           cover_item_id: string | null;
           item_id: string;
@@ -408,7 +421,7 @@ export async function registerJpRoutes(app: any, k: KernelApi): Promise<void> {
           jp_hot_score: number | null;
           watched: number | null;
         }>`
-          select a.id as actor_id, a.name, a.thumb_path, a.profile, a.cover_item_id,
+          select a.id as actor_id, a.name, a.thumb_path, a.avatar_file, a.profile, a.cover_item_id,
                  i.id as item_id, i.created_at,
                  coalesce(i.jp_hot_votes, 0) as jp_hot_votes,
                  coalesce(i.jp_hot_score, 0) as jp_hot_score,
@@ -445,6 +458,7 @@ export async function registerJpRoutes(app: any, k: KernelApi): Promise<void> {
         key: string;
         name: string;
         thumb: string;
+        avatarFile: string;
         profile: string | null;
         count: number;
         unwatched: number;
@@ -470,6 +484,7 @@ export async function registerJpRoutes(app: any, k: KernelApi): Promise<void> {
             key: r.actor_id,
             name: r.name,
             thumb: String(r.thumb_path || ''),
+            avatarFile: String(r.avatar_file || ''),
             profile: r.profile ?? null,
             count: 0,
             unwatched: 0,
@@ -539,6 +554,14 @@ export async function registerJpRoutes(app: any, k: KernelApi): Promise<void> {
         for (const row of full) covers.set(row.id, toItem(row));
       }
 
+      // 有演员还没落盘头像 → 后台排一趟缓存任务；返回给客户端的地址是本地出口，
+      // 首次取图时该出口也会即时抓一次，两条路都能出图
+      if ([...map.values()].some((g) => !g.avatarFile)) {
+        void k.tasks
+          .enqueueIfIdle('video.actor.avatarCache', { limit: 600 }, { maxAttempts: 1 })
+          .catch(() => null);
+      }
+
       const items = [...map.values()].map((g) => {
         let profile: Record<string, unknown> = {};
         if (g.profile) {
@@ -559,7 +582,13 @@ export async function registerJpRoutes(app: any, k: KernelApi): Promise<void> {
           items: g.count,
           favorite: favs.has(g.key),
           blocked: blocks.has(g.key),
-          avatarUrl: g.thumb || String(profile.avatarUrl ?? '') || null,
+          // 本地缓存出口：头像源是第三方站点，客户端只跟本机通信
+          avatarUrl: actorAvatarUrlOf({
+            id: g.key,
+            thumb_path: g.thumb,
+            avatar_file: g.avatarFile,
+            profile: g.profile,
+          }),
           sampleCover: null,
           // —— 排序与卡片用的聚合值
           count: g.count,

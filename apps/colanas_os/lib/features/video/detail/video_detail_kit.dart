@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
 
+import '../actor_avatar.dart';
 import '../video_card.dart';
 
 /// 演职人员名清洗（原在 `cola_video_detail_page.dart`，挪过来给三页共用）。
@@ -550,7 +551,10 @@ class _ActorCard extends StatelessWidget {
                   height: 64,
                   // 不要 fallbackText：没头像时会把名字按 64×64 画成巨字
                   child: NasCoverImage(
-                    url: person.avatarUrl,
+                    // 头像是服务端本地缓存出口（相对地址 + 登录头），
+                    // 不再让每个演员去公网临时拉一次
+                    url: actorAvatarSrc(person.avatarUrl),
+                    headers: actorAvatarHeaders(person.avatarUrl),
                     icon: Icons.person_outline,
                     cacheWidth: 128,
                   ),

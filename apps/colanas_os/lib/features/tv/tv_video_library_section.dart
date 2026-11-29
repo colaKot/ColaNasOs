@@ -5,6 +5,7 @@ import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 import '../../core/session.dart';
+import '../video/actor_avatar.dart';
 import '../video/series_display.dart';
 import '../video/video_card.dart';
 import 'movie/tv_movie_collection_page.dart';
@@ -1181,10 +1182,12 @@ class _TvActorCard extends StatelessWidget {
     final cover = rawCover is Map
         ? _videoItemOrNull(Map<String, dynamic>.from(rawCover))
         : null;
-    final avatar = '${actor['avatarUrl'] ?? ''}'.trim();
+    final avatarRaw = '${actor['avatarUrl'] ?? ''}'.trim();
+    // 头像走服务端本地缓存出口（相对地址），不再让电视端去公网临时拉
+    final avatar = actorAvatarSrc(avatarRaw);
     final urls = <String?>[
       if (cover != null) videoPosterUrl(cover, size: 480),
-      if (cover == null && avatar.isNotEmpty) avatar,
+      if (cover == null && avatar != null) avatar,
     ];
     final count = actor['count'] ?? actor['items'];
     final name = '${actor['name'] ?? ''}'.trim();
@@ -1206,7 +1209,7 @@ class _TvActorCard extends StatelessWidget {
               cacheWidth: 360,
               headers: cover != null
                   ? videoArtHeaders
-                  : const <String, String>{},
+                  : actorAvatarHeaders(avatarRaw),
               borderRadius: m.px(14),
             ),
           ),

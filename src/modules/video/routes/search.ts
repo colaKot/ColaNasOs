@@ -8,6 +8,7 @@ import { TAG, likePattern, toItem, type VideoItemRow } from '../util';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { KernelApi } from '../../../../kernel/types';
 import type { VideoHelpers } from '../helpers';
+import { actorAvatarUrlOf } from '../actor-avatars';
 
 /**
  * 影视**全局搜索**：一个关键词，跨所有库、所有类型。
@@ -127,9 +128,11 @@ export async function registerVideoSearch(
           key: string;
           name: string;
           thumb_path: string | null;
+          avatar_file: string | null;
+          profile: string | null;
           count: number;
         }>`
-          select a.id as key, a.name, a.thumb_path,
+          select a.id as key, a.name, a.thumb_path, a.avatar_file, a.profile,
                  (select count(*) from jp_actor_items ai
                     join video_items i on i.id = ai.item_id
                    where ai.actor_id = a.id) as count
@@ -153,7 +156,12 @@ export async function registerVideoSearch(
         actors: actorRows.map((r) => ({
           key: r.key,
           name: r.name,
-          avatarUrl: r.thumb_path ?? null,
+          avatarUrl: actorAvatarUrlOf({
+            id: r.key,
+            thumb_path: r.thumb_path,
+            avatar_file: r.avatar_file,
+            profile: r.profile,
+          }),
           count: Number(r.count) || 0,
         })),
       };

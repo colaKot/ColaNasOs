@@ -43986,6 +43986,45 @@
         }
       }
     },
+    "/api/v1/video/actor/avatar": {
+      "get": {
+        "operationId": "videoActorAvatar",
+        "summary": "演员头像（读本地缓存，缺图时即时抓一次并落盘）",
+        "tags": [
+          "video"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "key",
+            "required": false,
+            "description": "演员 key（actorKey）"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "description": "演员名，key 缺省时用它算"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/v1/video/facets": {
       "get": {
         "operationId": "videoFacets",

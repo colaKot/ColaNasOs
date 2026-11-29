@@ -4,6 +4,7 @@ import { filesRoot } from '../../files/fs-root';
 import { Type } from '@sinclair/typebox';
 import { ftsPhrase } from '../../files/fts';
 import { actorKey } from '../jp-actor';
+import { actorAvatarUrlOf } from '../actor-avatars';
 import { secured } from '../../../../kernel/route';
 import { libTypeOf, normalizeLibType } from '../media-type';
 import { missingEpisodes } from '../series';
@@ -1817,10 +1818,11 @@ export async function registerVideoItems(app: FastifyInstance, k: KernelApi, h: 
             id: string;
             name: string;
             thumb_path: string | null;
+            avatar_file: string | null;
             profile: string | null;
             n: number;
           }>`
-            select a.id, a.name, a.thumb_path, a.profile,
+            select a.id, a.name, a.thumb_path, a.avatar_file, a.profile,
                    (select count(*) from jp_actor_items ai
                      where ai.actor_id = a.id) as n
               from jp_actors a
@@ -1830,6 +1832,14 @@ export async function registerVideoItems(app: FastifyInstance, k: KernelApi, h: 
              )})
           `.execute(k.db)
         ).rows;
+
+        // 这批演员里有还没落盘的 → 后台排一趟头像缓存（队列空闲才入队，
+        // 反复打开详情页不会堆任务）。用户下一次打开这几个人就是本地命中。
+        if (rows.some((r) => !String(r.avatar_file ?? '').trim())) {
+          void k.tasks
+            .enqueueIfIdle('video.actor.avatarCache', { limit: 600 }, { maxAttempts: 1 })
+            .catch(() => null);
+        }
 
         const byKey = new Map(rows.map((r) => [r.id, r]));
         return {
@@ -1851,7 +1861,15 @@ export async function registerVideoItems(app: FastifyInstance, k: KernelApi, h: 
             return {
               name,
               key,
-              avatarUrl: String(row?.thumb_path || profile.avatarUrl || ''),
+              // 头像是本地缓存出口（缺图时该接口会即时抓一次），不再把
+              // 第三方 CDN 地址丢给客户端 —— 内网里那样每张都要等 2~4s
+              avatarUrl:
+                actorAvatarUrlOf({
+                  id: key,
+                  thumb_path: row?.thumb_path,
+                  avatar_file: row?.avatar_file,
+                  profile: row?.profile ?? null,
+                }) ?? '',
               heightCm: num(profile.heightCm),
               birthday: String(profile.birthday ?? ''),
               birthplace: String(profile.birthplace ?? ''),

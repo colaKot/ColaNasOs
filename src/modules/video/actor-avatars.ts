@@ -1,0 +1,325 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { sql } from 'kysely';
+import { proxyFetch } from '../../../kernel/proxy-fetch';
+import type { KernelApi } from '../../../kernel/types';
+
+/**
+ * 演员头像本地缓存。
+ *
+ * 头像的**来源**一直是 NFO 里 `<actor><thumb>` 的第三方地址
+ * （`c0.jdbstatic.com` / `javbus.com` 之类），客户端以前拿到的就是这个外网
+ * URL，于是每张头像都要临时去公网取一次：内网 NAS 一屏 10 个演员就是 10 个
+ * 2~4s 的慢请求，断网 / 被墙时直接空白 —— 表现就是「演员头像都没有」。
+ *
+ * 现在改成**服务端落一份到本地**（`<dataDir>/actor-avatars/<hash>.jpg`），
+ * 对外只暴露本机地址 `/api/v1/video/actor/avatar?key=`。客户端从此只跟自己
+ * 的 NAS 通信，第二次打开是磁盘命中（几十毫秒），断网也能看。
+ *
+ * 下载走 `proxyFetch`：设置页配了代理就用代理，没配就直连（这两个源通常
+ * 直连也能通，只是慢）。
+ */
+
+/** 本地缓存子目录（与 `video-art` / `thumbs` 同级） */
+const SUBDIR = 'actor-avatars';
+
+/** 单张头像上限：头像原图一般 5~80 KB，6 MB 是「明显不是头像」的红线 */
+const MAX_BYTES = 6 * 1024 * 1024;
+/** 下载超时 */
+const FETCH_TIMEOUT_MS = 15_000;
+/** 抓失败后的冷却：这段时间内不再为同一个演员打网络请求 */
+const RETRY_AFTER_MS = 30 * 60 * 1000;
+/** 即时出口愿意等多久（再久就不如先给占位图，让后台任务慢慢补） */
+const INLINE_TIMEOUT_MS = 6_000;
+
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+
+export interface ActorAvatarRow {
+  id: string;
+  name: string;
+  thumb_path: string | null;
+  avatar_file: string | null;
+  avatar_src: string | null;
+  avatar_at: number | null;
+  avatar_err: number | null;
+  profile: string | null;
+}
+
+export function avatarDirOf(k: KernelApi): string {
+  return path.join(k.paths.dataDir, SUBDIR);
+}
+
+function nowSec(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+function extOf(url: string, contentType: string): string {
+  const m = /\.(jpe?g|png|webp|gif|avif)(?:$|[?#])/i.exec(url);
+  if (m) {
+    const e = m[1].toLowerCase();
+    return e === 'jpeg' ? '.jpg' : `.${e}`;
+  }
+  if (/png/i.test(contentType)) return '.png';
+  if (/webp/i.test(contentType)) return '.webp';
+  if (/gif/i.test(contentType)) return '.gif';
+  if (/avif/i.test(contentType)) return '.avif';
+  return '.jpg';
+}
+
+/**
+ * 缓存文件名 = `sha1(key|url)`。
+ *
+ * 带上 URL 是刻意的：NFO 重新刮削换了头像地址时文件名跟着变，新图不会
+ * 被旧文件顶掉（`localAvatarFile` 只认 `avatar_file` 里记的那个）。
+ */
+function fileNameOf(key: string, url: string, contentType = ''): string {
+  const hash = crypto.createHash('sha1').update(`${key}|${url}`).digest('hex').slice(0, 20);
+  return `${hash}${extOf(url, contentType)}`;
+}
+
+function avatarPathOf(k: KernelApi, file: string): string {
+  // 只允许纯文件名：avatar_file 来自我们自己写的库，但别给路径穿越留口子
+  return path.join(avatarDirOf(k), path.basename(file));
+}
+
+/** 本地已缓存的文件（存在且非空），否则 null */
+export function localAvatarPath(k: KernelApi, row: ActorAvatarRow | null | undefined): string | null {
+  const file = String(row?.avatar_file ?? '').trim();
+  if (!file) return null;
+  const abs = avatarPathOf(k, file);
+  try {
+    const st = fs.statSync(abs);
+    if (!st.isFile() || st.size === 0) return null;
+    return abs;
+  } catch {
+    return null;
+  }
+}
+
+/** 这个演员是否已经有可用的本地头像 */
+function hasLocal(k: KernelApi, row: ActorAvatarRow): boolean {
+  return localAvatarPath(k, row) !== null;
+}
+
+/**
+ * 对外地址：**只有确实有可能出图**时才给（本地已有，或库里有源地址）。
+ * 都没有就返回 null —— 客户端画占位图标，不做一次必然 404 的请求。
+ */
+export function actorAvatarUrlOf(row: {
+  id: string;
+  thumb_path?: string | null;
+  avatar_file?: string | null;
+  profile?: string | null;
+}): string | null {
+  const file = String(row.avatar_file ?? '').trim();
+  const thumb = String(row.thumb_path ?? '').trim();
+  if (!file && !thumb) {
+    // 档案里也可能带一张（JavDB 搜人拿到的），有就还能救一次
+    const fromProfile = profileAvatar(row.profile);
+    if (!fromProfile) return null;
+  }
+  return `/api/v1/video/actor/avatar?key=${encodeURIComponent(row.id)}`;
+}
+
+/** 从 `jp_actors.profile` JSON 里取头像地址（历史数据里有的只有这一份） */
+export function profileAvatar(profile: string | null | undefined): string {
+  const raw = String(profile ?? '').trim();
+  if (!raw) return '';
+  try {
+    const j = JSON.parse(raw) as Record<string, unknown>;
+    return String(j.avatarUrl ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function sourceUrlOf(row: ActorAvatarRow): string {
+  const thumb = String(row.thumb_path ?? '').trim();
+  if (/^https?:\/\//i.test(thumb)) return thumb;
+  const fromProfile = profileAvatar(row.profile);
+  return /^https?:\/\//i.test(fromProfile) ? fromProfile : '';
+}
+
+/** 同一演员同时被多个请求要 → 只下载一次 */
+const inflight = new Map<string, Promise<string | null>>();
+
+async function loadRow(k: KernelApi, key: string): Promise<ActorAvatarRow | null> {
+  const res = await sql<ActorAvatarRow>`
+    select id, name, thumb_path, avatar_file, avatar_src, avatar_at, avatar_err, profile
+      from jp_actors
+     where id = ${key}
+  `.execute(k.db);
+  return res.rows[0] ?? null;
+}
+
+/**
+ * 确保本地有这位演员的头像，返回本地绝对路径（拿不到返回 null）。
+ *
+ * 命中磁盘直接返回；否则下载一次。失败的演员记 `avatar_err`，30 分钟内
+ * 不再重复抓（详情页每次打开都会问一次，不记冷却就是每次都白等超时）。
+ */
+export async function ensureActorAvatar(
+  k: KernelApi,
+  key: string,
+  opts: { timeoutMs?: number; force?: boolean } = {},
+): Promise<string | null> {
+  const id = String(key ?? '').trim();
+  if (!id) return null;
+
+  const row = await loadRow(k, id);
+  if (!row) return null;
+
+  const local = localAvatarPath(k, row);
+  if (local && !opts.force) return local;
+
+  const url = sourceUrlOf(row);
+  if (!url) return null;
+
+  if (!opts.force) {
+    const errAt = Number(row.avatar_err ?? 0) * 1000;
+    if (errAt > 0 && Date.now() - errAt < RETRY_AFTER_MS) return null;
+  }
+
+  // 换了地址（重新刮削）时旧文件不算数：文件名里带 URL hash，直接走新下载
+  const want = fileNameOf(id, url);
+  const existing = String(row.avatar_file ?? '').trim();
+  if (existing && existing !== want && localAvatarPath(k, row) === null) {
+    // 老文件丢了：忽略，下面重新下载
+  }
+
+  const pending = inflight.get(id);
+  if (pending) return pending;
+
+  const task = (async (): Promise<string | null> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? FETCH_TIMEOUT_MS);
+    try {
+      const res = await proxyFetch(url, {
+        signal: controller.signal,
+        // javbus 之类站点有防盗链，缺 referer 直接 403
+        headers: {
+          'user-agent': UA,
+          accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+          referer: (() => {
+            try {
+              return new URL(url).origin + '/';
+            } catch {
+              return '';
+            }
+          })(),
+        },
+      });
+      if (!res.ok) throw new Error(`http ${res.status}`);
+      const ct = String(res.headers.get('content-type') ?? '');
+      if (ct && !/^image\//i.test(ct)) throw new Error(`not image: ${ct}`);
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length === 0) throw new Error('empty');
+      if (buf.length > MAX_BYTES) throw new Error('too large');
+
+      const dir = avatarDirOf(k);
+      await fsp.mkdir(dir, { recursive: true });
+      const name = fileNameOf(id, url, ct);
+      const dest = path.join(dir, name);
+      const tmp = `${dest}.${crypto.randomUUID().slice(0, 8)}.part`;
+      await fsp.writeFile(tmp, buf);
+      await fsp.rename(tmp, dest);
+      await sql`
+        update jp_actors
+           set avatar_file = ${name}, avatar_src = ${url}, avatar_at = ${nowSec()}, avatar_err = null
+         where id = ${id}
+      `.execute(k.db);
+      return dest;
+    } catch (err) {
+      // 记冷却，别让详情页每次都等满超时
+      await sql`update jp_actors set avatar_err = ${nowSec()} where id = ${id}`
+        .execute(k.db)
+        .catch(() => undefined);
+      k.log.debug({ key: id, err: String((err as Error)?.message || err) }, 'actor avatar fetch failed');
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  })().finally(() => inflight.delete(id));
+
+  inflight.set(id, task);
+  return task;
+}
+
+export interface AvatarCacheResult {
+  /** 需要下载的演员数 */
+  total: number;
+  /** 本次成功落盘 */
+  saved: number;
+  /** 失败（含冷却期内跳过） */
+  failed: number;
+  /** 本来就有 */
+  cached: number;
+}
+
+/**
+ * 批量把「有源地址但还没落盘」的演员头像抓下来。
+ *
+ * 走后台任务：522 张、并发 4，实测每张 0.3~3s，几分钟跑完。跑完之后客户端
+ * 打开任何页面都是磁盘命中，不再有「临时加载」。
+ */
+export async function cacheActorAvatars(
+  k: KernelApi,
+  opts: {
+    limit?: number;
+    concurrency?: number;
+    onProgress?: (done: number, total: number) => void;
+  } = {},
+): Promise<AvatarCacheResult> {
+  const limit = Math.max(1, Math.min(Number(opts.limit) || 5000, 200000));
+  const concurrency = Math.max(1, Math.min(Number(opts.concurrency) || 4, 8));
+
+  const rows = (
+    await sql<ActorAvatarRow>`
+      select id, name, thumb_path, avatar_file, avatar_src, avatar_at, avatar_err, profile
+        from jp_actors
+       where coalesce(thumb_path, '') <> ''
+          or coalesce(profile, '') like '%avatarUrl%'
+       order by coalesce(avatar_at, 0) asc, updated_at desc
+       limit ${limit}
+    `.execute(k.db)
+  ).rows;
+
+  const todo: ActorAvatarRow[] = [];
+  let cached = 0;
+  for (const row of rows) {
+    if (hasLocal(k, row)) {
+      cached += 1;
+      continue;
+    }
+    const errAt = Number(row.avatar_err ?? 0) * 1000;
+    // 冷却期内跳过：上次刚失败，立刻重试只会再失败一次
+    if (errAt > 0 && Date.now() - errAt < RETRY_AFTER_MS) continue;
+    if (!sourceUrlOf(row)) continue;
+    todo.push(row);
+  }
+
+  let done = 0;
+  let saved = 0;
+  let failed = 0;
+  const total = todo.length;
+  opts.onProgress?.(0, total);
+
+  let cursor = 0;
+  const worker = async () => {
+    for (;;) {
+      const i = cursor++;
+      if (i >= total) return;
+      const row = todo[i];
+      const got = await ensureActorAvatar(k, row.id, { timeoutMs: FETCH_TIMEOUT_MS });
+      if (got) saved += 1;
+      else failed += 1;
+      done += 1;
+      if (done % 5 === 0 || done === total) opts.onProgress?.(done, total);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, total || 1) }, worker));
+  return { total, saved, failed, cached };
+}

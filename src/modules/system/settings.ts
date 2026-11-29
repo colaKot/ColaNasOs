@@ -234,7 +234,11 @@ function sizeOfDir(dir: string): { bytes: number; files: number } {
 }
 
 function cacheDirs(k: KernelApi): string[] {
-  return ['thumbs', 'covers', 'book-pdf'].map((d) => path.join(k.paths.dataDir, d));
+  // actor-avatars：演员头像本地缓存（10MB 量级）。清掉不影响数据，
+  // 下次打开演员页会按 `jp_actors.avatar_file` 缺失自动重新抓。
+  return ['thumbs', 'covers', 'book-pdf', 'actor-avatars'].map((d) =>
+    path.join(k.paths.dataDir, d),
+  );
 }
 
 /** pino 数字等级 → 可读等级 */

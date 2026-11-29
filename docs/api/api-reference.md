@@ -1,7 +1,7 @@
 # API 参考
 
 > 由 `tool/gen-api-doc.js` 从 `contracts/openapi.json` 生成，**请勿手改**；改契约后执行 `npm run api:doc`。
-> 当前：**454 个路径 / 485 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
+> 当前：**455 个路径 / 486 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
 
 ## 域索引
 
@@ -23,7 +23,7 @@
 - **系统监控**（`system`）· 29 个操作 · [跳转](#system)
 - **tasks**（`tasks`）· 5 个操作 · [跳转](#tasks)
 - **transfer**（`transfer`）· 8 个操作 · [跳转](#transfer)
-- **影视**（`video`）· 78 个操作 · [跳转](#video)
+- **影视**（`video`）· 79 个操作 · [跳转](#video)
 
 ## accounts
 
@@ -2847,6 +2847,13 @@ HTTPS 证书状态（用户上传证书方案） · `systemTlsInfo`
 ## video
 
 ### 影视
+
+#### `GET /api/v1/video/actor/avatar`
+
+演员头像（读本地缓存，缺图时即时抓一次并落盘） · `videoActorAvatar`
+
+- 参数：`key` · 查询 · string · 可选<br>`name` · 查询 · string · 可选
+- 响应：200 -
 
 #### `POST /api/v1/video/actor/avatars`
 

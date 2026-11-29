@@ -245,6 +245,8 @@ export const MIGRATION_ORDER: readonly string[] = Object.freeze([
   '192_blog_local_progress',
   // 全局搜索：演员表按名字查（影片侧用已有的 video_items_fts）
   '193_video_search_idx',
+  // 演员头像本地化：jp_actors 记本地文件名 / 来源 / 上次失败时间
+  '194_video_actor_avatar',
 ]);
 
 export interface OrderCheck {

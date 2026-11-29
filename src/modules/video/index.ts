@@ -62,6 +62,8 @@ import { registerVideoImageFolders } from './routes/image-folders';
 import { registerVideoSmartAlbums } from './routes/smart-albums';
 import { registerVideoScrape } from './routes/scrape';
 import { registerVideoSearch } from './routes/search';
+import { registerVideoActorAvatar } from './routes/actor-avatar';
+import { cacheActorAvatars } from './actor-avatars';
 import { computeScrapeStats, saveScrapeStats } from './scrape-stats';
 import { registerVideoSettings, hlsRoot, transcodeConf } from './routes/settings';
 import { scrapeItem } from './scrape';
@@ -291,6 +293,19 @@ export const video: ServerModule = {
       });
       k.log.info({ scanned: r.scanned, updated: r.updated }, 'video.actor.thumbs');
       return r.updated;
+    });
+    // 演员头像本地化：把 NFO / 档案里的第三方头像地址抓回本地目录，
+    // 之后客户端只读本机（`/video/actor/avatar`）。首次全量约 500 张、
+    // 并发 4，几分钟跑完；跑过之后再进任务会因为没有缺口秒退。
+    k.tasks.register('video.actor.avatarCache', async (payload, ctx) => {
+      const p = payload as { limit?: number } | null;
+      const r = await cacheActorAvatars(k, {
+        limit: p?.limit,
+        onProgress: (done, total) =>
+          void ctx.progress(total > 0 ? Math.round((done / total) * 100) : 100, done, total),
+      });
+      k.log.info(r, 'video.actor.avatarCache');
+      return r.saved;
     });
     // 演员档案（身高 / 三围 / 生日 / 出身地）：来自日文维基，需要联网。
     // 头像不走这里（本地 NFO 就有），所以 withJavdb=false —— JavDB 不可达时
@@ -554,6 +569,7 @@ export const video: ServerModule = {
     await registerVideoLibrary(app, k, h);
     await registerVideoItems(app, k, h);
     await registerVideoSearch(app, k, h);
+    await registerVideoActorAvatar(app, k, h);
     await registerVideoSeriesDisplay(app, k);
     await registerVideoFacets(app, k, h);
     await registerVideoPlayback(app, k, h);
@@ -565,6 +581,17 @@ export const video: ServerModule = {
     await registerVideoSmartAlbums(app, k, h);
     await registerVideoScrape(app, k, h);
     await registerVideoSettings(app, k);
+    // 演员头像本地化：升级后首次启动在后台补一趟（把第三方 CDN 的头像抓进
+    // <dataDir>/actor-avatars）。没缺口时任务里是一次 SQL 秒退，重复启动无成本。
+    // 延时 8s 让扫描 / 索引这类真正的启动任务先跑，别抢带宽。
+    if (k.background.enabled) {
+      const timer = setTimeout(() => {
+        void k.tasks
+          .enqueueIfIdle('video.actor.avatarCache', {}, { maxAttempts: 1 })
+          .catch(() => null);
+      }, 8000);
+      timer.unref?.();
+    }
     // 老数据的 search_pinyin 是空的（或只按文件名算过）：后台补齐，不阻塞启动。
     // nfo 里的中文名必须算进键里 —— 文件名多半是英文，光按 title 算出来的键
     // 拼音搜不到「奥德赛」这种中文名。判定条件写成「键里没有这个名字」而不是

@@ -2052,6 +2052,11 @@ export class ColanasClient {
     return this.request('POST', '/api/v1/accounts/users/update', params, 'body');
   }
 
+  /** 演员头像（读本地缓存，缺图时即时抓一次并落盘） */
+  async videoActorAvatar(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/video/actor/avatar', params, 'query');
+  }
+
   /** 按演员名批量取头像与档案（详情页演职人员区用） */
   async videoActorAvatars(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/video/actor/avatars', params, 'body');

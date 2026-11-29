@@ -3253,6 +3253,16 @@ class ApiClient {
     return VideoSearchResponse.fromJson(_asMap(_decode(res)));
   }
 
+  /// 演员头像（读本地缓存，缺图时即时抓一次并落盘）
+  Future<Map<String, dynamic>> videoActorAvatar({String? key, String? name}) async {
+    final query = <String, String>{
+      if (key != null) 'key': key,
+      if (name != null) 'name': name,
+    };
+    final res = await transport.send('GET', _uri('/api/v1/video/actor/avatar', query), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
   /// 筛选面板选项：来源 / 标签 / 分辨率计数 + NFO 题材前 30（排除单体作品）
   Future<VideoFacetsResponse> videoFacets({String? libraryId}) async {
     final query = <String, String>{

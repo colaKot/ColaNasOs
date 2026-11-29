@@ -972,4 +972,27 @@ export const VIDEO_MIGRATIONS: Migration[] = [
         `.execute(db);
       },
     },
+    {
+      // 演员头像本地化：`thumb_path` 一直是第三方 URL，客户端每次都去公网取，
+      // 内网 NAS 上慢到看不见。这里记一份「已落盘的本地文件 + 来源地址 + 上次
+      // 失败时间」，出口改成读本地（见 actor-avatars.ts）。
+      id: '194_video_actor_avatar',
+      async up(db) {
+        const cols = (
+          await sql<{ name: string }>`pragma table_info('jp_actors')`.execute(db)
+        ).rows.map((r) => r.name);
+        if (!cols.includes('avatar_file')) {
+          await sql.raw('alter table jp_actors add column avatar_file text').execute(db);
+        }
+        if (!cols.includes('avatar_src')) {
+          await sql.raw('alter table jp_actors add column avatar_src text').execute(db);
+        }
+        if (!cols.includes('avatar_at')) {
+          await sql.raw('alter table jp_actors add column avatar_at integer').execute(db);
+        }
+        if (!cols.includes('avatar_err')) {
+          await sql.raw('alter table jp_actors add column avatar_err integer').execute(db);
+        }
+      },
+    },
 ];

@@ -12,6 +12,7 @@ import '../../core/session.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_poll.dart';
 import 'detail/video_detail_router.dart';
+import 'actor_avatar.dart';
 import 'video_card.dart';
 import 'video_item_actions.dart';
 import 'video_jp_filters.dart';
@@ -1134,11 +1135,13 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
                 fit: StackFit.expand,
                 children: [
                   NasCoverImage(
-                    url: url,
+                    url: actorAvatarSrc(url),
                     fit: _showFanart ? BoxFit.contain : BoxFit.cover,
-                    // 头像走远程 CDN（jdbstatic 等），带 Authorization 会触发 CORS 预检
-                    // 直接被浏览器挡掉；只有本服务的海报接口才需要认证头。
-                    headers: cover != null ? videoArtHeaders : const {},
+                    // 封面走本服务的海报接口、头像走本服务的头像缓存出口，
+                    // 两种都要登录头；第三方地址（老数据）不带，避免 CORS 预检
+                    headers: cover != null
+                        ? videoArtHeaders
+                        : actorAvatarHeaders(url),
                     icon: Icons.person_outline,
                     cacheWidth: (width * 2).round(),
                   ),
@@ -1552,7 +1555,8 @@ class _ActorHeader extends StatelessWidget {
               width: 64,
               height: 64,
               child: NasCoverImage(
-                url: avatar.isEmpty ? null : avatar,
+                url: actorAvatarSrc(avatar),
+                headers: actorAvatarHeaders(avatar),
                 icon: Icons.person,
                 cacheWidth: 160,
               ),
