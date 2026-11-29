@@ -15357,6 +15357,118 @@
           }
         }
       },
+      "VideoSearchQuery": {
+        "type": "object",
+        "required": [
+          "q"
+        ],
+        "properties": {
+          "q": {
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "关键词：片名 / 原名 / 番号 / 文件名 / 剧名 / 演员名",
+            "type": "string"
+          },
+          "limit": {
+            "minimum": 1,
+            "maximum": 50,
+            "default": 12,
+            "description": "每组最多返回几条",
+            "type": "integer"
+          }
+        }
+      },
+      "VideoSearchSeriesHit": {
+        "type": "object",
+        "required": [
+          "name",
+          "libraryId",
+          "episodes",
+          "coverId",
+          "posterId"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "episodes": {
+            "description": "本剧在索引里的集数",
+            "type": "integer"
+          },
+          "coverId": {
+            "type": "string",
+            "nullable": true
+          },
+          "posterId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "VideoSearchActorHit": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "avatarUrl",
+          "count"
+        ],
+        "properties": {
+          "key": {
+            "description": "归一化后的演员键（jp_actor/works 用）",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "avatarUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "count": {
+            "description": "名下作品数",
+            "type": "integer"
+          }
+        }
+      },
+      "VideoSearchResponse": {
+        "type": "object",
+        "required": [
+          "query",
+          "items",
+          "series",
+          "actors"
+        ],
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "items": {
+            "description": "命中的影片（片名 / 原名 / 番号 / 文件名 / 演员）",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VideoItem"
+            }
+          },
+          "series": {
+            "description": "命中的剧名",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VideoSearchSeriesHit"
+            }
+          },
+          "actors": {
+            "description": "命中的演员",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VideoSearchActorHit"
+            }
+          }
+        }
+      },
       "OfflineSpec": {
         "type": "object",
         "required": [
@@ -43816,6 +43928,57 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/video/search": {
+      "get": {
+        "operationId": "videoSearch",
+        "summary": "全局搜索（片名 / 剧名 / 演员 / 文件名，跨所有库）",
+        "tags": [
+          "video"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "minLength": 1,
+              "maxLength": 100,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "description": "关键词：片名 / 原名 / 番号 / 文件名 / 剧名 / 演员名"
+          },
+          {
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 12,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "description": "每组最多返回几条"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoSearchResponse"
                 }
               }
             }

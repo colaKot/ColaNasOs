@@ -12,6 +12,7 @@ import 'video_collection_picker.dart';
 import 'video_series_actions.dart';
 import 'video_series_detail_page.dart';
 import 'video_series_widgets.dart';
+import 'video_search_page.dart' show VideoSearchBar;
 
 /// 电视剧库的列表：**一部剧一张卡**。
 ///
@@ -37,15 +38,12 @@ class _VideoSeriesGridPageState extends State<VideoSeriesGridPage> {
   static const _pageSize = 24;
 
   final _scroll = ScrollController();
-  final _searchCtrl = TextEditingController();
-  Timer? _debounce;
 
   List<VideoSeriesItem> _items = const [];
   String? _nextCursor;
   bool _loading = true;
   bool _loadingMore = false;
   String? _error;
-  String _q = '';
   double _scale = 1.0;
 
   /// 排序 / 筛选（全部走服务端：剧是聚合出来的，客户端排序会把分页搞乱）
@@ -81,8 +79,6 @@ class _VideoSeriesGridPageState extends State<VideoSeriesGridPage> {
     _selection
       ..removeListener(_onSelectionChanged)
       ..dispose();
-    _debounce?.cancel();
-    _searchCtrl.dispose();
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
     super.dispose();
@@ -112,7 +108,6 @@ class _VideoSeriesGridPageState extends State<VideoSeriesGridPage> {
     try {
       final res = await ApiSession.instance.client.videoSeriesList(
         libraryId: widget.libraryId,
-        q: _q.isEmpty ? null : _q,
         cursor: more ? _nextCursor : null,
         limit: _pageSize,
         sortBy: _sortBy,
@@ -134,15 +129,6 @@ class _VideoSeriesGridPageState extends State<VideoSeriesGridPage> {
         _loadingMore = false;
       });
     }
-  }
-
-  void _onSearchChanged(String v) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 320), () {
-      if (!mounted) return;
-      setState(() => _q = v.trim());
-      _load();
-    });
   }
 
   @override
@@ -200,30 +186,8 @@ class _VideoSeriesGridPageState extends State<VideoSeriesGridPage> {
           final compact = constraints.maxWidth < 520;
           return Row(
             children: [
-              Expanded(
-                child: SizedBox(
-                  height: 36,
-                  child: TextField(
-                    controller: _searchCtrl,
-                    decoration: InputDecoration(
-                      hintText: tr('video.list.searchHint'),
-                      isDense: true,
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      suffixIcon: _q.isEmpty
-                          ? null
-                          : IconButton(
-                              icon: const Icon(Icons.clear, size: 16),
-                              onPressed: () {
-                                _searchCtrl.clear();
-                                setState(() => _q = '');
-                                _load();
-                              },
-                            ),
-                    ),
-                    onChanged: _onSearchChanged,
-                  ),
-                ),
-              ),
+              // 与影片列表同一个搜索入口：点进去搜所有库（片名 / 剧名 / 演员）
+              const Expanded(child: VideoSearchBar()),
               const SizedBox(width: NasTokens.spaceSm),
               if (!compact) ...[
                 _iconBtn(

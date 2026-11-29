@@ -243,6 +243,8 @@ export const MIGRATION_ORDER: readonly string[] = Object.freeze([
   '191_blog_local',
   // 本地博客播放进度 / 已听标记（按用户 + 绝对路径）
   '192_blog_local_progress',
+  // 全局搜索：演员表按名字查（影片侧用已有的 video_items_fts）
+  '193_video_search_idx',
 ]);
 
 export interface OrderCheck {

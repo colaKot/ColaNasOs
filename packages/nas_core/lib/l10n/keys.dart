@@ -2919,6 +2919,16 @@ class I18nKeys {
   static const videoListPosterSize = 'video.list.posterSize';
   static const videoListReset = 'video.list.reset';
   static const videoListSearchHint = 'video.list.searchHint';
+  static const videoSearchTitle = 'video.search.title';
+  static const videoSearchGlobalHint = 'video.search.globalHint';
+  static const videoSearchTip = 'video.search.tip';
+  static const videoSearchEmpty = 'video.search.empty';
+  static const videoSearchFailed = 'video.search.failed';
+  static const videoSearchSectionMovies = 'video.search.sectionMovies';
+  static const videoSearchSectionSeries = 'video.search.sectionSeries';
+  static const videoSearchSectionActors = 'video.search.sectionActors';
+  static const videoSearchSeriesEpisodes = 'video.search.seriesEpisodes';
+  static const videoSearchActorWorks = 'video.search.actorWorks';
   static const videoListSelected = 'video.list.selected';
   static const videoListShowFanart = 'video.list.showFanart';
   static const videoListShowPoster = 'video.list.showPoster';
@@ -3283,4 +3293,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3231;
+const int i18nKeyCount = 3241;

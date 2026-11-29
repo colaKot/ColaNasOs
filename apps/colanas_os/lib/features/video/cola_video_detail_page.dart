@@ -1359,7 +1359,13 @@ class VideoDetailPageState extends State<VideoDetailPage> {
   /// 普通库进「某人的作品」列表。
   void _openPerson(VideoPerson person) {
     if (VideoDetailRouter.instance.isJpLibrary(_item.libraryId)) {
-      openVideoJpActor(context, name: person.name, libraryId: _item.libraryId);
+      openVideoJpActor(
+        context,
+        name: person.name,
+        libraryId: _item.libraryId,
+        // 头像已经从 `/video/actor/avatars` 批量拿到了，带过去就不用等档案接口
+        avatarUrl: person.avatarUrl,
+      );
       return;
     }
     openVideoListByPerson(

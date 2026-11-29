@@ -1302,9 +1302,62 @@ export const SmartAlbumItemsQuery = Type.Object(
   { $id: 'VideoSmartAlbumItemsQuery' },
 );
 
-/** 删除重复视频（移入回收站 + 清索引） */
-export const DeleteItemsBody = Type.Object(
+/** 全局搜索：关键词命中影片 / 剧名 / 演员，跨所有库 */
+export const SearchQuery = Type.Object(
   {
+    q: Type.String({
+      minLength: 1,
+      maxLength: 100,
+      description: '关键词：片名 / 原名 / 番号 / 文件名 / 剧名 / 演员名',
+    }),
+    limit: Type.Optional(
+      Type.Integer({
+        minimum: 1,
+        maximum: 50,
+        default: 12,
+        description: '每组最多返回几条',
+      }),
+    ),
+  },
+  { $id: 'VideoSearchQuery' },
+);
+
+/** 命中的剧（一部剧一条，按剧名聚合） */
+export const SearchSeriesHit = Type.Object(
+  {
+    name: Type.String(),
+    libraryId: Type.String(),
+    episodes: Type.Integer({ description: '本剧在索引里的集数' }),
+    coverId: NullableString,
+    posterId: NullableString,
+  },
+  { $id: 'VideoSearchSeriesHit' },
+);
+
+/** 命中的演员（日本库有独立演员表，带头像与作品数） */
+export const SearchActorHit = Type.Object(
+  {
+    key: Type.String({ description: '归一化后的演员键（jp_actor/works 用）' }),
+    name: Type.String(),
+    avatarUrl: NullableString,
+    count: Type.Integer({ description: '名下作品数' }),
+  },
+  { $id: 'VideoSearchActorHit' },
+);
+
+export const SearchResponse = Type.Object(
+  {
+    query: Type.String(),
+    items: Type.Array(Type.Ref(Item), { description: '命中的影片（片名 / 原名 / 番号 / 文件名 / 演员）' }),
+    series: Type.Array(Type.Ref(SearchSeriesHit), { description: '命中的剧名' }),
+    actors: Type.Array(Type.Ref(SearchActorHit), { description: '命中的演员' }),
+  },
+  { $id: 'VideoSearchResponse' },
+);
+
+/** 删除重复视频（移入回收站 + 清索引） */
+export const DeleteItemsBody = Type.Object({
+
     ids: Type.Array(Type.String({ minLength: 1 }), {
       minItems: 1,
       maxItems: 500,
@@ -1440,4 +1493,9 @@ export const VIDEO_SCHEMAS = [
   HomeSource,
   HomeLibraryRow,
   HomeResponse,
+  // 全局搜索
+  SearchQuery,
+  SearchSeriesHit,
+  SearchActorHit,
+  SearchResponse,
 ];

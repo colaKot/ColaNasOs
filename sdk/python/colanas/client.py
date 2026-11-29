@@ -1867,6 +1867,10 @@ class ColanasClient:
         """刮削单条（番号优先，失败回退 TMDB）"""
         return self._request("POST", "/api/v1/video/scrape/start", params, "body")
 
+    def video_search(self, **params):
+        """全局搜索（片名 / 剧名 / 演员 / 文件名，跨所有库）"""
+        return self._request("GET", "/api/v1/video/search", params, "query")
+
     def video_series_favorites(self, **params):
         """我收藏的剧集（按最近收藏倒序）"""
         return self._request("GET", "/api/v1/video/series/favorites", params, "query")

@@ -61,6 +61,7 @@ import { registerVideoDuplicates, deleteVideoItems } from './routes/duplicates';
 import { registerVideoImageFolders } from './routes/image-folders';
 import { registerVideoSmartAlbums } from './routes/smart-albums';
 import { registerVideoScrape } from './routes/scrape';
+import { registerVideoSearch } from './routes/search';
 import { computeScrapeStats, saveScrapeStats } from './scrape-stats';
 import { registerVideoSettings, hlsRoot, transcodeConf } from './routes/settings';
 import { scrapeItem } from './scrape';
@@ -552,6 +553,7 @@ export const video: ServerModule = {
     const h = makeVideoHelpers(k, libWatch);
     await registerVideoLibrary(app, k, h);
     await registerVideoItems(app, k, h);
+    await registerVideoSearch(app, k, h);
     await registerVideoSeriesDisplay(app, k);
     await registerVideoFacets(app, k, h);
     await registerVideoPlayback(app, k, h);

@@ -17,11 +17,12 @@ import 'video_jp_filters.dart';
 import 'offline/offline_entry.dart';
 import 'video_region_labels.dart';
 import 'video_scrape_dialogs.dart';
+import 'video_search_page.dart' show VideoSearchBar;
 
 /// 影片列表（一个影库 / 全部库 / 某个人 / 某个类型）。
 ///
 /// 列表页的能力面：
-///   顶栏：搜索（防抖）/ 排序 / 筛选 / 海报大小 / 竖版↔横版 / 刷新
+///   顶栏：搜索（统一全局搜索入口）/ 排序 / 筛选 / 海报大小 / 竖版↔横版 / 刷新
 ///   网格：列宽由「海报大小 × 屏宽」算，格子比例按 2:3 或 3:2 **反算**（不在固定比例里裁图）
 ///   卡片：评分 / 番号 / 已看 / 收藏 / 画质徽章 / 进度 / 更多菜单
 ///   多选：全选 / 标记已看 / 退出
@@ -73,8 +74,6 @@ class _VideoListViewState extends State<VideoListView> {
   static const _pageSize = 24;
 
   final _scroll = ScrollController();
-  final _searchCtrl = TextEditingController();
-  Timer? _debounce;
 
   List<VideoItem> _items = const [];
   String? _nextCursor;
@@ -82,7 +81,6 @@ class _VideoListViewState extends State<VideoListView> {
   bool _loadingMore = false;
   bool _filling = false;
   String? _error;
-  String _q = '';
   int _total = 0;
   int _scraped = 0;
 
@@ -158,8 +156,6 @@ class _VideoListViewState extends State<VideoListView> {
     _selection
       ..removeListener(_onSelectionChanged)
       ..dispose();
-    _debounce?.cancel();
-    _searchCtrl.dispose();
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
     super.dispose();
@@ -215,7 +211,6 @@ class _VideoListViewState extends State<VideoListView> {
       final c = ApiSession.instance.client;
       final page = await c.videoList(
         libraryId: widget.libraryId,
-        q: _q.isEmpty ? null : _q,
         sortBy: _sortBy,
         sortOrder: _sortOrder,
         years: _years.isEmpty ? null : _years.join(','),
@@ -286,15 +281,6 @@ class _VideoListViewState extends State<VideoListView> {
     } catch (_) {
       // 没有进度是常态
     }
-  }
-
-  void _onSearchChanged(String v) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 320), () {
-      if (!mounted) return;
-      setState(() => _q = v.trim());
-      _load();
-    });
   }
 
   Future<void> _toggleWatched(List<String> ids, bool watched) async {
@@ -393,30 +379,9 @@ class _VideoListViewState extends State<VideoListView> {
               _sourceId.isNotEmpty;
           return Row(
             children: [
-              Expanded(
-                child: SizedBox(
-                  height: 36,
-                  child: TextField(
-                    controller: _searchCtrl,
-                    decoration: InputDecoration(
-                      hintText: tr('video.list.searchHint'),
-                      isDense: true,
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      suffixIcon: _q.isEmpty
-                          ? null
-                          : IconButton(
-                              icon: const Icon(Icons.clear, size: 16),
-                              onPressed: () {
-                                _searchCtrl.clear();
-                                setState(() => _q = '');
-                                _load();
-                              },
-                            ),
-                    ),
-                    onChanged: _onSearchChanged,
-                  ),
-                ),
-              ),
+              // 搜索栏全模块共用：点进去是「搜所有库」的统一搜索，
+              // 不再只过滤当前这个列表。
+              const Expanded(child: VideoSearchBar()),
               const SizedBox(width: NasTokens.spaceSm),
               if (!compact) ...[
                 // 筛选放排序前面：先收窄范围再决定怎么排，是更自然的操作顺序

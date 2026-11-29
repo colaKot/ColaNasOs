@@ -3821,6 +3821,24 @@
     "video.list.posterSize": {},
     "video.list.reset": {},
     "video.list.searchHint": {},
+    "video.search.title": {},
+    "video.search.globalHint": {},
+    "video.search.tip": {},
+    "video.search.empty": {
+      "q": {}
+    },
+    "video.search.failed": {
+      "error": {}
+    },
+    "video.search.sectionMovies": {},
+    "video.search.sectionSeries": {},
+    "video.search.sectionActors": {},
+    "video.search.seriesEpisodes": {
+      "count": {}
+    },
+    "video.search.actorWorks": {
+      "count": {}
+    },
     "video.list.selected": {
       "count": {}
     },

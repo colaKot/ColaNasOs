@@ -2322,6 +2322,11 @@ export class ColanasClient {
     return this.request('POST', '/api/v1/video/scrape/start', params, 'body');
   }
 
+  /** 全局搜索（片名 / 剧名 / 演员 / 文件名，跨所有库） */
+  async videoSearch(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/video/search', params, 'query');
+  }
+
   /** 我收藏的剧集（按最近收藏倒序） */
   async videoSeriesFavorites(params: Record<string, any> = {}): Promise<any> {
     return this.request('GET', '/api/v1/video/series/favorites', params, 'query');

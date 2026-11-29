@@ -225,7 +225,9 @@ class NasSelectionFloatingBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final style = context.nasStyle;
     return Material(
-      color: style.panelColor,
+      // `panelColor` 本身带 alpha（暗色只有 8% 白），直接铺在浮层上会透出后面的
+      // 封面/列表，多选操作条的数字和按钮都看不清。这里先跟背景基色合成成实色。
+      color: Color.alphaBlend(style.panelColor, style.baseColor),
       elevation: 6,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(NasTokens.radiusLg),

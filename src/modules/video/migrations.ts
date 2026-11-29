@@ -956,4 +956,20 @@ export const VIDEO_MIGRATIONS: Migration[] = [
         }
       },
     },
+    {
+      /**
+       * 全局搜索要用的索引。
+       *
+       * 影片侧：`video_items_fts`（迁移 130 / 167）已经覆盖片名 / 原名 / 番号 /
+       * 文件路径 / 演员 / 导演，命中 ≥3 字时走它；`series` 单列索引（迁移 065）
+       * 供剧名分组用。这里只补演员表：`jp_actors` 一直靠 `id`（= 归一化名字）
+       * 定位，按名字查是主键以外唯一的入口。
+       */
+      id: '193_video_search_idx',
+      async up(db) {
+        await sql`
+          create index if not exists idx_jp_actors_name on jp_actors(name)
+        `.execute(db);
+      },
+    },
 ];

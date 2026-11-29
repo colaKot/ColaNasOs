@@ -13462,6 +13462,94 @@ class VideoHomeResponse {
       };
 }
 
+class VideoSearchSeriesHit {
+  final String name;
+  final String libraryId;
+  final int episodes;
+  final String? coverId;
+  final String? posterId;
+
+  const VideoSearchSeriesHit({
+    required this.name,
+    required this.libraryId,
+    required this.episodes,
+    required this.coverId,
+    required this.posterId,
+  });
+
+  factory VideoSearchSeriesHit.fromJson(Map<String, dynamic> json) => VideoSearchSeriesHit(
+        name: json['name'] as String,
+        libraryId: json['libraryId'] as String,
+        episodes: json['episodes'] as int,
+        coverId: json['coverId'] as String?,
+        posterId: json['posterId'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'name': name,
+        'libraryId': libraryId,
+        'episodes': episodes,
+        'coverId': coverId,
+        'posterId': posterId,
+      };
+}
+
+class VideoSearchActorHit {
+  final String key;
+  final String name;
+  final String? avatarUrl;
+  final int count;
+
+  const VideoSearchActorHit({
+    required this.key,
+    required this.name,
+    required this.avatarUrl,
+    required this.count,
+  });
+
+  factory VideoSearchActorHit.fromJson(Map<String, dynamic> json) => VideoSearchActorHit(
+        key: json['key'] as String,
+        name: json['name'] as String,
+        avatarUrl: json['avatarUrl'] as String?,
+        count: json['count'] as int,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'key': key,
+        'name': name,
+        'avatarUrl': avatarUrl,
+        'count': count,
+      };
+}
+
+class VideoSearchResponse {
+  final String query;
+  final List<VideoItem> items;
+  final List<VideoSearchSeriesHit> series;
+  final List<VideoSearchActorHit> actors;
+
+  const VideoSearchResponse({
+    required this.query,
+    required this.items,
+    required this.series,
+    required this.actors,
+  });
+
+  factory VideoSearchResponse.fromJson(Map<String, dynamic> json) => VideoSearchResponse(
+        query: json['query'] as String,
+        items: (json['items'] as List<dynamic>).map((e) => VideoItem.fromJson(e as Map<String, dynamic>)).toList(),
+        series: (json['series'] as List<dynamic>).map((e) => VideoSearchSeriesHit.fromJson(e as Map<String, dynamic>)).toList(),
+        actors: (json['actors'] as List<dynamic>).map((e) => VideoSearchActorHit.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'query': query,
+        'items': items.map((e) => e.toJson()).toList(),
+        'series': series.map((e) => e.toJson()).toList(),
+        'actors': actors.map((e) => e.toJson()).toList(),
+      };
+}
+
 class OfflineSpec {
   final String preset;
   final String codec;

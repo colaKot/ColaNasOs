@@ -16,6 +16,7 @@ import 'video_card.dart';
 import 'video_item_actions.dart';
 import 'video_jp_filters.dart';
 import 'video_page.dart';
+import 'video_search_page.dart' show VideoSearchBar;
 
 /// 日本片榜单（JavDB 日 / 周 / 月 × 影片 / 演员）。
 class VideoJpRankPage extends StatefulWidget {
@@ -238,6 +239,7 @@ class VideoJpActorPage extends StatefulWidget {
     this.embedded = true,
     this.libraryId,
     this.initialActorName,
+    this.initialActorAvatar,
   });
 
   final bool embedded;
@@ -249,16 +251,20 @@ class VideoJpActorPage extends StatefulWidget {
   ///
   /// 非空时**只显示演员详情**，不加载演员网格、不再注册自己的返回层 ——
   /// 它是叠在影片详情之上的三级页，返回由外壳统一处理。
+  ///
+  /// 详情页已经有这位演员的头像（`/video/actor/avatars` 批量给的），
+  /// 传进来就能立刻画出来，不用等档案接口。
   final String? initialActorName;
+
+  /// 与 [initialActorName] 配套的头像地址，可空
+  final String? initialActorAvatar;
 
   @override
   State<VideoJpActorPage> createState() => _VideoJpActorPageState();
 }
 
 class _VideoJpActorPageState extends State<VideoJpActorPage> {
-  final _searchCtrl = TextEditingController();
   final _actorScroll = ScrollController();
-  String _query = '';
   String _sortBy = 'smart';
   String _worksSortBy = 'smart';
   bool _onlyFavorite = false;
@@ -322,20 +328,19 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
     }
   }
 
-  /// 按名字打开演员：先要档案（身高 / 三围 / 生日），再拉作品；
-  /// 档案拿不到就只显示名字，至少作品列表是对的。
+  /// 按名字打开演员。
+  ///
+  /// **先秒开、再补档案**：以前是 `jp_actor/profile` → 档案接口去 JavDB / 日文维基
+  /// 抓一遍（各 8s 超时、串行），没缓存时点一下要等十几秒才有页面，正是用户
+  /// 反馈的「点演员名字进第二种详情页很慢」。
+  /// 现在用的是和演员列表同一条路：手上有什么（名字 / 头像）就先渲染，
+  /// 作品一次本地库查询就拿到；档案改成后台补，回来再合并进页头。
   Future<void> _openActorByName(String name) async {
-    var actor = <String, dynamic>{'name': name};
-    try {
-      final p = await ApiSession.instance.client.videoJpActorProfile(
-        body: {'name': name},
-      );
-      if (!mounted) return;
-      if (p.isNotEmpty) actor = <String, dynamic>{...actor, ...p};
-    } catch (_) {
-      // 档案接口失败不影响看作品
-    }
-    if (!mounted) return;
+    final avatar = (widget.initialActorAvatar ?? '').trim();
+    final actor = <String, dynamic>{
+      'name': name,
+      if (avatar.isNotEmpty) 'avatarUrl': avatar,
+    };
     await _openActor(actor);
     if (!mounted) return;
     final selected = _selected;
@@ -355,11 +360,28 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
         _selected = <String, dynamic>{...selected, ...patch};
       });
     }
+    // 档案（身高 / 三围 / 生日）后台补：网络慢也只是页头晚一点出现，
+    // 不挡作品列表，也不会把页面卡成白屏。
+    unawaited(_fillProfileLater(name));
+  }
+
+  /// 后台补档案：只改页头，作品列表已经画好了。
+  Future<void> _fillProfileLater(String name) async {
+    try {
+      final p = await ApiSession.instance.client.videoJpActorProfile(
+        body: {'name': name},
+      );
+      if (!mounted || p.isEmpty) return;
+      final cur = _selected;
+      if (cur == null || _str(cur['name']) != name) return;
+      setState(() => _selected = <String, dynamic>{...cur, ...p});
+    } catch (_) {
+      // 抓不到就算了：名字 + 作品已经能看
+    }
   }
 
   @override
   void dispose() {
-    _searchCtrl.dispose();
     _actorScroll.dispose();
     super.dispose();
   }
@@ -843,19 +865,16 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
   }
 
   List<Map<String, dynamic>> get _visibleActors {
-    // 500 个演员每次 build 都过滤 + 排序，搜索每敲一个字就重排一遍（2026-11-04：
-    // 打字也卡）。条件没变就复用上一次的结果。
+    // 500 个演员每次 build 都过滤 + 排序（2026-11-04：打字也卡）。
+    // 条件没变就复用上一次的结果。关键词过滤已经收进全局搜索，
+    // 这里只剩「收藏 / 未看」两个开关。
     final key =
-        '$_query\u0001$_sortBy\u0001$_onlyFavorite\u0001$_onlyUnwatched'
+        '$_sortBy\u0001$_onlyFavorite\u0001$_onlyUnwatched'
         '\u0001${_actors.length}\u0001$_actorsRevision';
     if (_visibleCache != null && _visibleKey == key) return _visibleCache!;
-    final q = _query.trim().toLowerCase();
     final list = _actors.where((a) {
       if (_onlyFavorite && a['favorite'] != true) return false;
       if (_onlyUnwatched && _int(a['unwatchedCount']) <= 0) return false;
-      if (q.isNotEmpty && !_str(a['name']).toLowerCase().contains(q)) {
-        return false;
-      }
       return true;
     }).toList();
 
@@ -949,28 +968,8 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
           ),
           child: Row(
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _searchCtrl,
-                  onChanged: (v) => setState(() => _query = v),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: tr('video.jp.searchHint'),
-                    prefixIcon: const Icon(Icons.search, size: 18),
-                    suffixIcon: _query.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: tr('common.close'),
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              setState(() => _query = '');
-                            },
-                          ),
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-              ),
+              // 全模块统一的搜索入口：演员也走「搜所有库」，不再只过滤这个网格
+              const Expanded(child: VideoSearchBar()),
               const SizedBox(width: NasTokens.spaceSm),
               // 筛选：和普通影视列表同一个按钮样式（有筛选时高亮），
               // 点开才是演员页自己的各种条件，不再常驻占两行。
@@ -1721,6 +1720,7 @@ Future<void> openVideoJpActor(
   BuildContext context, {
   required String name,
   String? libraryId,
+  String? avatarUrl,
 }) {
   final router = VideoDetailRouter.instance;
   if (router.embeddableFrom(context)) {
@@ -1731,6 +1731,7 @@ Future<void> openVideoJpActor(
           embedded: true,
           libraryId: libraryId,
           initialActorName: name,
+          initialActorAvatar: avatarUrl,
         ),
       ),
     );
@@ -1742,6 +1743,7 @@ Future<void> openVideoJpActor(
         embedded: false,
         libraryId: libraryId,
         initialActorName: name,
+        initialActorAvatar: avatarUrl,
       ),
     ),
   );

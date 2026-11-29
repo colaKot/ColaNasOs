@@ -3243,6 +3243,16 @@ class ApiClient {
     return _asMap(_decode(res));
   }
 
+  /// 全局搜索（片名 / 剧名 / 演员 / 文件名，跨所有库）
+  Future<VideoSearchResponse> videoSearch({required String q, int? limit}) async {
+    final query = <String, String>{
+      'q': q,
+      if (limit != null) 'limit': '$limit',
+    };
+    final res = await transport.send('GET', _uri('/api/v1/video/search', query), headers: await _headers());
+    return VideoSearchResponse.fromJson(_asMap(_decode(res)));
+  }
+
   /// 筛选面板选项：来源 / 标签 / 分辨率计数 + NFO 题材前 30（排除单体作品）
   Future<VideoFacetsResponse> videoFacets({String? libraryId}) async {
     final query = <String, String>{

@@ -3997,6 +3997,33 @@ export type VideoHomeResponse = {
   "progress": VideoProgress[];
 };
 
+export type VideoSearchQuery = {
+  "q": string;
+  "limit"?: number;
+};
+
+export type VideoSearchSeriesHit = {
+  "name": string;
+  "libraryId": string;
+  "episodes": number;
+  "coverId": string;
+  "posterId": string;
+};
+
+export type VideoSearchActorHit = {
+  "key": string;
+  "name": string;
+  "avatarUrl": string;
+  "count": number;
+};
+
+export type VideoSearchResponse = {
+  "query": string;
+  "items": VideoItem[];
+  "series": VideoSearchSeriesHit[];
+  "actors": VideoSearchActorHit[];
+};
+
 export type OfflineSpec = {
   "preset": string;
   "codec": string;
