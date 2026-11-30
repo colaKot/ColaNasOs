@@ -19,6 +19,9 @@ import 'video_jp_filters.dart';
 import 'video_page.dart';
 import 'video_search_page.dart' show VideoSearchBar;
 
+/// 「把这部片设为她的封面」的菜单动作 id（与普通日片列表里的同名动作一致）。
+const String _actorCoverAction = 'actorCover';
+
 /// 日本片榜单（JavDB 日 / 周 / 月 × 影片 / 演员）。
 class VideoJpRankPage extends StatefulWidget {
   const VideoJpRankPage({super.key, this.embedded = true});
@@ -1443,6 +1446,17 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
 
   Widget _buildWorksGrid() {
     final works = _sortedWorks;
+    // 演员作品页专有动作：把这部片设为**当前这位**演员的封面。
+    // 演员身份这里已经确定（_selected），所以不像普通日片列表那样弹「选哪位」。
+    final actorName = _str(_selected?['name']).trim();
+    final extra = <VideoItemActionSpec>[
+      if (actorName.isNotEmpty)
+        VideoItemActionSpec(
+          _actorCoverAction,
+          tr('video.action.setActorCover'),
+          Icons.portrait_outlined,
+        ),
+    ];
     return LayoutBuilder(
       builder: (context, cons) {
         const spacing = 12.0;
@@ -1469,6 +1483,12 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
           itemBuilder: (context, i) {
             final item = works[i];
             Future<void> run(String action) async {
+              if (action == _actorCoverAction) {
+                // 不重新拉列表：封面在本地这条演员记录上就地改掉，
+                // 头部与背后的演员网格立刻生效，也不会把作品列表滚回顶部。
+                await _setActorCover(actorName, item);
+                return;
+              }
               final changed = await runVideoItemAction(context, action, item);
               if (!mounted || _selected == null) return;
               // 删片会改变演员在当前筛选下的影片数，演员列表也要跟着重算
@@ -1482,12 +1502,14 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
                   item,
                   onAction: run,
                   context: context,
+                  extra: extra,
                 ),
                 child: GestureDetector(
                   onLongPress: () async {
                     final action = await showVideoItemActionSheet(
                       context,
                       item,
+                      extra: extra,
                     );
                     if (action != null) await run(action);
                   },
@@ -1509,6 +1531,41 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
         );
       },
     );
+  }
+
+  /// 把这部片设为 [name] 这位演员的封面。
+  ///
+  /// 只传名字 + itemId：服务端会校验「这部片确实是她演的」，不合法直接 400，
+  /// 所以这里不替她猜。设置成功后演员列表网格 / 平铺视图都会优先用这张封面。
+  Future<bool> _setActorCover(String name, VideoItem item) async {
+    if (name.isEmpty) return false;
+    try {
+      await ApiSession.instance.client.videoJpActorCover(
+        body: {'name': name, 'itemId': item.id},
+      );
+      if (!mounted) return false;
+      // 演员列表卡片也用这张封面，而 `_closeActor()` 只清 `_selected`、不重拉列表 ——
+      // 不同步这一份，返回时卡片还是旧封面，看起来像没生效。
+      final cur = _selected;
+      final key = cur == null ? '' : _actorKey(cur);
+      final cover = item.toJson();
+      setState(() {
+        if (cur != null && key.isNotEmpty) {
+          final i = _actors.indexWhere((a) => _actorKey(a) == key);
+          if (i >= 0) {
+            _actors[i] = {..._actors[i], 'coverItem': cover};
+            _actorsRevision++;
+          }
+          _selected = {...cur, 'coverItem': cover};
+        }
+      });
+      NasSnack.show(context, tr('video.jp.coverDone', {'name': name}));
+      return true;
+    } catch (e) {
+      if (!mounted) return false;
+      NasSnack.show(context, '$e');
+      return false;
+    }
   }
 }
 
