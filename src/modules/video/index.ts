@@ -64,6 +64,7 @@ import { registerVideoScrape } from './routes/scrape';
 import { registerVideoSearch } from './routes/search';
 import { registerVideoActorAvatar } from './routes/actor-avatar';
 import { cacheActorAvatars, fillActorThumbsBySearch, fillActorThumbsFromTmdb } from './actor-avatars';
+import { fillActorThumbsFromGfriends } from './actor-avatars-gfriends';
 import { computeScrapeStats, saveScrapeStats } from './scrape-stats';
 import { registerVideoSettings, hlsRoot, transcodeConf } from './routes/settings';
 import { scrapeItem } from './scrape';
@@ -281,6 +282,24 @@ export const video: ServerModule = {
         'video.scrape.progress',
       );
       return 1;
+    });
+    // GFriends 头像仓库（2026-11-30）：日本演员头像最全的一份合集（10 万张，
+    // 按名字索引）。前两级（NFO / TMDB）对日本演员基本拿不到照片，这一级专门
+    // 补这个缺口。只写来源地址，图片仍由下面的 avatarCache 统一落盘。
+    k.tasks.register('video.actor.gfriendsThumbs', async (payload, ctx) => {
+      const p = payload as { force?: boolean } | null;
+      const r = await fillActorThumbsFromGfriends(k, {
+        force: p?.force === true,
+        onProgress: (done, total) =>
+          void ctx.progress(total > 0 ? Math.round((done / total) * 100) : 100, done, total),
+      });
+      // 补上了新地址就立刻排一趟下载：用户不用等下一次启动才看到头像
+      if (r.updated > 0) {
+        void k.tasks
+          .enqueueIfIdle('video.actor.avatarCache', {}, { maxAttempts: 1 })
+          .catch(() => null);
+      }
+      return r.updated;
     });
     // 演员头像回填（2026-11-04）：老库的 thumb_path 全空，而 NFO 里其实带着
     // `<actor><thumb>`。增量扫描会跳过未变文件，所以必须单独读一趟 NFO。
@@ -613,13 +632,12 @@ export const video: ServerModule = {
     // 延时 8s 让扫描 / 索引这类真正的启动任务先跑，别抢带宽。
     if (k.background.enabled) {
       const timer = setTimeout(() => {
-        // 先 TMDB 补源（给没有 NFO 头像的演员补上地址），再统一下载落盘。
-        // 队列串行执行，两个任务的顺序就是这里的顺序。
+        // 先 GFriends（日本演员的主力来源，命中率最高）→ 再 TMDB 补剩下的
+        // → 最后统一下载落盘。队列串行执行，三个任务的顺序就是这里的顺序。
         void k.tasks
-          .enqueueIfIdle('video.actor.tmdbThumbs', {}, { maxAttempts: 1 })
-          .then(() =>
-            k.tasks.enqueueIfIdle('video.actor.avatarCache', {}, { maxAttempts: 1 }),
-          )
+          .enqueueIfIdle('video.actor.gfriendsThumbs', {}, { maxAttempts: 1 })
+          .then(() => k.tasks.enqueueIfIdle('video.actor.tmdbThumbs', {}, { maxAttempts: 1 }))
+          .then(() => k.tasks.enqueueIfIdle('video.actor.avatarCache', {}, { maxAttempts: 1 }))
           .catch(() => null);
       }, 8000);
       timer.unref?.();

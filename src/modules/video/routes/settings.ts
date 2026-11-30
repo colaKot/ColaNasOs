@@ -466,7 +466,8 @@ export async function registerVideoSettings(
 
   // 每日自动补全：每小时看一次，只在「配置的整点」且当天还没跑过时入队。
   // 用 config 记 lastRunDay，避免重启后重复触发。
-  // 重叠模式（开发实例 + 另一个实例在跑）：不建定时器，跳过字幕补全与刮削统计。
+  // 重叠模式（开发实例 + 另一个实例在跑）：不建定时器，跳过字幕补全 / 刮削统计 /
+  // 头像补源。
   if (!k.background.enabled) {
     k.log.info('[dev] 重叠模式：跳过影视每日字幕补全与刮削统计定时器');
     return;
@@ -476,21 +477,29 @@ export async function registerVideoSettings(
       try {
         const s = subtitleConf(k);
         const now = new Date();
+        const day = now.toISOString().slice(0, 10);
         // 每日刮削进度统计（2026-11-04）：只读本地库、几十毫秒，
         // 跟字幕开关无关（关了自动补字幕也该知道还差多少要刮）。
         // 单独记 lastRunDay，一天只跑一次，重启不会重跑。
         if (now.getHours() === s.dailyHour) {
-          const statsDay = now.toISOString().slice(0, 10);
-          if (k.config.get<string>('video.stats.lastRunDay') !== statsDay) {
-            await k.config.set('video.stats.lastRunDay', statsDay);
+          if (k.config.get<string>('video.stats.lastRunDay') !== day) {
+            await k.config.set('video.stats.lastRunDay', day);
             await k.tasks
               .enqueueIfIdle('video.scrape.progress', {}, { maxAttempts: 1 })
+              .catch(() => null);
+          }
+          // 每日 GFriends 头像补源（2026-11-30）：新入库的日本演员每天都该有
+          // 头像。与字幕开关无关，同样单独记 lastRunDay；任务内部命中 0 人时
+          // 是一次 SQL + 一次解析，秒退。
+          if (k.config.get<string>('video.actor.gfriends.lastRunDay') !== day) {
+            await k.config.set('video.actor.gfriends.lastRunDay', day);
+            void k.tasks
+              .enqueueIfIdle('video.actor.gfriendsThumbs', {}, { maxAttempts: 1 })
               .catch(() => null);
           }
         }
         if (!s.dailyEnable) return;
         if (now.getHours() !== s.dailyHour) return;
-        const day = now.toISOString().slice(0, 10);
         const last = k.config.get<string>('video.subtitle.lastRunDay');
         if (last === day) return;
         await k.config.set('video.subtitle.lastRunDay', day);
