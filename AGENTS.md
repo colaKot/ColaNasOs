@@ -91,6 +91,18 @@ Flutter **3.47.8** 的 Gradle 校验会读 AGP 内置 Kotlin 的版本，而 AGP
 - 内核 **7788**（`PORT` 可改），`GET /health` 探活；`http://127.0.0.1:7788/` 由内核托管 `apps/colanas_os/build/web`。
 - 开发期页面在 **5173**，客户端默认服务地址取「页面同源」；`dev.bat` 用 `--dart-define=COLANAS_API_BASE=http://127.0.0.1:7888` 把 API 固定到开发内核（正式服务端仍是 7788，两套可同时开）。
 
+### 3.1 客户端本地日志与卡死看门狗（2026-11-30 起）
+
+`%LOCALAPPDATA%\com.colanas\ColaNasOs\logs\`
+
+- `client.log`：`ClientLogger` 去重之后的每一条都同步落盘（1 MiB 环形，旧的改名 `.1` 只留一代）。
+  **服务端日志只能看到"最后一个请求"**，客户端自己这边必须有记录 —— 排查「界面卡死 / 断网」先看这里。
+- `hang.log`：看门狗写的。主 isolate 每 1 s 打点，**独立 isolate** 每 1 s 检查；
+  超 5 s 没打点记一行「UI 卡死 + 最后一条日志」，恢复后补一行「恢复（卡死 Ns）」。
+  只覆盖「UI 线程被同步阻塞」；GPU/光栅卡住表现为帧率掉底，看 `perf.frame` 报表。
+- 同一份 `main.cpp` 里的单实例判定也改过：互斥量被占时先 `WM_NULL` 探活（3 次 × 1.2 s），
+  **不响应就直接结束旧进程再启动**，不再静默 `return`（以前卡死一次就只能去任务管理器杀进程）。
+
 ## 4. 改完必须跑的验证
 
 > **CI 只在发布时跑**（打 `v*` tag 或手动 `workflow_dispatch`），日常提交不触发、不等 CI。

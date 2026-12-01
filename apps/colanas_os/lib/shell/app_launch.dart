@@ -13,6 +13,7 @@ import '../core/audio_background.dart';
 import '../core/client_log.dart';
 import '../core/i18n_setup.dart';
 import '../core/launch_mode.dart';
+import '../core/local_log.dart';
 import '../core/perf_diagnostics.dart';
 import '../core/session.dart';
 import '../core/settings_store.dart';
@@ -122,6 +123,10 @@ Future<void> runColanasApp({
     unawaited(UpdateService.instance.checkOnLogin());
   }
   mark('session');
+  // 本地日志先开：后面每一条上报都会同时写一份到本机（服务端没起来 / 界面卡死
+  // 时这是唯一线索，见 core/local_log.dart）。看门狗依赖它拿「最后一条日志」。
+  await LocalLog.instance.install(app: mode.name);
+  await HangWatchdog.instance.install(app: mode.name);
   // 前端异常也进服务端日志：日志页只有一份，排查时不用两头找。
   // 传端标识，dev 批量日志里能区分是完整端还是相册/音乐/同步端。
   ClientLogger.instance.install(app: mode.name);

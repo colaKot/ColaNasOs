@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'http_transport.dart';
+import 'local_log.dart';
 import 'session.dart';
 
 /// 把前端异常 / 警告 / 普通日志送回服务端（`设置 → 日志` 里统一呈现）。
@@ -20,6 +21,9 @@ import 'session.dart';
 ///   - 每分钟条数上限（dev 120 / 正式 60）；服务端还有 300/分钟的硬兜底；
 ///   - dev 内存队列封顶 200 条，满了丢最旧；
 ///   - 上报自身失败静默丢弃，绝不递归上报。
+///
+/// 2026-11-30 补：**通过去重的每一条同时落本地** `client.log`（见 `local_log.dart`）。
+/// 服务端没起来、日志被限流、界面直接卡死这几类事故里，本地是唯一线索。
 class ClientLogger {
   ClientLogger._();
 
@@ -107,6 +111,10 @@ class ClientLogger {
     if (last != null && now.difference(last) < _dedupe) return;
     _seen[key] = now;
     if (_seen.length > 500) _seen.remove(_seen.keys.first);
+
+    // 本地先落盘：去重之后的每一条都留，不受每分钟限额影响（限额是给服务端的）。
+    // 用同步小写入，保证进程被杀 / 界面卡死时最后几行已经在文件里。
+    LocalLog.instance.write(level, text, route: route, detail: detail);
 
     while (_sent.isNotEmpty &&
         now.difference(_sent.first) > const Duration(minutes: 1)) {
