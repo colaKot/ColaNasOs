@@ -19,15 +19,15 @@
 - **可验证的交付**：错误码登记、i18n 缺键检查、权限域清单、迁移顺序对账、行为用例覆盖矩阵，全部纳入本地门禁。
 - **电视端按遥控器设计**：TV 独立入口用顶部 tab + D-pad 逐行焦点；返回键先回当前栏目 tab、在 tab 上连按两次才退出；播放器把操作栏与快进/暂停拆成独立键位。大屏按视口等比缩放，4K 电视也能一屏看到多行海报。
 
-## 最新变化（v1.7.0 正式版）
+## 最新变化（v1.8.0 正式版）
 
-当前公开安装包是 **v1.7.0**，更早版本的完整更新记录见官网与 Release 页面。本版要点：
+当前公开安装包是 **v1.8.0**，更早版本的完整更新记录见官网与 Release 页面。本版要点：
 
-- **动态照片完整支持**：识别荣耀这类「JPEG 尾部直接跟 MP4、不写 XMP MotionPhoto」的格式；查看器点一下图标即就地播放那段视频，播完自动回到照片，不再跳独立播放页；视频后台预加载，首帧就绪才盖上来，画面按照片同尺寸铺满。
-- **相册体验**：「扫描全部」改成后台任务，扫完自动刷新时间轴，不再 30 秒超时；时间轴日期移到右下角，动态照片标志改为左下角仅图标；查看器左右箭头点击范围收进按钮内，进入多选不再跳回列表顶部。
-- **视频时长修复**：扫描对时长 / 宽高缺失的视频强制重探，历史脏数据自动补齐；时长未知时不再显示 `0:00`。
-- **手机备份**：进度改累计口径（从上次已备份数往上加），统计资产阶段显示「正在统计相册…」；动态照片默认连视频一起备份。
-- **其它**：博客进度字段兼容 1.5.x 服务端；相册独立端（安卓 / 鸿蒙）正式发版。
+- **播报不再重复**：AI 播报新增事件指纹判重（链接 / 归一化标题 / 中文 2-gram / 英文实词 / 拉丁专名），「否认…是假消息」与「要求撤稿」这类同事件不同角度的标题只播一条；翻译之后、改写之前统一判重，跨天与并发改写组之间都能挡住；联网补缺挪到去重之后按真实缺口搜，补完再判一次重。顺带修掉 `created_at` 单位错误（存秒却按毫秒算），跨天去重此前一直没生效。
+- **联网搜索改走 DeepSeek 内置工具**：不再按次计费，只算 token；下线阿里百炼搜索插件，老配置里存着 `bailian` 的按自定义处理，地址 / 模型原样保留。
+- **客户端本地日志**：去重后的每条日志同步落 `%LOCALAPPDATA%\com.colanas\ColaNasOs\logs\client.log`（1 MiB 环形），断网、服务端没起来或界面卡死时也有线索；新增独立 isolate 看门狗写 `hang.log`，超 5 s 没打点就记「UI 卡死 + 最后一条日志」。
+- **单实例自愈**：互斥量被占时先 `WM_NULL` 探活（3 次 × 1.2 s），旧实例卡死就直接结束再启动，不再静默退出导致「双击没反应」。
+- **升级说明**：服务端 1.7.2 → 1.8.0 可走增量（约 1.5 MB）；PC / 安卓客户端需重新安装本次产物。
 
 ## 功能模块
 
@@ -78,16 +78,16 @@ Wiki 的源文件在 [`docs/wiki/`](docs/wiki)，改完跑 `node tool/sync-wiki.
 
 ## 快速开始
 
-下载安装（当前版本 **1.7.0**）：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.7.0)，GitHub 备份 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v1.7.0)。官网下载页：<https://cola.gexuan.net/#download>。
+下载安装（当前版本 **1.8.0**）：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.8.0)，GitHub 备份 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v1.8.0)。官网下载页：<https://cola.gexuan.net/#download>。
 
 | 平台 | 产物 | 说明 |
 | --- | --- | --- |
-| Windows 服务端 | `ColaNasOs-Server-1.7.0-Setup.exe` | 安装版：托盘 + 内核 + Web 界面 + 本地 AI 运行时 |
-| Windows 客户端 | `ColaNasOs-Client-1.7.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
-| Windows 客户端便携 | `ColaNasOs-Client-1.7.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
-| Android 客户端 | `ColaNasOs-Client-1.7.0-android-arm64.apk` | arm64 手机 / 平板 |
-| Android TV 客户端 | `ColaNasOs-Client-1.7.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
-| 相册独立端（安卓 / 鸿蒙） | `ColaNasOs-Photo-1.7.0-android-arm64.apk` / `ColaNasOs-Photo-1.7.0-harmony-arm64.hap` | 登录后直进相册时间轴，与主客户端并存安装 |
+| Windows 服务端 | `ColaNasOs-Server-1.8.0-Setup.exe` | 安装版：托盘 + 内核 + Web 界面 + 本地 AI 运行时 |
+| Windows 客户端 | `ColaNasOs-Client-1.8.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
+| Windows 客户端便携 | `ColaNasOs-Client-1.8.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
+| Android 客户端 | `ColaNasOs-Client-1.8.0-android-arm64.apk` | arm64 手机 / 平板 |
+| Android TV 客户端 | `ColaNasOs-Client-1.8.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
+| 相册独立端（安卓） | `ColaNasOs-Photo-1.8.0-android-arm64.apk` | 登录后直进相册时间轴，与主客户端并存安装；本版未出鸿蒙包，1.7.0 的鸿蒙包仍可继续使用 |
 
 服务端与客户端分开打包：服务端负责内核与 Web 界面，客户端是 Flutter 桌面端，可以只装在另一台电脑上连局域网服务端。
 

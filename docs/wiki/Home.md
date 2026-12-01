@@ -2,7 +2,7 @@
 
 > 在一台 Windows 主机上自托管的 NAS OS：相册、影视、音乐、文件、下载、同步与本地 AI 收进同一个服务端；桌面 / 手机 / Web / Android TV / Apple TV / 鸿蒙共用一套 Flutter 界面。数据只留在本机。
 
-**当前版本：[v1.7.0](https://github.com/colaKot/ColaNasOs/releases/tag/v1.7.0)**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.7.0)）　·　[官网](https://cola.gexuan.net/)　·　[源码](https://github.com/colaKot/ColaNasOs)　·　许可 GPL-3.0
+**当前版本：[v1.8.0](https://github.com/colaKot/ColaNasOs/releases/tag/v1.8.0)**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.8.0)）　·　[官网](https://cola.gexuan.net/)　·　[源码](https://github.com/colaKot/ColaNasOs)　·　许可 GPL-3.0
 
 ---
 
@@ -16,21 +16,22 @@ ColaNasOs 把「一台常开的 Windows 电脑」变成一台 NAS：
 
 ## 快速开始
 
-1. 下载并安装 **服务端**（`ColaNasOs-Server-1.7.0-Setup.exe`）→ 装完右下角只有一个托盘图标。
+1. 下载并安装 **服务端**（`ColaNasOs-Server-1.8.0-Setup.exe`）→ 装完右下角只有一个托盘图标。
 2. 在「设置」里登记**相册库 / 影视库 / 音乐库**（都是「文件」根下的子目录）。
 3. 想在别的电脑上用，装 **客户端**（Windows / Android / Android TV 各一个包），填服务端地址登录。
 
 → 详见 [快速开始](Getting-Started)
 
-## 最新变化（v1.7.0）
+## 最新变化（v1.8.0）
 
-- **动态照片完整支持**：识别荣耀这类「JPEG 尾部直接跟 MP4、不写 XMP MotionPhoto」的格式；查看器点一下图标即**就地播放**那段视频，播完自动回到照片，不再跳独立播放页；视频后台预加载、首帧就绪才盖上来，画面按照片同尺寸铺满。
-- **相册体验**：「扫描全部」改成后台任务，扫完自动刷新时间轴，不再 30 秒超时；时间轴日期移到右下角、动态照片标志改为左下角仅图标；查看器左右箭头点击范围收进按钮内，进入多选不再跳回列表顶部。
-- **视频时长修复**：扫描对时长 / 宽高缺失的视频强制重探，历史脏数据自动补齐；时长未知时不再显示 `0:00`。
-- **手机备份**：进度改累计口径（从上次已备份数往上加），统计资产阶段显示「正在统计相册…」；动态照片默认连视频一起备份。
-- **相册独立端**：从同一份 `apps/colanas_os` 用 `build-photo.bat` 构建，入口 `lib/main_photo.dart`，登录后**直进相册时间轴**；applicationId `com.colanas.photo`，可与主客户端**并存安装**。安卓 / 鸿蒙安装包已随 v1.7.0 发版，更新通道 `apk_photo` 身份（`build=photo` 只回相册包）。
+- **播报同事件去重**：新增事件指纹（链接 / 归一化标题 / 中文 2-gram / 英文实词 / 拉丁专名），字符重合过半且共用专名即判同事件；「否认…是假消息」和「要求撤稿」这类同事件不同角度只播一条。放在翻译之后、改写之前统一判重，跨天与并发改写组之间都挡得住；联网补缺改到去重之后按真实缺口搜，补完再判一次重。
+- **跨天去重修复**：`created_at` 存的是秒，旧代码按毫秒算时间窗，去重从 11-26 上线起一直命中 0 行 —— 旧闻连播好几天就是它。
+- **联网搜索改走 DeepSeek 服务端内置工具**：不计次、只算 token；下线阿里百炼插件，老配置里存着 `bailian` 的按自定义处理，地址 / 模型原样保留。
+- **客户端本地日志**：去重后的每条日志同步落 `client.log`（1 MiB 环形，留一代 `.1`），断网 / 服务端没起来 / 界面卡死时也有线索；新增独立 isolate 看门狗写 `hang.log`，超 5 s 没打点就记「UI 卡死 + 最后一条日志」。
+- **单实例自愈**：互斥量被占时先 `WM_NULL` 探活（3 次 × 1.2 s），旧实例卡死就结束再启动，不再静默退出导致「双击没反应」。
+- **相册独立端**：从同一份 `apps/colanas_os` 用 `build-photo.bat` 构建，入口 `lib/main_photo.dart`，登录后**直进相册时间轴**；applicationId `com.colanas.photo`，可与主客户端**并存安装**。安卓包已随 v1.8.0 发版（本版未出鸿蒙包，1.7.0 的鸿蒙包仍可继续使用），更新通道 `apk_photo` 身份（`build=photo` 只回相册包）。
 - **安卓三包身份**：`apk`（主客户端）/ `apk_tv`（电视）/ `apk_photo`（相册独立端）三者身份不同、绝不互通；检查更新时客户端分别带 `build=phone|tv|photo`。
-- **其它**：博客进度字段兼容 1.5.x 服务端。
+- **升级说明**：服务端 1.7.2 → 1.8.0 可走增量（约 1.5 MB）；PC / 安卓客户端需重新安装本次产物。
 
 ## Wiki 导航
 
