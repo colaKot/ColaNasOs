@@ -432,7 +432,9 @@ export async function startKernel(opts: KernelOptions) {
     // 客户端只能灰溜溜回退到 GitCode / GitHub 公网源。
     if (
       url.startsWith('/api/v1/system/update/asset/') ||
-      url.startsWith('/api/v1/system/update/local-apk/')
+      url.startsWith('/api/v1/system/update/local-apk/') ||
+      // 内网自建更新源：清单与资产同样由下载器直取，且内核自己拉清单时也没有 JWT
+      url.startsWith('/api/v1/system/update/local/')
     ) {
       return;
     }

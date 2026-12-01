@@ -676,4 +676,75 @@ export function registerSystemUpdate(app: FastifyInstance, k: KernelApi): void {
     reply.header('content-length', String(size));
     return reply.send(fs.createReadStream(file));
   });
+
+  /**
+   * 本地更新源：托管 `<dataDir>/update/local/` 下的清单与资产。
+   *
+   * 为什么要有这条：清单源的默认地址是 GitCode / GitHub，出了内网就要求公网可达。
+   * 只想在局域网内升级（或压根不想把包传上去）时，把 `release.js` 的产物整个丢进
+   * 这个目录、再把 `manifestUrls` 指到本机，更新检查就能完全走内网。
+   *
+   * 约定：
+   *   - `manifestUrls` = `http://<nas-ip>:7788/api/v1/system/update/local/update.json`
+   *   - `release.js --url-base` 用同一个前缀，清单里的资产 URL 自然落在本机
+   *   - 不鉴权：与 `local-apk` / 资产缓存同口径，内网直接取；这是分发而不是数据接口
+   *   - 支持 Range：全量包几百 MB，断了要能续
+   */
+  app.get('/api/v1/system/update/local/*', { schema: { hide: true } }, async (req, reply) => {
+    const rel = String((req.params as Record<string, string>)['*'] || '');
+    if (!rel) return reply.code(400).send({ error: Err.badRequest, message: 'path required' });
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(rel);
+    } catch {
+      return reply.code(400).send({ error: Err.badRequest, message: 'bad path' });
+    }
+    const root = path.join(k.paths.dataDir, 'update', 'local');
+    const file = path.resolve(root, decoded.replace(/^[/\\]+/, ''));
+    // 防穿越：解析后必须仍在 root 内（`..\\..\\` 之类一律 403）
+    if (file !== root && !file.startsWith(root + path.sep)) {
+      return reply.code(403).send({ error: Err.forbidden, message: 'path escapes update root' });
+    }
+    let st: fs.Stats;
+    try {
+      st = fs.statSync(file);
+    } catch {
+      return reply.code(404).send({ error: Err.notFound, message: 'not found' });
+    }
+    if (!st.isFile()) return reply.code(404).send({ error: Err.notFound, message: 'not found' });
+
+    const size = st.size;
+    const ext = path.extname(file).toLowerCase();
+    const type =
+      ext === '.json'
+        ? 'application/json; charset=utf-8'
+        : ext === '.exe'
+          ? 'application/vnd.microsoft.portable-executable'
+          : ext === '.zip'
+            ? 'application/zip'
+            : ext === '.apk'
+              ? 'application/vnd.android.package-archive'
+              : 'application/octet-stream';
+    reply.header('content-type', type);
+    // 清单和资产都按内容寻址/版本命名，缓存一天足够，别让客户端反复回源
+    reply.header('cache-control', 'private, max-age=86400');
+    reply.header('accept-ranges', 'bytes');
+
+    const range = String(req.headers.range || '');
+    const m = /^bytes=(\d+)-(\d*)$/.exec(range);
+    if (m) {
+      const start = Number(m[1]);
+      const end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      if (start >= size) {
+        reply.header('content-range', `bytes */${size}`);
+        return reply.code(416).send();
+      }
+      reply.code(206);
+      reply.header('content-range', `bytes ${start}-${end}/${size}`);
+      reply.header('content-length', String(end - start + 1));
+      return reply.send(fs.createReadStream(file, { start, end }));
+    }
+    reply.header('content-length', String(size));
+    return reply.send(fs.createReadStream(file));
+  });
 }
