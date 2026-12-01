@@ -9,9 +9,10 @@ import {
   resolveInRoot,
 } from '../files/fs-root';
 import { walkFiles } from '../files/walk';
+import { yieldToLoop } from '../media/concurrency';
 import { isMediaFile, isVideoFile } from './exif';
 import { MEDIA_VER, readMediaMeta } from './media-meta';
-import { findPairedVideo } from './live-photo';
+import { buildPairIndex } from './live-photo';
 import { encode as geohashEncode } from './geo/geohash';
 import { applyAlbumRulesForItems } from './album-rules';
 import { recordDeletedFingerprints } from './deleted-fp';
@@ -106,11 +107,21 @@ export async function scanLibrary(
   const pairedRel = new Set<string>();
   // 用「相对扫描根目录的路径」做键（大小写不敏感），避免绝对路径构造差异漏过滤
   const relKey = (rel: string) => rel.replace(/\\/g, '/').toLowerCase();
+  // 目录级配对索引：一个目录只 readdir 一次。逐文件 readdir 的话，
+  // 2 万张照片就是 2 万次（同目录反复读），实测这一轮单独占掉几十秒。
+  const pairIndexByDir = new Map<string, Map<string, { path: string; size: number }>>();
   for (const scanned of files) {
     const rel0 = prefix ? `${prefix}/${scanned}` : scanned;
     const abs0 = path.join(rootAbs, rel0.split('/').join(path.sep));
     if (isVideoFile(abs0)) continue;
-    const hit = await findPairedVideo(abs0);
+    const dir0 = path.dirname(abs0);
+    let index = pairIndexByDir.get(dir0);
+    if (!index) {
+      index = await buildPairIndex(dir0);
+      pairIndexByDir.set(dir0, index);
+    }
+    const stem0 = path.basename(abs0, path.extname(abs0)).toLowerCase();
+    const hit = index.get(stem0) ?? null;
     pairCache.set(abs0, hit);
     if (hit) {
       const relVideo = path.relative(baseAbs, hit.path).split(path.sep).join('/');
@@ -202,6 +213,9 @@ export async function scanLibrary(
     } catch {
       /* 规则相册只是附加便利，不能影响扫描结果 */
     }
+    // SQLite 同步驱动：一批 100 条 upsert 期间事件循环被完全占住。
+    // 批间让出一次，2 万张的整库扫描也不会把界面请求憋到最后一起返回。
+    await yieldToLoop();
   };
 
   for (const scanned of files) {

@@ -291,34 +291,54 @@ export function detectEmbeddedVideo(
 export async function findPairedVideo(abs: string): Promise<{ path: string; size: number } | null> {
   const dir = path.dirname(abs);
   const stem = path.basename(abs, path.extname(abs)).toLowerCase();
+  const index = await buildPairIndex(dir);
+  return index.get(stem) ?? null;
+}
+
+/**
+ * 目录级配对索引：`readdir` 只做一次，返回 `stem(小写) → 配对视频`。
+ *
+ * 为什么需要它：`findPairedVideo` 每个文件都要 `readdir` 一次自己的目录。
+ * 整库扫描时同一目录里的照片会被反复扫（实测 2 万张照片的库，这一轮探测
+ * 单独就占了几十秒），而目录内容在一次扫描里根本不会变 —— 按目录缓存即可。
+ */
+export async function buildPairIndex(
+  dir: string,
+): Promise<Map<string, { path: string; size: number }>> {
+  const out = new Map<string, { path: string; size: number }>();
   let entries;
   try {
     entries = await fsp.readdir(dir, { withFileTypes: true });
   } catch {
-    return null;
+    return out;
   }
 
-  const candidates: Array<{ ext: string; name: string }> = [];
+  const byStem = new Map<string, Array<{ ext: string; name: string }>>();
   for (const e of entries) {
     if (e.isDirectory()) continue;
     const ext = path.extname(e.name).toLowerCase();
     if (!PAIR_EXT_SET.has(ext)) continue;
     const s = path.basename(e.name, path.extname(e.name)).toLowerCase();
-    if (s !== stem) continue;
-    candidates.push({ ext, name: e.name });
+    const list = byStem.get(s);
+    if (list) list.push({ ext, name: e.name });
+    else byStem.set(s, [{ ext, name: e.name }]);
   }
 
   const rank = (ext: string): number => PAIR_EXTS.indexOf(ext as (typeof PAIR_EXTS)[number]);
-  candidates.sort((a, b) => rank(a.ext) - rank(b.ext) || a.name.localeCompare(b.name));
-
-  for (const c of candidates) {
-    const p = path.join(dir, c.name);
-    try {
-      const st = await fsp.stat(p);
-      if (st.isFile() && st.size >= PAIR_MIN_BYTES) return { path: p, size: st.size };
-    } catch {
-      /* 这个候选读不到就试下一个 */
+  for (const [stem, candidates] of byStem) {
+    candidates.sort((a, b) => rank(a.ext) - rank(b.ext) || a.name.localeCompare(b.name));
+    for (const c of candidates) {
+      const p = path.join(dir, c.name);
+      try {
+        const st = await fsp.stat(p);
+        if (st.isFile() && st.size >= PAIR_MIN_BYTES) {
+          out.set(stem, { path: p, size: st.size });
+          break;
+        }
+      } catch {
+        /* 这个候选读不到就试下一个 */
+      }
     }
   }
-  return null;
+  return out;
 }

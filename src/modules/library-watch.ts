@@ -39,7 +39,7 @@ export interface LibraryWatchSpec<T extends WatchableLibrary> {
   accept: (name: string) => boolean;
   /** 非本地根（UNC / 挂载点）：返回后改用轮询；返回 null 表示走本地 fs.watch */
   remoteRootOf?: (lib: T) => string | null;
-  /** 受影响的目录数超过它就改为一整库扫描，默认 4 */
+  /** 受影响的目录数超过它就改为一整库扫描，默认 24（见 DEFAULT_MAX_SUB_DIRS 的注释） */
   maxSubDirs?: number;
   /** 周期性全量校验间隔，默认 6 小时；0 关闭 */
   verifyIntervalMs?: number;
@@ -75,6 +75,16 @@ export interface LibraryWatch {
 
 export const DEFAULT_VERIFY_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
+/**
+ * 一次去抖窗口里变动的目录数超过它就放弃增量、改成整库扫描。
+ *
+ * 为什么从 4 提到 24：整库扫描的代价是**线性于库大小**的（实测 1817 部片 5.8s、
+ * 2 万张照片 60s），而单个目录增量扫是毫秒级。以前门槛只有 4 —— 用户在列表里
+ * 翻一屏、或刮削往片源目录写几个 .nfo，就够触发一次整库全扫，结果 added=0/updated=0
+ * 全是白跑，期间整站跟着卡。门槛抬到 24 后，「批量导入」这类真的全库变动才会走全扫。
+ */
+export const DEFAULT_MAX_SUB_DIRS = 24;
+
 /** `COLANAS_VERIFY_INTERVAL_MS`（0 = 关闭周期全量校验） */
 function verifyIntervalFromEnv(): number | null {
   const raw = Number(process.env.COLANAS_VERIFY_INTERVAL_MS);
@@ -89,7 +99,7 @@ export function bindLibraryWatch<T extends WatchableLibrary>(spec: LibraryWatchS
     return { refresh: async () => {}, stop: () => {} };
   }
   const root = filesRoot();
-  const maxSubDirs = spec.maxSubDirs ?? 4;
+  const maxSubDirs = spec.maxSubDirs ?? DEFAULT_MAX_SUB_DIRS;
   const defaultVerifyIntervalMs =
     spec.verifyIntervalMs ?? verifyIntervalFromEnv() ?? DEFAULT_VERIFY_INTERVAL_MS;
   /** 当前策略：没传 policy 时等价于「总是监视 + 默认校验间隔」 */

@@ -4,7 +4,7 @@ import { sql } from 'kysely';
 import { pinyinKey } from '../pinyin';
 import { resolveAnyPath } from '../files/fs-root';
 import { walkFiles } from '../files/walk';
-import { mapLimit } from '../media/concurrency';
+import { mapLimit, yieldToLoop } from '../media/concurrency';
 import { isImageFile, mimeOf, readImageMeta } from '../photo/exif';
 import { extensionOf, isVideoFile, probeVideo, titleOf } from './ffmpeg';
 import { parseActorNames, syncActorLinks } from './jp-links';
@@ -372,8 +372,11 @@ async function scanOneSource(
     }
   }
 
-  // 条目 rel_path = `${来源根}/${来源内相对路径}`，按前缀把本来源的行圈出来
+  // 条目 rel_path = `${来源根}/${来源内相对路径}`，按前缀把本来源的行圈出来。
+  // 子目录增量扫时再叠一层 prefix：否则扫一个目录也要把整个来源几千行拉进内存
+  // （同步 SQL，几千行 = 几十 ms 硬阻塞），而文件监控一轮往往就是十几个目录。
   const relPrefix = relPrefixOf(src);
+  const rowPrefix = prefix ? `${relPrefix}${prefix}/` : relPrefix;
   const rootKey = String(src.root_path || '').replace(/\/+$/, '');
 
   const videoExisting = new Map<string, ExistingRow>();
@@ -381,7 +384,7 @@ async function scanOneSource(
     const rows = await sql<ExistingRow>`
       select id, rel_path, size, mtime, nfo_source, nfo_updated_at, hdr_meta_v from video_items
        where library_id = ${lib.id}
-         and substr(rel_path, 1, ${relPrefix.length}) = ${relPrefix}
+         and substr(rel_path, 1, ${rowPrefix.length}) = ${rowPrefix}
     `.execute(db);
     for (const r of rows.rows) videoExisting.set(r.rel_path, r);
   }
@@ -390,7 +393,7 @@ async function scanOneSource(
     const rows = await sql<ExistingRow>`
       select id, rel_path, size, mtime from image_items
        where library_id = ${lib.id}
-         and substr(rel_path, 1, ${relPrefix.length}) = ${relPrefix}
+         and substr(rel_path, 1, ${rowPrefix.length}) = ${rowPrefix}
     `.execute(db);
     for (const r of rows.rows) imageExisting.set(r.rel_path, r);
   }
@@ -566,6 +569,9 @@ async function scanOneSource(
           await applyNfo(trx, p.existingId ?? p.id, p.nfo, nowSec, Math.floor((p.nfo.mtimeMs || 0) / 1000));
         }
       });
+      // SQLite 是同步驱动：一个事务内 100 条 upsert 期间事件循环完全被占住。
+      // 批与批之间让出一次，扫描再久也不会把 HTTP 请求一起憋到最后。
+      await yieldToLoop();
     }
 
     // —— 只补 NFO 的通道：文件没变但从未检查过本地 nfo 的条目
@@ -584,6 +590,7 @@ async function scanOneSource(
           filled += await applyNfo(trx, row.id, row.nfo, nowSec, Math.floor((row.nfo.mtimeMs || 0) / 1000));
         }
       });
+      await yieldToLoop();
     }
     if (filled > 0) result.nfoFilled = filled;
   }
@@ -638,6 +645,7 @@ async function scanOneSource(
           `.execute(trx);
         }
       });
+      await yieldToLoop();
     }
   }
 
