@@ -52,14 +52,12 @@ export interface TokenUsage {
   calls: number;
   promptTokens: number;
   completionTokens: number;
-  /** 带联网搜索的调用次数（百炼按次另收费） */
-  searchCalls: number;
   /** 因参数不兼容而重发的次数 */
   compatRetries: number;
 }
 
 function newUsage(): TokenUsage {
-  return { calls: 0, promptTokens: 0, completionTokens: 0, searchCalls: 0, compatRetries: 0 };
+  return { calls: 0, promptTokens: 0, completionTokens: 0, compatRetries: 0 };
 }
 
 export interface ScriptStats {
@@ -213,16 +211,15 @@ interface ChatResult {
   completionTokens: number;
 }
 
-type OptionalParam = 'response_format' | 'reasoning_effort' | 'enable_search' | 'thinking';
+type OptionalParam = 'response_format' | 'reasoning_effort' | 'thinking';
 const OPTIONAL_PARAMS: OptionalParam[] = [
   'response_format',
   'reasoning_effort',
-  'enable_search',
   'thinking',
 ];
 
 /**
- * 进程内记住服务端不认的参数。若「每次调用都先带齐三个可选项 → 吃 400 →
+ * 进程内记住服务端不认的参数。若「每次调用都先带齐可选项 → 吃 400 →
  * 剥一个再发」，8 个分类就是 8 次白请求；现在只第一次会撞，之后直接不带。
  */
 const unsupportedParams = new Set<OptionalParam>();
@@ -230,14 +227,12 @@ const unsupportedParams = new Set<OptionalParam>();
 function paramFromError(detail: string): OptionalParam | null {
   if (/response_format|json_object/i.test(detail)) return 'response_format';
   if (/reasoning|effort/i.test(detail)) return 'reasoning_effort';
-  if (/enable_search|search_options|search/i.test(detail)) return 'enable_search';
   if (/thinking/i.test(detail)) return 'thinking';
   return null;
 }
 
 function dropParam(body: Record<string, unknown>, key: OptionalParam): void {
   delete body[key];
-  if (key === 'enable_search') delete body.search_options;
 }
 
 async function callChat(
@@ -245,7 +240,6 @@ async function callChat(
   system: string,
   user: string,
   maxTokens: number,
-  enableSearch = false,
   usage?: TokenUsage,
 ): Promise<ChatResult> {
   const controller = new AbortController();
@@ -265,11 +259,6 @@ async function callChat(
     thinking: { type: 'disabled' },
     reasoning_effort: 'low',
   };
-  if (enableSearch) {
-    // 阿里百炼的搜索插件：**按次收费**，只在「本类一条素材都没有」时才打开。
-    body.enable_search = true;
-    body.search_options = { forced_search: true, search_strategy: 'pro' };
-  }
   for (const key of unsupportedParams) dropParam(body, key);
 
   const send = () =>
@@ -314,7 +303,6 @@ async function callChat(
       usage.calls += 1;
       usage.promptTokens += out.promptTokens;
       usage.completionTokens += out.completionTokens;
-      if (enableSearch && body.enable_search) usage.searchCalls += 1;
     }
     return out;
   } finally {
@@ -423,7 +411,6 @@ function categoryPrompt(
   want: number,
   win: { from: string; to: string },
   target: string,
-  webSearch = false,
 ): string {
   if (items.length === 0) {
     return [
@@ -434,9 +421,7 @@ function categoryPrompt(
       `条数要求：${want} 条`,
       '',
       '【本类没有预抓素材】',
-      webSearch
-        ? '请使用**联网搜索**检索上述时间窗口内、属于本分类的真实新闻，逐条注明媒体名与事件日期；检索不到就返回空数组并写 gaps，绝不编造。'
-        : '没有可用的新闻素材。不要编造，直接返回 {"articles":[],"gaps":["无素材"]}。',
+      '没有可用的新闻素材。不要编造，直接返回 {"articles":[],"gaps":["无素材"]}。',
     ].join('\n');
   }
   return [
@@ -470,23 +455,23 @@ async function composeCategory(
   let lastErrors: string[] = [];
   let retries = 0;
 
-  // 没有任何素材、又不允许联网：别白花一次请求，直接记缺口
-  if (items.length === 0 && !settings.webSearch) {
+  // 本类一条素材都没有：直接记缺口，别白花一次请求。
+  // 缺口由 `web-fill` 在改写前用 DeepSeek 服务端搜索补（那一步不额外收费），
+  // 补完还没有就是真没有 —— 模型这边没有联网能力，让它"搜索"只会编。
+  if (items.length === 0) {
     return {
       result: { key: cat.key, spoken: cat.spoken, articles: [], gaps: ['无素材'] },
       retries: 0,
       warnings,
     };
   }
-  // 搜索按次收费：只要本类还有一条素材，就靠素材改写，不联网
-  const needSearch = settings.webSearch && items.length === 0;
 
   for (let attempt = 0; attempt <= MAX_RETRY; attempt += 1) {
     const user =
       attempt === 0
-        ? categoryPrompt(cat, items, want, win, target, settings.webSearch)
+        ? categoryPrompt(cat, items, want, win, target)
         : [
-            categoryPrompt(cat, items, want, win, target, settings.webSearch),
+            categoryPrompt(cat, items, want, win, target),
             '',
             '【上一版未通过外部校验】',
             lastErrors.map((e) => `- ${e}`).join('\n'),
@@ -495,7 +480,7 @@ async function composeCategory(
 
     let chat: ChatResult;
     try {
-      chat = await callChat(settings, SYSTEM_PROMPT, user, outputBudget(want), needSearch, usage);
+      chat = await callChat(settings, SYSTEM_PROMPT, user, outputBudget(want), usage);
     } catch (e) {
       warnings.push(`${cat.spoken}：调用失败 ${String((e as Error).message || e).slice(0, 160)}`);
       break;
@@ -578,7 +563,6 @@ async function composeCommentary(
       '你是一位克制、具体的新闻播客主播，只基于给定条目做点评，不编造事实。',
       user,
       1200,
-      false, // 点评只基于已有条目，不联网（搜索按次收费）
       usage,
     );
     if (truncated) return null;
@@ -809,7 +793,6 @@ async function composeGroup(
       SYSTEM_PROMPT,
       groupPrompt(buckets, target),
       groupOutputBudget(totalWant),
-      false,
       usage,
     );
   } catch (e) {
@@ -888,8 +871,9 @@ export async function composeScript(
     throw new Error('没有可用的新闻素材（所有源都失败了）');
   }
   const hasMaterial = buckets.some((b) => b.items.length > 0);
-  if (!hasMaterial && !settings.webSearch) {
-    throw new Error('没有可用的新闻素材（所有源都失败了），且未开启联网搜索');
+  // 走到这里说明抓取 + 联网补缺都没捞到素材：直接报错，别让模型硬写（会编）。
+  if (!hasMaterial) {
+    throw new Error('没有可用的新闻素材（RSS 与联网补缺均无结果）');
   }
 
   log?.(`[blog] 开始改写：${buckets.length} 个分类，模型 ${settings.apiModel}`);
@@ -938,7 +922,6 @@ export async function composeScript(
     `[blog] 稿件完成：${produced} 条 / ${chars} 字 / 重试 ${retries} 次 / ` +
       `${usage.calls} 次调用 · 输入 ${usage.promptTokens} · 输出 ${usage.completionTokens} · ` +
       `合计 ${usage.promptTokens + usage.completionTokens} token` +
-      (usage.searchCalls ? ` / 联网搜索 ${usage.searchCalls} 次` : '') +
       (usage.compatRetries ? ` / 参数兼容重发 ${usage.compatRetries} 次` : ''),
   );
 

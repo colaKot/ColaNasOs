@@ -475,6 +475,136 @@ export interface RecentNewsItem {
 }
 
 /**
+ * 标题里的「拉丁专名」：SpaceX / OpenAI / GPT-6 / Qwen / iPhone。
+ *
+ * 用来判「同一事件、不同媒体的标题角度不同」——2026-11-30 那期把
+ * 《SpaceX 称华盛顿邮报报道伊朗用星链攻击美军是明显虚假》和
+ * 《SpaceX 否认伊朗用星链对抗美军报道并要求撤稿》当两条播了，
+ * 两者字符级只重合 56%，但共用 SpaceX + 星链 + 伊朗 + 美军。
+ *
+ * 太泛的词（AI / PC / App）不算，否则整版新闻两两都「共享专名」。
+ */
+const LATIN_SKIP = new Set([
+  'ai', 'app', 'apps', 'api', 'pc', 'tv', 'ios', 'web', 'url', 'ceo', 'us', 'uk', 'id', 'vs',
+]);
+
+function latinTokens(title: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of String(title).match(/[A-Za-z][A-Za-z0-9.+#-]{1,}/g) ?? []) {
+    const t = m.toLowerCase().replace(/[.+#-]+$/, '');
+    if (t.length >= 2 && !LATIN_SKIP.has(t)) out.add(t);
+  }
+  return out;
+}
+
+/** 一条素材的去重指纹：链接 / 归一化标题 / 2-gram / 英文实词 / 拉丁专名 */
+export interface EventFingerprint {
+  key: string;
+  link: string;
+  grams: Set<string>;
+  words: Set<string>;
+  latin: Set<string>;
+}
+
+export function fingerprintOf(title: string, link = ''): EventFingerprint {
+  const key = titleKey(title || '');
+  return {
+    key,
+    link: linkKey(link),
+    grams: bigrams(key),
+    words: wordsOf(title || ''),
+    latin: latinTokens(title || ''),
+  };
+}
+
+/** 集合包含率：交 / 较小集合（中文 2-gram、英文实词、拉丁专名都用这一套） */
+function overlap(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let hit = 0;
+  for (const x of a) if (b.has(x)) hit += 1;
+  return hit / Math.min(a.size, b.size);
+}
+
+/**
+ * 两条素材是不是同一件事。
+ *
+ * 比 `fetchNews` 里那套（同语言、抓取阶段用）多一条判据：
+ * **字符重合过半数 + 共用至少一个专名**。中文媒体写同一事件常常换角度
+ * （「否认…是假消息」/「要求撤稿」），2-gram 掉到 0.5~0.6，
+ * 但 SpaceX、星链、伊朗这些专名不会换。
+ *
+ * 只靠降阈值会误杀「云南选莫高义」vs「河北选罗文」（0.44，同模板不同省份），
+ * 「专名」这一层正好把这类模板重合挡在外面。
+ */
+export function isSameEvent(a: EventFingerprint, b: EventFingerprint): boolean {
+  if (a.link && b.link && a.link === b.link) return true;
+  if (a.key && b.key && a.key === b.key) return true;
+  if (sameWords(a.words, b.words)) return true;
+  const r = overlap(a.grams, b.grams);
+  if (r >= 0.7) return true;
+  if (r >= 0.5 && overlap(a.latin, b.latin) > 0) return true;
+  return false;
+}
+
+/**
+ * 改写前的最终事件去重。
+ *
+ * 为什么还要在 `fetchNews` 之后再做一遍（2026-11-30）：
+ *   1. `fetchNews` 里比的是**英文原题**，而库里存的是**中文译名**，跨天比对永远对不上；
+ *   2. 8 个类别被合并成 3 组并行改写，组与组之间看不到对方的素材 ——
+ *      「国际综合」和「国外财经」各有一条同事件新闻时，模型没有任何机会只写一条；
+ *   3. 联网补缺（`web-fill`）在 `fetchNews` 之后才追加素材，完全没经过去重。
+ *
+ * 所以放到翻译完成、改写开始之前，用统一的中文标题做一次全局判重：
+ * 与近几天播过的比一次，本期内部再比一次（保留先出现的，即播报顺序靠前的类别）。
+ */
+export function dropRepeatedEvents(
+  items: NewsItem[],
+  recent: RecentNewsItem[] = [],
+  log?: (msg: string) => void,
+): NewsItem[] {
+  const recentLinks = new Set<string>();
+  const recentKeys = new Set<string>();
+  const recentFps: EventFingerprint[] = [];
+  for (const r of recent) {
+    const fp = fingerprintOf(r.title || '', r.link || '');
+    if (fp.link) recentLinks.add(fp.link);
+    if (fp.key) recentKeys.add(fp.key);
+    if (fp.key || fp.link) recentFps.push(fp);
+  }
+
+  const kept: EventFingerprint[] = [];
+  const out: NewsItem[] = [];
+  let dupBatch = 0;
+  let dupRecent = 0;
+  for (const it of items) {
+    const fp = fingerprintOf(it.title || '', it.link || '');
+    if (!fp.key && !fp.link) {
+      out.push(it);
+      continue;
+    }
+    if ((fp.link && recentLinks.has(fp.link)) || (fp.key && recentKeys.has(fp.key))) {
+      dupRecent += 1;
+      continue;
+    }
+    if (recentFps.some((h) => isSameEvent(fp, h))) {
+      dupRecent += 1;
+      continue;
+    }
+    if (kept.some((k) => isSameEvent(fp, k))) {
+      dupBatch += 1;
+      continue;
+    }
+    kept.push(fp);
+    out.push(it);
+  }
+  if (dupBatch || dupRecent) {
+    log?.(`[blog] 事件去重：本期内部重复 ${dupBatch} 条、近几天已播 ${dupRecent} 条（已丢弃）`);
+  }
+  return out;
+}
+
+/**
  * 时效窗口：2 天 → 5 天 → 10 天，取够就停。
  *
  * 为什么必须放宽：OpenAI / DeepMind / Hugging Face 这类博客一周才更一篇，

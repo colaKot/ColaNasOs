@@ -61,7 +61,7 @@ export interface BlogSettings {
   apiModel: string;
   /** 大模型改写开关（与系统设置共用同一份 llm 配置） */
   llmEnabled: boolean;
-  /** 联网搜索（百炼搜索插件）：打开后没抓到 RSS 素材也能出稿 */
+  /** 联网搜索（DeepSeek 服务端内置工具）：打开后缺素材的类别由它补，搜索本身不计次 */
   webSearch: boolean;
   lastPlanDate: string | null;
 }
@@ -218,7 +218,7 @@ export async function migrateLegacyLlmKey(k: KernelApi): Promise<void> {
 /**
  * 老库的 `blog_settings.api_model` 列也可能存着下线模型名。
  * `generate.ts#readCfg` 在全局 llm.apiKey 为空时会回落到这一列，所以一并改掉；
- * 同样只动指向 DeepSeek 官方端点的行，百炼 / 自建部署原样保留。
+ * 同样只动指向 DeepSeek 官方端点的行，自建部署原样保留。
  */
 export async function migrateDeprecatedBlogModel(k: KernelApi): Promise<void> {
   const row = (

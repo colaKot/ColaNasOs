@@ -177,7 +177,7 @@ class _SettingsPageState extends State<SettingsPage> {
         _llmProvider = switch (s.llm.provider) {
           'openai' => 'openai',
           'deepseek' => 'deepseek',
-          'bailian' => 'bailian',
+          // 老配置里可能还存着 bailian（已下线）：按自定义处理，地址 / 模型原样保留
           _ => 'custom',
         };
         _llmWebSearch = s.llm.webSearch;
@@ -562,10 +562,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   value: 'deepseek',
                   child: Text('DeepSeek'),
                 ),
-                DropdownMenuItem(
-                  value: 'bailian',
-                  child: Text(tr('settings.llm.providerBailian')),
-                ),
                 const DropdownMenuItem(value: 'openai', child: Text('OpenAI')),
                 DropdownMenuItem(
                   value: 'custom',
@@ -579,11 +575,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   _llmBaseCtrl.text = 'https://api.deepseek.com';
                   _llmModelCtrl.text = 'deepseek-flash';
                   _llmWebSearch = false;
-                } else if (v == 'bailian') {
-                  _llmBaseCtrl.text =
-                      'https://dashscope.aliyuncs.com/compatible-mode/v1';
-                  _llmModelCtrl.text = 'deepseek-v3';
-                  _llmWebSearch = true;
                 } else if (v == 'openai') {
                   _llmBaseCtrl.text = 'https://api.openai.com/v1';
                   _llmModelCtrl.text = 'gpt-4o-mini';

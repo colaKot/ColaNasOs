@@ -40,7 +40,9 @@ const SystemLlmSchema = Type.Object(
     baseUrl: Type.String({ maxLength: 300 }),
     model: Type.String({ maxLength: 120 }),
     apiKey: Type.String({ maxLength: 400, description: '明文（用户要求可查看、可复制）' }),
-    webSearch: Type.Boolean({ description: '联网搜索（阿里百炼的搜索插件）' }),
+    webSearch: Type.Boolean({
+      description: '联网搜索（DeepSeek 服务端内置工具，搜索不计次、只算 token）',
+    }),
   },
   { $id: 'SystemLlm' },
 );

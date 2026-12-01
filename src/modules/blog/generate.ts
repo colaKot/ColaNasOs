@@ -9,7 +9,7 @@ import { defaultVoiceId, listVoices, resolveVoice, type TtsVoice } from '../../.
 import { llmApiKey, readSystemSettings } from '../../../kernel/system-settings';
 import { activeProxyInfo } from '../../../kernel/proxy-fetch';
 import { cleanVoice, DEFAULT_VOICE } from './settings';
-import { fetchNews, type NewsItem } from './news';
+import { dropRepeatedEvents, fetchNews, type NewsItem } from './news';
 import { composeScript, todayLabel } from './script';
 import { fillGapsByWebSearch } from './web-fill';
 import { translateNews } from './translate';
@@ -168,9 +168,14 @@ async function setStatus(
  * 以前去重只在单期内部做（`fetchNews` 里的 seenGlobal），跨天完全不设防：
  * 只要 RSS 还在 2 天窗口里挂着同一条，昨天的稿子今天会再播一遍，
  * 今天手动再生成一期又会播第三遍（2026-11-25 用户反馈「弹药厂爆炸」）。
+ *
+ * ⚠️ `created_at` 存的是**秒**，这里必须用秒算窗口。原来写的是
+ * `Date.now() - days*24*60*60*1000`（毫秒），`where created_at >= 1.79e12`
+ * 永远命中 0 行 —— 跨天去重从 2026-11-26 上线起一直没生效，
+ * 表现就是「GPT-6 蛋白质」这类旧闻连播好几天（2026-11-30 用户反馈）。
  */
 async function recentNews(k: KernelApi, days: number): Promise<{ title: string; link: string }[]> {
-  const since = Date.now() - days * 24 * 60 * 60 * 1000;
+  const since = Math.floor(Date.now() / 1000) - days * 24 * 60 * 60;
   let rows: Array<{ news_json: string | null }>;
   try {
     const res = await sql<{ news_json: string | null }>`
@@ -226,9 +231,27 @@ async function run(k: KernelApi, id: string, params: GenerateParams): Promise<vo
     );
     let items = fetchedItems;
     const rssCount = items.length;
+    if (failed.length) k.log.warn(`[blog] 部分源不可用：${failed.slice(0, 5).join('；')}`);
 
-    // 联网补缺：RSS 抓不全时，只对「缺口类别」用 DeepSeek 内置联网搜索补素材。
+    // 英文源先在本地译成中文：云端模型只管改写，不用又翻又写又压字数；
+    // 顺带保证「没有 Key 时的兜底拼接稿」不是英文原文（04:00 那期就是栽在这）
+    if (items.length) {
+      const tr = await translateNews(k, items, (m) => k.log.info(m));
+      if (tr.failed > 0) {
+        k.log.warn(`[blog] 英转中失败 ${tr.failed} 条，这 ${tr.failed} 条保留原文`);
+      }
+      // 翻译后再统一判重一次：跨天比对必须是「中文 ↔ 中文」（库里存的是译名），
+      // 而且 8 类合并成 3 组并行改写，组间互相看不到对方的素材。
+      items = dropRepeatedEvents(items, recent, (m) => k.log.info(m));
+    }
+
+    // 联网补缺：对「素材不够的类别」用 DeepSeek 内置搜索补。
     // 服务端搜索工具不计费（2026-11-18 起），只按 Token 计；缺几类搜几次，token 增量最小。
+    //
+    // ⚠️ 位置很关键（2026-11-30）：必须放在**去重之后**。以前在翻译前补，
+    // 去重把某类打回 0 条时（7 天内的旧闻全被剔掉）没有任何机会再补，
+    // 结果就是「这类干脆不播」。现在按去重后的真实缺口搜，补完再判一次重 ——
+    // 搜索返回的也可能是刚播过的旧闻，不能直接信。
     let fillUsage: {
       calls: number;
       promptTokens: number;
@@ -242,7 +265,9 @@ async function run(k: KernelApi, id: string, params: GenerateParams): Promise<vo
         { apiKey: cfg.apiKey, apiBase: cfg.apiBase, apiModel: cfg.apiModel },
         (m) => k.log.info(m),
       );
-      items = fill.items;
+      if (fill.items.length !== items.length) {
+        items = dropRepeatedEvents(fill.items, recent, (m) => k.log.info(m));
+      }
       if (fill.usage.calls > 0) fillUsage = fill.usage;
       if (fill.warnings.length) {
         k.log.warn(`[blog] 联网补缺提示：${fill.warnings.slice(0, 3).join('；')}`);
@@ -256,17 +281,11 @@ async function run(k: KernelApi, id: string, params: GenerateParams): Promise<vo
     }
     if (items.length === 0) {
       throw new Error(
-        `一条新闻都没抓到（RSS 与联网补缺均无结果）：${
+        `一条新闻都没抓到（RSS、去重后与联网补缺均无结果）：${
           failed.slice(0, 3).join('；') || '检查网络 / 代理 / 模型配置'
         }`,
       );
     }
-    if (failed.length) k.log.warn(`[blog] 部分源不可用：${failed.slice(0, 5).join('；')}`);
-
-    // 英文源先在本地译成中文：云端模型只管改写，不用又翻又写又压字数；
-    // 顺带保证「没有 Key 时的兜底拼接稿」不是英文原文（04:00 那期就是栽在这）
-    const tr = await translateNews(k, items, (m) => k.log.info(m));
-    if (tr.failed > 0) k.log.warn(`[blog] 英转中失败 ${tr.failed} 条，这 ${tr.failed} 条保留原文`);
 
     const settings = {
       voice: params.voice,
@@ -292,7 +311,7 @@ async function run(k: KernelApi, id: string, params: GenerateParams): Promise<vo
     const totalCalls = u.calls + (fillUsage?.calls || 0);
     const totalPrompt = u.promptTokens + (fillUsage?.promptTokens || 0);
     const totalCompletion = u.completionTokens + (fillUsage?.completionTokens || 0);
-    const totalSearch = u.searchCalls + (fillUsage?.searchCalls || 0);
+    const totalSearch = fillUsage?.searchCalls || 0;
     if (totalCalls > 0) {
       await sql`
         insert or replace into blog_llm_usage
@@ -312,16 +331,24 @@ async function run(k: KernelApi, id: string, params: GenerateParams): Promise<vo
     const sections = [...new Set(items.map((it) => it.spoken))];
     const headlines = items.slice(0, 12).map((it) => it.title);
     // 本期素材清单：文稿弹窗底部要列「引用链接」，所以连原文 URL 一起落库。
-    // 按 link 去重（同一条新闻常出现在多个源），最多 60 条，避免把 blob 撑大。
+    //
+    // 三处改动（2026-11-30）：
+    //   1. **链接为空也要保留**（联网补缺的素材没有 URL，以前被直接滤掉，
+    //      结果「近 7 天已播」里永远没有它们，第二天补出同一条也拦不住）；
+    //   2. 去重键从 link 换成「link 优先、没有就用标题」，同一事件不同源也能收进来；
+    //   3. 上限 60 → 200：60 是按「每条都带 link」估的，实际素材 80+ 条时
+    //      财经两类整段被截掉，文稿里的引用链接缺了两类。
     const seen = new Set<string>();
     const news = items
       .filter((it) => {
         const link = String(it.link || '').trim();
-        if (!link || seen.has(link)) return false;
-        seen.add(link);
+        const title = String(it.title || '').trim();
+        const key = link || title;
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
         return true;
       })
-      .slice(0, 60)
+      .slice(0, 200)
       .map((it) => ({
         category: String(it.spoken || ''),
         title: String(it.title || '').slice(0, 200),

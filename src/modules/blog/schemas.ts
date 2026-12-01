@@ -35,7 +35,9 @@ export const BlogSettingsResponse = Type.Object(
     apiBase: Type.String({ description: 'OpenAI 兼容 base，如 https://api.deepseek.com' }),
     apiModel: Type.String(),
     llmEnabled: Type.Boolean({ description: '大模型改写开关（与系统设置共用同一份配置）' }),
-    webSearch: Type.Boolean({ description: '联网搜索（阿里百炼搜索插件）' }),
+    webSearch: Type.Boolean({
+      description: '联网搜索（DeepSeek 服务端内置工具，搜索不计次、只算 token）',
+    }),
     llmReady: Type.Boolean({ description: '是否已配好 Key（没配就只用素材拼接）' }),
     /** 1 倍速下每条新闻的估算秒数（前端算预计总时长用；实测稿面 1 分半左右） */
     secondsPerItem: Type.Integer(),

@@ -145,7 +145,7 @@
             "type": "boolean"
           },
           "webSearch": {
-            "description": "联网搜索（阿里百炼搜索插件）",
+            "description": "联网搜索（DeepSeek 服务端内置工具，搜索不计次、只算 token）",
             "type": "boolean"
           },
           "llmReady": {
@@ -10831,7 +10831,7 @@
             "type": "string"
           },
           "webSearch": {
-            "description": "联网搜索（阿里百炼的搜索插件）",
+            "description": "联网搜索（DeepSeek 服务端内置工具，搜索不计次、只算 token）",
             "type": "boolean"
           }
         }

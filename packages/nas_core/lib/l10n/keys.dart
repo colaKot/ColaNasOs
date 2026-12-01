@@ -1903,7 +1903,6 @@ class I18nKeys {
   static const settingsLlmKey = 'settings.llm.key';
   static const settingsLlmModel = 'settings.llm.model';
   static const settingsLlmProvider = 'settings.llm.provider';
-  static const settingsLlmProviderBailian = 'settings.llm.providerBailian';
   static const settingsLlmShowKey = 'settings.llm.showKey';
   static const settingsLlmTitle = 'settings.llm.title';
   static const settingsLlmWebSearch = 'settings.llm.webSearch';
@@ -3293,4 +3292,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3241;
+const int i18nKeyCount = 3240;

@@ -234,7 +234,7 @@ class _AiNewsPageState extends State<AiNewsPage> {
     _apiProvider = switch (s.apiProvider) {
       'openai' => 'openai',
       'deepseek' => 'deepseek',
-      'bailian' => 'bailian',
+      // 老配置里可能还存着 bailian（已下线）：按自定义处理，地址 / 模型原样保留
       _ => 'custom',
     };
     _llmEnabled = s.llmEnabled;
@@ -1647,10 +1647,6 @@ class _AiNewsPageState extends State<AiNewsPage> {
                   value: _apiProvider,
                   items: [
                     const DropdownMenuItem(value: 'deepseek', child: Text('DeepSeek')),
-                    DropdownMenuItem(
-                      value: 'bailian',
-                      child: Text(tr('settings.llm.providerBailian')),
-                    ),
                     const DropdownMenuItem(value: 'openai', child: Text('OpenAI')),
                     DropdownMenuItem(
                       value: 'custom',
@@ -1665,11 +1661,6 @@ class _AiNewsPageState extends State<AiNewsPage> {
                       _baseCtrl.text = 'https://api.deepseek.com';
                       _modelCtrl.text = 'deepseek-flash';
                       _webSearch = false;
-                    } else if (v == 'bailian') {
-                      // 百炼是唯一带联网搜索插件的：选它就把地址/模型/联网一起带出来
-                      _baseCtrl.text = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
-                      _modelCtrl.text = 'deepseek-v3';
-                      _webSearch = true;
                     } else if (v == 'openai') {
                       _baseCtrl.text = 'https://api.openai.com/v1';
                       _modelCtrl.text = 'gpt-4o-mini';
