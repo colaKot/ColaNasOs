@@ -5,6 +5,7 @@ import { pinyinKey } from '../pinyin';
 import { resolveAnyPath } from '../files/fs-root';
 import { walkFiles } from '../files/walk';
 import { mapLimit, yieldToLoop } from '../media/concurrency';
+import { parseMany } from '../media/parse-pool';
 import { isImageFile, mimeOf, readImageMeta } from '../photo/exif';
 import { extensionOf, isVideoFile, probeVideo, titleOf } from './ffmpeg';
 import { parseActorNames, syncActorLinks } from './jp-links';
@@ -482,17 +483,29 @@ async function scanOneSource(
     result.videos = needs.length + videoExisting.size;
     const isJp = libType === 'jp_movie';
 
-    const probed = await mapLimit(needs, PROBE_CONCURRENCY, async (c): Promise<ItemRow> => {
-      // ffprobe 与 nfo 读并行：两者互不依赖，串起来会让全库扫描慢一倍
-      const [meta, nfo] = await Promise.all([probeVideo(c.abs), ingestNfo(c.abs)]);
-      return {
+    // ffprobe 与 nfo 读互不依赖，两批一起丢给 worker 池并行跑。
+    // 池不可用（打包缺文件 / worker 崩）时退回主线程原路径，功能不变。
+    const [probeBatch, nfoBatch] = await Promise.all([
+      parseMany(needs.map((c) => ({ kind: 'probe' as const, abs: c.abs }))),
+      parseMany(needs.map((c) => ({ kind: 'nfo' as const, abs: c.abs }))),
+    ]);
+    const probed: ItemRow[] = [];
+    for (let n = 0; n < needs.length; n += 1) {
+      const c = needs[n];
+      const meta =
+        (probeBatch?.[n] as Awaited<ReturnType<typeof probeVideo>> | null) ??
+        (await probeVideo(c.abs));
+      const nfo =
+        (nfoBatch?.[n] as Awaited<ReturnType<typeof ingestNfo>> | null) ??
+        (await ingestNfo(c.abs));
+      probed.push({
         ...c,
         // id 用带来源根的全路径：多来源下「不同目录里的同名文件」不会撞成一条
         id: `${lib.id}_${Buffer.from(c.fullRel).toString('base64url')}`,
         meta,
         nfo,
-      };
-    });
+      });
+    }
     for (const p of probed) if (p.meta.durationMs !== null) result.probed += 1;
 
     for (let i = 0; i < probed.length; i += UPSERT_BATCH) {
@@ -601,14 +614,21 @@ async function scanOneSource(
     const needs = await collect(isImageFile, imageExisting, seenImage);
     result.images = needs.length + imageExisting.size;
 
-    const metas = await mapLimit(needs, PROBE_CONCURRENCY * 2, async (c): Promise<ImageRow> => {
-      const meta = await readImageMeta(c.abs);
-      return {
+    // 图片元数据（EXIF）一样交给 worker：混合库里图片动辄上万张，
+    // 同步解析会把主线程顶住，表现为「扫描时全站变慢」。
+    const imageBatch = await parseMany(needs.map((c) => ({ kind: 'media' as const, abs: c.abs })));
+    const metas: ImageRow[] = [];
+    for (let n = 0; n < needs.length; n += 1) {
+      const c = needs[n];
+      const meta =
+        (imageBatch?.[n] as Awaited<ReturnType<typeof readImageMeta>> | null) ??
+        (await readImageMeta(c.abs));
+      metas.push({
         ...c,
         id: `${lib.id}_img_${Buffer.from(c.fullRel).toString('base64url')}`,
         meta,
-      };
-    });
+      });
+    }
 
     for (let i = 0; i < metas.length; i += UPSERT_BATCH) {
       // 同上：库被删就停，别往已删的库里塞图片条目

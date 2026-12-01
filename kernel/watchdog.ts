@@ -23,6 +23,8 @@ export interface WatchdogThresholds {
   cpuPct: number;
   cpuWindowMs: number;
   loopDelayMs: number;
+  /** 单次事件循环延迟超过它就记一条 warn（默认 500ms） */
+  loopWarnMs: number;
   loopBreaks: number;
   rssMb: number;
   workerStormCount: number;
@@ -31,7 +33,16 @@ export interface WatchdogThresholds {
 
 export interface WatchdogMetrics {
   cpuPct: number;
+  /** 采样窗口内事件循环延迟的**平均值**（旧口径，保留兼容） */
   loopDelayMs: number;
+  /**
+   * 采样窗口内事件循环延迟的**最大值**。
+   *
+   * 为什么单独记最大：一次 5 秒的同步阻塞在 5 秒窗口里只产生很少样本，
+   * 平均值被稀释到阈值以下就查不出来了（线上那次 10 个请求一起卡 5.8s，
+   * 旧口径记的就是 0）。排查卡顿看这个数。
+   */
+  loopMaxMs?: number;
   rssMb: number;
   stage: string;
   uptimeSec: number;
@@ -61,6 +72,7 @@ const DEFAULTS: WatchdogThresholds = {
   cpuPct: Number(process.env.WATCHDOG_CPU_PCT) || 95,
   cpuWindowMs: Number(process.env.WATCHDOG_CPU_WINDOW_MS) || 5 * 60 * 1000,
   loopDelayMs: Number(process.env.WATCHDOG_LOOP_DELAY_MS) || 3000,
+  loopWarnMs: Number(process.env.WATCHDOG_LOOP_WARN_MS) || 500,
   loopBreaks: Number(process.env.WATCHDOG_LOOP_BREAKS) || 3,
   rssMb: Number(process.env.WATCHDOG_RSS_MB) || 2560,
   workerStormCount: Number(process.env.WATCHDOG_WORKER_STORM) || 8,
@@ -157,13 +169,22 @@ export class Watchdog {
 
   private sampleLoop(): void {
     const meanMs = this.loop.mean / 1e6;
+    // 最坏值才是「卡顿」的真相：均值会被采样窗口稀释
+    const maxMs = Number.isFinite(this.loop.max) ? this.loop.max / 1e6 : 0;
     this.loop.reset();
     this.lastMetrics.loopDelayMs = Math.round(meanMs);
+    this.lastMetrics.loopMaxMs = Math.round(maxMs);
+
+    // 单次超过 500ms 就留痕（带当前 stage），不等到「连续 3 次超 3 秒」——
+    // 那种条件下 5 秒级的一次性卡顿根本不会报警，事后无从追。
+    if (maxMs >= this.thresholds.loopWarnMs) {
+      this.emit('warn', { maxMs: Math.round(maxMs), stage: this.stage }, 'event loop blocked');
+    }
 
     if (meanMs > this.thresholds.loopDelayMs) {
       this.loopBreaks += 1;
       if (this.loopBreaks >= this.thresholds.loopBreaks) {
-        this.emit('error', { meanMs: Math.round(meanMs) }, 'event loop blocked');
+        this.emit('error', { meanMs: Math.round(meanMs), maxMs: Math.round(maxMs) }, 'event loop blocked');
         this.loopBreaks = 0;
       }
     } else {

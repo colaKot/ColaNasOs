@@ -10,7 +10,8 @@ import {
 } from '../files/fs-root';
 import { walkFiles } from '../files/walk';
 import { yieldToLoop } from '../media/concurrency';
-import { isMediaFile, isVideoFile } from './exif';
+import { parseMany } from '../media/parse-pool';
+import { isMediaFile, isVideoFile, type ImageMeta } from './exif';
 import { MEDIA_VER, readMediaMeta } from './media-meta';
 import { buildPairIndex } from './live-photo';
 import { encode as geohashEncode } from './geo/geohash';
@@ -218,6 +219,21 @@ export async function scanLibrary(
     await yieldToLoop();
   };
 
+  // —— 第一阶段：stat + 跳过判断，只筛出「真的要解析」的那些
+  //
+  // 解析（EXIF / 文件头）是纯 CPU，2 万张能把主线程顶住几十秒；
+  // 所以收集完就整批交给 worker 池，主线程只剩异步 stat 和写库。
+  interface Need {
+    rel: string;
+    fullRel: string;
+    abs: string;
+    size: number;
+    mtime: number;
+    paired: { path: string; size: number } | null;
+    prev: ExistingRow | undefined;
+  }
+  const needs: Need[] = [];
+
   for (const scanned of files) {
     const rel = prefix ? `${prefix}/${scanned}` : scanned;
     const abs = path.join(rootAbs, rel.split('/').join(path.sep));
@@ -265,8 +281,15 @@ export async function scanLibrary(
       continue;
     }
 
-    const paired = pairedNow;
-    const meta = await readMediaMeta(abs, st.size, paired);
+    needs.push({ rel, fullRel, abs, size: st.size, mtime, paired: pairedNow, prev });
+  }
+
+  // —— 第二阶段：批量解析（worker 池；不可用时退回主线程，功能不变）
+  const metas = await parseNeeds(needs);  // —— 第三阶段：落库
+  for (let n = 0; n < needs.length; n += 1) {
+    const item = needs[n];
+    const meta = metas[n];
+    const { fullRel, size, mtime, prev } = item;
     const nowSecForMeta = Math.floor(Date.now() / 1000);
     const rawTaken = meta.takenAt;
     // EXIF 里偶发 1899 / 2082 这类坏日期（时区/字段损坏）：只接受 1970 之后、当前时间附近
@@ -278,11 +301,11 @@ export async function scanLibrary(
     const gh = (p: number) => (hasGeo ? geohashEncode(latitude!, longitude!, p) : null);
 
     batch.push({
-      id: `${lib.id}_${Buffer.from(rel).toString('base64url')}`,
+      id: `${lib.id}_${Buffer.from(item.rel).toString('base64url')}`,
       libraryId: lib.id,
       relPath: fullRel,
       takenAt,
-      size: st.size,
+      size,
       mtime,
       width: meta.width,
       height: meta.height,
@@ -370,4 +393,39 @@ async function pruneMissing(db: any, libraryId: string, relPaths: string[]): Pro
     removed += Number(res.numAffectedRows ?? 0);
   }
   return removed;
+}
+
+/**
+ * 批量解析元数据：优先 worker 池，池不可用就退回主线程。
+ *
+ * 单条 worker 失败（文件被并发删掉、读不到）再回主线程试一次 ——
+ * 这一步是原行为的保持：主线程解析失败会抛错，让整次扫描按失败处理，
+ * 而不是静默写入一条没有元数据的记录。
+ */
+async function parseNeeds(
+  items: Array<{
+    abs: string;
+    size: number;
+    paired: { path: string; size: number } | null;
+  }>,
+): Promise<ImageMeta[]> {
+  if (items.length === 0) return [];
+  const viaWorker = await parseMany(
+    items.map((it) => ({
+      kind: 'media' as const,
+      abs: it.abs,
+      size: it.size,
+      paired: it.paired,
+    })),
+  );
+  const out: ImageMeta[] = [];
+  if (viaWorker) {
+    for (let i = 0; i < items.length; i += 1) {
+      const got = viaWorker[i] as ImageMeta | null;
+      out.push(got ?? (await readMediaMeta(items[i].abs, items[i].size, items[i].paired)));
+    }
+    return out;
+  }
+  for (const it of items) out.push(await readMediaMeta(it.abs, it.size, it.paired));
+  return out;
 }

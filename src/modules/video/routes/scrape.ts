@@ -1,6 +1,7 @@
 import { tmdbGet } from '../../discover/tmdb';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { sql } from 'kysely';
 import { Type } from '@sinclair/typebox';
@@ -469,9 +470,12 @@ export async function registerVideoScrape(
       // 远端图：直接 302（不代理，避免把三方流量算进来）
       if (/^https?:\/\//i.test(target)) return reply.redirect(target, 302);
 
-      let stat: fs.Stats;
+      // 必须用异步 stat：`fs.statSync` 在网络盘（SMB / UNC 库）上一次就是几百毫秒，
+      // 而列表页一屏就是几十张海报。同步 stat 会把这些时间**叠加成整站阻塞**——
+      // 实测十条 art 请求一起卡 5.8s，就是各自 statSync 串在同一根事件循环上。
+      let stat: Awaited<ReturnType<typeof fsp.stat>>;
       try {
-        stat = fs.statSync(target);
+        stat = await fsp.stat(target);
         if (!stat.isFile() || stat.size === 0) throw new Error('empty');
       } catch {
         // 登记过图但文件没了（用户清理了 data 目录 / 换了机器）：
