@@ -75,8 +75,7 @@ HWND FindRunningInstance() {
 ///
 /// Windows 会拒绝后台进程直接抢焦点，所以先临时 AttachThreadInput 到目标窗口线程，
 /// 置前后再解除；即使系统仍不给焦点，FlashWindowEx 也会让任务栏图标闪烁提示用户。
-void ActivateRunningInstance() {
-  HWND window = FindRunningInstance();
+void ActivateWindow(HWND window) {
   if (window == nullptr) return;
 
   // 静默启动（启动时最小化到托盘）的窗口是**从未 Show 过**的隐藏态：
@@ -94,6 +93,54 @@ void ActivateRunningInstance() {
 
   FLASHWINFO flash{sizeof(flash), window, FLASHW_ALL | FLASHW_TIMERNOFG, 0, 0};
   ::FlashWindowEx(&flash);
+}
+
+/// 已有实例的存活状态。
+enum class InstanceProbe {
+  kNone,   // 互斥量在，但找不到本 exe 的主窗口（可能正在启动 / 另一份安装）
+  kAlive,  // 窗口在，且消息循环有响应
+  kHung,   // 窗口在，但 600 ms 内连 WM_NULL 都不回 —— 界面已经卡死
+};
+
+/// 探测已有实例：**找窗口 + 发 WM_NULL 看它回不回**。
+///
+/// 为什么必须探测（2026-11-30 事故）：客户端主线程卡死后，窗口还在、只是不响应；
+/// 原来的逻辑只把窗口置前就 `return EXIT_SUCCESS`，用户看到的是「双击毫无反应」，
+/// 只能去任务管理器手动结束进程。
+///
+/// ⚠️ 判「卡死」要重试：一次 600 ms 超时就把健康实例杀掉是不可接受的
+/// （比如它正在一次性解码几十张缩略图，正好堵了一秒）。这里最多探 3 次、
+/// 每次 1.2 s、间隔 300 ms：真的卡死会一直不回；只是忙的实例通常在下一轮就回来了。
+InstanceProbe ProbeRunningInstance(HWND* out_window) {
+  HWND window = FindRunningInstance();
+  if (out_window != nullptr) *out_window = window;
+  if (window == nullptr) return InstanceProbe::kNone;
+
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    if (attempt > 0) ::Sleep(300);
+    DWORD_PTR ping = 0;
+    // SMTO_ABORTIFHUNG：目标线程已被系统标记为「无响应」时立刻返回，不必干等。
+    // SMTO_BLOCK：本进程还在启动早期、没有消息循环，阻塞调用是安全的。
+    const LRESULT replied = ::SendMessageTimeoutW(
+        window, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 1200, &ping);
+    if (replied != 0) return InstanceProbe::kAlive;
+    // 窗口可能在探测期间被关掉了：按「找不到」处理，别再往下杀
+    if (!::IsWindow(window)) return InstanceProbe::kNone;
+  }
+  return InstanceProbe::kHung;
+}
+
+/// 结束卡死的旧实例。返回 true 表示进程确实被结束了。
+bool TerminateHungInstance(HWND window) {
+  DWORD pid = 0;
+  ::GetWindowThreadProcessId(window, &pid);
+  if (pid == 0) return false;
+  HANDLE process = ::OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
+  if (process == nullptr) return false;
+  const bool killed = ::TerminateProcess(process, 1) != FALSE;
+  if (killed) ::WaitForSingleObject(process, 5000);
+  ::CloseHandle(process);
+  return killed;
 }
 
 }  // namespace
@@ -119,9 +166,57 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                                   (slash == std::wstring::npos ? image : image.substr(slash + 1));
   HANDLE instance_mutex = ::CreateMutexW(nullptr, TRUE, mutex_name.c_str());
   if (instance_mutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
-    ActivateRunningInstance();
+    HWND running = nullptr;
+    const InstanceProbe probe = ProbeRunningInstance(&running);
+
+    if (probe == InstanceProbe::kAlive) {
+      // 正常情况：已有窗口有响应，置前就好
+      ActivateWindow(running);
+      ::CloseHandle(instance_mutex);
+      return EXIT_SUCCESS;
+    }
+
+    // 走到这里说明「互斥量被占着，但那个实例要么卡死、要么窗口找不到」。
+    // 以前一律静默 return —— 用户双击后什么都没有，只能去任务管理器杀进程。
+    // 双击的意图就是「我要用」，所以：
+    //   1) 窗口不响应 → 结束旧进程，继续启动新的；
+    //   2) 压根没找到窗口 → 再等 3 秒（可能它正在建窗口），然后照常启动。
+    // 极端情况下会短暂出现两个实例，但那也比「点不开软件」好 —— 用户看得见，
+    // 关掉一个就行。
+    if (probe == InstanceProbe::kHung && running != nullptr) {
+      TerminateHungInstance(running);
+    } else if (probe == InstanceProbe::kNone) {
+      for (int i = 0; i < 30 && running == nullptr; ++i) {
+        ::Sleep(100);
+        running = FindRunningInstance();
+      }
+      if (running != nullptr) {
+        // 等到了：这次要按它的状态决定（可能是刚启动完的正常实例）
+        if (ProbeRunningInstance(&running) == InstanceProbe::kAlive) {
+          ActivateWindow(running);
+          ::CloseHandle(instance_mutex);
+          return EXIT_SUCCESS;
+        }
+        TerminateHungInstance(running);
+      }
+    }
+
+    // 旧实例已被结束（或根本没找到）：把互斥量让出来，再重新占一个，
+    // 免得后面再有第二个进程启动时把我们当成「已有实例」。
     ::CloseHandle(instance_mutex);
-    return EXIT_SUCCESS;
+    instance_mutex = nullptr;
+    for (int i = 0; i < 20 && instance_mutex == nullptr; ++i) {
+      HANDLE retry = ::CreateMutexW(nullptr, TRUE, mutex_name.c_str());
+      if (retry == nullptr) break;
+      if (::GetLastError() != ERROR_ALREADY_EXISTS) {
+        instance_mutex = retry;
+        break;
+      }
+      // 旧进程刚被 Terminate，内核对象回收可能还差几毫秒
+      ::CloseHandle(retry);
+      ::Sleep(50);
+    }
+    // 拿不到就算了：不能因为锁的问题把用户挡在门外，继续开窗口。
   }
 
   flutter::DartProject project(L"data");
