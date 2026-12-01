@@ -18,6 +18,7 @@ import 'offline/offline_entry.dart';
 import 'video_region_labels.dart';
 import 'video_scrape_dialogs.dart';
 import 'video_search_page.dart' show VideoSearchBar;
+import 'video_series_actions.dart' show showScrapeFailures;
 
 /// 影片列表（一个影库 / 全部库 / 某个人 / 某个类型）。
 ///
@@ -346,6 +347,10 @@ class _VideoListViewState extends State<VideoListView> {
         duration: const Duration(seconds: 5),
       );
       await _load();
+      // 「为什么没刮到」要能点开看：服务端已回逐条原因（试过哪些源、各源返回什么）。
+      if (res.items != null && res.items!.isNotEmpty && mounted) {
+        await showScrapeFailures(context, res.items!);
+      }
     } catch (e) {
       NasSnack.showOn(messenger, '$e');
     }

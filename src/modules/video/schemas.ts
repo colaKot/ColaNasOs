@@ -1011,12 +1011,30 @@ export const ScrapeBatchBody = Type.Object(
     scope: Type.Optional(
       Type.Union([Type.Literal('missing'), Type.Literal('all')], { default: 'missing' }),
     ),
+    /** true = 只重试此前刮削失败(nfo_source='none')的条目（源修复/新增后的即时重试入口） */
+    retryFailed: Type.Optional(Type.Boolean()),
+    /**
+     * true = 刷新已有 NFO 的条目：联网补空缺字段（热度/评分/缺简介），
+     * **不覆盖任何已有值、也不改写磁盘 .nfo**。
+     */
+    refreshNfo: Type.Optional(Type.Boolean()),
     mode: Type.Optional(
       Type.Union([Type.Literal('auto'), Type.Literal('force')], { default: 'auto' }),
     ),
     limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 5000, default: 200 })),
   },
   { $id: 'VideoScrapeBatchBody' },
+);
+
+export const ScrapeBatchItem = Type.Object(
+  {
+    id: Type.String(),
+    status: Type.String({ description: 'scraped / skipped / notfound / unavailable / failed' }),
+    source: Type.Optional(Type.String({ description: '命中源：javbus / javdb / r18dev / tmdb …' })),
+    title: Type.Optional(Type.String({ description: '可读名称（标题或文件名），失败明细里用于显示' })),
+    reason: Type.Optional(Type.String({ description: '失败原因（含各源尝试结果）' })),
+  },
+  { $id: 'VideoScrapeBatchItem' },
 );
 
 export const ScrapeBatchResponse = Type.Object(
@@ -1028,6 +1046,11 @@ export const ScrapeBatchResponse = Type.Object(
     skipped: Type.Integer(),
     notfound: Type.Integer(),
     unavailable: Type.Integer(),
+    /**
+     * 逐条结果（含失败原因）。前端据此能显示「哪部没刮到、试过哪些源」，
+     * 而不是只看一个计数 —— 失败静默是最难排查的体验问题。
+     */
+    items: Type.Optional(Type.Array(Type.Ref('VideoScrapeBatchItem'))),
   },
   { $id: 'VideoScrapeBatchResponse' },
 );
@@ -1475,6 +1498,7 @@ export const VIDEO_SCHEMAS = [
   ScrapeBody,
   ScrapeResponse,
   ScrapeBatchBody,
+  ScrapeBatchItem,
   ScrapeBatchResponse,
   ScrapeCleanupBody,
   ScrapeCleanupResponse,

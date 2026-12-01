@@ -14894,6 +14894,12 @@
               }
             ]
           },
+          "retryFailed": {
+            "type": "boolean"
+          },
+          "refreshNfo": {
+            "type": "boolean"
+          },
           "mode": {
             "default": "auto",
             "anyOf": [
@@ -14916,6 +14922,34 @@
             "maximum": 5000,
             "default": 200,
             "type": "integer"
+          }
+        }
+      },
+      "VideoScrapeBatchItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "description": "scraped / skipped / notfound / unavailable / failed",
+            "type": "string"
+          },
+          "source": {
+            "description": "命中源：javbus / javdb / r18dev / tmdb …",
+            "type": "string"
+          },
+          "title": {
+            "description": "可读名称（标题或文件名），失败明细里用于显示",
+            "type": "string"
+          },
+          "reason": {
+            "description": "失败原因（含各源尝试结果）",
+            "type": "string"
           }
         }
       },
@@ -14950,6 +14984,12 @@
           },
           "unavailable": {
             "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VideoScrapeBatchItem"
+            }
           }
         }
       },

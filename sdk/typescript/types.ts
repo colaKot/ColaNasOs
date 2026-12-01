@@ -3883,8 +3883,18 @@ export type VideoScrapeBatchBody = {
   "libraryId"?: string;
   "ids"?: string[];
   "scope"?: "missing" | "all";
+  "retryFailed"?: boolean;
+  "refreshNfo"?: boolean;
   "mode"?: "auto" | "force";
   "limit"?: number;
+};
+
+export type VideoScrapeBatchItem = {
+  "id": string;
+  "status": string;
+  "source"?: string;
+  "title"?: string;
+  "reason"?: string;
 };
 
 export type VideoScrapeBatchResponse = {
@@ -3895,6 +3905,7 @@ export type VideoScrapeBatchResponse = {
   "skipped": number;
   "notfound": number;
   "unavailable": number;
+  "items"?: VideoScrapeBatchItem[];
 };
 
 export type VideoScrapeCleanupBody = {

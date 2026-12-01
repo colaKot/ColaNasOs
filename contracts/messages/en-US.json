@@ -3116,6 +3116,8 @@
     "video.scrape.apply": "Use this",
     "video.scrape.batchConfirm": "Scrape up to {count} items (one request each). Continue?",
     "video.scrape.batchDone": "Batch scrape: {scraped} ok, {skipped} skipped, {notfound} unmatched, {unavailable} unavailable",
+    "video.scrape.failedTitle": "Not matched ({count})",
+    "video.scrape.failedHint": "Sources tried and their responses are listed below. Entries that failed on network will be retried automatically later.",
     "video.scrape.cleaned": "Metadata cleared",
     "video.scrape.configured": "Configured",
     "video.scrape.done": "Scraped: {title} ({source})",

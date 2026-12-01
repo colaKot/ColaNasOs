@@ -3044,6 +3044,8 @@
     "video.scrape.apply": "使用这条",
     "video.scrape.batchConfirm": "将刮削最多 {count} 条影片，可能耗时较久（每条一次网络请求）。继续？",
     "video.scrape.batchDone": "批量刮削：成功 {scraped}，跳过 {skipped}，未匹配 {notfound}，不可用 {unavailable}",
+    "video.scrape.failedTitle": "未刮到（{count} 部）",
+    "video.scrape.failedHint": "下面是每部尝试过的源与返回结果。网络不可用的稍后会自动重试，用的还是同一批源。",
     "video.scrape.cleaned": "已清除刮削信息",
     "video.scrape.configured": "已配置",
     "video.scrape.done": "刮削完成：{title}（{source}）",

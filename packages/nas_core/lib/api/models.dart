@@ -13042,6 +13042,8 @@ class VideoScrapeBatchBody {
   final String? libraryId;
   final List<String>? ids;
   final dynamic scope;
+  final bool? retryFailed;
+  final bool? refreshNfo;
   final dynamic mode;
   final int? limit;
 
@@ -13049,6 +13051,8 @@ class VideoScrapeBatchBody {
     this.libraryId,
     this.ids,
     this.scope,
+    this.retryFailed,
+    this.refreshNfo,
     this.mode,
     this.limit,
   });
@@ -13057,6 +13061,8 @@ class VideoScrapeBatchBody {
         libraryId: json['libraryId'] == null ? null : json['libraryId'] as String,
         ids: json['ids'] == null ? null : (json['ids'] as List<dynamic>).cast<String>(),
         scope: json['scope'] == null ? null : (json['scope'] as dynamic),
+        retryFailed: json['retryFailed'] == null ? null : json['retryFailed'] as bool,
+        refreshNfo: json['refreshNfo'] == null ? null : json['refreshNfo'] as bool,
         mode: json['mode'] == null ? null : (json['mode'] as dynamic),
         limit: json['limit'] == null ? null : json['limit'] as int,
       );
@@ -13065,8 +13071,42 @@ class VideoScrapeBatchBody {
         if (libraryId != null) 'libraryId': libraryId!,
         if (ids != null) 'ids': ids!,
         if (scope != null) 'scope': scope!,
+        if (retryFailed != null) 'retryFailed': retryFailed!,
+        if (refreshNfo != null) 'refreshNfo': refreshNfo!,
         if (mode != null) 'mode': mode!,
         if (limit != null) 'limit': limit!,
+      };
+}
+
+class VideoScrapeBatchItem {
+  final String id;
+  final String status;
+  final String? source;
+  final String? title;
+  final String? reason;
+
+  const VideoScrapeBatchItem({
+    required this.id,
+    required this.status,
+    this.source,
+    this.title,
+    this.reason,
+  });
+
+  factory VideoScrapeBatchItem.fromJson(Map<String, dynamic> json) => VideoScrapeBatchItem(
+        id: json['id'] as String,
+        status: json['status'] as String,
+        source: json['source'] == null ? null : json['source'] as String,
+        title: json['title'] == null ? null : json['title'] as String,
+        reason: json['reason'] == null ? null : json['reason'] as String,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'status': status,
+        if (source != null) 'source': source!,
+        if (title != null) 'title': title!,
+        if (reason != null) 'reason': reason!,
       };
 }
 
@@ -13078,6 +13118,7 @@ class VideoScrapeBatchResponse {
   final int skipped;
   final int notfound;
   final int unavailable;
+  final List<VideoScrapeBatchItem>? items;
 
   const VideoScrapeBatchResponse({
     required this.queued,
@@ -13087,6 +13128,7 @@ class VideoScrapeBatchResponse {
     required this.skipped,
     required this.notfound,
     required this.unavailable,
+    this.items,
   });
 
   factory VideoScrapeBatchResponse.fromJson(Map<String, dynamic> json) => VideoScrapeBatchResponse(
@@ -13097,6 +13139,7 @@ class VideoScrapeBatchResponse {
         skipped: json['skipped'] as int,
         notfound: json['notfound'] as int,
         unavailable: json['unavailable'] as int,
+        items: json['items'] == null ? null : (json['items'] as List<dynamic>).map((e) => VideoScrapeBatchItem.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -13107,6 +13150,7 @@ class VideoScrapeBatchResponse {
         'skipped': skipped,
         'notfound': notfound,
         'unavailable': unavailable,
+        if (items != null) 'items': items!.map((e) => e.toJson()).toList(),
       };
 }
 

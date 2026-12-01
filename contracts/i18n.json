@@ -4158,6 +4158,10 @@
       "notfound": {},
       "unavailable": {}
     },
+    "video.scrape.failedTitle": {
+      "count": {}
+    },
+    "video.scrape.failedHint": {},
     "video.scrape.cleaned": {},
     "video.scrape.configured": {},
     "video.scrape.done": {

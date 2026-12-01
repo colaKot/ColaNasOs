@@ -364,6 +364,81 @@ class _BulkDeleteDialog extends StatelessWidget {
 
 // ---------------------------------------------------------------- 剧级刮削
 
+/// 刮削失败明细。
+///
+/// 批量刮削以前只回一个计数（未匹配 3、不可用 1），用户拿着数字无从下手：
+/// 是没这个番号、还是代理挂了、还是源改版了？服务端现在会回每条的
+/// 「试过哪些源 + 各源返回什么」，这里把它摊开给人看。
+Future<void> showScrapeFailures(
+  BuildContext context,
+  List<VideoScrapeBatchItem> items,
+) async {
+  if (items.isEmpty) return;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(tr('video.scrape.failedTitle', {'count': '${items.length}'})),
+      content: SizedBox(
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr('video.scrape.failedHint'),
+              style: TextStyle(
+                fontSize: NasTokens.fontCaption,
+                color: ctx.nasTextSecondary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final it in items)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              it.title ?? it.id,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: NasTokens.fontBody,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '${it.status}${it.reason == null ? '' : ' · ${it.reason}'}',
+                              style: TextStyle(
+                                fontSize: NasTokens.fontCaption,
+                                color: ctx.nasTextSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: Text(tr('common.close')),
+        ),
+      ],
+    ),
+  );
+}
+
 /// 刮削整部剧。
 ///
 /// 服务端的 `/video/scrape/batch` 是**同步串行**的（一条一次网络请求），
@@ -382,6 +457,7 @@ Future<void> scrapeVideos(
   ));
   final closer = _BusyCloser(context, progress);
   var scraped = 0, skipped = 0, notfound = 0, unavailable = 0;
+  final failures = <VideoScrapeBatchItem>[];
   try {
     const chunk = 12;
     for (var i = 0; i < ids.length; i += chunk) {
@@ -393,6 +469,7 @@ Future<void> scrapeVideos(
       skipped += res.skipped;
       notfound += res.notfound;
       unavailable += res.unavailable;
+      if (res.items != null) failures.addAll(res.items!);
       progress.value = (done: end, total: ids.length);
     }
     NasSnack.showOn(
@@ -409,6 +486,10 @@ Future<void> scrapeVideos(
     NasSnack.showOn(messenger, '$e');
   } finally {
     closer.close();
+  }
+  // 明细放在进度框关掉之后再弹：先关 loading 再开对话框，否则两层浮层叠着很怪。
+  if (failures.isNotEmpty && context.mounted) {
+    await showScrapeFailures(context, failures);
   }
 }
 

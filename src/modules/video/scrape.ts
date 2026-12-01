@@ -8,7 +8,7 @@ import { filesRoot, resolveAnyPath } from '../files/fs-root';
 import { proxyFetch } from '../../../kernel/proxy-fetch';
 import { titleOf } from './ffmpeg';
 import { libTypeOf, type LibType } from './media-type';
-import { scrapeJp } from './jp-scrape';
+import { scrapeJp, scrapeJpWithTrace } from './jp-scrape';
 import { readSystemSettings } from '../../../kernel/system-settings';
 import { parseActorNames, syncActorLinks } from './jp-links';
 import { nfoPathFor, writeNfo, type NfoMeta } from './nfo';
@@ -59,8 +59,13 @@ export interface ScrapeOutcome {
 }
 
 export interface ScrapeOptions {
-  /** force = 覆盖已有元数据与已存在的 .nfo；auto = 只补空位 */
-  mode?: 'auto' | 'force';
+  /**
+   * force   = 覆盖已有元数据与已存在的 .nfo
+   * auto    = 只补空位（库内已有值不动，磁盘 .nfo 按设置决定写不写）
+   * refresh = 只补空位 **且绝不写磁盘 .nfo**：给「已有 NFO 的片子联网补热度/缺字段」用，
+   *           用户的 sidecar 文件不在它的职责范围内
+   */
+  mode?: 'auto' | 'force' | 'refresh';
   /** 手动指定条目（来自 /video/tmdb/search 的结果） */
   mediaType?: 'movie' | 'tv';
   tmdbId?: number;
@@ -77,6 +82,10 @@ export interface VideoTmdbSettings {
   writeSidecar: boolean;
   /** 自动刮削的最低配评分，低于此分不写库 */
   minScore: number;
+  /** MetaTube 本地服务地址（可选；配了才作为额外番号源，覆盖无码/素人片） */
+  metaTubeBase: string;
+  /** MetaTube 搜索优先站点，缺省 FANZA */
+  metaTubeProvider: string;
 }
 
 const DEFAULTS: VideoTmdbSettings = {
@@ -86,6 +95,8 @@ const DEFAULTS: VideoTmdbSettings = {
   baseUrl: '',
   writeSidecar: false,
   minScore: 2,
+  metaTubeBase: '',
+  metaTubeProvider: 'FANZA',
 };
 
 /**
@@ -95,6 +106,7 @@ const DEFAULTS: VideoTmdbSettings = {
 export function readScrapeSettings(k: KernelApi): VideoTmdbSettings {
   const own = (k.config.get<Record<string, unknown>>('video.tmdb') || {}) as Record<string, unknown>;
   const shared = (k.config.get<Record<string, unknown>>('discover.tmdb') || {}) as Record<string, unknown>;
+  const mt = (k.config.get<Record<string, unknown>>('video.metatube') || {}) as Record<string, unknown>;
   const pick = (key: string) => {
     const v = own[key];
     if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
@@ -111,6 +123,8 @@ export function readScrapeSettings(k: KernelApi): VideoTmdbSettings {
       Number.isFinite(Number(own.minScore)) && Number(own.minScore) > 0
         ? Number(own.minScore)
         : DEFAULTS.minScore,
+    metaTubeBase: String(mt.baseUrl ?? '').trim(),
+    metaTubeProvider: String(mt.provider ?? '').trim() || DEFAULTS.metaTubeProvider,
   };
 }
 
@@ -226,9 +240,30 @@ export async function scrapeItem(
   };
 
   // ---------------------------------------------------------------- ① 番号源优先（jp 库）
+  /**
+   * 番号源留的「为什么没刮到」摘要，供最终 notfound / unavailable 时上报，
+   * 让界面和日志能看出是「三源都没有」还是「主源网络挂了」。
+   */
+  let jpTraceNote = '';
   if (libType === 'jp_movie' && code && !opts.tmdbId) {
-    const jp = await scrapeJp(code);
-    if (jp) await applyJp(jp);
+    const trace = await scrapeJpWithTrace(code, {
+      metaTubeBase: settings.metaTubeBase || undefined,
+      metaTubeProvider: settings.metaTubeProvider,
+    });
+    jpTraceNote = trace.attempts.map((a) => `${a.source}:${a.status}${a.note ? '(' + a.note + ')' : ''}`).join(' ');
+    if (trace.hit) {
+      await applyJp(trace.hit);
+    } else if (trace.reason === 'network') {
+      // 主源网络失败（代理挂 / 超时，多为临时）：结果不可信，返回 unavailable。
+      // 上层据此**不写** nfo_updated_at，网络恢复后自动重试——不能把网络抖动当成「查无此片」。
+      // TMDB 同样走网络，此刻大概率也失败，直接跳过避免再等一轮超时。
+      return {
+        status: 'unavailable',
+        itemId,
+        reason: `番号源网络不可用（网络恢复后重试）: ${jpTraceNote}`.slice(0, 300),
+      };
+    }
+    // reason === 'notfound'：三源确认无此片，继续走 TMDB 兜底或最终判 notfound
   }
 
   // ---------------------------------------------------------------- ② TMDB
@@ -307,7 +342,13 @@ export async function scrapeItem(
     }
   }
 
-  if (!meta) return { status: 'notfound', itemId, reason: 'no metadata' };
+  if (!meta) {
+    return {
+      status: 'notfound',
+      itemId,
+      reason: jpTraceNote ? `无元数据 · ${jpTraceNote}`.slice(0, 300) : 'no metadata',
+    };
+  }
 
   // ---------------------------------------------------------------- ③ 图片落地
   let poster = relOrNull(meta.poster ?? null);
@@ -343,7 +384,8 @@ export async function scrapeItem(
   // ---------------------------------------------------------------- ⑤ 可选：写 nfo 到片源目录
   let nfoWritten = false;
   let sidecar: ScrapeOutcome['sidecar'];
-  const wantSidecar = opts.writeSidecar ?? settings.writeSidecar;
+  const wantSidecar =
+    opts.mode === 'refresh' ? false : (opts.writeSidecar ?? settings.writeSidecar);
   if (wantSidecar) {
     const abs = absPathOf(row);
     if (abs) {
@@ -438,26 +480,22 @@ async function writeMeta(
   };
   const filled = Object.values(values).filter((v) => v !== null && v !== '').length;
 
+  /**
+   * 每个字段按 `overwrite` 决定 coalesce 顺序：
+   *   overwrite=true （force）→ `coalesce(新值, 旧值)`：新刮到的优先；
+   *   overwrite=false（auto / 刷新）→ `coalesce(旧值, 新值)`：只补空缺，已有值一个不动。
+   * 这一条是「已有 NFO 的片子联网补元数据」的前提——不这么做，刷新会把用户自己
+   * 整理好的名字/简介冲掉，那是不可接受的副作用。
+   */
+  const assignments = Object.entries(values).map(([col, val]) =>
+    extra.overwrite
+      ? sql`${sql.ref(col)} = coalesce(${val}, ${sql.ref(col)})`
+      : sql`${sql.ref(col)} = coalesce(${sql.ref(col)}, ${val})`,
+  );
+
   await sql`
     update video_items set
-      nfo_name = coalesce(${values.nfo_name}, nfo_name),
-      nfo_original_name = coalesce(${values.nfo_original_name}, nfo_original_name),
-      nfo_year = coalesce(${values.nfo_year}, nfo_year),
-      nfo_score = coalesce(${values.nfo_score}, nfo_score),
-      nfo_overview = coalesce(${values.nfo_overview}, nfo_overview),
-      nfo_runtime = coalesce(${values.nfo_runtime}, nfo_runtime),
-      nfo_release_date = coalesce(${values.nfo_release_date}, nfo_release_date),
-      nfo_studio = coalesce(${values.nfo_studio}, nfo_studio),
-      nfo_genres = coalesce(${values.nfo_genres}, nfo_genres),
-      nfo_regions = coalesce(${values.nfo_regions}, nfo_regions),
-      nfo_actors = coalesce(${values.nfo_actors}, nfo_actors),
-      nfo_directors = coalesce(${values.nfo_directors}, nfo_directors),
-      nfo_poster = coalesce(${values.nfo_poster}, nfo_poster),
-      nfo_fanart = coalesce(${values.nfo_fanart}, nfo_fanart),
-      nfo_thumb = coalesce(${values.nfo_thumb}, nfo_thumb),
-      nfo_imdb_id = coalesce(${values.nfo_imdb_id}, nfo_imdb_id),
-      nfo_douban_id = coalesce(${values.nfo_douban_id}, nfo_douban_id),
-      nfo_tmdb_id = coalesce(${values.nfo_tmdb_id}, nfo_tmdb_id),
+      ${sql.join(assignments, sql`, `)},
       nfo_source = ${extra.source || 'manual'},
       nfo_updated_at = ${extra.nowSec},
       match_nfo = 1

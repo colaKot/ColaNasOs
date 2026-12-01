@@ -90,10 +90,21 @@ export async function registerVideoScrape(
         libraryId?: string;
         ids?: string[];
         scope?: 'missing' | 'all';
+        retryFailed?: boolean;
+        refreshNfo?: boolean;
         mode?: 'auto' | 'force';
         limit?: number;
       };
       const limit = Math.max(1, Math.min(Number(body.limit) || 200, 5000));
+      const retryFailed = body.retryFailed === true;
+      // 刷新模式：给**已有 NFO** 的片子联网补缺字段（热度/评分/缺失简介）。
+      // 与 force 的区别是它一个已有值都不覆盖、也不碰磁盘 .nfo —— 用户整理好的东西不动。
+      const refreshNfo = body.refreshNfo === true;
+      const scrapeMode: 'auto' | 'force' | 'refresh' = refreshNfo
+        ? 'refresh'
+        : body.mode === 'force'
+          ? 'force'
+          : 'auto';
 
       let ids: string[];
       if (Array.isArray(body.ids) && body.ids.length > 0) {
@@ -105,7 +116,15 @@ export async function registerVideoScrape(
              where media_type = 'video'
                and coalesce(match_nfo, 1) = 1
                ${body.libraryId ? sql`and library_id = ${body.libraryId}` : sql``}
-               ${body.scope === 'all' ? sql`` : sql`and (nfo_name is null or nfo_name = '')`}
+               ${
+                 refreshNfo
+                   ? sql`and coalesce(nfo_source, 'none') <> 'none'`
+                   : retryFailed
+                     ? sql`and coalesce(nfo_source, 'none') = 'none'`
+                     : body.scope === 'all'
+                       ? sql``
+                       : sql`and (nfo_name is null or nfo_name = '')`
+               }
              order by mtime desc
              limit ${limit}
           `.execute(k.db)
@@ -115,16 +134,37 @@ export async function registerVideoScrape(
 
       const counts = { scraped: 0, skipped: 0, notfound: 0, unavailable: 0 };
       const results: ScrapeOutcome[] = [];
-      // 串行：刮削是网络动作，并发打同一站点容易被限流；几百条的量级串行够用
-      for (const id of ids) {
-        const out = await scrapeItem(k, id, {
-          mode: body.mode === 'force' ? 'force' : 'auto',
-        });
-        results.push(out);
-        if (out.status === 'scraped') counts.scraped += 1;
-        else if (out.status === 'skipped') counts.skipped += 1;
-        else if (out.status === 'notfound') counts.notfound += 1;
-        else counts.unavailable += 1;
+      // 受控并发：刮削主要是网络 IO，串行太慢；但并发打同一站点易被限流，
+      // 取 3 作为折中（JS 单线程下写库仍是交错串行的，SQLite 写入安全）。
+      const concurrency = Math.max(1, Math.min(3, ids.length));
+      let cursor = 0;
+      const worker = async (): Promise<void> => {
+        while (cursor < ids.length) {
+          const id = ids[cursor++];
+          const out = await scrapeItem(k, id, { mode: scrapeMode });
+          results.push(out);
+          if (out.status === 'scraped') counts.scraped += 1;
+          else if (out.status === 'skipped') counts.skipped += 1;
+          else if (out.status === 'notfound') counts.notfound += 1;
+          else counts.unavailable += 1;
+        }
+      };
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+      // 失败明细要有「人话」名字：只回 id 的话界面只能显示一串哈希，等于没说。
+      // 刮削结果里 title 常常是空的（notfound 就没标题），所以统一用文件名兜底。
+      const failed = results.filter((r) => r.status !== 'scraped').slice(0, 500);
+      const labelOf = new Map<string, string>();
+      if (failed.length > 0) {
+        const rows = (
+          await sql<{ id: string; rel_path: string | null }>`
+            select id, rel_path from video_items
+             where id in (${sql.join(failed.map((r) => sql`${r.itemId}`), sql`, `)})
+          `.execute(k.db)
+        ).rows;
+        for (const r of rows) {
+          labelOf.set(r.id, path.basename(String(r.rel_path || '')) || r.id);
+        }
       }
 
       return {
@@ -134,6 +174,15 @@ export async function registerVideoScrape(
         skipped: counts.skipped,
         notfound: counts.notfound,
         unavailable: counts.unavailable,
+        // 逐条结果回传：界面能直接列出「哪部没刮到、试过哪些源、各源返回什么」。
+        // 只回失败项，避免 300 条全量 payload 把响应撑大。
+        items: failed.map((r) => ({
+          id: r.itemId,
+          status: r.status,
+          source: r.source,
+          title: r.title || labelOf.get(r.itemId) || undefined,
+          reason: r.reason,
+        })),
       };
     },
   );

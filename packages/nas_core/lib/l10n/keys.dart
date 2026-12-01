@@ -3088,6 +3088,8 @@ class I18nKeys {
   static const videoScrapeApply = 'video.scrape.apply';
   static const videoScrapeBatchConfirm = 'video.scrape.batchConfirm';
   static const videoScrapeBatchDone = 'video.scrape.batchDone';
+  static const videoScrapeFailedTitle = 'video.scrape.failedTitle';
+  static const videoScrapeFailedHint = 'video.scrape.failedHint';
   static const videoScrapeCleaned = 'video.scrape.cleaned';
   static const videoScrapeConfigured = 'video.scrape.configured';
   static const videoScrapeDone = 'video.scrape.done';
@@ -3292,4 +3294,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3240;
+const int i18nKeyCount = 3242;

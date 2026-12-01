@@ -36,14 +36,36 @@ import { makeVideoHelpers } from './helpers';
  * 库里还有没刮过的条目吗（判据与 `video.scrape.auto` 候选集一致）。
  * 只取是否存在，limit 1，比 count(*) 便宜。
  */
+/**
+ * notfound / 无源覆盖的条目在「源升级或网络恢复」后要能被自动刮削重新尝试。
+ *
+ * 以前候选只认 `nfo_updated_at is null`，等于「刮过一次失败就永久放弃」——
+ * 2026-12-01 实测：javbus 早已可用、又新接 r18.dev，但目录里 9 部缺失片的
+ * `nfo_updated_at` 全被旧的一次 notfound 写死了，自动刮削**永远碰不到它们**，
+ * 这就是「源修好了却仍刮不到」的死结。故加一个失败重试窗口：`source='none'`
+ * 且超过该天数，重新进候选。窗口够长，不会变成「每次扫描重刮同一批」的抖动。
+ */
+const SCRAPE_RETRY_DAYS = 7;
+
+/** 自动刮削候选的 WHERE 片段（失败重试窗口版），三处触发共用同一口径 */
+function scrapeCandidateCond(cutoff: number) {
+  return sql`
+    and coalesce(match_nfo, 1) <> 0
+    and (
+      nfo_updated_at is null
+      or (coalesce(nfo_source, 'none') = 'none' and nfo_updated_at < ${cutoff})
+    )
+  `;
+}
+
 async function hasPendingScrape(db: any, libraryId: string): Promise<boolean> {
+  const cutoff = Math.floor(Date.now() / 1000) - SCRAPE_RETRY_DAYS * 86400;
   const rows = (
     await sql<{ n: number }>`
       select 1 as n from video_items
        where library_id = ${libraryId}
          and media_type = 'video'
-         and nfo_updated_at is null
-         and coalesce(match_nfo, 1) <> 0
+         ${scrapeCandidateCond(cutoff)}
        limit 1
     `.execute(db)
   ).rows;
@@ -507,16 +529,14 @@ export const video: ServerModule = {
       // 排队后用户可能又把开关关了：执行前再确认一次
       if (Number(lib.auto_scrape) !== 1 || Number(lib.scrape_enabled) === 0) return 0;
       const batch = Math.max(1, Math.min(Number(p.batch) || 30, 200));
+      const cutoff = Math.floor(Date.now() / 1000) - SCRAPE_RETRY_DAYS * 86400;
       const candidates = (
         await sql<{ id: string }>`
           select id from video_items
            where library_id = ${libraryId}
-             -- 判据必须是 nfo_updated_at（刮削写入时一定落这个时间），不能是 nfo_tmdb_id：
-             -- 日系走 scrapeJp，writeMeta 只写 nfo_source，nfo_tmdb_id 永远是 null，
-             -- 结果就是「每次扫描都把最新那 30 条重刮一遍，更老的永远排不到」。
-             -- notfound 也会写 nfo_updated_at（source='none'），所以不会被无限重试。
-             and nfo_updated_at is null
-             and coalesce(match_nfo, 1) <> 0
+             -- 判据是 nfo_updated_at + 失败重试窗口（见 scrapeCandidateCond）：
+             -- 既避免「失败一次就永久放弃」，也避免「每次扫描重刮同一批」。
+             ${scrapeCandidateCond(cutoff)}
            order by created_at desc, id desc
            limit ${batch}
         `.execute(k.db)
