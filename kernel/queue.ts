@@ -477,8 +477,21 @@ export class TaskQueue {
         )
       ).rows as TaskRow[];
     }
-    return (await sql`select * from tasks order by created_at desc limit ${limit}`.execute(this.db))
-      .rows as TaskRow[];
+    // 进行中 / 排队 / 暂停的排在最前，其余按时间倒序。
+    // 为什么：任务表里每分钟都有轮询类任务（pt.download-sync 之类）落成 done，
+    // 一个跑两小时的补字幕任务会被它们一路挤出「最新 N 条」窗口 ——
+    // 界面上表现为「刚刚还显示进度，现在整行没了」，其实活还在干。
+    return (
+      await sql`select * from tasks
+                 order by (case state
+                             when 'running' then 0
+                             when 'pending' then 1
+                             when 'paused' then 2
+                             else 3
+                           end),
+                          created_at desc
+                 limit ${limit}`.execute(this.db)
+    ).rows as TaskRow[];
   }
 
   async stats(): Promise<Record<TaskState, number>> {

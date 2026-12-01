@@ -2478,6 +2478,15 @@
     "player.speed": {},
     "player.speedBoost": {},
     "player.subtitle": {},
+    "player.subtitleFetch": {},
+    "player.subtitleFetchFailed": {
+      "reason": {}
+    },
+    "player.subtitleFetchNoItem": {},
+    "player.subtitleFetchNoTitle": {},
+    "player.subtitleFetchNone": {},
+    "player.subtitleFetching": {},
+    "player.subtitleFound": {},
     "player.subtitleSearch": {},
     "player.subtitleSearchEmpty": {},
     "player.subtitleSearchHint": {},
@@ -4292,6 +4301,7 @@
     "video.sub.defaultLangHint": {},
     "video.sub.fetchDone": {},
     "video.sub.fetchNow": {},
+    "video.sub.fetchStarted": {},
     "video.sub.group": {},
     "video.sub.javConfigured": {},
     "video.sub.javPass": {},

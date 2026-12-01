@@ -1824,6 +1824,13 @@ class I18nKeys {
   static const playerSpeed = 'player.speed';
   static const playerSpeedBoost = 'player.speedBoost';
   static const playerSubtitle = 'player.subtitle';
+  static const playerSubtitleFetch = 'player.subtitleFetch';
+  static const playerSubtitleFetchFailed = 'player.subtitleFetchFailed';
+  static const playerSubtitleFetchNoItem = 'player.subtitleFetchNoItem';
+  static const playerSubtitleFetchNoTitle = 'player.subtitleFetchNoTitle';
+  static const playerSubtitleFetchNone = 'player.subtitleFetchNone';
+  static const playerSubtitleFetching = 'player.subtitleFetching';
+  static const playerSubtitleFound = 'player.subtitleFound';
   static const playerSubtitleSearch = 'player.subtitleSearch';
   static const playerSubtitleSearchEmpty = 'player.subtitleSearchEmpty';
   static const playerSubtitleSearchHint = 'player.subtitleSearchHint';
@@ -3186,6 +3193,7 @@ class I18nKeys {
   static const videoSubDefaultLangHint = 'video.sub.defaultLangHint';
   static const videoSubFetchDone = 'video.sub.fetchDone';
   static const videoSubFetchNow = 'video.sub.fetchNow';
+  static const videoSubFetchStarted = 'video.sub.fetchStarted';
   static const videoSubGroup = 'video.sub.group';
   static const videoSubJavConfigured = 'video.sub.javConfigured';
   static const videoSubJavPass = 'video.sub.javPass';
@@ -3294,4 +3302,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3242;
+const int i18nKeyCount = 3250;

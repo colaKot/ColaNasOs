@@ -232,7 +232,9 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
       await ApiSession.instance.client.videoSubtitleFetchLibrary(
         body: {'id': lib.id},
       );
-      NasSnack.showOn(messenger, tr('video.sub.fetchDone'));
+      // 这里只是**入队成功**，字幕还在后台一条条下（可能几十分钟）。
+      // 以前写「下载完成」，用户以为下完了，回到库一看还是没字幕。
+      NasSnack.showOn(messenger, tr('video.sub.fetchStarted'));
       await _loadTasks();
     } catch (e) {
       NasSnack.showOn(messenger, '$e');

@@ -202,6 +202,9 @@ class _PlayerPageState extends State<PlayerPage>
   List<VideoSubtitleFile> _subs = const [];
   String? _activeSub;
 
+  /// 「在线搜索字幕」正在进行：连点两次会并发抓两轮（站点还有每日上限），挡住
+  bool _subFetching = false;
+
   /// 当前字幕的结构化 cue。字幕由控制层按播放位置自绘，不再交给
   /// media_kit 的 `SubtitleTrack.data`（Web 端会在 open 时清空 `<track>`，
   /// 且切换字幕永远读 `textTracks[0]`）。
@@ -3058,24 +3061,101 @@ class _PlayerPageState extends State<PlayerPage>
 
   // -------------------------------------------------------------------- 交互
 
-  /// 字幕菜单里「搜索字幕」那一项的占位值（不可能与真实字幕名 / 偏好值撞上）
+  /// 字幕菜单里「搜索台词」那一项的占位值（不可能与真实字幕名 / 偏好值撞上）
   static const _subtitleSearchSentinel = '\u0000search';
 
-  /// 字幕正文搜索：在已加载的 cue 里找关键字，点结果直接跳到那句台词。
+  /// 字幕菜单里「在线搜索字幕」那一项的占位值
+  static const _subtitleFetchSentinel = '\u0000fetch';
+
+  /// 在线搜索字幕：按这部片的番号 / 片名去字幕站找一条，落到同目录后立刻挂上。
+  ///
+  /// 和 [_showSubtitleSearch] 是**两件不同的事**，菜单里分成两个入口：
+  ///   * 这个 = 手上没有字幕，去网上找；
+  ///   * 那个 = 已经有字幕，在字幕文本里找台词。
+  /// 之前只有一个叫「搜索字幕」的入口、实际干的是后者，没字幕的人点进去
+  /// 只会被一句「先打开一条字幕再搜索」挡回来 —— 用户要的正是「没字幕才搜」。
+  Future<void> _fetchSubtitleOnline() async {
+    final id = widget.itemId;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    if (id == null || id.isEmpty) {
+      NasSnack.showOn(messenger, tr('player.subtitleFetchNoItem'));
+      return;
+    }
+    if (_subFetching) return;
+    setState(() => _subFetching = true);
+    // 长链路（站点 6 秒倒计时 / 多源兜底）要几十秒，先挂一条「正在搜」，
+    // 结果回来用 clearQueue 顶掉，不留两条叠着。
+    NasSnack.showOn(
+      messenger,
+      tr('player.subtitleFetching'),
+      duration: const Duration(minutes: 2),
+      clearQueue: true,
+    );
+    try {
+      final res = await ApiSession.instance.client.videoSubtitleFetch(
+        body: {'id': id},
+      );
+      if (!mounted) return;
+      // SUB_STATE：1 成功 / 2 提不出片名 / 3 站内没找到 / 4 无中文 / 5 失败
+      final state = (res['state'] as num?)?.toInt() ?? 5;
+      if (state != 1) {
+        String msg;
+        if (state == 2) {
+          msg = tr('player.subtitleFetchNoTitle');
+        } else if (state == 3 || state == 4) {
+          msg = tr('player.subtitleFetchNone');
+        } else {
+          msg = tr('player.subtitleFetchFailed', {
+            'reason': '${res['reason'] ?? ''}',
+          });
+        }
+        NasSnack.showOn(messenger, msg, error: true, clearQueue: true);
+        return;
+      }
+      // 下好了：重扫字幕列表（新文件就在同目录），再把这条件挂上
+      final name = '${res['name'] ?? ''}';
+      await _loadSubtitles();
+      if (!mounted) return;
+      final file = _findSub(name) ?? (_subs.isEmpty ? null : _subs.first);
+      if (file != null) {
+        await _chooseSubtitle(file.lang ?? VideoSubtitlePrefs.auto, file);
+      }
+      NasSnack.showOn(messenger, tr('player.subtitleFound'), clearQueue: true);
+    } catch (e) {
+      NasSnack.showOn(
+        messenger,
+        tr('video.subtitleFailed', {'error': '$e'}),
+        error: true,
+        clearQueue: true,
+      );
+    } finally {
+      if (mounted) setState(() => _subFetching = false);
+    }
+  }
+
+  /// 字幕正文搜索（搜台词）：在已加载的 cue 里找关键字，点结果直接跳到那句台词。
   ///
   /// 为什么有用：一部两小时的片子想找某句台词 / 某个场景，只能靠拖进度条瞎撞。
-  /// 「字幕搜索」就是干这个的。Cue 在 `_applySubtitle` 里已经
-  /// 解析进内存（自绘字幕要用），这里只是过滤 + seek，不额外请求服务端。
+  /// Cue 在 `_applySubtitle` 里已经解析进内存（自绘字幕要用），
+  /// 这里只是过滤 + seek，不额外请求服务端。
+  ///
+  /// 注意这是「在已有字幕里搜」，不是「去网上下字幕」—— 后者是
+  /// [_fetchSubtitleOnline]。没有字幕时直接把那条入口递到用户手边。
   Future<void> _showSubtitleSearch() async {
     if (_cues.isEmpty) {
-      NasSnack.show(
-        context,
-        tr(
-          _activeSub == null
-              ? 'player.subtitleSearchNoSub'
-              : 'player.subtitleSearchEmpty',
-        ),
-      );
+      if (_activeSub == null && widget.itemId != null) {
+        NasSnack.show(
+          context,
+          tr('player.subtitleSearchNoSub'),
+          action: SnackBarAction(
+            label: tr('player.subtitleFetch'),
+            onPressed: () => unawaited(_fetchSubtitleOnline()),
+          ),
+        );
+      } else {
+        NasSnack.show(context, tr('player.subtitleSearchEmpty'));
+      }
       return;
     }
     final ctrl = TextEditingController();
@@ -4455,7 +4535,9 @@ class _PlayerPageState extends State<PlayerPage>
       size: 20,
     ),
     onSelected: (value) {
-      if (value == _subtitleSearchSentinel) {
+      if (value == _subtitleFetchSentinel) {
+        unawaited(_fetchSubtitleOnline());
+      } else if (value == _subtitleSearchSentinel) {
         unawaited(_showSubtitleSearch());
       } else if (value == VideoSubtitlePrefs.off) {
         _chooseSubtitle(VideoSubtitlePrefs.off, null);
@@ -4490,8 +4572,30 @@ class _PlayerPageState extends State<PlayerPage>
           enabled: false,
           child: Text(tr('player.noSubtitles')),
         ),
-      // 字幕正文搜索：按关键字找那句台词，点一下就跳到那儿
       const PopupMenuDivider(),
+      // 在线搜索字幕：手上没有字幕时去网上找一条（番号站 / 迅雷 / Assrt）
+      if (widget.itemId != null)
+        PopupMenuItem<String>(
+          value: _subtitleFetchSentinel,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _subFetching
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: Padding(
+                        padding: EdgeInsets.all(2),
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : const Icon(Icons.cloud_download_outlined, size: 18),
+              const SizedBox(width: 8),
+              Text(tr('player.subtitleFetch')),
+            ],
+          ),
+        ),
+      // 字幕正文搜索：按关键字找那句台词，点一下就跳到那儿
       PopupMenuItem<String>(
         value: _subtitleSearchSentinel,
         child: Row(

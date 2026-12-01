@@ -268,7 +268,7 @@ export async function registerJpRoutes(app: any, k: KernelApi): Promise<void> {
       schema: {
         operationId: 'videoSubtitleFetch',
         tags: TAG,
-        summary: '手动抓取一条日本片的字幕（avsubtitles 五步链路）',
+        summary: '手动抓取一条字幕（有番号走番号站，其余走迅雷 / Assrt / OpenSubtitles）',
         body: IdBody,
         response: { 200: SubtitleFetchResponse, 404: ErrorResponse },
       },
@@ -276,17 +276,19 @@ export async function registerJpRoutes(app: any, k: KernelApi): Promise<void> {
     async (req: FastifyRequest, reply: FastifyReply) => {
       const body = (req.body || {}) as { id?: string };
       const item = (
-        await sql<{ id: string; rel_path: string; code: string | null }>`
-          select id, rel_path, code from video_items where id = ${body.id ?? ''}
+        await sql<{
+          id: string;
+          rel_path: string;
+          code: string | null;
+          nfo_name: string | null;
+          nfo_year: number | null;
+          nfo_imdb_id: string | null;
+        }>`
+          select id, rel_path, code, nfo_name, nfo_year, nfo_imdb_id
+            from video_items where id = ${body.id ?? ''}
         `.execute(k.db)
       ).rows[0];
       if (!item) return reply.code(404).send({ error: Err.notFound, message: 'video not found' });
-
-      const code = item.code || jpMetaOf(item.rel_path).code;
-      if (!code) {
-        await markSubState(k, item.id, SUB_STATE.NO_CODE);
-        return { state: SUB_STATE.NO_CODE, reason: 'no_code', path: null };
-      }
 
       let abs: string;
       try {
@@ -295,20 +297,69 @@ export async function registerJpRoutes(app: any, k: KernelApi): Promise<void> {
         return reply.code(404).send({ error: Err.notFound, message: 'file missing' });
       }
 
-      // ⛔ 不能传 `waitMs: 0`：站点下载页有 6 秒倒计时，没等过就请求
-      // `download_sub.php` 会拿到 302 → error_403，表现为 download_failed。
-      const result = await fetchSubtitle(code);
-      if (result.state === SUB_STATE.OK && result.text) {
-        const written = writeSubtitleBeside(abs, result.text, '.srt');
+      // 同目录已经有同名字幕：不重复下载，直接告诉前端「用这条」
+      // （用户点「在线搜索字幕」时手上可能已经有一条，重下一份是白跑一轮外网）
+      const beside = findSubtitleBeside(abs);
+      if (beside) {
         await markSubState(k, item.id, SUB_STATE.OK);
-        return { state: SUB_STATE.OK, reason: 'ok', path: written };
+        return {
+          state: SUB_STATE.OK,
+          reason: 'exists',
+          path: beside,
+          name: path.basename(beside),
+        };
       }
-      await markSubState(k, item.id, result.state);
+
+      // ① 能提出番号：先走 avsubtitles 五步链路
+      const code = item.code || jpMetaOf(item.rel_path).code;
+      let jpReason = '';
+      if (code) {
+        // ⛔ 不能传 `waitMs: 0`：站点下载页有 6 秒倒计时，没等过就请求
+        // `download_sub.php` 会拿到 302 → error_403，表现为 download_failed。
+        const result = await fetchSubtitle(code);
+        if (result.state === SUB_STATE.OK && result.text) {
+          const written = writeSubtitleBeside(abs, result.text, '.srt');
+          await markSubState(k, item.id, SUB_STATE.OK);
+          return {
+            state: SUB_STATE.OK,
+            reason: 'ok',
+            path: written,
+            name: path.basename(written),
+          };
+        }
+        // 撞站点每日上限：再走多源也没意义（多源有自己的限额，但会让用户等更久），
+        // 直接把真实原因报回去，界面提示「今天下载次数用完了」。
+        if (result.limitReached) {
+          await markSubState(k, item.id, result.state);
+          return {
+            state: result.state,
+            reason: result.reason,
+            path: null,
+            limitReached: true,
+          };
+        }
+        jpReason = result.reason;
+      }
+
+      // ② 番号站没有 / 提不出番号：退回普通多源（迅雷免配置，Assrt / OpenSubtitles 配了才用）
+      const normal = await fetchNormalSubtitle(
+        abs,
+        {
+          filename: path.basename(abs),
+          nfoName: item.nfo_name,
+          year: item.nfo_year,
+          imdbId: item.nfo_imdb_id,
+        },
+        normalSubOptions(k),
+      );
+      await markSubState(k, item.id, normal.state);
+      const got = normal.state === SUB_STATE.OK ? findSubtitleBeside(abs) : null;
       return {
-        state: result.state,
-        reason: result.reason,
-        path: null,
-        limitReached: result.limitReached === true,
+        state: normal.state,
+        // 番号站失败原因留在 reason 里，排查时能看出是「站点没中字」还是「多源也没找到」
+        reason: jpReason ? `${jpReason} → ${normal.reason}` : normal.reason,
+        path: got,
+        name: got ? path.basename(got) : null,
       };
     },
   );
@@ -989,6 +1040,24 @@ async function markSubState(k: KernelApi, itemId: string, state: number): Promis
 }
 
 /**
+ * 普通多源（迅雷 / Assrt / OpenSubtitles）的凭据。
+ * 字幕源配在「影视设置 → 字幕」（k.config 的 `video.subtitle`），环境变量作容器部署的回退。
+ *
+ * 抽成一个函数是因为「按库批量补」和「播放器里单条搜」必须用同一份凭据，
+ * 两处各写一遍早晚会漂。
+ */
+function normalSubOptions(k: KernelApi) {
+  const subCfg = subtitleConf(k);
+  return {
+    assrtToken: (subCfg.assrtToken || String(process.env.COLANAS_ASSRT_TOKEN || '')).trim(),
+    openSubtitlesKey: (
+      subCfg.openSubtitlesKey || String(process.env.COLANAS_OPENSUBTITLES_KEY || '')
+    ).trim(),
+    xunlei: subCfg.xunlei,
+  };
+}
+
+/**
  * 自动补字幕（日本片 + 普通影视）。
  *
  * 分派规则：
@@ -1025,16 +1094,9 @@ export async function fetchSubtitlesForLibrary(
   // 离线来源上的文件连读都读不到，别去下字幕（会一路超时/失败）
   const offline = await offlineSmbPrefixes(k.db);
 
-  // 字幕源凭据来自「影视设置 → 字幕」（k.config 的 video.subtitle 对象）；
-  // 环境变量作为回退，方便容器部署时不进界面也能配。
+  // 字幕源凭据（与「播放器里单条搜字幕」共用同一份，见 normalSubOptions）
   const subCfg = subtitleConf(k);
-  const normalOpts = {
-    assrtToken: (subCfg.assrtToken || String(process.env.COLANAS_ASSRT_TOKEN || '')).trim(),
-    openSubtitlesKey: (
-      subCfg.openSubtitlesKey || String(process.env.COLANAS_OPENSUBTITLES_KEY || '')
-    ).trim(),
-    xunlei: subCfg.xunlei,
-  };
+  const normalOpts = normalSubOptions(k);
 
   // 登录 avsubtitles：登录后不再受「每天 5 个字幕」限制（未登录一天只能下 5 个）。
   // 一轮只登录一次，cookie 复用于本轮所有条目；登录失败就退回未登录（还能下，只是有上限）。
@@ -1070,19 +1132,12 @@ export async function fetchSubtitlesForLibrary(
    */
   const attempted = new Set<string>();
 
-  while (true) {
-    const items = (
-      await sql<{
-        id: string;
-        rel_path: string;
-        code: string | null;
-        nfo_name: string | null;
-        nfo_year: number | null;
-        nfo_imdb_id: string | null;
-      }>`
-        select id, rel_path, code, nfo_name, nfo_year, nfo_imdb_id
-          from video_items
-         where library_id = ${libraryId} and media_type = 'video'
+  /**
+   * 候选口径只写这一处：分页取数和「本轮总数」用同一段 WHERE，
+   * 否则界面上的总数和实际要处理多少部对不上。
+   */
+  const candidateCond = sql`
+           library_id = ${libraryId} and media_type = 'video'
            ${offline.length > 0 ? sql`and ${offlineCond(offline, 'rel_path')}` : sql``}
            and (
              sub_fetch_state = ${SUB_STATE.PENDING}
@@ -1098,7 +1153,36 @@ export async function fetchSubtitlesForLibrary(
                      )`
                    : sql``
              }
-           )
+           )`;
+
+  // 本轮的总条数：开工前算清、整轮沿用。
+  // 不能用 batchLimit（那是「一批最多取多少」，登录后固定 300）当总数，
+  // 也不能每批把「剩余候选」当总数上报 —— 总数会 300 → 240 → 60 一路缩水，
+  // 界面看起来就像「刚刚还显示 300，现在没了」。
+  const roundTotal = Math.max(
+    0,
+    Number(
+      (
+        await sql<{ n: number }>`
+          select count(*) as n from video_items where ${candidateCond}
+        `.execute(k.db)
+      ).rows[0]?.n ?? 0,
+    ),
+  );
+
+  while (true) {
+    const items = (
+      await sql<{
+        id: string;
+        rel_path: string;
+        code: string | null;
+        nfo_name: string | null;
+        nfo_year: number | null;
+        nfo_imdb_id: string | null;
+      }>`
+        select id, rel_path, code, nfo_name, nfo_year, nfo_imdb_id
+          from video_items
+         where ${candidateCond}
          order by ${
            force
              ? // 强制模式下按「上次尝试时间」升序：本轮刚抓过（失败）的排到队尾，
@@ -1119,8 +1203,11 @@ export async function fetchSubtitlesForLibrary(
     }
 
     for (let i = 0; i < items.length; i += 1) {
-      // 条数一起报：光看百分号会误以为没动
-      onProgress?.(Math.round((processed / Math.max(1, processed + items.length - i)) * 100), processed, processed + items.length - i);
+      // 条数一起报：光看百分号会误以为没动。
+      // 分母是整轮候选总数（固定值），所以数字只会往上走；封顶 99 是因为
+      // 任务还没结束，队列收尾时才置 100。
+      const pct = roundTotal > 0 ? Math.min(99, Math.floor((processed / roundTotal) * 100)) : 0;
+      onProgress?.(pct, processed, roundTotal);
       processed += 1;
       const item = items[i];
       attempted.add(item.id);
