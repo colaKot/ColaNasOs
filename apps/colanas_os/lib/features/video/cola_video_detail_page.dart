@@ -894,6 +894,10 @@ class VideoDetailPageState extends State<VideoDetailPage> {
       originalTitle: item.originalName,
       posterUrl: videoPosterUrl(item, size: 480),
       posterText: item.title,
+      // 日本片库的 `-poster.jpg` 是横向整张封面图：竖版位取最右边才是正面封面
+      posterAlignment: VideoDetailRouter.instance.isJpLibrary(item.libraryId)
+          ? Alignment.centerRight
+          : Alignment.center,
       meta: meta,
       score: item.score ?? 0,
       // 番号（日本库）排在画质标签前面，跟卡片角标的口径一致

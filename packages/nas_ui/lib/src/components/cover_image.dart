@@ -18,6 +18,7 @@ class NasCoverImage extends StatefulWidget {
     this.fallbackText,
     this.icon = Icons.image_outlined,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.cacheWidth,
     this.borderRadius = NasTokens.radiusSm,
   });
@@ -31,6 +32,10 @@ class NasCoverImage extends StatefulWidget {
   final String? fallbackText;
   final IconData icon;
   final BoxFit fit;
+
+  /// `cover` 裁切时的取景位置：日本片库的 `-poster.jpg` 是横向整张封面图，
+  /// 竖版位要取**最右边**（正面封面），默认居中会把中间截图裁出来。
+  final Alignment alignment;
   final int? cacheWidth;
   final double borderRadius;
 
@@ -63,6 +68,7 @@ class _NasCoverImageState extends State<NasCoverImage> {
               // 换地址后不能让 Image 复用上一个 URL 的解码结果
               key: ValueKey<String>(src),
               fit: widget.fit,
+              alignment: widget.alignment,
               cacheWidth: widget.cacheWidth,
               headers: widget.headers,
               errorBuilder: (context, error, stack) {

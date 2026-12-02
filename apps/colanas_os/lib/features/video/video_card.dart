@@ -5,6 +5,7 @@ import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 import '../../core/session.dart';
+import 'detail/video_detail_router.dart';
 import 'video_genre_labels.dart';
 import 'video_series_widgets.dart' show episodeStillFallbackUrl;
 
@@ -319,6 +320,7 @@ class VideoPosterCard extends StatelessWidget {
     required this.width,
     required this.onTap,
     this.showFanart = false,
+    this.posterAlignment,
     this.progress,
     this.onMore,
     this.selected = false,
@@ -332,6 +334,10 @@ class VideoPosterCard extends StatelessWidget {
   /// 横版位（3:2）：`-backdrop.jpg` / `<fanart>` / `<thumb aspect="landscape">`
   /// 这类横图 —— 媒体浏览页的「缩略图」开关就是它，不是视频抽帧。
   final bool showFanart;
+
+  /// 竖版位的取景位置。null = 自动：日本片库取最右边（`-poster.jpg` 是
+  /// 横向整张封面图，正面封面在最右），其它库居中。
+  final Alignment? posterAlignment;
 
   final double? progress;
   final VoidCallback? onMore;
@@ -384,6 +390,14 @@ class VideoPosterCard extends StatelessWidget {
                       url: url,
                       fallbackUrl: coverFallback,
                       fit: showFanart ? BoxFit.contain : BoxFit.cover,
+                      alignment: showFanart
+                          ? Alignment.center
+                          : (posterAlignment ??
+                                (VideoDetailRouter.instance.isJpLibrary(
+                                      item.libraryId,
+                                    )
+                                    ? Alignment.centerRight
+                                    : Alignment.center)),
                       headers: videoArtHeaders,
                       fallbackText: item.title,
                       // 海报是原图直出（服务端不缩放）：1000×1500 按原尺寸解码约 6 MB，

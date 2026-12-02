@@ -133,6 +133,7 @@ class VideoDetailHeader extends StatelessWidget {
     this.originalTitle,
     this.posterUrl,
     this.posterText,
+    this.posterAlignment = Alignment.center,
     this.meta = const <String>[],
     this.badges = const <String>[],
     this.score = 0,
@@ -151,6 +152,10 @@ class VideoDetailHeader extends StatelessWidget {
 
   /// 海报加载失败时的占位文字（一般传片名）
   final String? posterText;
+
+  /// 竖版海报位的取景位置：日本片库的 `-poster.jpg` 是横向整张封面图，
+  /// 取最右边才是正面封面（居中会裁到中间截图）。
+  final Alignment posterAlignment;
 
   /// 元信息行：年份 / 类型 / 地区 / 时长 / 集数……（用 ` · ` 连接）
   final List<String> meta;
@@ -185,6 +190,7 @@ class VideoDetailHeader extends StatelessWidget {
           width: posterW,
           url: posterUrl,
           fallbackText: posterText ?? title,
+          alignment: posterAlignment,
         );
         final info = _info(context, titleSize);
 
@@ -288,11 +294,13 @@ class _Poster extends StatelessWidget {
     required this.width,
     required this.url,
     required this.fallbackText,
+    this.alignment = Alignment.center,
   });
 
   final double width;
   final String? url;
   final String fallbackText;
+  final Alignment alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -316,6 +324,7 @@ class _Poster extends StatelessWidget {
           headers: videoArtHeaders,
           fallbackText: fallbackText,
           icon: Icons.movie_outlined,
+          alignment: alignment,
           cacheWidth: (width * 2).round(),
           borderRadius: 12,
         ),

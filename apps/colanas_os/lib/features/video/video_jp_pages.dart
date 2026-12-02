@@ -213,6 +213,8 @@ class _VideoJpRankPageState extends State<VideoJpRankPage> {
               child: NasCoverImage(
                 url: cover,
                 icon: Icons.person_outline,
+                // 日本片库：没有竖版图时取横版封面最右边（正面封面）
+                alignment: Alignment.centerRight,
                 cacheWidth: 120,
               ),
             ),
@@ -1140,6 +1142,10 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
                   NasCoverImage(
                     url: actorAvatarSrc(url),
                     fit: _showFanart ? BoxFit.contain : BoxFit.cover,
+                    // 竖版位取横版图最右边；横版「缩略图」模式保持居中
+                    alignment: _showFanart
+                        ? Alignment.center
+                        : Alignment.centerRight,
                     // 封面走本服务的海报接口、头像走本服务的头像缓存出口，
                     // 两种都要登录头；第三方地址（老数据）不带，避免 CORS 预检
                     headers: cover != null
@@ -1517,6 +1523,10 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
                     item: item,
                     width: cellW,
                     showFanart: _showFanart,
+                    // 竖版位取 `-poster.jpg` 最右边（正面封面）；横版位保持居中
+                    posterAlignment: _showFanart
+                        ? Alignment.center
+                        : Alignment.centerRight,
                     onTap: () async {
                       await openVideoDetail(context, item);
                       // 详情页里标记已看 / 收藏 / 删片后，回来不能还是旧状态

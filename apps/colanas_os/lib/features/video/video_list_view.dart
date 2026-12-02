@@ -358,10 +358,11 @@ class _VideoListViewState extends State<VideoListView> {
 
   // ---------------------------------------------------------------- 顶栏
 
-  /// 顶栏：搜索（弹性拉满）+ 筛选 / 排序 / 视图 + 更多，按钮组整体靠右。
+  /// 顶栏：搜索 + 筛选 / 排序 / 视图 / 刷新 / 更多，按钮组整体靠右。
   ///
-  /// 与剧库列表保持同一套排布：窄屏放不下时常驻按钮收进「更多」，
-  /// 搜索框继续弹性伸缩，整行不溢出。
+  /// 窄屏也保持和日本片库「演员」模式一样的常驻按钮数（5 个）：以前手机上
+  /// 只剩一个「更多」，搜索栏被拉得过长；现在按钮不收起，长度与演员模式一致
+  /// （用户 2026-12-01）。
   Widget _toolbar(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -371,8 +372,7 @@ class _VideoListViewState extends State<VideoListView> {
         NasTokens.spaceXs,
       ),
       child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxWidth < 520;
+        builder: (context, _) {
           final hasFilter =
               _years.isNotEmpty ||
               _genres.isNotEmpty ||
@@ -388,70 +388,42 @@ class _VideoListViewState extends State<VideoListView> {
               // 不再只过滤当前这个列表。
               const Expanded(child: VideoSearchBar()),
               const SizedBox(width: NasTokens.spaceSm),
-              if (!compact) ...[
-                // 筛选放排序前面：先收窄范围再决定怎么排，是更自然的操作顺序
-                _iconBtn(
-                  context,
-                  Icons.filter_alt_outlined,
-                  tr('video.list.filter'),
-                  _openFilterSheet,
-                  active: hasFilter,
-                ),
-                _iconBtn(
-                  context,
-                  Icons.sort_by_alpha,
-                  tr('video.list.sort'),
-                  _openSortSheet,
-                ),
-                _iconBtn(
-                  context,
-                  _fanart ? Icons.crop_16_9 : Icons.crop_portrait,
-                  _fanart
-                      ? tr('video.list.showFanart')
-                      : tr('video.list.showPoster'),
-                  () {
-                    setState(() => _fanart = !_fanart);
-                    SettingsStore.instance.setBool(_keyFanart, _fanart);
-                  },
-                  active: _fanart,
-                ),
-              ],
+              // 筛选放排序前面：先收窄范围再决定怎么排，是更自然的操作顺序
+              _iconBtn(
+                context,
+                Icons.filter_alt_outlined,
+                tr('video.list.filter'),
+                _openFilterSheet,
+                active: hasFilter,
+              ),
+              _iconBtn(
+                context,
+                Icons.sort_by_alpha,
+                tr('video.list.sort'),
+                _openSortSheet,
+              ),
+              _iconBtn(
+                context,
+                _fanart ? Icons.crop_16_9 : Icons.crop_portrait,
+                _fanart
+                    ? tr('video.list.showFanart')
+                    : tr('video.list.showPoster'),
+                () {
+                  setState(() => _fanart = !_fanart);
+                  SettingsStore.instance.setBool(_keyFanart, _fanart);
+                },
+                active: _fanart,
+              ),
+              _iconBtn(context, Icons.refresh, tr('common.refresh'), _load),
               PopupMenuButton<String>(
                 tooltip: tr('video.card.more'),
                 icon: const Icon(Icons.more_vert),
                 onSelected: (v) {
-                  if (v == 'filter') _openFilterSheet();
-                  if (v == 'sort') _openSortSheet();
-                  if (v == 'view') {
-                    setState(() => _fanart = !_fanart);
-                    SettingsStore.instance.setBool(_keyFanart, _fanart);
-                  }
                   if (v == 'scale') _openScaleSheet();
-                  if (v == 'refresh') _load();
                   if (v == 'scrape') _scrapeAll();
                   if (v == 'select') _selection.enter();
                 },
                 itemBuilder: (_) => [
-                  // 窄屏把常驻的筛选 / 排序 / 视图收进来
-                  if (compact) ...[
-                    PopupMenuItem(
-                      value: 'filter',
-                      child: Text(tr('video.list.filter')),
-                    ),
-                    PopupMenuItem(
-                      value: 'sort',
-                      child: Text(tr('video.list.sort')),
-                    ),
-                    PopupMenuItem(
-                      value: 'view',
-                      child: Text(
-                        _fanart
-                            ? tr('video.list.showPoster')
-                            : tr('video.list.showFanart'),
-                      ),
-                    ),
-                    const PopupMenuDivider(),
-                  ],
                   PopupMenuItem(
                     value: 'select',
                     child: Text(tr('video.list.multiSelect')),
@@ -460,11 +432,7 @@ class _VideoListViewState extends State<VideoListView> {
                     value: 'scale',
                     child: Text(tr('video.list.posterSize')),
                   ),
-                  PopupMenuItem(
-                    value: 'refresh',
-                    child: Text(tr('common.refresh')),
-                  ),
-                  // 低频但耗时：从常驻按钮收进「更多」，顶栏留筛选 / 排序 / 视图
+                  // 低频但耗时：从常驻按钮收进「更多」，顶栏留筛选 / 排序 / 视图 / 刷新
                   PopupMenuItem(
                     value: 'scrape',
                     child: Text(tr('video.home.scrapeAll')),
