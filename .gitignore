@@ -48,6 +48,9 @@ docs/_archive/
 
 # 本地工具与临时产物（不含项目源码，不入库）
 .playwright-cli/
+# CodeBuddy 的技能包与自动生成的规则文件（与 .trae/.cursor 同属本地工具配置）
+.codebuddy/
+CODEBUDDY.md
 # 语音合成的调试音频样本（约 15MB，不是发布资源）
 docs/audio/
 .codeartsdoer/

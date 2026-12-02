@@ -1,8 +1,8 @@
 name: ci
 
 # 只在「发布」时跑：打 tag（v*）或手动 workflow_dispatch。
-# 日常开发不跑 CI —— 本地用 dev.bat（热重载）+ npm run verify:fast（按改动选步，~23s），
-# 提交前用 npm run verify（全量并行，~63s）。CI 只负责发版前的全量 + 打包验收。
+# 日常开发不跑 CI —— 本地用 dev.bat（热重载）+ npm run verify:fast（按改动选步），
+# 提交前用 npm run verify（全量并行，耗时以 AGENTS.md 实测为准）。CI 只负责发版前的全量 + 打包验收。
 on:
   push:
     tags: ['v*']
