@@ -54,6 +54,9 @@ export interface TrickplayItemRow {
   mtime: number | null;
   duration: number | null;
   media_type?: string | null;
+  /** 分辨率：用于自动判断该走 CPU 还是 GPU（4K/2K 走 GPU） */
+  width?: number | null;
+  height?: number | null;
 }
 
 export function trickplayKey(row: {
@@ -225,7 +228,7 @@ async function generateOne(
   row: TrickplayItemRow,
   libraryId: string,
   dir: string,
-  hwaccel: boolean,
+  hwaccel: boolean | undefined,
 ): Promise<boolean> {
   const abs = resolveAnyPath(filesRoot(), row.rel_path);
   await fsp.access(abs);
@@ -300,7 +303,7 @@ export async function runTrickplayForLibrary(
 ): Promise<{ generated: number; skipped: number; failed: number }> {
   const rows = (
     await sql<TrickplayItemRow>`
-      select id, rel_path, size, mtime, duration, media_type
+      select id, rel_path, size, mtime, duration, media_type, width, height
         from video_items
        where library_id = ${libraryId}
          and media_type = 'video'
@@ -308,8 +311,8 @@ export async function runTrickplayForLibrary(
     `.execute(k.db)
   ).rows;
   const prefixes = await offlineSmbPrefixes(k.db);
-  // 每库读一次：设置页的「GPU 硬件加速」开关，默认 false（纯 CPU，实测最快）
-  const hwaccel = trickplayConf(k).hwaccel;
+  // 每库读一次：true = 强制 GPU；false / 未设 = 自动（按分辨率，4K/2K 走 GPU）
+  const forceGpu = trickplayConf(k).hwaccel;
   const valid = new Set<string>();
   let generated = 0;
   let skipped = 0;
@@ -326,7 +329,13 @@ export async function runTrickplayForLibrary(
       skipped += 1;
     } else {
       try {
-        await generateOne(k, row, libraryId, dir, hwaccel);
+        // 强制 GPU 优先；否则按分辨率自动选（宽高未知时传 undefined 交给 sidecar 探测）
+        const useGpu = forceGpu
+          ? true
+          : row.width && row.height
+            ? row.width >= 2560 || row.height >= 1440
+            : undefined;
+        await generateOne(k, row, libraryId, dir, useGpu);
         generated += 1;
       } catch (err) {
         failed += 1;

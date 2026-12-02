@@ -478,6 +478,42 @@ async function probeImageSize(file) {
 }
 
 /**
+ * 视频分辨率（用于自动选 CPU / 硬解）。按 `src` 缓存：一个视频只探一次，
+ * 同一片的后续 tile 直接命中。拿不到就返回 0，让调用方回落到 CPU。
+ */
+const videoDimCache = new Map();
+async function probeVideoDim(src) {
+  const hit = videoDimCache.get(src);
+  if (hit) return hit;
+  const r = await runCapture(['-hide_banner', '-i', src], 15_000);
+  const m = /(\d{2,5})x(\d{2,5})/.exec(String((r && r.stderr) || ''));
+  const d = m ? { w: Number(m[1]) || 0, h: Number(m[2]) || 0 } : { w: 0, h: 0 };
+  if (d.w > 0) videoDimCache.set(src, d);
+  return d;
+}
+
+/** 已生成 sprite 的尺寸缓存（同片同宽恒定），省掉每张多跑一次 `ffmpeg -i` */
+const spriteDimCache = new Map();
+
+/**
+ * 具体硬解器（不用 `auto`）：4K 下 `-hwaccel auto` 偶尔挑到较慢的路径（实测 11s/张），
+ * 明确指定 d3d11va 只要约 6.5s。按 Windows 常见优先级取第一个可用的。
+ */
+const HW_PREF = ['d3d11va', 'cuda', 'qsv', 'd3d12va'];
+let hwPicked;
+function hwAccelArgs() {
+  if (hwPicked === undefined) {
+    try {
+      const accels = detectHwaccels(FFMPEG) || [];
+      hwPicked = HW_PREF.find((x) => accels.includes(x)) || null;
+    } catch {
+      hwPicked = null;
+    }
+  }
+  return hwPicked ? ['-hwaccel', hwPicked] : [];
+}
+
+/**
  * 进度条缩略图雪碧图（trickplay）：**一次调用只产一张**。
  *
  * `dst` 是**不含扩展名**的目标基名，实际输出 `${dst}.webp`（无 libwebp 时 `.jpg`）。
@@ -540,14 +576,25 @@ async function trickplay(params) {
   // 单段约 130~160ms）。`-hwaccel auto` 反而更慢：每个 ffmpeg 进程都得重新初始化
   // 硬件解码器，还要把 GPU 帧拷回内存；而这一段只抽 100 帧，初始化和 hwdownload 的
   // 开销直接盖过解码收益（实测同段硬解 5~6 秒，CPU 只解 I 帧 0.15 秒）。
-  // 是否走硬解由请求参数决定：设置页的「GPU 硬件加速」开关（默认关）传 hwaccel=1，
-  // 才把硬解提到最前；默认纯 CPU。环境变量 COLANAS_TRICKPLAY_HWACCEL 可强制覆盖
-  // （=0 禁用 / =1 提前），留给排障与 CI，不参与常规开关。
+  // 硬解策略：环境变量 > 请求里的强制值 > 自动（按分辨率）。
+  //  - 4K / 2K 片：CPU 解不动（4K 单张十几秒），硬解快约 4 倍 → 走 GPU
+  //  - 1080p 及以下：CPU 只解 I 帧最快（0.15 秒），硬解反而慢 → 走 CPU
+  // 请求 `hwaccel=true` 强制 GPU、`false` 强制 CPU；不传则自动判断（分辨率有缓存）。
   const envPref = String(process.env.COLANAS_TRICKPLAY_HWACCEL || '').trim().toLowerCase();
-  const wantHw = (params || {}).hwaccel === true;
-  const hwOff = envPref ? ['0', 'off', 'none', 'cpu', 'false'].includes(envPref) : !wantHw;
-  const hwFirst = !envPref && wantHw;
-  const hwArgs = hwOff ? [] : ['-hwaccel', 'auto'];
+  let wantHw;
+  if (envPref) {
+    wantHw = !['0', 'off', 'none', 'cpu', 'false'].includes(envPref);
+  } else if (params && params.hwaccel === true) {
+    wantHw = true;
+  } else if (params && params.hwaccel === false) {
+    wantHw = false;
+  } else {
+    const dim = await probeVideoDim(src);
+    wantHw = dim.w >= 2560 || dim.h >= 1440;
+  }
+  const hwOff = !wantHw;
+  const hwFirst = wantHw;
+  const hwArgs = hwOff ? [] : hwAccelArgs();
   const variants = [];
   const addVariant = (args) => {
     const key = args.join(' ');
@@ -578,7 +625,12 @@ async function trickplay(params) {
     throw lastErr || Object.assign(new Error('trickplay failed'), { code: 'E_FFMPEG' });
   });
 
-  const dim = await probeImageSize(out);
+  const dimKey = `${src}|${thumbW}`;
+  let dim = spriteDimCache.get(dimKey);
+  if (!dim) {
+    dim = await probeImageSize(out);
+    if (dim.width > 0) spriteDimCache.set(dimKey, dim);
+  }
   return {
     dst: out,
     ext,
