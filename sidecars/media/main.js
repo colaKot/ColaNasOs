@@ -540,11 +540,13 @@ async function trickplay(params) {
   // 单段约 130~160ms）。`-hwaccel auto` 反而更慢：每个 ffmpeg 进程都得重新初始化
   // 硬件解码器，还要把 GPU 帧拷回内存；而这一段只抽 100 帧，初始化和 hwdownload 的
   // 开销直接盖过解码收益（实测同段硬解 5~6 秒，CPU 只解 I 帧 0.15 秒）。
-  // 所以硬解只作最后兜底，留给「CPU 连 I 帧都拼不出图」的极端片源。
-  // `COLANAS_TRICKPLAY_HWACCEL=0` 完全禁用硬解；`=1` 把硬解提到最前（个别高码率 4K 源）。
-  const hwPref = String(process.env.COLANAS_TRICKPLAY_HWACCEL || 'auto').trim().toLowerCase();
-  const hwOff = ['0', 'off', 'none', 'cpu', 'false'].includes(hwPref);
-  const hwFirst = ['1', 'on', 'force', 'true'].includes(hwPref);
+  // 是否走硬解由请求参数决定：设置页的「GPU 硬件加速」开关（默认关）传 hwaccel=1，
+  // 才把硬解提到最前；默认纯 CPU。环境变量 COLANAS_TRICKPLAY_HWACCEL 可强制覆盖
+  // （=0 禁用 / =1 提前），留给排障与 CI，不参与常规开关。
+  const envPref = String(process.env.COLANAS_TRICKPLAY_HWACCEL || '').trim().toLowerCase();
+  const wantHw = (params || {}).hwaccel === true;
+  const hwOff = envPref ? ['0', 'off', 'none', 'cpu', 'false'].includes(envPref) : !wantHw;
+  const hwFirst = !envPref && wantHw;
   const hwArgs = hwOff ? [] : ['-hwaccel', 'auto'];
   const variants = [];
   const addVariant = (args) => {

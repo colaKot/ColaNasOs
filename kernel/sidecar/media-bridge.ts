@@ -187,7 +187,15 @@ export class MediaBridge {
   async trickplayTile(
     src: string,
     dst: string,
-    opts: { startSec: number; spanSec: number; thumbW: number; cols: number; rows: number },
+    opts: {
+      startSec: number;
+      spanSec: number;
+      thumbW: number;
+      cols: number;
+      rows: number;
+      /** 是否优先走硬件解码（设置页开关，默认 false = 纯 CPU） */
+      hwaccel?: boolean;
+    },
   ): Promise<{ dst: string; ext: string; ms: number; cellW: number; cellH: number }> {
     const sup = await this.ensure();
     return sup.request('trickplay', { src, dst, ...opts }, 5 * 60_000);

@@ -90,7 +90,15 @@ export interface KernelApi {
     trickplayTile(
       src: string,
       dst: string,
-      opts: { startSec: number; spanSec: number; thumbW: number; cols: number; rows: number },
+      opts: {
+        startSec: number;
+        spanSec: number;
+        thumbW: number;
+        cols: number;
+        rows: number;
+        /** 是否优先走硬件解码（设置页开关，默认 false = 纯 CPU） */
+        hwaccel?: boolean;
+      },
     ): Promise<{ dst: string; ext: string; ms: number; cellW: number; cellH: number }>;
     /** 转码：`preset` = audio / web720 / copy（缺省 copy）；`options` 为参数化编码 */
     transcode(

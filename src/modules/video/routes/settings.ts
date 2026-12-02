@@ -78,9 +78,15 @@ export interface TrickplayConf {
    * 只由迁移任务写回，PUT 不接受它，避免「配置指到空目录、旧缓存变孤儿」。
    */
   cacheDir: string;
+  /**
+   * 抽帧是否优先走硬件解码。默认 false——实测多数核显（AMD/Intel 集显）硬解反而更慢：
+   * 每段都要重新初始化硬件解码器，再把帧从显存拷回内存做缩放拼图，开销盖过收益。
+   * 只有独显 / 支持完整 GPU 链路的显卡才真正提速，所以前端打开时要二次确认。
+   */
+  hwaccel: boolean;
 }
 
-const TRICK_DEFAULTS: TrickplayConf = { enabled: false, cacheDir: '' };
+const TRICK_DEFAULTS: TrickplayConf = { enabled: false, cacheDir: '', hwaccel: false };
 
 export function trickplayConf(k: KernelApi): TrickplayConf {
   const raw = (k.config.get<Partial<TrickplayConf>>(TRICK_CFG) || {}) as Partial<TrickplayConf>;
@@ -194,6 +200,9 @@ const TranscodeFields = {
 
 const TrickplayFields = {
   enabled: Type.Optional(Type.Boolean({ description: '扫描后批量生成进度条缩略图图集' })),
+  hwaccel: Type.Optional(
+    Type.Boolean({ description: '抽帧优先走硬解（默认关；仅独显通常有收益）' }),
+  ),
 };
 
 export async function registerVideoSettings(
@@ -231,6 +240,7 @@ export async function registerVideoSettings(
             }),
             trickplay: Type.Object({
               enabled: Type.Boolean(),
+              hwaccel: Type.Boolean({ description: '抽帧优先走硬解（默认关）' }),
               cacheDir: Type.String({ description: '缓存父目录；空 = dataDir' }),
               effectiveDir: Type.String({ description: '实际生效的缓存根（<cacheDir>/trickplay）' }),
             }),
@@ -324,6 +334,7 @@ export async function registerVideoSettings(
         };
         const b = body.trickplay;
         if (b.enabled !== undefined) next.enabled = b.enabled === true;
+        if (b.hwaccel !== undefined) next.hwaccel = b.hwaccel === true;
         await k.config.set(TRICK_CFG, next);
         // 打开开关后立刻给全部库排一次生成（已有缓存的条目在任务里直接跳过）
         if (b.enabled === true && !cur.enabled) {

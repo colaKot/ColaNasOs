@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import { sql } from 'kysely';
 import type { KernelApi } from '../../../kernel/types';
 import { filesRoot, resolveAnyPath } from '../files/fs-root';
-import { setTrickplayCacheDir, trickplayRoot } from './routes/settings';
+import { setTrickplayCacheDir, trickplayConf, trickplayRoot } from './routes/settings';
 import { isOfflinePath, offlineSmbPrefixes } from './sources';
 
 /**
@@ -225,6 +225,7 @@ async function generateOne(
   row: TrickplayItemRow,
   libraryId: string,
   dir: string,
+  hwaccel: boolean,
 ): Promise<boolean> {
   const abs = resolveAnyPath(filesRoot(), row.rel_path);
   await fsp.access(abs);
@@ -252,6 +253,7 @@ async function generateOne(
           thumbW: TRICKPLAY_CELL_W,
           cols: TRICKPLAY_COLS,
           rows: TRICKPLAY_ROWS,
+          hwaccel,
         },
       );
       if (n === 0) {
@@ -306,6 +308,8 @@ export async function runTrickplayForLibrary(
     `.execute(k.db)
   ).rows;
   const prefixes = await offlineSmbPrefixes(k.db);
+  // 每库读一次：设置页的「GPU 硬件加速」开关，默认 false（纯 CPU，实测最快）
+  const hwaccel = trickplayConf(k).hwaccel;
   const valid = new Set<string>();
   let generated = 0;
   let skipped = 0;
@@ -322,7 +326,7 @@ export async function runTrickplayForLibrary(
       skipped += 1;
     } else {
       try {
-        await generateOne(k, row, libraryId, dir);
+        await generateOne(k, row, libraryId, dir, hwaccel);
         generated += 1;
       } catch (err) {
         failed += 1;

@@ -59,6 +59,8 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
   String _effectiveTempDir = '';
   /// 进度条缩略图预览（服务端级，默认关闭）
   bool _trickplayEnabled = false;
+  /// 抽帧优先走硬解（默认关闭；仅独显通常有收益，打开时要二次确认）
+  bool _trickplayHwaccel = false;
   /// 缓存父目录（空 = 服务端 dataDir）；实际缓存根由服务端返回
   String _trickplayCacheDir = '';
   String _trickplayEffectiveDir = '';
@@ -132,6 +134,7 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
         _tempDirCtrl.text = '${trans['tempDir'] ?? ''}';
         _effectiveTempDir = '${trans['effectiveTempDir'] ?? ''}';
         _trickplayEnabled = trick['enabled'] == true;
+        _trickplayHwaccel = trick['hwaccel'] == true;
         _trickplayCacheDir = '${trick['cacheDir'] ?? ''}';
         _trickplayEffectiveDir = '${trick['effectiveDir'] ?? ''}';
         _loading = false;
@@ -1198,6 +1201,29 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
         ),
         onChanged: (v) => setState(() => _trickplayEnabled = v),
       ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        // 图集总开关没开时，硬解开关没有意义（onChanged=null 即灰掉）
+        value: _trickplayHwaccel,
+        title: Text(tr('video.trickplay.hwaccel')),
+        subtitle: Text(
+          tr('video.trickplay.hwaccelHint'),
+          style: TextStyle(
+            fontSize: NasTokens.fontCaption,
+            color: context.nasTextSecondary,
+          ),
+        ),
+        onChanged: !_trickplayEnabled
+            ? null
+            : (v) async {
+                if (v) {
+                  final ok = await _confirmTrickplayHwaccel();
+                  if (ok != true || !mounted) return;
+                }
+                setState(() => _trickplayHwaccel = v);
+              },
+      ),
       Padding(
         padding: const EdgeInsets.only(top: 2),
         child: Row(
@@ -1251,6 +1277,27 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
   /// 修改缩略图缓存目录：公共目录选择器 → 后台迁移任务 → 进度弹窗（完成后自动关闭）。
   ///
   /// 服务端只在迁移**成功**后才写回配置，所以进度条中途失败时旧缓存仍可用。
+  /// 打开「GPU 硬件加速」前的二次确认：默认关、核显大概率更慢，必须让用户明确知道。
+  Future<bool?> _confirmTrickplayHwaccel() {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('video.trickplay.hwaccelWarnTitle')),
+        content: Text(tr('video.trickplay.hwaccelWarn')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(tr('common.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(tr('common.confirm')),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _relocateTrickplay() async {
     if (_relocating) return;
     final picked = await showFolderPicker(
@@ -1318,7 +1365,10 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
             'hwaccel': _hwaccel,
             'tempDir': _tempDirCtrl.text.trim(),
           },
-          'trickplay': {'enabled': _trickplayEnabled},
+          'trickplay': {
+            'enabled': _trickplayEnabled,
+            'hwaccel': _trickplayHwaccel,
+          },
         },
       );
       NasSnack.showOn(messenger, tr('video.scrape.saved'));

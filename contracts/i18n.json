@@ -4755,6 +4755,10 @@
     "video.trickplay.cacheDirHint": {},
     "video.trickplay.changeDir": {},
     "video.trickplay.hint": {},
+    "video.trickplay.hwaccel": {},
+    "video.trickplay.hwaccelHint": {},
+    "video.trickplay.hwaccelWarn": {},
+    "video.trickplay.hwaccelWarnTitle": {},
     "video.trickplay.migrateFailed": {
       "error": {}
     },

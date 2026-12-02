@@ -4009,6 +4009,10 @@ class I18nKeys {
   static const videoTrickplayCacheDirHint = 'video.trickplay.cacheDirHint';
   static const videoTrickplayChangeDir = 'video.trickplay.changeDir';
   static const videoTrickplayHint = 'video.trickplay.hint';
+  static const videoTrickplayHwaccel = 'video.trickplay.hwaccel';
+  static const videoTrickplayHwaccelHint = 'video.trickplay.hwaccelHint';
+  static const videoTrickplayHwaccelWarn = 'video.trickplay.hwaccelWarn';
+  static const videoTrickplayHwaccelWarnTitle = 'video.trickplay.hwaccelWarnTitle';
   static const videoTrickplayMigrateFailed = 'video.trickplay.migrateFailed';
   static const videoTrickplayMigrated = 'video.trickplay.migrated';
   static const videoTrickplayMigrating = 'video.trickplay.migrating';
@@ -4019,4 +4023,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3619;
+const int i18nKeyCount = 3623;
