@@ -536,22 +536,29 @@ async function trickplay(params) {
       : ['-c:v', 'mjpeg', '-q:v', '5'];
 
   const started = process.hrtime.bigint();
-  // 硬件解码尝试：`-hwaccel auto` 让 ffmpeg 自己挑 d3d11va / cuda / qsv，
-  // 把「解码整片」的成本挪到 GPU（2026-12-01 提速需求）。部分编码器 / 片源
-  // 不支持硬解或 `-skip_frame`，所以按「快 → 慢」逐级回退到纯 CPU。
-  // `COLANAS_TRICKPLAY_HWACCEL=0` 可强制走 CPU（排查 / CI 用）。
+  // 抽帧顺序：默认先走「CPU + 只解 I 帧」——实测这是最快的一条（1080p H.264 / HEVC
+  // 单段约 130~160ms）。`-hwaccel auto` 反而更慢：每个 ffmpeg 进程都得重新初始化
+  // 硬件解码器，还要把 GPU 帧拷回内存；而这一段只抽 100 帧，初始化和 hwdownload 的
+  // 开销直接盖过解码收益（实测同段硬解 5~6 秒，CPU 只解 I 帧 0.15 秒）。
+  // 所以硬解只作最后兜底，留给「CPU 连 I 帧都拼不出图」的极端片源。
+  // `COLANAS_TRICKPLAY_HWACCEL=0` 完全禁用硬解；`=1` 把硬解提到最前（个别高码率 4K 源）。
   const hwPref = String(process.env.COLANAS_TRICKPLAY_HWACCEL || 'auto').trim().toLowerCase();
-  const hwArgs = ['0', 'off', 'none', 'cpu', 'false'].includes(hwPref) ? [] : ['-hwaccel', 'auto'];
+  const hwOff = ['0', 'off', 'none', 'cpu', 'false'].includes(hwPref);
+  const hwFirst = ['1', 'on', 'force', 'true'].includes(hwPref);
+  const hwArgs = hwOff ? [] : ['-hwaccel', 'auto'];
   const variants = [];
   const addVariant = (args) => {
     const key = args.join(' ');
     if (!variants.some((v) => v.join(' ') === key)) variants.push(args);
   };
-  // 硬解 + 只解 I 帧 → 硬解全解码 → CPU 只解 I 帧 → CPU 全解码
-  addVariant([...hwArgs, '-skip_frame', 'nokey']);
-  addVariant([...hwArgs]);
+  // CPU 只解 I 帧 → CPU 全解码；硬解默认垫底，`=1` 时提前。
   addVariant(['-skip_frame', 'nokey']);
   addVariant([]);
+  if (hwArgs.length) {
+    const hwVariants = [[...hwArgs, '-skip_frame', 'nokey'], [...hwArgs]];
+    if (hwFirst) variants.unshift(...hwVariants);
+    else variants.push(...hwVariants);
+  }
 
   await waitHlsIdle();
   await trickLimit(async () => {
