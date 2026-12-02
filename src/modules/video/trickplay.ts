@@ -45,6 +45,8 @@ export interface TrickplayIndex {
   sprites: number;
   ext: 'webp' | 'jpg';
   durationMs: number;
+  /** 源文件名（不含目录）：影片移动后目录变、文件名不变，配合时长做复用匹配 */
+  name?: string;
 }
 
 export interface TrickplayItemRow {
@@ -59,24 +61,50 @@ export interface TrickplayItemRow {
   height?: number | null;
 }
 
+/** 源文件名（不含目录，统一正斜杠），作为复用匹配的第一要素 */
+function baseNameOf(relPath?: string | null): string {
+  return path.basename(String(relPath || '').replace(/\\/g, '/'));
+}
+
 /**
- * 缓存 key：只看「文件字节数 + 修改时间 + 抽帧规格」，**不含路径**——
- * 影片移动 / 改名后 size、mtime 不变，key 就不变，直接命中旧缓存。
- * 压缩 / 重编码会改 size、mtime，key 变，再由 `runTrickplayForLibrary` 里的
- * 「按片长兜底复用」复制旧图（见 `buildReuseIndex`）。
+ * 缓存 key：**文件名 + 时长（秒）+ 抽帧规格**，不含目录、不含 size/mtime。
+ *  - 移动 / 改名目录 → 文件名不变、时长不变 → key 不变，直接命中
+ *  - 压缩 / 重编码 → 文件名不变、时长基本不变 → key 不变，同样命中
+ *  - 改文件名 / 剪辑改时长 → key 变，重新生成（这本来就该当新片处理）
+ *  - 同时长但不同名 → key 不同，不会误匹配
  */
 export function trickplayKey(row: {
-  size?: number | null;
-  mtime?: number | null;
+  rel_path?: string | null;
+  duration?: number | null;
 }): string {
+  const name = baseNameOf(row.rel_path);
+  const durSec = Math.round((Number(row.duration) || 0) / 1000);
   return crypto
     .createHash('sha1')
     .update(
-      `${Number(row.size) || 0}|${Math.floor(Number(row.mtime) || 0)}|` +
+      `${name}|${durSec}|` +
         `${TRICKPLAY_INTERVAL_SEC}|${TRICKPLAY_CELL_W}|${TRICKPLAY_COLS}x${TRICKPLAY_ROWS}|v${TRICKPLAY_VERSION}`,
     )
     .digest('hex')
     .slice(0, 32);
+}
+
+/**
+ * 历史版本用过的 key：仅用于升级时把旧缓存目录**原地 rename** 到新 key，避免重跑。
+ * 两代都要兼容——最早是「完整路径 + size + mtime」，中间一版是「size + mtime」。
+ */
+export function legacyTrickplayKeys(row: {
+  rel_path?: string | null;
+  size?: number | null;
+  mtime?: number | null;
+}): string[] {
+  const rel = String(row.rel_path || '').replace(/\\/g, '/');
+  const spec = `${TRICKPLAY_INTERVAL_SEC}|${TRICKPLAY_CELL_W}|${TRICKPLAY_COLS}x${TRICKPLAY_ROWS}|v${TRICKPLAY_VERSION}`;
+  const hash = (s: string): string => crypto.createHash('sha1').update(s).digest('hex').slice(0, 32);
+  return [
+    hash(`${rel}|${Number(row.size) || 0}|${Math.floor(Number(row.mtime) || 0)}|${spec}`),
+    hash(`${Number(row.size) || 0}|${Math.floor(Number(row.mtime) || 0)}|${spec}`),
+  ];
 }
 
 export function trickplayDir(k: KernelApi, libraryId: string, key: string): string {
@@ -274,6 +302,7 @@ async function generateOne(
     const index: TrickplayIndex = {
       v: TRICKPLAY_VERSION,
       libraryId,
+      name: baseNameOf(row.rel_path),
       intervalMs: TRICKPLAY_INTERVAL_SEC * 1000,
       cellW,
       cellH,
@@ -296,8 +325,43 @@ async function generateOne(
   }
 }
 
-/** 复用候选：库内已有缓存的时长 -> 目录 + 单元格高（用于宽高比对齐） */
-export type ReuseEntry = { dir: string; cellH: number };
+/** 复用候选：库内已有缓存的时长 -> 目录 + 单元格高 + 源文件名 */
+export type ReuseEntry = { dir: string; cellH: number; name: string };
+
+/**
+ * 把历史版本的缓存目录**原地 rename** 到新 key（文件名+时长），并补上 name 指纹。
+ * 同盘 rename 是毫秒级，不重新生成；幂等——新 key 已存在就跳过。
+ * 兼容两代旧 key（含完整路径 / 仅 size+mtime），升级时都能平滑接上。
+ */
+export function migrateLegacyCache(
+  k: KernelApi,
+  libraryId: string,
+  row: TrickplayItemRow,
+  newKey: string,
+): void {
+  const newDir = trickplayDir(k, libraryId, newKey);
+  if (fs.existsSync(path.join(newDir, 'index.json'))) return;
+  const name = baseNameOf(row.rel_path);
+  for (const legacy of legacyTrickplayKeys(row)) {
+    if (legacy === newKey) continue;
+    const oldDir = trickplayDir(k, libraryId, legacy);
+    if (!fs.existsSync(path.join(oldDir, 'index.json'))) continue;
+    try {
+      fs.renameSync(oldDir, newDir);
+    } catch {
+      continue; // 跨盘 / 占用：试下一个，实在不行留给后续重新生成
+    }
+    const idx = readTrickplayIndex(newDir);
+    if (idx && idx.name !== name) {
+      try {
+        fs.writeFileSync(path.join(newDir, 'index.json'), JSON.stringify({ ...idx, name }));
+      } catch {
+        /* 补指纹失败不影响播放 */
+      }
+    }
+    return;
+  }
+}
 
 /**
  * 扫描本库已有缓存，按「片长（秒）」建索引，供压缩 / 重编码后兜底复用。
@@ -317,7 +381,7 @@ export async function buildReuseIndex(libRoot: string): Promise<Map<number, Reus
     if (idx && idx.durationMs > 0) {
       const sec = Math.round(idx.durationMs / 1000);
       const arr = index.get(sec) ?? [];
-      arr.push({ dir, cellH: idx.cellH });
+      arr.push({ dir, cellH: idx.cellH, name: idx.name || '' });
       index.set(sec, arr);
     }
   }
@@ -349,8 +413,10 @@ export function pickReusableDir(
   row: TrickplayItemRow,
   selfDir: string,
 ): string | null {
+  const name = baseNameOf(row.rel_path);
   const sec = Math.round((Number(row.duration) || 0) / 1000);
-  const cands = (index.get(sec) ?? []).filter((c) => c.dir !== selfDir);
+  // 文件名 + 时长都要对上：同时长不同片不会误匹配
+  const cands = (index.get(sec) ?? []).filter((c) => c.dir !== selfDir && c.name === name);
   if (cands.length === 0) return null;
   const myCellH =
     row.width && row.height
@@ -381,7 +447,11 @@ export async function runTrickplayForLibrary(
   const prefixes = await offlineSmbPrefixes(k.db);
   // 每库读一次：true = 强制 GPU；false / 未设 = 自动（按分辨率，4K/2K 走 GPU）
   const forceGpu = trickplayConf(k).hwaccel;
-  // 压缩 / 重编码后 size、mtime 变了（key 变），按片长复用旧图
+  // 升级平滑：先把历史缓存原地 rename 到新 key（文件名+时长），不重跑
+  for (const row of rows) {
+    migrateLegacyCache(k, libraryId, row, trickplayKey(row));
+  }
+  // 压缩 / 重编码后 key 变了，按「文件名 + 时长」复用旧图
   const reuseIndex = await buildReuseIndex(path.join(trickplayRoot(k), libraryId));
   const valid = new Set<string>();
   let generated = 0;
