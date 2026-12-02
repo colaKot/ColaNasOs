@@ -1,6 +1,6 @@
 {
   "name": "colanas_os_server",
-  "version": "1.8.1",
+  "version": "1.8.3",
   "private": true,
   "description": "ColaNasOs - an independent personal NAS operating system",
   "license": "GPL-3.0",
@@ -121,6 +121,7 @@
     "smoke:upload": "node tool/check/upload-smoke.js",
     "smoke:transfer": "node tool/check/transfer-smoke.js",
     "smoke:video": "node tool/check/video-smoke.js",
+    "smoke:video-trickplay": "node tool/check/video-trickplay-smoke.js",
     "smoke:video-duplicates": "node tool/check/video-duplicates-smoke.js",
     "smoke:video-image": "node tool/check/video-image-smoke.js",
     "smoke:video-progress": "node tool/check/video-progress-smoke.js",
