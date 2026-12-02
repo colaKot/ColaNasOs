@@ -133,7 +133,7 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
                   ${ts}, ${ts}, null, null)
         `.execute(k.db);
         // 远端目录不存在时顺手创建（客户端首次同步不该因为「目录没建」失败）
-        fs.mkdirSync(remoteAbs, { recursive: true });
+        await fs.promises.mkdir(remoteAbs, { recursive: true });
         return toTask((await h.loadTask(req, id))!);
       },
     );
@@ -217,7 +217,7 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
 
         let remote: SyncEntry[];
         try {
-          remote = scanRemote(filesRoot(), task.remote_dir, include, exclude, filter);
+          remote = await scanRemote(filesRoot(), task.remote_dir, include, exclude, filter);
         } catch {
           return reply.code(400).send({ error: Err.badRequest, message: 'remoteDir escapes root' });
         }
@@ -290,7 +290,7 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
 
         let remote: SyncEntry[];
         try {
-          remote = scanRemote(filesRoot(), task.remote_dir, include, exclude, filter);
+          remote = await scanRemote(filesRoot(), task.remote_dir, include, exclude, filter);
         } catch {
           return reply.code(400).send({ error: Err.badRequest, message: 'remoteDir escapes root' });
         }
@@ -462,8 +462,8 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
             return reply.code(400).send({ error: Err.badRequest, message: 'path escapes remoteDir' });
           }
           try {
-            if (fs.statSync(abs).isFile()) {
-              fs.unlinkSync(abs);
+            if ((await fs.promises.stat(abs)).isFile()) {
+              await fs.promises.unlink(abs);
               removed += 1;
             }
           } catch {
@@ -496,7 +496,7 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
         }
         try {
           const abs = resolveInRoot(resolveRemoteDir(task.remote_dir), body.path || '');
-          fs.mkdirSync(abs, { recursive: true });
+          await fs.promises.mkdir(abs, { recursive: true });
         } catch {
           return reply.code(400).send({ error: Err.badRequest, message: 'path escapes remoteDir' });
         }
@@ -530,11 +530,16 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
         if (!pathAllowed(req, body.remoteDir || '', 'write')) {
           return { exists: false, writable: false, allowed: false, message: 'permission' };
         }
-        const exists = fs.existsSync(abs) && fs.statSync(abs).isDirectory();
+        let exists = false;
+        try {
+          exists = (await fs.promises.stat(abs)).isDirectory();
+        } catch {
+          exists = false;
+        }
         let writable = false;
         if (exists) {
           try {
-            fs.accessSync(abs, fs.constants.W_OK);
+            await fs.promises.access(abs, fs.constants.W_OK);
             writable = true;
           } catch {
             writable = false;

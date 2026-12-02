@@ -11,6 +11,16 @@ import type { FastifyInstance } from 'fastify';
 import type { KernelApi } from '../../../../kernel/types';
 import type { SyncHelpers } from '../helpers';
 
+/** 异步探活：请求路径上不做同步 IO（SMB / 网络盘会卡住事件循环） */
+async function exists(p: string): Promise<boolean> {
+  try {
+    await fs.promises.access(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** 主注册 */
 export async function registerSyncJobs(app: FastifyInstance, k: KernelApi, h: SyncHelpers): Promise<void> {
 
@@ -38,15 +48,21 @@ export async function registerSyncJobs(app: FastifyInstance, k: KernelApi, h: Sy
             .code(400)
             .send({ error: Err.badRequest, message: 'source/target escape root' });
         }
-        const a = fs.existsSync(src) ? walk(src) : [];
-        const b = fs.existsSync(dst) ? walk(dst) : [];
+        const a = (await exists(src)) ? await walk(src) : [];
+        const b = (await exists(dst)) ? await walk(dst) : [];
         const setA = new Set(a);
         const setB = new Set(b);
         const onlySource = a.filter((p) => !setB.has(p));
         const onlyTarget = b.filter((p) => !setA.has(p));
-        const changed = a.filter(
-          (p) => setB.has(p) && sha256File(path.join(src, p)) !== sha256File(path.join(dst, p)),
-        );
+        const changed: string[] = [];
+        for (const p of a) {
+          if (!setB.has(p)) continue;
+          const [ha, hb] = await Promise.all([
+            sha256File(path.join(src, p)),
+            sha256File(path.join(dst, p)),
+          ]);
+          if (ha !== hb) changed.push(p);
+        }
         return { onlySource, onlyTarget, changed };
       },
     );
@@ -77,7 +93,7 @@ export async function registerSyncJobs(app: FastifyInstance, k: KernelApi, h: Sy
             .code(400)
             .send({ error: Err.badRequest, message: 'source/target escape root' });
         }
-        if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) {
+        if (!(await exists(src)) || !(await fs.promises.stat(src)).isDirectory()) {
           return reply.code(404).send({ error: Err.notFound, message: 'source dir not found' });
         }
 
@@ -88,34 +104,34 @@ export async function registerSyncJobs(app: FastifyInstance, k: KernelApi, h: Sy
         let conflicts = 0;
         let bytes = 0;
 
-        fs.mkdirSync(dst, { recursive: true });
-        for (const rel of walk(src)) {
+        await fs.promises.mkdir(dst, { recursive: true });
+        for (const rel of await walk(src)) {
           const from = path.join(src, rel);
           const to = path.join(dst, rel);
 
-          if (!fs.existsSync(to)) {
-            fs.mkdirSync(path.dirname(to), { recursive: true });
-            fs.copyFileSync(from, to);
+          if (!(await exists(to))) {
+            await fs.promises.mkdir(path.dirname(to), { recursive: true });
+            await fs.promises.copyFile(from, to);
             copied += 1;
-            bytes += fs.statSync(to).size;
+            bytes += (await fs.promises.stat(to)).size;
             continue;
           }
 
-          if (sha256File(from) === sha256File(to)) {
+          if ((await sha256File(from)) === (await sha256File(to))) {
             skipped += 1;
             continue;
           }
 
           if (policy === 'overwrite') {
-            fs.copyFileSync(from, to);
+            await fs.promises.copyFile(from, to);
             copied += 1;
-            bytes += fs.statSync(to).size;
+            bytes += (await fs.promises.stat(to)).size;
           } else if (policy === 'rename') {
             const renamed = `${to}.conflict-${Date.now()}`;
-            fs.renameSync(to, renamed);
-            fs.copyFileSync(from, to);
+            await fs.promises.rename(to, renamed);
+            await fs.promises.copyFile(from, to);
             copied += 1;
-            bytes += fs.statSync(to).size;
+            bytes += (await fs.promises.stat(to)).size;
             conflicts += 1;
           } else {
             conflicts += 1;
@@ -237,9 +253,9 @@ export async function registerSyncJobs(app: FastifyInstance, k: KernelApi, h: Sy
           }
           const from = path.join(src, row.path);
           const to = path.join(dst, row.path);
-          if (fs.existsSync(from)) {
-            fs.mkdirSync(path.dirname(to), { recursive: true });
-            fs.copyFileSync(from, to);
+          if (await exists(from)) {
+            await fs.promises.mkdir(path.dirname(to), { recursive: true });
+            await fs.promises.copyFile(from, to);
           }
         }
 

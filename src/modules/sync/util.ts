@@ -358,36 +358,44 @@ export const SummaryResponse = Type.Object({
     }),
   ),
 });
-export function sha256File(p: string): string {
-  return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+/** 异步哈希：同步 readFile 会阻塞事件循环，SMB / 网络盘上尤其明显 */
+export async function sha256File(p: string): Promise<string> {
+  return crypto.createHash('sha256').update(await fs.promises.readFile(p)).digest('hex');
 }
-export function walk(dir: string, rel = ''): string[] {
+/** 异步递归列文件（相对路径，正斜杠，最终按默认字典序排序） */
+export async function walk(dir: string, rel = ''): Promise<string[]> {
   const out: string[] = [];
-  for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+  for (const e of await fs.promises.readdir(path.join(dir, rel), { withFileTypes: true })) {
     const child = rel ? `${rel}/${e.name}` : e.name;
-    if (e.isDirectory()) out.push(...walk(dir, child));
+    if (e.isDirectory()) out.push(...(await walk(dir, child)));
     else if (e.isFile()) out.push(child);
   }
   return out.sort();
 }
 /** 递归扫描远端目录（相对 files 根），按 include/exclude 过滤；不跟随符号链接 */
-export function scanRemote(
+export async function scanRemote(
   root: string,
   relDir: string,
   include: string[],
   exclude: string[],
   filter: SyncFilterConfig = DEFAULT_FILTER,
-): SyncEntry[] {
+): Promise<SyncEntry[]> {
   // 绝对路径（D:/Photos、\\host\share）直通：同步目标允许在文件根之外
   const abs = isAbsoluteInput(relDir) ? path.resolve(absoluteInput(relDir)) : resolveInRoot(root, relDir);
-  if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) return [];
+  let rootStat: fs.Stats;
+  try {
+    rootStat = await fs.promises.stat(abs);
+  } catch {
+    return [];
+  }
+  if (!rootStat.isDirectory()) return [];
   const out: SyncEntry[] = [];
   const stack: Array<{ rel: string }> = [{ rel: '' }];
   while (stack.length > 0) {
     const { rel } = stack.pop()!;
     let entries: fs.Dirent[];
     try {
-      entries = fs.readdirSync(path.join(abs, rel), { withFileTypes: true });
+      entries = await fs.promises.readdir(path.join(abs, rel), { withFileTypes: true });
     } catch {
       continue;
     }
@@ -398,7 +406,7 @@ export function scanRemote(
       } else if (e.isFile()) {
         if (!inScope(childRel, include, exclude)) continue;
         try {
-          const st = fs.statSync(path.join(abs, childRel));
+          const st = await fs.promises.stat(path.join(abs, childRel));
           if (filterExcluded(childRel, st.size, filter)) continue;
           out.push({ path: childRel, size: st.size, mtimeMs: st.mtimeMs });
         } catch {
