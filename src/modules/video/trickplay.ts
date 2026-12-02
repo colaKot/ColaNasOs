@@ -59,16 +59,20 @@ export interface TrickplayItemRow {
   height?: number | null;
 }
 
+/**
+ * 缓存 key：只看「文件字节数 + 修改时间 + 抽帧规格」，**不含路径**——
+ * 影片移动 / 改名后 size、mtime 不变，key 就不变，直接命中旧缓存。
+ * 压缩 / 重编码会改 size、mtime，key 变，再由 `runTrickplayForLibrary` 里的
+ * 「按片长兜底复用」复制旧图（见 `buildReuseIndex`）。
+ */
 export function trickplayKey(row: {
-  rel_path?: string | null;
   size?: number | null;
   mtime?: number | null;
 }): string {
-  const rel = String(row.rel_path || '').replace(/\\/g, '/');
   return crypto
     .createHash('sha1')
     .update(
-      `${rel}|${Number(row.size) || 0}|${Math.floor(Number(row.mtime) || 0)}|` +
+      `${Number(row.size) || 0}|${Math.floor(Number(row.mtime) || 0)}|` +
         `${TRICKPLAY_INTERVAL_SEC}|${TRICKPLAY_CELL_W}|${TRICKPLAY_COLS}x${TRICKPLAY_ROWS}|v${TRICKPLAY_VERSION}`,
     )
     .digest('hex')
@@ -292,6 +296,70 @@ async function generateOne(
   }
 }
 
+/** 复用候选：库内已有缓存的时长 -> 目录 + 单元格高（用于宽高比对齐） */
+export type ReuseEntry = { dir: string; cellH: number };
+
+/**
+ * 扫描本库已有缓存，按「片长（秒）」建索引，供压缩 / 重编码后兜底复用。
+ * 读的是每个缓存目录的 index.json，量级是「库里已生成过的视频数」，一次即可。
+ */
+export async function buildReuseIndex(libRoot: string): Promise<Map<number, ReuseEntry[]>> {
+  const index = new Map<number, ReuseEntry[]>();
+  let names: string[] = [];
+  try {
+    names = await fsp.readdir(libRoot);
+  } catch {
+    return index;
+  }
+  for (const name of names) {
+    const dir = path.join(libRoot, name);
+    const idx = readTrickplayIndex(dir);
+    if (idx && idx.durationMs > 0) {
+      const sec = Math.round(idx.durationMs / 1000);
+      const arr = index.get(sec) ?? [];
+      arr.push({ dir, cellH: idx.cellH });
+      index.set(sec, arr);
+    }
+  }
+  return index;
+}
+
+/** 复制一份缓存目录到新 key：复制而非软链，避免原片删除时被 purge 连带清掉 */
+export async function copyTrickplayDir(
+  srcDir: string,
+  dstDir: string,
+  durationMs: number,
+): Promise<void> {
+  const idx = readTrickplayIndex(srcDir);
+  if (!idx) throw new Error('source trickplay index missing');
+  const tmp = `${dstDir}.tmp`;
+  await fsp.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
+  await fsp.cp(srcDir, tmp, { recursive: true });
+  await fsp.writeFile(path.join(tmp, 'index.json'), JSON.stringify({ ...idx, durationMs }));
+  await fsp.rm(dstDir, { recursive: true, force: true }).catch(() => undefined);
+  await fsp.rename(tmp, dstDir);
+}
+
+/**
+ * 按片长（秒级精确）挑一个可复用目录：优先宽高比一致（cellH 相同），
+ * 否则取第一个。压缩改了分辨率但比例不变时仍能命中。
+ */
+export function pickReusableDir(
+  index: Map<number, ReuseEntry[]>,
+  row: TrickplayItemRow,
+  selfDir: string,
+): string | null {
+  const sec = Math.round((Number(row.duration) || 0) / 1000);
+  const cands = (index.get(sec) ?? []).filter((c) => c.dir !== selfDir);
+  if (cands.length === 0) return null;
+  const myCellH =
+    row.width && row.height
+      ? Math.round((TRICKPLAY_CELL_W * row.height) / row.width / 2) * 2
+      : 0;
+  const byRatio = myCellH ? cands.find((c) => c.cellH === myCellH) : undefined;
+  return (byRatio ?? cands[0]).dir;
+}
+
 /**
  * 为一个库补齐图集：已在缓存的跳过；单片失败只记日志继续，不影响整库。
  * 进度按条目数上报（面板可见 done/total）。
@@ -300,7 +368,7 @@ export async function runTrickplayForLibrary(
   k: KernelApi,
   libraryId: string,
   onProgress?: (pct: number, done: number, total: number) => void,
-): Promise<{ generated: number; skipped: number; failed: number }> {
+): Promise<{ generated: number; skipped: number; failed: number; reused: number }> {
   const rows = (
     await sql<TrickplayItemRow>`
       select id, rel_path, size, mtime, duration, media_type, width, height
@@ -313,10 +381,13 @@ export async function runTrickplayForLibrary(
   const prefixes = await offlineSmbPrefixes(k.db);
   // 每库读一次：true = 强制 GPU；false / 未设 = 自动（按分辨率，4K/2K 走 GPU）
   const forceGpu = trickplayConf(k).hwaccel;
+  // 压缩 / 重编码后 size、mtime 变了（key 变），按片长复用旧图
+  const reuseIndex = await buildReuseIndex(path.join(trickplayRoot(k), libraryId));
   const valid = new Set<string>();
   let generated = 0;
   let skipped = 0;
   let failed = 0;
+  let reused = 0;
 
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i];
@@ -328,18 +399,32 @@ export async function runTrickplayForLibrary(
     } else if (fs.existsSync(path.join(dir, 'index.json'))) {
       skipped += 1;
     } else {
-      try {
-        // 强制 GPU 优先；否则按分辨率自动选（宽高未知时传 undefined 交给 sidecar 探测）
-        const useGpu = forceGpu
-          ? true
-          : row.width && row.height
-            ? row.width >= 2560 || row.height >= 1440
-            : undefined;
-        await generateOne(k, row, libraryId, dir, useGpu);
-        generated += 1;
-      } catch (err) {
-        failed += 1;
-        k.log.debug({ err: String(err), item: row.id }, 'trickplay generate failed');
+      // 先试「按片长复用」（压缩/重编码后 key 变了，但画面基本不变）
+      const pick = pickReusableDir(reuseIndex, row, dir);
+      let reusedOk = false;
+      if (pick) {
+        try {
+          await copyTrickplayDir(pick, dir, Number(row.duration) || 0);
+          reused += 1;
+          reusedOk = true;
+        } catch (err) {
+          k.log.debug({ err: String(err), item: row.id }, 'trickplay reuse copy failed');
+        }
+      }
+      if (!reusedOk) {
+        try {
+          // 强制 GPU 优先；否则按分辨率自动选（宽高未知时传 undefined 交给 sidecar 探测）
+          const useGpu = forceGpu
+            ? true
+            : row.width && row.height
+              ? row.width >= 2560 || row.height >= 1440
+              : undefined;
+          await generateOne(k, row, libraryId, dir, useGpu);
+          generated += 1;
+        } catch (err) {
+          failed += 1;
+          k.log.debug({ err: String(err), item: row.id }, 'trickplay generate failed');
+        }
       }
     }
     const total = rows.length;
@@ -351,5 +436,5 @@ export async function runTrickplayForLibrary(
   }
 
   await purgeLibraryTrickplay(k, libraryId, valid);
-  return { generated, skipped, failed };
+  return { generated, skipped, failed, reused };
 }
