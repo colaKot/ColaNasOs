@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.colanas.os",
     "vendor": "colanas",
-    "versionCode": 1008006,
-    "versionName": "1.8.6",
+    "versionCode": 1008007,
+    "versionName": "1.8.7",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }
