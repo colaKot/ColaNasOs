@@ -107,6 +107,9 @@ const QUERY_TOKEN_PATHS = new Set([
   // 本地博客：音频流与同名封面同样只能把令牌放 query（Image / <audio> 带不了头）
   '/api/v1/blog/local/audio',
   '/api/v1/blog/local/cover',
+  // 进度条缩略图预览：Flutter Web 的 Image 同样带不了 Authorization 头
+  '/api/v1/video/trickplay/index',
+  '/api/v1/video/trickplay/sprite',
   // 浏览器 WebSocket 不能自定义请求头，只能把会话 JWT 放 query
   '/api/v1/system/terminal/ws',
 ]);
@@ -386,6 +389,7 @@ export async function startKernel(opts: KernelOptions) {
     },
     media: {
       thumb: (src, dst, size, atSec) => mediaBridge.thumb(src, dst, size, atSec),
+      trickplayTile: (src, dst, opts) => mediaBridge.trickplayTile(src, dst, opts),
       transcode: (src, dst, preset) => mediaBridge.transcode(src, dst, preset),
       hls: (src, dir, opts) => mediaBridge.hls(src, dir, opts),
       encode: (src, dir, opts, onProgress) => mediaBridge.encode(src, dir, opts, onProgress),

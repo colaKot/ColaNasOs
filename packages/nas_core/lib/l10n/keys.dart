@@ -131,6 +131,10 @@ class I18nKeys {
   static const accountsTwofaOn = 'accounts.twofa.on';
   static const accountsTwofaOrManual = 'accounts.twofa.orManual';
   static const accountsTwofaScanHint = 'accounts.twofa.scanHint';
+  // ---- add_to_play_list ----
+  static const addToPlayList = 'add_to_play_list';
+  // ---- all ----
+  static const all = 'all';
   // ---- app ----
   static const appAccounts = 'app.accounts';
   static const appAi = 'app.ai';
@@ -146,76 +150,6 @@ class I18nKeys {
   static const appTerminal = 'app.terminal';
   static const appTransfer = 'app.transfer';
   static const appTransmission = 'app.transmission';
-  // ---- common ----
-  static const commonCollapse = 'common.collapse';
-  static const commonExpand = 'common.expand';
-  // ---- files ----
-  static const filesNoDirGranted = 'files.noDirGranted';
-  static const filesNoDirGrantedHint = 'files.noDirGrantedHint';
-  // ---- music ----
-  static const musicSearchBackspace = 'music.search.backspace';
-  static const musicSearchEmpty = 'music.search.empty';
-  static const musicSearchHint = 'music.search.hint';
-  static const musicSearchHot = 'music.search.hot';
-  static const musicSearchPlaceholder = 'music.search.placeholder';
-  static const musicSearchRecent = 'music.search.recent';
-  static const musicSearchRecentClear = 'music.search.recentClear';
-  static const musicSearchSearching = 'music.search.searching';
-  static const musicSearchSectionAlbums = 'music.search.sectionAlbums';
-  static const musicSearchSectionArtists = 'music.search.sectionArtists';
-  static const musicSearchSectionCollections = 'music.search.sectionCollections';
-  static const musicSearchSectionPlaylists = 'music.search.sectionPlaylists';
-  static const musicSearchSectionSongs = 'music.search.sectionSongs';
-  static const musicSearchTitle = 'music.search.title';
-  // ---- photo ----
-  static const photoMemoryConfirmAll = 'photo.memory.confirmAll';
-  static const photoMemoryConfirmAllBody = 'photo.memory.confirmAllBody';
-  static const photoMemoryConfirmAllDone = 'photo.memory.confirmAllDone';
-  // ---- transmission ----
-  static const transmissionPeers = 'transmission.peers';
-  static const transmissionPeersOnly = 'transmission.peersOnly';
-  static const transmissionRatio = 'transmission.ratio';
-  static const transmissionFullUi = 'transmission.fullUi';
-  static const transmissionOpenFailed = 'transmission.openFailed';
-  static const transmissionSources = 'transmission.sources';
-  static const transmissionUploading = 'transmission.uploading';
-  static const transmissionAutoUploadHint = 'transmission.autoUploadHint';
-  static const transmissionSelectAll = 'transmission.selectAll';
-  static const transmissionSelectedCount = 'transmission.selectedCount';
-  static const transmissionCancelSelect = 'transmission.cancelSelect';
-  static const transmissionBatchPause = 'transmission.batchPause';
-  static const transmissionBatchStart = 'transmission.batchStart';
-  static const transmissionBatchRemove = 'transmission.batchRemove';
-  static const transmissionRemoveConfirm = 'transmission.removeConfirm';
-  static const transmissionRemoveFiles = 'transmission.removeFiles';
-  static const transmissionErrDuplicate = 'transmission.errDuplicate';
-  static const transmissionNoDaemon = 'transmission.noDaemon';
-  static const transmissionDeleting = 'transmission.deleting';
-  static const transmissionDeletingHint = 'transmission.deletingHint';
-  static const transmissionActionTimeout = 'transmission.actionTimeout';
-  static const transmissionActionFailed = 'transmission.actionFailed';
-  static const transmissionCompleted = 'transmission.completed';
-  static const transmissionUploadingTo = 'transmission.uploadingTo';
-  // ---- tv ----
-  static const tvSearchBackspace = 'tv.search.backspace';
-  static const tvSearchClear = 'tv.search.clear';
-  static const tvSearchGroupMovie = 'tv.search.group.movie';
-  static const tvSearchGroupTv = 'tv.search.group.tv';
-  static const tvSearchHistory = 'tv.search.history';
-  static const tvSearchHot = 'tv.search.hot';
-  // ---- ui ----
-  static const uiBook020 = 'ui.book.020';
-  static const uiBookHd9c32a = 'ui.book.hd9c32a';
-  // ---- transmission ----
-  static const transmissionSeeding = 'transmission.seeding';
-  static const transmissionPaused = 'transmission.paused';
-  static const transmissionDownloading = 'transmission.downloading';
-  static const transmissionEmptyHint = 'transmission.emptyHint';
-  static const transmissionEmpty = 'transmission.empty';
-  static const transmissionExternal = 'transmission.external';
-  static const transmissionBuiltin = 'transmission.builtin';
-  static const transmissionWebUiMissing = 'transmission.webUiMissing';
-  // ---- app ----
   static const appVideo = 'app.video';
   // ---- audio ----
   static const audioChannelName = 'audio.channelName';
@@ -224,6 +158,8 @@ class I18nKeys {
   static const authLogout = 'auth.logout';
   static const authScopes = 'auth.scopes';
   static const authToken = 'auth.token';
+  // ---- back ----
+  static const back = 'back';
   // ---- blog ----
   static const blogApiBase = 'blog.api.base';
   static const blogApiCustom = 'blog.api.custom';
@@ -253,6 +189,7 @@ class I18nKeys {
   static const blogCollectionAddNone = 'blog.collection.addNone';
   static const blogCollectionAddTitle = 'blog.collection.addTitle';
   static const blogCollectionAdded = 'blog.collection.added';
+  static const blogCollectionContinuePlay = 'blog.collection.continuePlay';
   static const blogCollectionCreate = 'blog.collection.create';
   static const blogCollectionCreateAndAdd = 'blog.collection.createAndAdd';
   static const blogCollectionCreateFailed = 'blog.collection.createFailed';
@@ -274,40 +211,13 @@ class I18nKeys {
   static const blogCollectionRemoveConfirm = 'blog.collection.removeConfirm';
   static const blogCollectionRemoveDone = 'blog.collection.removeDone';
   static const blogCollectionRemoveFailed = 'blog.collection.removeFailed';
-  static const blogCollectionContinuePlay = 'blog.collection.continuePlay';
   static const blogCollectionRemoveItem = 'blog.collection.removeItem';
   static const blogCollectionRemoveSelectedConfirm = 'blog.collection.removeSelectedConfirm';
-  static const blogCollectionSelected = 'blog.collection.selected';
   static const blogCollectionSaveFailed = 'blog.collection.saveFailed';
+  static const blogCollectionSelected = 'blog.collection.selected';
   static const blogCollectionSubtitle = 'blog.collection.subtitle';
   static const blogCollectionTitle = 'blog.collection.title';
   static const blogCollectionTracks = 'blog.collection.tracks';
-  static const blogLocalAddFailed = 'blog.local.addFailed';
-  static const blogLocalListened = 'blog.local.listened';
-  static const blogLocalAddSource = 'blog.local.addSource';
-  static const blogLocalAddSourceFailed = 'blog.local.addSourceFailed';
-  static const blogLocalAddSourceTitle = 'blog.local.addSourceTitle';
-  static const blogLocalAddToCollection = 'blog.local.addToCollection';
-  static const blogLocalAdded = 'blog.local.added';
-  static const blogLocalBrowseEmpty = 'blog.local.browseEmpty';
-  static const blogLocalDelete = 'blog.local.delete';
-  static const blogLocalDeleteConfirm = 'blog.local.deleteConfirm';
-  static const blogLocalDeleteDone = 'blog.local.deleteDone';
-  static const blogLocalDeleteFailed = 'blog.local.deleteFailed';
-  static const blogLocalPickFolder = 'blog.local.pickFolder';
-  static const blogLocalPlay = 'blog.local.play';
-  static const blogLocalRemoveSource = 'blog.local.removeSource';
-  static const blogLocalRemoveSourceConfirm = 'blog.local.removeSourceConfirm';
-  static const blogLocalSelected = 'blog.local.selected';
-  static const blogLocalSourceAdded = 'blog.local.sourceAdded';
-  static const blogLocalSourceName = 'blog.local.sourceName';
-  static const blogLocalSourceNameHint = 'blog.local.sourceNameHint';
-  static const blogLocalSourcePath = 'blog.local.sourcePath';
-  static const blogLocalSourcesEmpty = 'blog.local.sourcesEmpty';
-  static const blogLocalSourcesEmptyHint = 'blog.local.sourcesEmptyHint';
-  static const blogLocalSubtitle = 'blog.local.subtitle';
-  static const blogLocalTitle = 'blog.local.title';
-  static const blogLocalUp = 'blog.local.up';
   static const blogCountUnit = 'blog.count.unit';
   static const blogCountsTitle = 'blog.counts.title';
   static const blogDuration = 'blog.duration';
@@ -340,13 +250,39 @@ class I18nKeys {
   static const blogGenerateStarted = 'blog.generate.started';
   static const blogLoadFailed = 'blog.loadFailed';
   static const blogLoading = 'blog.loading';
-  static const blogMtModelCancel = 'blog.mt.model.cancel';
+  static const blogLocalAddFailed = 'blog.local.addFailed';
+  static const blogLocalAddSource = 'blog.local.addSource';
+  static const blogLocalAddSourceFailed = 'blog.local.addSourceFailed';
+  static const blogLocalAddSourceTitle = 'blog.local.addSourceTitle';
+  static const blogLocalAddToCollection = 'blog.local.addToCollection';
+  static const blogLocalAdded = 'blog.local.added';
+  static const blogLocalBrowseEmpty = 'blog.local.browseEmpty';
+  static const blogLocalDelete = 'blog.local.delete';
+  static const blogLocalDeleteConfirm = 'blog.local.deleteConfirm';
+  static const blogLocalDeleteDone = 'blog.local.deleteDone';
+  static const blogLocalDeleteFailed = 'blog.local.deleteFailed';
+  static const blogLocalListened = 'blog.local.listened';
+  static const blogLocalPickFolder = 'blog.local.pickFolder';
+  static const blogLocalPlay = 'blog.local.play';
+  static const blogLocalRemoveSource = 'blog.local.removeSource';
+  static const blogLocalRemoveSourceConfirm = 'blog.local.removeSourceConfirm';
+  static const blogLocalSelected = 'blog.local.selected';
+  static const blogLocalSourceAdded = 'blog.local.sourceAdded';
+  static const blogLocalSourceName = 'blog.local.sourceName';
+  static const blogLocalSourceNameHint = 'blog.local.sourceNameHint';
+  static const blogLocalSourcePath = 'blog.local.sourcePath';
+  static const blogLocalSourcesEmpty = 'blog.local.sourcesEmpty';
+  static const blogLocalSourcesEmptyHint = 'blog.local.sourcesEmptyHint';
+  static const blogLocalSubtitle = 'blog.local.subtitle';
+  static const blogLocalTitle = 'blog.local.title';
+  static const blogLocalUp = 'blog.local.up';
   static const blogModelManualDir = 'blog.model.manual.dir';
   static const blogModelManualFiles = 'blog.model.manual.files';
   static const blogModelManualHint = 'blog.model.manual.hint';
   static const blogModelManualMirror = 'blog.model.manual.mirror';
   static const blogModelManualTitle = 'blog.model.manual.title';
   static const blogModelManualUrl = 'blog.model.manual.url';
+  static const blogMtModelCancel = 'blog.mt.model.cancel';
   static const blogMtModelCancelled = 'blog.mt.model.cancelled';
   static const blogMtModelDir = 'blog.mt.model.dir';
   static const blogMtModelDownload = 'blog.mt.model.download';
@@ -424,16 +360,31 @@ class I18nKeys {
   static const blogVoiceUploadFailed = 'blog.voice.uploadFailed';
   static const blogVoiceUploaded = 'blog.voice.uploaded';
   static const blogVoiceWarm = 'blog.voice.warm';
+  // ---- book_delete_confirm_count ----
+  static const bookDeleteConfirmCount = 'book_delete_confirm_count';
+  // ---- book_delete_confirm_list ----
+  static const bookDeleteConfirmList = 'book_delete_confirm_list';
+  // ---- book_delete_confirm_path_line ----
+  static const bookDeleteConfirmPathLine = 'book_delete_confirm_path_line';
+  // ---- cancel ----
+  static const cancel = 'cancel';
   // ---- capability ----
   static const capabilityLimited = 'capability.limited';
   static const capabilityNone = 'capability.none';
   static const capabilityWebHint = 'capability.webHint';
+  // ---- change_disc_style ----
+  static const changeDiscStyle = 'change_disc_style';
+  // ---- choose_path ----
+  static const choosePath = 'choose_path';
+  // ---- collapse ----
+  static const collapse = 'collapse';
   // ---- common ----
   static const commonBack = 'common.back';
   static const commonCancel = 'common.cancel';
   static const commonClean = 'common.clean';
   static const commonCleanupFailed = 'common.cleanupFailed';
   static const commonClose = 'common.close';
+  static const commonCollapse = 'common.collapse';
   static const commonConfirm = 'common.confirm';
   static const commonCopied = 'common.copied';
   static const commonCopy = 'common.copy';
@@ -445,15 +396,16 @@ class I18nKeys {
   static const commonEmpty = 'common.empty';
   static const commonError = 'common.error';
   static const commonErrorWith = 'common.errorWith';
+  static const commonExpand = 'common.expand';
   static const commonGetFailed = 'common.getFailed';
   static const commonLoadFailed = 'common.loadFailed';
   static const commonLoading = 'common.loading';
   static const commonMissingOnDisk = 'common.missingOnDisk';
   static const commonMore = 'common.more';
   static const commonName = 'common.name';
-  static const commonOk = 'common.ok';
   static const commonNoPermission = 'common.noPermission';
   static const commonNoPermissionHint = 'common.noPermissionHint';
+  static const commonOk = 'common.ok';
   static const commonOpen = 'common.open';
   static const commonPathCopied = 'common.pathCopied';
   static const commonPending = 'common.pending';
@@ -477,9 +429,25 @@ class I18nKeys {
   static const commonSize = 'common.size';
   static const commonTest = 'common.test';
   static const commonUnknown = 'common.unknown';
+  // ---- confirm ----
+  static const confirm = 'confirm';
+  // ---- confirm_delete ----
+  static const confirmDelete = 'confirm_delete';
+  // ---- create ----
+  static const create = 'create';
+  // ---- create_time ----
+  static const createTime = 'create_time';
+  // ---- delete ----
+  static const delete = 'delete';
+  // ---- delete_failed ----
+  static const deleteFailed = 'delete_failed';
+  // ---- delete_success ----
+  static const deleteSuccess = 'delete_success';
   // ---- dev ----
   static const devOverlapHint = 'dev.overlap.hint';
   static const devOverlapTitle = 'dev.overlap.title';
+  // ---- dir ----
+  static const dir = 'dir';
   // ---- discover ----
   static const discoverBoardInfo = 'discover.board.info';
   static const discoverCountryCN = 'discover.country.CN';
@@ -679,13 +647,354 @@ class I18nKeys {
   static const discoverTasksStatusPaused = 'discover.tasks.status.paused';
   static const discoverTasksStatusProposed = 'discover.tasks.status.proposed';
   static const discoverTasksStatusRemoved = 'discover.tasks.status.removed';
+  // ---- discover_add ----
+  static const discoverAdd = 'discover_add';
+  // ---- discover_archive_hint ----
+  static const discoverArchiveHint = 'discover_archive_hint';
+  // ---- discover_archive_movie ----
+  static const discoverArchiveMovie = 'discover_archive_movie';
+  // ---- discover_archive_title ----
+  static const discoverArchiveTitle = 'discover_archive_title';
+  // ---- discover_archive_tv ----
+  static const discoverArchiveTv = 'discover_archive_tv';
+  // ---- discover_audio ----
+  static const discoverAudio = 'discover_audio';
+  // ---- discover_auto_download ----
+  static const discoverAutoDownload = 'discover_auto_download';
+  // ---- discover_back_home ----
+  static const discoverBackHome = 'discover_back_home';
+  // ---- discover_cache_usage ----
+  static const discoverCacheUsage = 'discover_cache_usage';
+  // ---- discover_catalog_back ----
+  static const discoverCatalogBack = 'discover_catalog_back';
+  // ---- discover_catalog_empty ----
+  static const discoverCatalogEmpty = 'discover_catalog_empty';
+  // ---- discover_catalog_official ----
+  static const discoverCatalogOfficial = 'discover_catalog_official';
+  // ---- discover_detail_cast ----
+  static const discoverDetailCast = 'discover_detail_cast';
+  // ---- discover_detail_company ----
+  static const discoverDetailCompany = 'discover_detail_company';
+  // ---- discover_detail_country ----
+  static const discoverDetailCountry = 'discover_detail_country';
+  // ---- discover_detail_creator ----
+  static const discoverDetailCreator = 'discover_detail_creator';
+  // ---- discover_detail_episodes ----
+  static const discoverDetailEpisodes = 'discover_detail_episodes';
+  // ---- discover_detail_info ----
+  static const discoverDetailInfo = 'discover_detail_info';
+  // ---- discover_detail_language ----
+  static const discoverDetailLanguage = 'discover_detail_language';
+  // ---- discover_detail_minutes ----
+  static const discoverDetailMinutes = 'discover_detail_minutes';
+  // ---- discover_detail_network ----
+  static const discoverDetailNetwork = 'discover_detail_network';
+  // ---- discover_detail_overview ----
+  static const discoverDetailOverview = 'discover_detail_overview';
+  // ---- discover_detail_seasons ----
+  static const discoverDetailSeasons2 = 'discover_detail_seasons';
+  // ---- discover_detail_status ----
+  static const discoverDetailStatus = 'discover_detail_status';
+  // ---- discover_douban_cookie ----
+  static const discoverDoubanCookie2 = 'discover_douban_cookie';
+  // ---- discover_douban_cookie_check ----
+  static const discoverDoubanCookieCheck = 'discover_douban_cookie_check';
+  // ---- discover_douban_cookie_fail ----
+  static const discoverDoubanCookieFail = 'discover_douban_cookie_fail';
+  // ---- discover_douban_cookie_hint ----
+  static const discoverDoubanCookieHint = 'discover_douban_cookie_hint';
+  // ---- discover_douban_cookie_none ----
+  static const discoverDoubanCookieNone = 'discover_douban_cookie_none';
+  // ---- discover_douban_cookie_ok ----
+  static const discoverDoubanCookieOk = 'discover_douban_cookie_ok';
+  // ---- discover_douban_match ----
+  static const discoverDoubanMatch = 'discover_douban_match';
+  // ---- discover_douban_site_test ----
+  static const discoverDoubanSiteTest = 'discover_douban_site_test';
+  // ---- discover_douban_test ----
+  static const discoverDoubanTest = 'discover_douban_test';
+  // ---- discover_douban_test_fail ----
+  static const discoverDoubanTestFail = 'discover_douban_test_fail';
+  // ---- discover_douban_test_ok ----
+  static const discoverDoubanTestOk = 'discover_douban_test_ok';
+  // ---- discover_download_dir_default ----
+  static const discoverDownloadDirDefault = 'discover_download_dir_default';
+  // ---- discover_download_time ----
+  static const discoverDownloadTime = 'discover_download_time';
+  // ---- discover_downloaded ----
+  static const discoverDownloaded = 'discover_downloaded';
+  // ---- discover_downloading ----
+  static const discoverDownloading = 'discover_downloading';
+  // ---- discover_fav_downloaded ----
+  static const discoverFavDownloaded = 'discover_fav_downloaded';
+  // ---- discover_fav_empty ----
+  static const discoverFavEmpty = 'discover_fav_empty';
+  // ---- discover_fav_waiting ----
+  static const discoverFavWaiting = 'discover_fav_waiting';
+  // ---- discover_favorited ----
+  static const discoverFavorited = 'discover_favorited';
+  // ---- discover_feed_applied ----
+  static const discoverFeedApplied = 'discover_feed_applied';
+  // ---- discover_feed_submitted ----
+  static const discoverFeedSubmitted = 'discover_feed_submitted';
+  // ---- discover_file_name ----
+  static const discoverFileName = 'discover_file_name';
+  // ---- discover_filter_sites ----
+  static const discoverFilterSites = 'discover_filter_sites';
+  // ---- discover_hdr ----
+  static const discoverHdr = 'discover_hdr';
+  // ---- discover_in_library ----
+  static const discoverInLibrary = 'discover_in_library';
+  // ---- discover_keyword_hint ----
+  static const discoverKeywordHint = 'discover_keyword_hint';
+  // ---- discover_ledger_clear ----
+  static const discoverLedgerClear = 'discover_ledger_clear';
+  // ---- discover_ledger_clear_confirm ----
+  static const discoverLedgerClearConfirm = 'discover_ledger_clear_confirm';
+  // ---- discover_ledger_clear_ok ----
+  static const discoverLedgerClearOk = 'discover_ledger_clear_ok';
+  // ---- discover_ledger_delete ----
+  static const discoverLedgerDelete = 'discover_ledger_delete';
+  // ---- discover_ledger_empty ----
+  static const discoverLedgerEmpty = 'discover_ledger_empty';
+  // ---- discover_ledger_title ----
+  static const discoverLedgerTitle = 'discover_ledger_title';
+  // ---- discover_media_search_empty ----
+  static const discoverMediaSearchEmpty = 'discover_media_search_empty';
+  // ---- discover_media_search_hint ----
+  static const discoverMediaSearchHint = 'discover_media_search_hint';
+  // ---- discover_min_score ----
+  static const discoverMinScore = 'discover_min_score';
+  // ---- discover_minutes ----
+  static const discoverMinutes = 'discover_minutes';
+  // ---- discover_movie ----
+  static const discoverMovie = 'discover_movie';
+  // ---- discover_no_more ----
+  static const discoverNoMore = 'discover_no_more';
+  // ---- discover_owned ----
+  static const discoverOwned2 = 'discover_owned';
+  // ---- discover_owned_confirm_body ----
+  static const discoverOwnedConfirmBody = 'discover_owned_confirm_body';
+  // ---- discover_owned_confirm_ok ----
+  static const discoverOwnedConfirmOk = 'discover_owned_confirm_ok';
+  // ---- discover_owned_confirm_title ----
+  static const discoverOwnedConfirmTitle = 'discover_owned_confirm_title';
+  // ---- discover_pt_add_site ----
+  static const discoverPtAddSite = 'discover_pt_add_site';
+  // ---- discover_pt_empty ----
+  static const discoverPtEmpty2 = 'discover_pt_empty';
+  // ---- discover_pt_excluded ----
+  static const discoverPtExcluded2 = 'discover_pt_excluded';
+  // ---- discover_pt_results ----
+  static const discoverPtResults2 = 'discover_pt_results';
+  // ---- discover_pt_search ----
+  static const discoverPtSearch2 = 'discover_pt_search';
+  // ---- discover_pt_site_error ----
+  static const discoverPtSiteError = 'discover_pt_site_error';
+  // ---- discover_pt_sites ----
+  static const discoverPtSites3 = 'discover_pt_sites';
+  // ---- discover_pt_test_done ----
+  static const discoverPtTestDone = 'discover_pt_test_done';
+  // ---- discover_pt_testing ----
+  static const discoverPtTesting = 'discover_pt_testing';
+  // ---- discover_quality ----
+  static const discoverQuality = 'discover_quality';
+  // ---- discover_rating_douban ----
+  static const discoverRatingDouban = 'discover_rating_douban';
+  // ---- discover_rating_hint ----
+  static const discoverRatingHint = 'discover_rating_hint';
+  // ---- discover_refresh ----
+  static const discoverRefresh = 'discover_refresh';
+  // ---- discover_release_date ----
+  static const discoverReleaseDate = 'discover_release_date';
+  // ---- discover_reset ----
+  static const discoverReset = 'discover_reset';
+  // ---- discover_rss_add_feed ----
+  static const discoverRssAddFeed2 = 'discover_rss_add_feed';
+  // ---- discover_rss_auto_download ----
+  static const discoverRssAutoDownload = 'discover_rss_auto_download';
+  // ---- discover_rss_auto_hint ----
+  static const discoverRssAutoHint = 'discover_rss_auto_hint';
+  // ---- discover_rss_default_dir ----
+  static const discoverRssDefaultDir = 'discover_rss_default_dir';
+  // ---- discover_rss_dir ----
+  static const discoverRssDir = 'discover_rss_dir';
+  // ---- discover_rss_feeds ----
+  static const discoverRssFeeds2 = 'discover_rss_feeds';
+  // ---- discover_rss_immediate ----
+  static const discoverRssImmediate = 'discover_rss_immediate';
+  // ---- discover_rss_immediate_hint ----
+  static const discoverRssImmediateHint = 'discover_rss_immediate_hint';
+  // ---- discover_rss_immediate_short ----
+  static const discoverRssImmediateShort = 'discover_rss_immediate_short';
+  // ---- discover_rss_immediate_short_hint ----
+  static const discoverRssImmediateShortHint = 'discover_rss_immediate_short_hint';
+  // ---- discover_rss_no_dir ----
+  static const discoverRssNoDir = 'discover_rss_no_dir';
+  // ---- discover_rss_pick_dir ----
+  static const discoverRssPickDir = 'discover_rss_pick_dir';
+  // ---- discover_rss_refresh_one ----
+  static const discoverRssRefreshOne = 'discover_rss_refresh_one';
+  // ---- discover_rss_save_path ----
+  static const discoverRssSavePath = 'discover_rss_save_path';
+  // ---- discover_rss_save_path_hint ----
+  static const discoverRssSavePathHint = 'discover_rss_save_path_hint';
+  // ---- discover_rss_url ----
+  static const discoverRssUrl2 = 'discover_rss_url';
+  // ---- discover_rule_excluded ----
+  static const discoverRuleExcluded = 'discover_rule_excluded';
+  // ---- discover_rule_list_hint ----
+  static const discoverRuleListHint = 'discover_rule_list_hint';
+  // ---- discover_rule_max_size ----
+  static const discoverRuleMaxSize = 'discover_rule_max_size';
+  // ---- discover_rule_max_size_hint ----
+  static const discoverRuleMaxSizeHint = 'discover_rule_max_size_hint';
+  // ---- discover_rule_min_seeders ----
+  static const discoverRuleMinSeeders = 'discover_rule_min_seeders';
+  // ---- discover_save ----
+  static const discoverSave = 'discover_save';
+  // ---- discover_save_failed ----
+  static const discoverSaveFailed = 'discover_save_failed';
+  // ---- discover_saved ----
+  static const discoverSaved = 'discover_saved';
+  // ---- discover_scan_interval ----
+  static const discoverScanInterval = 'discover_scan_interval';
+  // ---- discover_scan_none ----
+  static const discoverScanNone = 'discover_scan_none';
+  // ---- discover_scan_now ----
+  static const discoverScanNow = 'discover_scan_now';
+  // ---- discover_scan_result ----
+  static const discoverScanResult = 'discover_scan_result';
+  // ---- discover_scanning ----
+  static const discoverScanning = 'discover_scanning';
+  // ---- discover_score_unit ----
+  static const discoverScoreUnit = 'discover_score_unit';
+  // ---- discover_search ----
+  static const discoverSearch = 'discover_search';
+  // ---- discover_search_pt ----
+  static const discoverSearchPt = 'discover_search_pt';
+  // ---- discover_settings_proxy_now ----
+  static const discoverSettingsProxyNow = 'discover_settings_proxy_now';
+  // ---- discover_settings_token_set ----
+  static const discoverSettingsTokenSet = 'discover_settings_token_set';
+  // ---- discover_settings_token_test ----
+  static const discoverSettingsTokenTest = 'discover_settings_token_test';
+  // ---- discover_settings_token_test_fail ----
+  static const discoverSettingsTokenTestFail = 'discover_settings_token_test_fail';
+  // ---- discover_settings_token_test_ok ----
+  static const discoverSettingsTokenTestOk = 'discover_settings_token_test_ok';
+  // ---- discover_settings_token_unset ----
+  static const discoverSettingsTokenUnset = 'discover_settings_token_unset';
+  // ---- discover_site_api ----
+  static const discoverSiteApi = 'discover_site_api';
+  // ---- discover_site_api_invalid ----
+  static const discoverSiteApiInvalid = 'discover_site_api_invalid';
+  // ---- discover_site_auth_api ----
+  static const discoverSiteAuthApi = 'discover_site_auth_api';
+  // ---- discover_site_auth_cookie ----
+  static const discoverSiteAuthCookie = 'discover_site_auth_cookie';
+  // ---- discover_site_auth_mode ----
+  static const discoverSiteAuthMode = 'discover_site_auth_mode';
+  // ---- discover_site_browser ----
+  static const discoverSiteBrowser = 'discover_site_browser';
+  // ---- discover_site_cookie ----
+  static const discoverSiteCookie = 'discover_site_cookie';
+  // ---- discover_site_cookie_hint ----
+  static const discoverSiteCookieHint = 'discover_site_cookie_hint';
+  // ---- discover_site_name ----
+  static const discoverSiteName = 'discover_site_name';
+  // ---- discover_site_name_required ----
+  static const discoverSiteNameRequired = 'discover_site_name_required';
+  // ---- discover_site_priority ----
+  static const discoverSitePriority = 'discover_site_priority';
+  // ---- discover_site_proxy ----
+  static const discoverSiteProxy = 'discover_site_proxy';
+  // ---- discover_site_rate_limit ----
+  static const discoverSiteRateLimit = 'discover_site_rate_limit';
+  // ---- discover_site_timeout ----
+  static const discoverSiteTimeout = 'discover_site_timeout';
+  // ---- discover_site_token ----
+  static const discoverSiteToken = 'discover_site_token';
+  // ---- discover_site_token_hint ----
+  static const discoverSiteTokenHint = 'discover_site_token_hint';
+  // ---- discover_site_ua ----
+  static const discoverSiteUa = 'discover_site_ua';
+  // ---- discover_status_completed ----
+  static const discoverStatusCompleted = 'discover_status_completed';
+  // ---- discover_status_downloading ----
+  static const discoverStatusDownloading = 'discover_status_downloading';
+  // ---- discover_status_error ----
+  static const discoverStatusError = 'discover_status_error';
+  // ---- discover_status_paused ----
+  static const discoverStatusPaused = 'discover_status_paused';
+  // ---- discover_status_queued ----
+  static const discoverStatusQueued = 'discover_status_queued';
+  // ---- discover_sub_add ----
+  static const discoverSubAdd = 'discover_sub_add';
+  // ---- discover_sub_added ----
+  static const discoverSubAdded = 'discover_sub_added';
+  // ---- discover_sub_empty ----
+  static const discoverSubEmpty = 'discover_sub_empty';
+  // ---- discover_sub_rule ----
+  static const discoverSubRule = 'discover_sub_rule';
+  // ---- discover_sub_title ----
+  static const discoverSubTitle = 'discover_sub_title';
+  // ---- discover_subscribe ----
+  static const discoverSubscribe = 'discover_subscribe';
+  // ---- discover_task_action ----
+  static const discoverTaskAction = 'discover_task_action';
+  // ---- discover_task_delete ----
+  static const discoverTaskDelete = 'discover_task_delete';
+  // ---- discover_task_delete_confirm ----
+  static const discoverTaskDeleteConfirm = 'discover_task_delete_confirm';
+  // ---- discover_task_delete_ok ----
+  static const discoverTaskDeleteOk = 'discover_task_delete_ok';
+  // ---- discover_task_pause ----
+  static const discoverTaskPause = 'discover_task_pause';
+  // ---- discover_task_resume ----
+  static const discoverTaskResume = 'discover_task_resume';
+  // ---- discover_task_retry ----
+  static const discoverTaskRetry = 'discover_task_retry';
+  // ---- discover_task_to_favorite ----
+  static const discoverTaskToFavorite = 'discover_task_to_favorite';
+  // ---- discover_tasks_empty ----
+  static const discoverTasksEmpty2 = 'discover_tasks_empty';
+  // ---- discover_tmdb_api_url ----
+  static const discoverTmdbApiUrl = 'discover_tmdb_api_url';
+  // ---- discover_tmdb_language ----
+  static const discoverTmdbLanguage = 'discover_tmdb_language';
+  // ---- discover_tmdb_token ----
+  static const discoverTmdbToken = 'discover_tmdb_token';
+  // ---- discover_total ----
+  static const discoverTotal = 'discover_total';
+  // ---- discover_tv ----
+  static const discoverTv = 'discover_tv';
+  // ---- download ----
+  static const download = 'download';
+  // ---- edit ----
+  static const edit = 'edit';
   // ---- error ----
+  static const error = 'error';
   static const errorConflict = 'error.conflict';
   static const errorForbidden = 'error.forbidden';
   static const errorInternal = 'error.internal';
   static const errorNotFound = 'error.notFound';
   static const errorUnauthorized = 'error.unauthorized';
   static const errorUnprocessable = 'error.unprocessable';
+  // ---- expand ----
+  static const expand = 'expand';
+  // ---- favorites ----
+  static const favorites = 'favorites';
+  // ---- file ----
+  static const file = 'file';
+  // ---- file_browse ----
+  static const fileBrowse = 'file_browse';
+  // ---- file_name ----
+  static const fileName = 'file_name';
+  // ---- file_open_in_system ----
+  static const fileOpenInSystem = 'file_open_in_system';
+  // ---- file_show_in_folder ----
+  static const fileShowInFolder = 'file_show_in_folder';
   // ---- files ----
   static const filesCheck = 'files.check';
   static const filesChunk = 'files.chunk';
@@ -713,6 +1022,8 @@ class I18nKeys {
   static const filesName = 'files.name';
   static const filesNameHint = 'files.nameHint';
   static const filesNewFolder = 'files.newFolder';
+  static const filesNoDirGranted = 'files.noDirGranted';
+  static const filesNoDirGrantedHint = 'files.noDirGrantedHint';
   static const filesPath = 'files.path';
   static const filesRecentClear = 'files.recent.clear';
   static const filesRecentEmpty = 'files.recent.empty';
@@ -725,6 +1036,10 @@ class I18nKeys {
   static const filesUploadProgress = 'files.upload.progress';
   static const filesViewGrid = 'files.view.grid';
   static const filesViewList = 'files.view.list';
+  // ---- filter ----
+  static const filter = 'filter';
+  // ---- get_file_property_failed ----
+  static const getFilePropertyFailed = 'get_file_property_failed';
   // ---- guide ----
   static const guideBody = 'guide.body';
   static const guideOk = 'guide.ok';
@@ -774,11 +1089,20 @@ class I18nKeys {
   static const homeSystemStatus = 'home.systemStatus';
   static const homeViewGrid = 'home.viewGrid';
   static const homeViewList = 'home.viewList';
+  // ---- input_please ----
+  static const inputPlease = 'input_please';
+  // ---- load_more ----
+  static const loadMore = 'load_more';
+  // ---- loading ----
+  static const loading = 'loading';
+  // ---- location ----
+  static const location = 'location';
   // ---- login ----
   static const loginAutoLogin = 'login.autoLogin';
   static const loginAutoMatched = 'login.autoMatched';
   static const loginChangeServer = 'login.changeServer';
   static const loginConnect = 'login.connect';
+  static const loginConnectedTo = 'login.connectedTo';
   static const loginDeviceApproved = 'login.device.approved';
   static const loginDeviceCancel = 'login.device.cancel';
   static const loginDeviceCanceled = 'login.device.canceled';
@@ -792,7 +1116,6 @@ class I18nKeys {
   static const loginDeviceShow = 'login.device.show';
   static const loginDeviceTitle = 'login.device.title';
   static const loginDeviceUnsupported = 'login.device.unsupported';
-  static const loginConnectedTo = 'login.connectedTo';
   static const loginFailed = 'login.failed';
   static const loginHidePassword = 'login.hidePassword';
   static const loginMatchFailed = 'login.matchFailed';
@@ -813,11 +1136,17 @@ class I18nKeys {
   static const loginTotp = 'login.totp';
   static const loginTwoFactor = 'login.twoFactor';
   static const loginUsername = 'login.username';
+  // ---- modified_at ----
+  static const modifiedAt = 'modified_at';
   // ---- monitor ----
   static const monitorCpu = 'monitor.cpu';
   static const monitorFree = 'monitor.free';
   static const monitorPerCore = 'monitor.perCore';
   static const monitorUptime = 'monitor.uptime';
+  // ---- more ----
+  static const more = 'more';
+  // ---- multi_select ----
+  static const multiSelect = 'multi_select';
   // ---- music ----
   static const musicAddedTo = 'music.addedTo';
   static const musicCacheCached = 'music.cache.cached';
@@ -895,6 +1224,20 @@ class I18nKeys {
   static const musicScanAlreadyRunning = 'music.scanAlreadyRunning';
   static const musicScanDone = 'music.scanDone';
   static const musicScanQueued = 'music.scanQueued';
+  static const musicSearchBackspace = 'music.search.backspace';
+  static const musicSearchEmpty = 'music.search.empty';
+  static const musicSearchHint = 'music.search.hint';
+  static const musicSearchHot = 'music.search.hot';
+  static const musicSearchPlaceholder = 'music.search.placeholder';
+  static const musicSearchRecent = 'music.search.recent';
+  static const musicSearchRecentClear = 'music.search.recentClear';
+  static const musicSearchSearching = 'music.search.searching';
+  static const musicSearchSectionAlbums = 'music.search.sectionAlbums';
+  static const musicSearchSectionArtists = 'music.search.sectionArtists';
+  static const musicSearchSectionCollections = 'music.search.sectionCollections';
+  static const musicSearchSectionPlaylists = 'music.search.sectionPlaylists';
+  static const musicSearchSectionSongs = 'music.search.sectionSongs';
+  static const musicSearchTitle = 'music.search.title';
   static const musicSettingsLimit = 'music.settings.limit';
   static const musicSettingsPrune = 'music.settings.prune';
   static const musicSettingsPruneHint = 'music.settings.pruneHint';
@@ -927,6 +1270,258 @@ class I18nKeys {
   static const musicSourceTitle = 'music.source.title';
   static const musicSourceTracks = 'music.source.tracks';
   static const musicStats = 'music.stats';
+  // ---- music_cache_settings_apply ----
+  static const musicCacheSettingsApply = 'music_cache_settings_apply';
+  // ---- music_cache_settings_cached_count ----
+  static const musicCacheSettingsCachedCount = 'music_cache_settings_cached_count';
+  // ---- music_cache_settings_cached_size ----
+  static const musicCacheSettingsCachedSize = 'music_cache_settings_cached_size';
+  // ---- music_cache_settings_clear ----
+  static const musicCacheSettingsClear = 'music_cache_settings_clear';
+  // ---- music_cache_settings_clearing ----
+  static const musicCacheSettingsClearing = 'music_cache_settings_clearing';
+  // ---- music_cache_settings_enabled ----
+  static const musicCacheSettingsEnabled = 'music_cache_settings_enabled';
+  // ---- music_cache_settings_enabled_tip ----
+  static const musicCacheSettingsEnabledTip = 'music_cache_settings_enabled_tip';
+  // ---- music_cache_settings_invalid_max_items ----
+  static const musicCacheSettingsInvalidMaxItems = 'music_cache_settings_invalid_max_items';
+  // ---- music_cache_settings_max_items ----
+  static const musicCacheSettingsMaxItems = 'music_cache_settings_max_items';
+  // ---- music_cache_settings_section_options ----
+  static const musicCacheSettingsSectionOptions = 'music_cache_settings_section_options';
+  // ---- music_cache_settings_section_stats ----
+  static const musicCacheSettingsSectionStats = 'music_cache_settings_section_stats';
+  // ---- music_cache_settings_title ----
+  static const musicCacheSettingsTitle = 'music_cache_settings_title';
+  // ---- music_collection_title ----
+  static const musicCollectionTitle2 = 'music_collection_title';
+  // ---- music_create_collection ----
+  static const musicCreateCollection = 'music_create_collection';
+  // ---- music_create_collection_alert ----
+  static const musicCreateCollectionAlert = 'music_create_collection_alert';
+  // ---- music_detail_album_not_found ----
+  static const musicDetailAlbumNotFound = 'music_detail_album_not_found';
+  // ---- music_detail_all_tracks ----
+  static const musicDetailAllTracks = 'music_detail_all_tracks';
+  // ---- music_detail_artist_not_found ----
+  static const musicDetailArtistNotFound = 'music_detail_artist_not_found';
+  // ---- music_detail_col_actions ----
+  static const musicDetailColActions = 'music_detail_col_actions';
+  // ---- music_detail_col_artist ----
+  static const musicDetailColArtist = 'music_detail_col_artist';
+  // ---- music_detail_col_duration ----
+  static const musicDetailColDuration = 'music_detail_col_duration';
+  // ---- music_detail_col_track ----
+  static const musicDetailColTrack = 'music_detail_col_track';
+  // ---- music_detail_copied ----
+  static const musicDetailCopied = 'music_detail_copied';
+  // ---- music_detail_download_all ----
+  static const musicDetailDownloadAll = 'music_detail_download_all';
+  // ---- music_detail_favorite ----
+  static const musicDetailFavorite = 'music_detail_favorite';
+  // ---- music_detail_genre ----
+  static const musicDetailGenre = 'music_detail_genre';
+  // ---- music_detail_hot ----
+  static const musicDetailHot = 'music_detail_hot';
+  // ---- music_detail_intro ----
+  static const musicDetailIntro = 'music_detail_intro';
+  // ---- music_detail_load_failed ----
+  static const musicDetailLoadFailed = 'music_detail_load_failed';
+  // ---- music_detail_owned_albums ----
+  static const musicDetailOwnedAlbums = 'music_detail_owned_albums';
+  // ---- music_detail_play_all ----
+  static const musicDetailPlayAll = 'music_detail_play_all';
+  // ---- music_detail_publish ----
+  static const musicDetailPublish = 'music_detail_publish';
+  // ---- music_detail_search_hint ----
+  static const musicDetailSearchHint = 'music_detail_search_hint';
+  // ---- music_detail_share ----
+  static const musicDetailShare = 'music_detail_share';
+  // ---- music_detail_shuffle ----
+  static const musicDetailShuffle = 'music_detail_shuffle';
+  // ---- music_detail_sort ----
+  static const musicDetailSort = 'music_detail_sort';
+  // ---- music_detail_sort_album ----
+  static const musicDetailSortAlbum = 'music_detail_sort_album';
+  // ---- music_detail_sort_hot ----
+  static const musicDetailSortHot = 'music_detail_sort_hot';
+  // ---- music_detail_sort_name ----
+  static const musicDetailSortName = 'music_detail_sort_name';
+  // ---- music_detail_total_duration ----
+  static const musicDetailTotalDuration = 'music_detail_total_duration';
+  // ---- music_detail_track_count ----
+  static const musicDetailTrackCount = 'music_detail_track_count';
+  // ---- music_detail_type_album ----
+  static const musicDetailTypeAlbum = 'music_detail_type_album';
+  // ---- music_detail_type_ep ----
+  static const musicDetailTypeEp = 'music_detail_type_ep';
+  // ---- music_detail_type_single ----
+  static const musicDetailTypeSingle = 'music_detail_type_single';
+  // ---- music_label_album ----
+  static const musicLabelAlbum = 'music_label_album';
+  // ---- music_label_singer ----
+  static const musicLabelSinger = 'music_label_singer';
+  // ---- music_lastfm_account_desc ----
+  static const musicLastfmAccountDesc = 'music_lastfm_account_desc';
+  // ---- music_lastfm_account_title ----
+  static const musicLastfmAccountTitle = 'music_lastfm_account_title';
+  // ---- music_lastfm_apply_link ----
+  static const musicLastfmApplyLink = 'music_lastfm_apply_link';
+  // ---- music_lastfm_apply_prefix ----
+  static const musicLastfmApplyPrefix = 'music_lastfm_apply_prefix';
+  // ---- music_lastfm_bind ----
+  static const musicLastfmBind = 'music_lastfm_bind';
+  // ---- music_lastfm_bind_failed ----
+  static const musicLastfmBindFailed = 'music_lastfm_bind_failed';
+  // ---- music_lastfm_binding ----
+  static const musicLastfmBinding = 'music_lastfm_binding';
+  // ---- music_lastfm_cache_cleared ----
+  static const musicLastfmCacheCleared = 'music_lastfm_cache_cleared';
+  // ---- music_lastfm_cache_hint ----
+  static const musicLastfmCacheHint = 'music_lastfm_cache_hint';
+  // ---- music_lastfm_callback_auto ----
+  static const musicLastfmCallbackAuto = 'music_lastfm_callback_auto';
+  // ---- music_lastfm_callback_title ----
+  static const musicLastfmCallbackTitle = 'music_lastfm_callback_title';
+  // ---- music_lastfm_clear_cache ----
+  static const musicLastfmClearCache = 'music_lastfm_clear_cache';
+  // ---- music_lastfm_clear_credentials ----
+  static const musicLastfmClearCredentials = 'music_lastfm_clear_credentials';
+  // ---- music_lastfm_cleared ----
+  static const musicLastfmCleared = 'music_lastfm_cleared';
+  // ---- music_lastfm_complete_failed ----
+  static const musicLastfmCompleteFailed = 'music_lastfm_complete_failed';
+  // ---- music_lastfm_complete_hint ----
+  static const musicLastfmCompleteHint = 'music_lastfm_complete_hint';
+  // ---- music_lastfm_complete_link ----
+  static const musicLastfmCompleteLink = 'music_lastfm_complete_link';
+  // ---- music_lastfm_complete_no_token ----
+  static const musicLastfmCompleteNoToken = 'music_lastfm_complete_no_token';
+  // ---- music_lastfm_copied ----
+  static const musicLastfmCopied = 'music_lastfm_copied';
+  // ---- music_lastfm_copy ----
+  static const musicLastfmCopy = 'music_lastfm_copy';
+  // ---- music_lastfm_desc ----
+  static const musicLastfmDesc = 'music_lastfm_desc';
+  // ---- music_lastfm_input_required ----
+  static const musicLastfmInputRequired = 'music_lastfm_input_required';
+  // ---- music_lastfm_key_label ----
+  static const musicLastfmKeyLabel = 'music_lastfm_key_label';
+  // ---- music_lastfm_key_masked ----
+  static const musicLastfmKeyMasked = 'music_lastfm_key_masked';
+  // ---- music_lastfm_key_placeholder ----
+  static const musicLastfmKeyPlaceholder = 'music_lastfm_key_placeholder';
+  // ---- music_lastfm_link_copied ----
+  static const musicLastfmLinkCopied = 'music_lastfm_link_copied';
+  // ---- music_lastfm_linked_as ----
+  static const musicLastfmLinkedAs = 'music_lastfm_linked_as';
+  // ---- music_lastfm_not_configured ----
+  static const musicLastfmNotConfigured = 'music_lastfm_not_configured';
+  // ---- music_lastfm_not_linked ----
+  static const musicLastfmNotLinked = 'music_lastfm_not_linked';
+  // ---- music_lastfm_refresh ----
+  static const musicLastfmRefresh = 'music_lastfm_refresh';
+  // ---- music_lastfm_save ----
+  static const musicLastfmSave = 'music_lastfm_save';
+  // ---- music_lastfm_saved ----
+  static const musicLastfmSaved = 'music_lastfm_saved';
+  // ---- music_lastfm_secret_configured ----
+  static const musicLastfmSecretConfigured = 'music_lastfm_secret_configured';
+  // ---- music_lastfm_secret_label ----
+  static const musicLastfmSecretLabel = 'music_lastfm_secret_label';
+  // ---- music_lastfm_secret_placeholder ----
+  static const musicLastfmSecretPlaceholder = 'music_lastfm_secret_placeholder';
+  // ---- music_lastfm_test ----
+  static const musicLastfmTest = 'music_lastfm_test';
+  // ---- music_lastfm_test_failed ----
+  static const musicLastfmTestFailed = 'music_lastfm_test_failed';
+  // ---- music_lastfm_test_ok ----
+  static const musicLastfmTestOk = 'music_lastfm_test_ok';
+  // ---- music_lastfm_testing ----
+  static const musicLastfmTesting = 'music_lastfm_testing';
+  // ---- music_lastfm_title ----
+  static const musicLastfmTitle = 'music_lastfm_title';
+  // ---- music_lastfm_unlink ----
+  static const musicLastfmUnlink = 'music_lastfm_unlink';
+  // ---- music_lastfm_unlinked ----
+  static const musicLastfmUnlinked = 'music_lastfm_unlinked';
+  // ---- music_list_filter_albums ----
+  static const musicListFilterAlbums = 'music_list_filter_albums';
+  // ---- music_list_filter_artists ----
+  static const musicListFilterArtists = 'music_list_filter_artists';
+  // ---- music_list_filter_genres ----
+  static const musicListFilterGenres = 'music_list_filter_genres';
+  // ---- music_list_load_more ----
+  static const musicListLoadMore = 'music_list_load_more';
+  // ---- music_list_next_page ----
+  static const musicListNextPage = 'music_list_next_page';
+  // ---- music_list_no_more ----
+  static const musicListNoMore = 'music_list_no_more';
+  // ---- music_list_page_of ----
+  static const musicListPageOf = 'music_list_page_of';
+  // ---- music_list_prev_page ----
+  static const musicListPrevPage = 'music_list_prev_page';
+  // ---- music_list_search_hint ----
+  static const musicListSearchHint = 'music_list_search_hint';
+  // ---- music_menu_library_albums ----
+  static const musicMenuLibraryAlbums = 'music_menu_library_albums';
+  // ---- music_menu_library_artists ----
+  static const musicMenuLibraryArtists = 'music_menu_library_artists';
+  // ---- music_menu_library_history ----
+  static const musicMenuLibraryHistory = 'music_menu_library_history';
+  // ---- music_menu_library_playlists ----
+  static const musicMenuLibraryPlaylists = 'music_menu_library_playlists';
+  // ---- music_next_track ----
+  static const musicNextTrack = 'music_next_track';
+  // ---- music_no_lyric ----
+  static const musicNoLyric = 'music_no_lyric';
+  // ---- music_no_more ----
+  static const musicNoMore = 'music_no_more';
+  // ---- music_playlist_load_more ----
+  static const musicPlaylistLoadMore = 'music_playlist_load_more';
+  // ---- music_playlist_no_more ----
+  static const musicPlaylistNoMore = 'music_playlist_no_more';
+  // ---- music_playlist_search_hint ----
+  static const musicPlaylistSearchHint = 'music_playlist_search_hint';
+  // ---- music_playlist_select ----
+  static const musicPlaylistSelect = 'music_playlist_select';
+  // ---- music_prev_track ----
+  static const musicPrevTrack = 'music_prev_track';
+  // ---- music_search_lyric ----
+  static const musicSearchLyric = 'music_search_lyric';
+  // ---- music_show_type_alert ----
+  static const musicShowTypeAlert = 'music_show_type_alert';
+  // ---- music_source_add_card ----
+  static const musicSourceAddCard = 'music_source_add_card';
+  // ---- music_source_delete_confirm ----
+  static const musicSourceDeleteConfirm = 'music_source_delete_confirm';
+  // ---- music_source_help_add_source ----
+  static const musicSourceHelpAddSource = 'music_source_help_add_source';
+  // ---- music_source_help_scan_interval ----
+  static const musicSourceHelpScanInterval = 'music_source_help_scan_interval';
+  // ---- music_source_help_scan_when_change ----
+  static const musicSourceHelpScanWhenChange = 'music_source_help_scan_when_change';
+  // ---- music_source_help_scan_when_start ----
+  static const musicSourceHelpScanWhenStart = 'music_source_help_scan_when_start';
+  // ---- music_source_scan_all ----
+  static const musicSourceScanAll = 'music_source_scan_all';
+  // ---- music_source_scan_interval ----
+  static const musicSourceScanInterval = 'music_source_scan_interval';
+  // ---- music_source_scan_interval_hours ----
+  static const musicSourceScanIntervalHours = 'music_source_scan_interval_hours';
+  // ---- music_source_scan_now ----
+  static const musicSourceScanNow = 'music_source_scan_now';
+  // ---- music_source_scan_when_change ----
+  static const musicSourceScanWhenChange = 'music_source_scan_when_change';
+  // ---- music_source_scan_when_start ----
+  static const musicSourceScanWhenStart = 'music_source_scan_when_start';
+  // ---- music_source_show_type ----
+  static const musicSourceShowType = 'music_source_show_type';
+  // ---- music_source_show_type_switch_confirm ----
+  static const musicSourceShowTypeSwitchConfirm = 'music_source_show_type_switch_confirm';
+  // ---- name ----
+  static const name = 'name';
   // ---- nav ----
   static const navCollapse = 'nav.collapse';
   static const navExpand = 'nav.expand';
@@ -939,6 +1534,32 @@ class I18nKeys {
   static const navHome = 'nav.home';
   static const navLogout = 'nav.logout';
   static const navMore = 'nav.more';
+  // ---- need_confirm ----
+  static const needConfirm = 'need_confirm';
+  // ---- no_data ----
+  static const noData = 'no_data';
+  // ---- no_more ----
+  static const noMore = 'no_more';
+  // ---- no_path ----
+  static const noPath = 'no_path';
+  // ---- ok ----
+  static const ok = 'ok';
+  // ---- open ----
+  static const open = 'open';
+  // ---- open_settings ----
+  static const openSettings = 'open_settings';
+  // ---- operation_failed ----
+  static const operationFailed = 'operation_failed';
+  // ---- operation_success ----
+  static const operationSuccess = 'operation_success';
+  // ---- path ----
+  static const path = 'path';
+  // ---- pause ----
+  static const pause = 'pause';
+  // ---- permission_notification_content ----
+  static const permissionNotificationContent = 'permission_notification_content';
+  // ---- permission_notification_title ----
+  static const permissionNotificationTitle = 'permission_notification_title';
   // ---- photo ----
   static const photoAboutBuild = 'photo.about.build';
   static const photoAboutLicenses = 'photo.about.licenses';
@@ -1027,13 +1648,13 @@ class I18nKeys {
   static const photoAiTaskProgress = 'photo.ai.taskProgress';
   static const photoAiThreads = 'photo.ai.threads';
   static const photoAiThreadsHint = 'photo.ai.threadsHint';
+  static const photoAlbumActivity = 'photo.album.activity';
   static const photoAlbumAddActivity = 'photo.album.addActivity';
   static const photoAlbumAddDate = 'photo.album.addDate';
   static const photoAlbumAddFace = 'photo.album.addFace';
   static const photoAlbumAddScene = 'photo.album.addScene';
   static const photoAlbumAddTo = 'photo.album.addTo';
   static const photoAlbumAdded = 'photo.album.added';
-  static const photoAlbumActivity = 'photo.album.activity';
   static const photoAlbumAutoCover = 'photo.album.autoCover';
   static const photoAlbumCover = 'photo.album.cover';
   static const photoAlbumCoverBadge = 'photo.album.coverBadge';
@@ -1051,14 +1672,14 @@ class I18nKeys {
   static const photoAlbumMoveDown = 'photo.album.moveDown';
   static const photoAlbumMoveUp = 'photo.album.moveUp';
   static const photoAlbumName = 'photo.album.name';
+  static const photoAlbumNoActivity = 'photo.album.noActivity';
   static const photoAlbumNoFace = 'photo.album.noFace';
   static const photoAlbumNoNamedFace = 'photo.album.noNamedFace';
-  static const photoAlbumNoActivity = 'photo.album.noActivity';
   static const photoAlbumNoScene = 'photo.album.noScene';
   static const photoAlbumPhotoCount = 'photo.album.photoCount';
+  static const photoAlbumPickActivity = 'photo.album.pickActivity';
   static const photoAlbumPickDate = 'photo.album.pickDate';
   static const photoAlbumPickFace = 'photo.album.pickFace';
-  static const photoAlbumPickActivity = 'photo.album.pickActivity';
   static const photoAlbumPickScene = 'photo.album.pickScene';
   static const photoAlbumRemovePhoto = 'photo.album.removePhoto';
   static const photoAlbumRules = 'photo.album.rules';
@@ -1094,6 +1715,7 @@ class I18nKeys {
   static const photoBackupBytesDone = 'photo.backup.bytesDone';
   static const photoBackupCellularConfirm = 'photo.backup.cellularConfirm';
   static const photoBackupChecking = 'photo.backup.checking';
+  static const photoBackupCounting = 'photo.backup.counting';
   static const photoBackupDirByAlbum = 'photo.backup.dirByAlbum';
   static const photoBackupDirByMonth = 'photo.backup.dirByMonth';
   static const photoBackupDirByYear = 'photo.backup.dirByYear';
@@ -1135,7 +1757,6 @@ class I18nKeys {
   static const photoBackupPickSource = 'photo.backup.pickSource';
   static const photoBackupPickSourceHint = 'photo.backup.pickSourceHint';
   static const photoBackupPickTitle = 'photo.backup.pickTitle';
-  static const photoBackupCounting = 'photo.backup.counting';
   static const photoBackupProgressCount = 'photo.backup.progressCount';
   static const photoBackupRenameByDate = 'photo.backup.renameByDate';
   static const photoBackupRenameByDateHint = 'photo.backup.renameByDateHint';
@@ -1218,7 +1839,6 @@ class I18nKeys {
   static const photoDuplicateTitle = 'photo.duplicate.title';
   static const photoDuplicateTopWasted = 'photo.duplicate.topWasted';
   static const photoDuplicateWasted = 'photo.duplicate.wasted';
-  static const photoFaceCandidateMeta = 'photo.face.candidateMeta';
   static const photoFaceBatchAll = 'photo.face.batchAll';
   static const photoFaceBatchDelete = 'photo.face.batchDelete';
   static const photoFaceBatchDeleteConfirm = 'photo.face.batchDeleteConfirm';
@@ -1229,33 +1849,30 @@ class I18nKeys {
   static const photoFaceBatchNone = 'photo.face.batchNone';
   static const photoFaceBatchNoneSelected = 'photo.face.batchNoneSelected';
   static const photoFaceBatchSelect = 'photo.face.batchSelect';
-  static const photoFaceClusterSelected = 'photo.face.clusterSelected';
-  static const photoFaceHideSelected = 'photo.face.hideSelected';
-  static const photoFaceHide = 'photo.face.hide';
-  static const photoFaceMergedMany = 'photo.face.mergedMany';
-  static const photoFaceUnhideSelected = 'photo.face.unhideSelected';
-  static const photoFaceHiddenDone = 'photo.face.hiddenDone';
-  static const photoFaceUnhiddenDone = 'photo.face.unhiddenDone';
-  static const photoFaceShowHidden = 'photo.face.showHidden';
-  static const photoFaceHideHidden = 'photo.face.hideHidden';
-  static const photoFaceDissolveSelected = 'photo.face.dissolveSelected';
-  static const photoFaceDissolveSelectedBody = 'photo.face.dissolveSelectedBody';
-  static const photoFaceDissolvedMany = 'photo.face.dissolvedMany';
-  static const photoFaceSelectPhotos = 'photo.face.selectPhotos';
   static const photoFaceBatchSelected = 'photo.face.batchSelected';
+  static const photoFaceCandidateMeta = 'photo.face.candidateMeta';
   static const photoFaceCandidates = 'photo.face.candidates';
   static const photoFaceCandidatesTitle = 'photo.face.candidatesTitle';
   static const photoFaceClusterCount = 'photo.face.clusterCount';
+  static const photoFaceClusterSelected = 'photo.face.clusterSelected';
   static const photoFaceCoverSet = 'photo.face.coverSet';
   static const photoFaceDissolve = 'photo.face.dissolve';
   static const photoFaceDissolveBody = 'photo.face.dissolveBody';
+  static const photoFaceDissolveSelected = 'photo.face.dissolveSelected';
+  static const photoFaceDissolveSelectedBody = 'photo.face.dissolveSelectedBody';
   static const photoFaceDissolved = 'photo.face.dissolved';
+  static const photoFaceDissolvedMany = 'photo.face.dissolvedMany';
+  static const photoFaceHiddenDone = 'photo.face.hiddenDone';
+  static const photoFaceHide = 'photo.face.hide';
+  static const photoFaceHideHidden = 'photo.face.hideHidden';
+  static const photoFaceHideSelected = 'photo.face.hideSelected';
   static const photoFaceManage = 'photo.face.manage';
   static const photoFaceManageTitle = 'photo.face.manageTitle';
   static const photoFaceMergeOne = 'photo.face.mergeOne';
   static const photoFaceMergeUndo = 'photo.face.mergeUndo';
   static const photoFaceMergeUndoBody = 'photo.face.mergeUndoBody';
   static const photoFaceMergeUndone = 'photo.face.mergeUndone';
+  static const photoFaceMergedMany = 'photo.face.mergedMany';
   static const photoFaceMoveOut = 'photo.face.moveOut';
   static const photoFaceMoveTo = 'photo.face.moveTo';
   static const photoFaceMoveToCluster = 'photo.face.moveToCluster';
@@ -1265,7 +1882,11 @@ class I18nKeys {
   static const photoFaceNoOtherCluster = 'photo.face.noOtherCluster';
   static const photoFaceRemoveFromCluster = 'photo.face.removeFromCluster';
   static const photoFaceRemoveFromClusterConfirm = 'photo.face.removeFromClusterConfirm';
+  static const photoFaceSelectPhotos = 'photo.face.selectPhotos';
   static const photoFaceSetCover = 'photo.face.setCover';
+  static const photoFaceShowHidden = 'photo.face.showHidden';
+  static const photoFaceUnhiddenDone = 'photo.face.unhiddenDone';
+  static const photoFaceUnhideSelected = 'photo.face.unhideSelected';
   static const photoFaceClusterUnnamed = 'photo.faceCluster.unnamed';
   static const photoFilterAll = 'photo.filter.all';
   static const photoFilterApply = 'photo.filter.apply';
@@ -1335,6 +1956,52 @@ class I18nKeys {
   static const photoGeoWorkbench = 'photo.geo.workbench';
   static const photoGroupCount = 'photo.groupCount';
   static const photoGroupWasted = 'photo.groupWasted';
+  static const photoGrowthAsc = 'photo.growth.asc';
+  static const photoGrowthAuto = 'photo.growth.auto';
+  static const photoGrowthDesc = 'photo.growth.desc';
+  static const photoGrowthGranularity = 'photo.growth.granularity';
+  static const photoGrowthHintNoScenePortrait = 'photo.growth.hintNoScenePortrait';
+  static const photoGrowthMilestoneFirstPlace = 'photo.growth.milestoneFirstPlace';
+  static const photoGrowthMilestoneFirstScene = 'photo.growth.milestoneFirstScene';
+  static const photoGrowthMonth = 'photo.growth.month';
+  static const photoGrowthNamedHint = 'photo.growth.namedHint';
+  static const photoGrowthNoCandidates = 'photo.growth.noCandidates';
+  static const photoGrowthNoPerson = 'photo.growth.noPerson';
+  static const photoGrowthNoPersonHint = 'photo.growth.noPersonHint';
+  static const photoGrowthNoStages = 'photo.growth.noStages';
+  static const photoGrowthNoStagesHint = 'photo.growth.noStagesHint';
+  static const photoGrowthPersonMore = 'photo.growth.personMore';
+  static const photoGrowthPersonPicker = 'photo.growth.personPicker';
+  static const photoGrowthPersonPickerHint = 'photo.growth.personPickerHint';
+  static const photoGrowthPhotoCount = 'photo.growth.photoCount';
+  static const photoGrowthPinned = 'photo.growth.pinned';
+  static const photoGrowthPoem1 = 'photo.growth.poem1';
+  static const photoGrowthPoem2 = 'photo.growth.poem2';
+  static const photoGrowthPoem3 = 'photo.growth.poem3';
+  static const photoGrowthPoem4 = 'photo.growth.poem4';
+  static const photoGrowthPoem5 = 'photo.growth.poem5';
+  static const photoGrowthPoem6 = 'photo.growth.poem6';
+  static const photoGrowthQuarter = 'photo.growth.quarter';
+  static const photoGrowthRebuild = 'photo.growth.rebuild';
+  static const photoGrowthRebuilt = 'photo.growth.rebuilt';
+  static const photoGrowthRecordYear = 'photo.growth.recordYear';
+  static const photoGrowthRepin = 'photo.growth.repin';
+  static const photoGrowthRepinDone = 'photo.growth.repinDone';
+  static const photoGrowthRepinTitle = 'photo.growth.repinTitle';
+  static const photoGrowthSomewhere = 'photo.growth.somewhere';
+  static const photoGrowthSpanHalfYear = 'photo.growth.spanHalfYear';
+  static const photoGrowthSpanMonth = 'photo.growth.spanMonth';
+  static const photoGrowthSpanQuarter = 'photo.growth.spanQuarter';
+  static const photoGrowthSpanYear = 'photo.growth.spanYear';
+  static const photoGrowthStageIndex = 'photo.growth.stageIndex';
+  static const photoGrowthStagePhotos = 'photo.growth.stagePhotos';
+  static const photoGrowthSubtitle = 'photo.growth.subtitle';
+  static const photoGrowthSummary = 'photo.growth.summary';
+  static const photoGrowthTitle = 'photo.growth.title';
+  static const photoGrowthUnknownPlace = 'photo.growth.unknownPlace';
+  static const photoGrowthUnnamed = 'photo.growth.unnamed';
+  static const photoGrowthYear = 'photo.growth.year';
+  static const photoGrowthYearStats = 'photo.growth.yearStats';
   static const photoHomeAllPeople = 'photo.home.allPeople';
   static const photoHomeCities = 'photo.home.cities';
   static const photoHomeConfirmNow = 'photo.home.confirmNow';
@@ -1445,6 +2112,9 @@ class I18nKeys {
   static const photoMemoryChapters = 'photo.memory.chapters';
   static const photoMemoryChaptersHint = 'photo.memory.chaptersHint';
   static const photoMemoryConfirm = 'photo.memory.confirm';
+  static const photoMemoryConfirmAll = 'photo.memory.confirmAll';
+  static const photoMemoryConfirmAllBody = 'photo.memory.confirmAllBody';
+  static const photoMemoryConfirmAllDone = 'photo.memory.confirmAllDone';
   static const photoMemoryEmpty = 'photo.memory.empty';
   static const photoMemoryEmptyHint = 'photo.memory.emptyHint';
   static const photoMemoryHint = 'photo.memory.hint';
@@ -1496,54 +2166,8 @@ class I18nKeys {
   static const photoNavFavorites = 'photo.nav.favorites';
   static const photoNavFiles = 'photo.nav.files';
   static const photoNavGps = 'photo.nav.gps';
-  static const photoNavHome = 'photo.nav.home';
-  static const photoGrowthAsc = 'photo.growth.asc';
-  static const photoGrowthAuto = 'photo.growth.auto';
-  static const photoGrowthDesc = 'photo.growth.desc';
-  static const photoGrowthGranularity = 'photo.growth.granularity';
-  static const photoGrowthHintNoScenePortrait = 'photo.growth.hintNoScenePortrait';
-  static const photoGrowthMilestoneFirstPlace = 'photo.growth.milestoneFirstPlace';
-  static const photoGrowthMilestoneFirstScene = 'photo.growth.milestoneFirstScene';
-  static const photoGrowthMonth = 'photo.growth.month';
-  static const photoGrowthNamedHint = 'photo.growth.namedHint';
-  static const photoGrowthNoCandidates = 'photo.growth.noCandidates';
-  static const photoGrowthNoPerson = 'photo.growth.noPerson';
-  static const photoGrowthNoPersonHint = 'photo.growth.noPersonHint';
-  static const photoGrowthNoStages = 'photo.growth.noStages';
-  static const photoGrowthNoStagesHint = 'photo.growth.noStagesHint';
-  static const photoGrowthPersonMore = 'photo.growth.personMore';
-  static const photoGrowthPersonPicker = 'photo.growth.personPicker';
-  static const photoGrowthPersonPickerHint = 'photo.growth.personPickerHint';
-  static const photoGrowthPhotoCount = 'photo.growth.photoCount';
-  static const photoGrowthPinned = 'photo.growth.pinned';
-  static const photoGrowthPoem1 = 'photo.growth.poem1';
-  static const photoGrowthPoem2 = 'photo.growth.poem2';
-  static const photoGrowthPoem3 = 'photo.growth.poem3';
-  static const photoGrowthPoem4 = 'photo.growth.poem4';
-  static const photoGrowthPoem5 = 'photo.growth.poem5';
-  static const photoGrowthPoem6 = 'photo.growth.poem6';
-  static const photoGrowthRecordYear = 'photo.growth.recordYear';
-  static const photoGrowthYearStats = 'photo.growth.yearStats';
-  static const photoGrowthSomewhere = 'photo.growth.somewhere';
-  static const photoGrowthQuarter = 'photo.growth.quarter';
-  static const photoGrowthRebuild = 'photo.growth.rebuild';
-  static const photoGrowthRebuilt = 'photo.growth.rebuilt';
-  static const photoGrowthRepin = 'photo.growth.repin';
-  static const photoGrowthRepinDone = 'photo.growth.repinDone';
-  static const photoGrowthRepinTitle = 'photo.growth.repinTitle';
-  static const photoGrowthSpanHalfYear = 'photo.growth.spanHalfYear';
-  static const photoGrowthSpanMonth = 'photo.growth.spanMonth';
-  static const photoGrowthSpanQuarter = 'photo.growth.spanQuarter';
-  static const photoGrowthSpanYear = 'photo.growth.spanYear';
-  static const photoGrowthStageIndex = 'photo.growth.stageIndex';
-  static const photoGrowthStagePhotos = 'photo.growth.stagePhotos';
-  static const photoGrowthSubtitle = 'photo.growth.subtitle';
-  static const photoGrowthSummary = 'photo.growth.summary';
-  static const photoGrowthTitle = 'photo.growth.title';
-  static const photoGrowthUnnamed = 'photo.growth.unnamed';
-  static const photoGrowthUnknownPlace = 'photo.growth.unknownPlace';
-  static const photoGrowthYear = 'photo.growth.year';
   static const photoNavGrowth = 'photo.nav.growth';
+  static const photoNavHome = 'photo.nav.home';
   static const photoNavJourney = 'photo.nav.journey';
   static const photoNavMemory = 'photo.nav.memory';
   static const photoNavModels = 'photo.nav.models';
@@ -1678,16 +2302,16 @@ class I18nKeys {
   static const photoTimeContrastFallbackAlbum = 'photo.timeContrast.fallbackAlbum';
   static const photoTimeContrastFallbackSimilar = 'photo.timeContrast.fallbackSimilar';
   static const photoTimeContrastFallbackTime = 'photo.timeContrast.fallbackTime';
-  static const photoTimeContrastMoreFaces = 'photo.timeContrast.moreFaces';
-  static const photoTimeContrastNoFace = 'photo.timeContrast.noFace';
-  static const photoTimeContrastNoPair = 'photo.timeContrast.noPair';
   static const photoTimeContrastGap = 'photo.timeContrast.gap';
   static const photoTimeContrastHint = 'photo.timeContrast.hint';
   static const photoTimeContrastLatest = 'photo.timeContrast.latest';
+  static const photoTimeContrastMoreFaces = 'photo.timeContrast.moreFaces';
+  static const photoTimeContrastNoFace = 'photo.timeContrast.noFace';
+  static const photoTimeContrastNoPair = 'photo.timeContrast.noPair';
   static const photoTimeContrastOpen = 'photo.timeContrast.open';
   static const photoTimeContrastPickDate = 'photo.timeContrast.pickDate';
-  static const photoTimeContrastSpan = 'photo.timeContrast.span';
   static const photoTimeContrastSamePerson = 'photo.timeContrast.samePerson';
+  static const photoTimeContrastSpan = 'photo.timeContrast.span';
   static const photoTimeContrastTarget = 'photo.timeContrast.target';
   static const photoTimeContrastTitle = 'photo.timeContrast.title';
   static const photoTimeContrastUnknownTarget = 'photo.timeContrast.unknownTarget';
@@ -1729,11 +2353,18 @@ class I18nKeys {
   static const photoYearViewMonth = 'photo.yearView.month';
   static const photoYearViewTitle = 'photo.yearView.title';
   static const photoYearViewWholeYear = 'photo.yearView.wholeYear';
+  // ---- photo_source_relocate ----
+  static const photoSourceRelocate = 'photo_source_relocate';
+  // ---- photo_source_relocate_confirm ----
+  static const photoSourceRelocateConfirm = 'photo_source_relocate_confirm';
+  // ---- play ----
+  static const play = 'play';
   // ---- player ----
+  static const playerActive = 'player.active';
   static const playerAudioCodec = 'player.audioCodec';
   static const playerAudioDownmix = 'player.audioDownmix';
+  static const playerAudioFallback = 'player.audioFallback';
   static const playerAudioNormalize = 'player.audioNormalize';
-  static const playerToneMapRequiresTranscode = 'player.toneMapRequiresTranscode';
   static const playerAudioTrack = 'player.audioTrack';
   static const playerBack = 'player.back';
   static const playerBitrate = 'player.bitrate';
@@ -1741,25 +2372,16 @@ class I18nKeys {
   static const playerCodecFallbackBlocked = 'player.codecFallbackBlocked';
   static const playerCodecFallbackOriginal = 'player.codecFallbackOriginal';
   static const playerCodecHintDirect = 'player.codecHintDirect';
-  static const playerWebTranscode = 'player.webTranscode';
   static const playerCodecToTranscode = 'player.codecToTranscode';
   static const playerColorFallback = 'player.colorFallback';
-  static const playerAudioFallback = 'player.audioFallback';
-  static const playerDirectFailed = 'player.directFailed';
-  static const playerTunnelOffRetry = 'player.tunnelOffRetry';
-  static const playerDvDirect = 'player.dvDirect';
-  static const playerHdrDirect = 'player.hdrDirect';
-  static const playerActive = 'player.active';
-  static const playerInactiveTranscode = 'player.inactiveTranscode';
-  static const playerInactiveNativeOff = 'player.inactiveNativeOff';
-  static const playerInactiveToneMap = 'player.inactiveToneMap';
-  static const playerRenderer = 'player.renderer';
   static const playerCompatOn = 'player.compatOn';
-  static const playerDolbyVision = 'player.dolbyVision';
-  static const playerEmbeddedSubtitle = 'player.embeddedSubtitle';
   static const playerDeleteCurrent = 'player.deleteCurrent';
   static const playerDeleteDontAsk = 'player.deleteDontAsk';
   static const playerDeleteDontAskHint = 'player.deleteDontAskHint';
+  static const playerDirectFailed = 'player.directFailed';
+  static const playerDolbyVision = 'player.dolbyVision';
+  static const playerDvDirect = 'player.dvDirect';
+  static const playerEmbeddedSubtitle = 'player.embeddedSubtitle';
   static const playerFit = 'player.fit';
   static const playerFitContain = 'player.fitContain';
   static const playerFitCover = 'player.fitCover';
@@ -1767,8 +2389,12 @@ class I18nKeys {
   static const playerFullscreen = 'player.fullscreen';
   static const playerFullscreenExit = 'player.fullscreenExit';
   static const playerHdr = 'player.hdr';
+  static const playerHdrDirect = 'player.hdrDirect';
   static const playerHelp = 'player.help';
   static const playerHelpContent = 'player.helpContent';
+  static const playerInactiveNativeOff = 'player.inactiveNativeOff';
+  static const playerInactiveToneMap = 'player.inactiveToneMap';
+  static const playerInactiveTranscode = 'player.inactiveTranscode';
   static const playerInfo = 'player.info';
   static const playerLock = 'player.lock';
   static const playerLoop = 'player.loop';
@@ -1784,12 +2410,12 @@ class I18nKeys {
   static const playerOff = 'player.off';
   static const playerOn = 'player.on';
   static const playerOriginal = 'player.original';
+  static const playerOriginalAlsoUnsupported = 'player.originalAlsoUnsupported';
+  static const playerOriginalPlaybackFailed = 'player.originalPlaybackFailed';
   static const playerOutputCodec = 'player.outputCodec';
   static const playerPause = 'player.pause';
   static const playerPlay = 'player.play';
   static const playerPlayFailed = 'player.playFailed';
-  static const playerOriginalAlsoUnsupported = 'player.originalAlsoUnsupported';
-  static const playerOriginalPlaybackFailed = 'player.originalPlaybackFailed';
   static const playerPlaybackSource = 'player.playbackSource';
   static const playerPlaylist = 'player.playlist';
   static const playerPreparing = 'player.preparing';
@@ -1809,6 +2435,7 @@ class I18nKeys {
   static const playerReasonHevc = 'player.reason.hevc';
   static const playerReasonHlg = 'player.reason.hlg';
   static const playerReasonTruehd = 'player.reason.truehd';
+  static const playerRenderer = 'player.renderer';
   static const playerResolution = 'player.resolution';
   static const playerRetry = 'player.retry';
   static const playerRetryWithH264 = 'player.retryWithH264';
@@ -1816,10 +2443,11 @@ class I18nKeys {
   static const playerSeekBack = 'player.seekBack';
   static const playerSeekFailed = 'player.seekFailed';
   static const playerSeekForward = 'player.seekForward';
+  static const playerSeekNotReady = 'player.seekNotReady';
   static const playerSettings = 'player.settings';
-  static const playerSourceDirect = 'player.sourceDirect';
-  static const playerSourceAudioProcessed = 'player.sourceAudioProcessed';
   static const playerSourceAudioOriginal = 'player.sourceAudioOriginal';
+  static const playerSourceAudioProcessed = 'player.sourceAudioProcessed';
+  static const playerSourceDirect = 'player.sourceDirect';
   static const playerSourceTranscode = 'player.sourceTranscode';
   static const playerSpeed = 'player.speed';
   static const playerSpeedBoost = 'player.speedBoost';
@@ -1839,36 +2467,67 @@ class I18nKeys {
   static const playerSubtitleSearchTip = 'player.subtitleSearchTip';
   static const playerSwitchFailed = 'player.switchFailed';
   static const playerSwitching = 'player.switching';
+  static const playerToneMap = 'player.toneMap';
+  static const playerToneMapRequiresTranscode = 'player.toneMapRequiresTranscode';
   static const playerTranscodeDone = 'player.transcodeDone';
   static const playerTranscodePending = 'player.transcodePending';
   static const playerTranscodeState = 'player.transcodeState';
   static const playerTranscoding = 'player.transcoding';
-  static const playerToneMap = 'player.toneMap';
+  static const playerTryOriginal = 'player.tryOriginal';
+  static const playerTunnelOffRetry = 'player.tunnelOffRetry';
   static const playerTvClose = 'player.tv.close';
-  static const playerTvDirectOriginal = 'player.tvDirectOriginal';
+  static const playerTvForward30 = 'player.tv.forward30';
   static const playerTvHdrCapability = 'player.tv.hdrCapability';
   static const playerTvHdrNone = 'player.tv.hdrNone';
   static const playerTvHdrUnknown = 'player.tv.hdrUnknown';
-  static const playerTvRewind10 = 'player.tv.rewind10';
-  static const playerTvForward30 = 'player.tv.forward30';
+  static const playerTvHint = 'player.tv.hint';
   static const playerTvInfo = 'player.tv.info';
   static const playerTvOriginal = 'player.tv.original';
-  static const playerTvHint = 'player.tv.hint';
+  static const playerTvRewind10 = 'player.tv.rewind10';
   static const playerTvSubtitleLarger = 'player.tv.subtitleLarger';
   static const playerTvSubtitlePos0 = 'player.tv.subtitlePos.0';
   static const playerTvSubtitlePos1 = 'player.tv.subtitlePos.1';
   static const playerTvSubtitlePos2 = 'player.tv.subtitlePos.2';
   static const playerTvSubtitleSmaller = 'player.tv.subtitleSmaller';
   static const playerTvSubtitleTitle = 'player.tv.subtitleTitle';
-  static const playerTryOriginal = 'player.tryOriginal';
-  static const playerWaitingTarget = 'player.waitingTarget';
+  static const playerTvDirectOriginal = 'player.tvDirectOriginal';
   static const playerUnlock = 'player.unlock';
-  static const playerSeekNotReady = 'player.seekNotReady';
   static const playerVideoCodec = 'player.videoCodec';
   static const playerVolume = 'player.volume';
+  static const playerWaitingTarget = 'player.waitingTarget';
+  static const playerWebTranscode = 'player.webTranscode';
+  // ---- player_playlist ----
+  static const playerPlaylist2 = 'player_playlist';
+  // ---- property ----
+  static const property = 'property';
+  // ---- put_in_recycle_bin ----
+  static const putInRecycleBin = 'put_in_recycle_bin';
+  // ---- refresh ----
+  static const refresh = 'refresh';
+  // ---- remove_from_play_list ----
+  static const removeFromPlayList = 'remove_from_play_list';
+  // ---- rename ----
+  static const rename = 'rename';
+  // ---- reset ----
+  static const reset = 'reset';
+  // ---- retry ----
+  static const retry = 'retry';
+  // ---- search ----
+  static const search = 'search';
+  // ---- select ----
+  static const select = 'select';
+  // ---- selected ----
+  static const selected = 'selected';
+  // ---- series ----
+  static const series = 'series';
+  // ---- server_version_too_low ----
+  static const serverVersionTooLow = 'server_version_too_low';
   // ---- settings ----
   static const settingsAbout = 'settings.about';
   static const settingsAccount = 'settings.account';
+  static const settingsAccountRoleAdmin = 'settings.account.roleAdmin';
+  static const settingsAccountRoleLimited = 'settings.account.roleLimited';
+  static const settingsAccountTitle = 'settings.account.title';
   static const settingsAppearance = 'settings.appearance';
   static const settingsAutostart = 'settings.autostart';
   static const settingsAutostartHint = 'settings.autostartHint';
@@ -1922,23 +2581,20 @@ class I18nKeys {
   static const settingsLogsLevelInfo = 'settings.logsLevelInfo';
   static const settingsLogsLevelWarn = 'settings.logsLevelWarn';
   static const settingsLogsTruncated = 'settings.logsTruncated';
-  static const settingsMcpTitle = 'settings.mcp.title';
+  static const settingsMcpContentHint = 'settings.mcp.contentHint';
+  static const settingsMcpCopied = 'settings.mcp.copied';
+  static const settingsMcpCopy = 'settings.mcp.copy';
+  static const settingsMcpDevHint = 'settings.mcp.devHint';
+  static const settingsMcpGenToken = 'settings.mcp.genToken';
+  static const settingsMcpGenTokenHint = 'settings.mcp.genTokenHint';
   static const settingsMcpSubtitle = 'settings.mcp.subtitle';
   static const settingsMcpTabContent = 'settings.mcp.tabContent';
   static const settingsMcpTabDev = 'settings.mcp.tabDev';
-  static const settingsMcpCopy = 'settings.mcp.copy';
-  static const settingsMcpCopied = 'settings.mcp.copied';
-  static const settingsMcpGenToken = 'settings.mcp.genToken';
-  static const settingsMcpGenTokenHint = 'settings.mcp.genTokenHint';
-  static const settingsMcpContentHint = 'settings.mcp.contentHint';
-  static const settingsMcpDevHint = 'settings.mcp.devHint';
+  static const settingsMcpTitle = 'settings.mcp.title';
   static const settingsMcpToolsTitle = 'settings.mcp.toolsTitle';
   static const settingsMediaSection = 'settings.mediaSection';
-  static const settingsNavAccount = 'settings.nav.account';
-  static const settingsAccountTitle = 'settings.account.title';
-  static const settingsAccountRoleAdmin = 'settings.account.roleAdmin';
-  static const settingsAccountRoleLimited = 'settings.account.roleLimited';
   static const settingsNavAbout = 'settings.nav.about';
+  static const settingsNavAccount = 'settings.nav.account';
   static const settingsNavAppearance = 'settings.nav.appearance';
   static const settingsNavLogs = 'settings.nav.logs';
   static const settingsNavOther = 'settings.nav.other';
@@ -1976,6 +2632,9 @@ class I18nKeys {
   static const settingsScanVideo = 'settings.scanVideo';
   static const settingsServer = 'settings.server';
   static const settingsSessionOnly = 'settings.sessionOnly';
+  static const settingsStartInTray = 'settings.startInTray';
+  static const settingsStartInTrayHint = 'settings.startInTrayHint';
+  static const settingsStartInTrayUnsupported = 'settings.startInTrayUnsupported';
   static const settingsSwitched = 'settings.switched';
   static const settingsTlsCert = 'settings.tlsCert';
   static const settingsTlsClear = 'settings.tlsClear';
@@ -1989,6 +2648,8 @@ class I18nKeys {
   static const settingsVersion = 'settings.version';
   static const settingsWelcome = 'settings.welcome';
   static const settingsWelcomeHint = 'settings.welcomeHint';
+  // ---- settings_source ----
+  static const settingsSource = 'settings_source';
   // ---- setup ----
   static const setupAlreadyDone = 'setup.alreadyDone';
   static const setupCheckAgain = 'setup.checkAgain';
@@ -2002,6 +2663,10 @@ class I18nKeys {
   static const setupTooShort = 'setup.tooShort';
   static const setupUsername = 'setup.username';
   static const setupUsernameRequired = 'setup.usernameRequired';
+  // ---- sort ----
+  static const sort = 'sort';
+  // ---- source ----
+  static const source = 'source';
   // ---- style ----
   static const styleApply = 'style.apply';
   static const styleAurora = 'style.aurora';
@@ -2138,6 +2803,10 @@ class I18nKeys {
   static const terminalAllowHint = 'terminal.allowHint';
   static const terminalDenied = 'terminal.denied';
   static const terminalFailed = 'terminal.failed';
+  // ---- tip ----
+  static const tip = 'tip';
+  // ---- total_size ----
+  static const totalSize = 'total_size';
   // ---- transfer ----
   static const transferAdded = 'transfer.added';
   static const transferAll = 'transfer.all';
@@ -2163,21 +2832,65 @@ class I18nKeys {
   static const transferTitleActive = 'transfer.titleActive';
   static const transferUploadDir = 'transfer.uploadDir';
   static const transferUploading = 'transfer.uploading';
+  // ---- transmission ----
+  static const transmissionActionFailed = 'transmission.actionFailed';
+  static const transmissionActionTimeout = 'transmission.actionTimeout';
+  static const transmissionAutoUploadHint = 'transmission.autoUploadHint';
+  static const transmissionBatchPause = 'transmission.batchPause';
+  static const transmissionBatchRemove = 'transmission.batchRemove';
+  static const transmissionBatchStart = 'transmission.batchStart';
+  static const transmissionBuiltin = 'transmission.builtin';
+  static const transmissionCancelSelect = 'transmission.cancelSelect';
+  static const transmissionCompleted = 'transmission.completed';
+  static const transmissionDeleting = 'transmission.deleting';
+  static const transmissionDeletingHint = 'transmission.deletingHint';
+  static const transmissionDownloading = 'transmission.downloading';
+  static const transmissionEmpty = 'transmission.empty';
+  static const transmissionEmptyHint = 'transmission.emptyHint';
+  static const transmissionErrDuplicate = 'transmission.errDuplicate';
+  static const transmissionExternal = 'transmission.external';
+  static const transmissionFullUi = 'transmission.fullUi';
+  static const transmissionNoDaemon = 'transmission.noDaemon';
+  static const transmissionOpenFailed = 'transmission.openFailed';
+  static const transmissionPaused = 'transmission.paused';
+  static const transmissionPeers = 'transmission.peers';
+  static const transmissionPeersOnly = 'transmission.peersOnly';
+  static const transmissionRatio = 'transmission.ratio';
+  static const transmissionRemoveConfirm = 'transmission.removeConfirm';
+  static const transmissionRemoveFiles = 'transmission.removeFiles';
+  static const transmissionSeeding = 'transmission.seeding';
+  static const transmissionSelectAll = 'transmission.selectAll';
+  static const transmissionSelectedCount = 'transmission.selectedCount';
+  static const transmissionSources = 'transmission.sources';
+  static const transmissionUploading = 'transmission.uploading';
+  static const transmissionUploadingTo = 'transmission.uploadingTo';
+  static const transmissionWebUiMissing = 'transmission.webUiMissing';
   // ---- tray ----
   static const trayAutostart = 'tray.autostart';
   static const trayQuit = 'tray.quit';
   static const trayShow = 'tray.show';
+  static const trayStartInTray = 'tray.startInTray';
   // ---- tv ----
   static const tvExitHint = 'tv.exit.hint';
   static const tvFieldOpenHint = 'tv.field.openHint';
   static const tvFieldSystemHint = 'tv.field.systemHint';
   static const tvHintKeys = 'tv.hint.keys';
+  static const tvKeyboardBackspace = 'tv.keyboard.backspace';
+  static const tvKeyboardCancel = 'tv.keyboard.cancel';
+  static const tvKeyboardClear = 'tv.keyboard.clear';
+  static const tvKeyboardConfirm = 'tv.keyboard.confirm';
+  static const tvKeyboardHint = 'tv.keyboard.hint';
+  static const tvKeyboardLetters = 'tv.keyboard.letters';
+  static const tvKeyboardNumbers = 'tv.keyboard.numbers';
+  static const tvKeyboardShift = 'tv.keyboard.shift';
+  static const tvKeyboardSpace = 'tv.keyboard.space';
+  static const tvKeyboardSymbols = 'tv.keyboard.symbols';
+  static const tvKeyboardSystem = 'tv.keyboard.system';
   static const tvMovieAll = 'tv.movie.all';
   static const tvMovieCollections = 'tv.movie.collections';
   static const tvMovieCount = 'tv.movie.count';
   static const tvMoviePlay = 'tv.movie.play';
   static const tvMovieRelated = 'tv.movie.related';
-  static const tvPreviewTranscodeUnsupported = 'tv.preview.transcodeUnsupported';
   static const tvMusicAddFailed = 'tv.music.addFailed';
   static const tvMusicAddToPlaylist = 'tv.music.addToPlaylist';
   static const tvMusicAddedToPlaylist = 'tv.music.addedToPlaylist';
@@ -2204,30 +2917,15 @@ class I18nKeys {
   static const tvMusicShuffle = 'tv.music.shuffle';
   static const tvMusicTopAlbums = 'tv.music.topAlbums';
   static const tvMusicTracks = 'tv.music.tracks';
-  static const tvMusicUnknownArtist = 'tv.music.unknownArtist';
   static const tvMusicUnfavoriteAllDone = 'tv.music.unfavoriteAllDone';
+  static const tvMusicUnknownArtist = 'tv.music.unknownArtist';
   static const tvMusicViewArtist = 'tv.music.viewArtist';
   static const tvMusicYear = 'tv.music.year';
-  static const tvSeriesAll = 'tv.series.all';
-  static const tvSeriesCount = 'tv.series.count';
-  static const tvSeriesEpisodeHint = 'tv.series.episodeHint';
-  static const tvSeriesPlayFirst = 'tv.series.playFirst';
-  static const tvSeriesResumeFrom = 'tv.series.resumeFrom';
-  static const tvSeriesSeasonCount = 'tv.series.seasonCount';
-  static const tvSeriesUnwatched = 'tv.series.unwatched';
   static const tvPlaceholderHint = 'tv.placeholder.hint';
   static const tvPlaceholderTitle = 'tv.placeholder.title';
-  static const tvKeyboardBackspace = 'tv.keyboard.backspace';
-  static const tvKeyboardCancel = 'tv.keyboard.cancel';
-  static const tvKeyboardClear = 'tv.keyboard.clear';
-  static const tvKeyboardConfirm = 'tv.keyboard.confirm';
-  static const tvKeyboardHint = 'tv.keyboard.hint';
-  static const tvKeyboardLetters = 'tv.keyboard.letters';
-  static const tvKeyboardNumbers = 'tv.keyboard.numbers';
-  static const tvKeyboardShift = 'tv.keyboard.shift';
-  static const tvKeyboardSpace = 'tv.keyboard.space';
-  static const tvKeyboardSymbols = 'tv.keyboard.symbols';
-  static const tvKeyboardSystem = 'tv.keyboard.system';
+  static const tvPlayerClose = 'tv.player.close';
+  static const tvPlayerHint = 'tv.player.hint';
+  static const tvPreviewTranscodeUnsupported = 'tv.preview.transcodeUnsupported';
   static const tvProfileAccount = 'tv.profile.account';
   static const tvProfileDefaultCodec = 'tv.profile.defaultCodec';
   static const tvProfileDefaultCodecHint = 'tv.profile.defaultCodecHint';
@@ -2239,18 +2937,29 @@ class I18nKeys {
   static const tvProfileServer = 'tv.profile.server';
   static const tvProfileTitle = 'tv.profile.title';
   static const tvProfileVersion = 'tv.profile.version';
-  static const tvPlayerClose = 'tv.player.close';
-  static const tvPlayerHint = 'tv.player.hint';
   static const tvSearchAction = 'tv.search.action';
+  static const tvSearchBackspace = 'tv.search.backspace';
+  static const tvSearchClear = 'tv.search.clear';
   static const tvSearchEmpty = 'tv.search.empty';
   static const tvSearchFailed = 'tv.search.failed';
   static const tvSearchGroupAlbum = 'tv.search.group.album';
   static const tvSearchGroupArtist = 'tv.search.group.artist';
+  static const tvSearchGroupMovie = 'tv.search.group.movie';
   static const tvSearchGroupSeries = 'tv.search.group.series';
   static const tvSearchGroupTrack = 'tv.search.group.track';
+  static const tvSearchGroupTv = 'tv.search.group.tv';
   static const tvSearchGroupVideo = 'tv.search.group.video';
   static const tvSearchHint = 'tv.search.hint';
+  static const tvSearchHistory = 'tv.search.history';
+  static const tvSearchHot = 'tv.search.hot';
   static const tvSearchNoResult = 'tv.search.noResult';
+  static const tvSeriesAll = 'tv.series.all';
+  static const tvSeriesCount = 'tv.series.count';
+  static const tvSeriesEpisodeHint = 'tv.series.episodeHint';
+  static const tvSeriesPlayFirst = 'tv.series.playFirst';
+  static const tvSeriesResumeFrom = 'tv.series.resumeFrom';
+  static const tvSeriesSeasonCount = 'tv.series.seasonCount';
+  static const tvSeriesUnwatched = 'tv.series.unwatched';
   static const tvTabProfile = 'tv.tab.profile';
   static const tvTabSearch = 'tv.tab.search';
   // ---- ui ----
@@ -2280,6 +2989,8 @@ class I18nKeys {
   static const uiAccountsH3f790d = 'ui.accounts.h3f790d';
   static const uiAccountsHa0a92d = 'ui.accounts.ha0a92d';
   static const uiAccountsHcaaca9 = 'ui.accounts.hcaaca9';
+  static const uiBook020 = 'ui.book.020';
+  static const uiBookHd9c32a = 'ui.book.hd9c32a';
   static const uiDiscover001 = 'ui.discover.001';
   static const uiDiscover002 = 'ui.discover.002';
   static const uiDiscover003 = 'ui.discover.003';
@@ -2590,10 +3301,54 @@ class I18nKeys {
   static const uiVideoHd179a3 = 'ui.video.hd179a3';
   static const uiVideoHe348df = 'ui.video.he348df';
   static const uiVideoHe63140 = 'ui.video.he63140';
+  // ---- unfavorite ----
+  static const unfavorite = 'unfavorite';
+  // ---- update ----
+  static const updateAutoCheck = 'update.autoCheck';
+  static const updateAutoCheckHint = 'update.autoCheckHint';
+  static const updateCancel = 'update.cancel';
+  static const updateCheck = 'update.check';
+  static const updateCheckFailed = 'update.checkFailed';
+  static const updateChecking = 'update.checking';
+  static const updateClientAvailable = 'update.clientAvailable';
+  static const updateClientTitle = 'update.clientTitle';
+  static const updateDeltaAutoRestart = 'update.deltaAutoRestart';
+  static const updateDeltaInstall = 'update.deltaInstall';
+  static const updateFailed = 'update.failed';
+  static const updateFullAutoInstall = 'update.fullAutoInstall';
+  static const updateFullInstall = 'update.fullInstall';
+  static const updateFullNeedAuth = 'update.fullNeedAuth';
+  static const updateFullReady = 'update.fullReady';
+  static const updateInstalling = 'update.installing';
+  static const updateLater = 'update.later';
+  static const updateModeDelta = 'update.modeDelta';
+  static const updateModeFull = 'update.modeFull';
+  static const updateNeedsReshell = 'update.needsReshell';
+  static const updateNoAsset = 'update.noAsset';
+  static const updateNone = 'update.none';
+  static const updateNoneWithVersion = 'update.noneWithVersion';
+  static const updateNow = 'update.now';
+  static const updatePreChannel = 'update.preChannel';
+  static const updatePreChannelHint = 'update.preChannelHint';
+  static const updateRestartHint = 'update.restartHint';
+  static const updateRestartNow = 'update.restartNow';
+  static const updateRestartingServer = 'update.restartingServer';
+  static const updateRetry = 'update.retry';
+  static const updateRollback = 'update.rollback';
+  static const updateSectionTitle = 'update.sectionTitle';
+  static const updateServerAvailable = 'update.serverAvailable';
+  static const updateServerInstall = 'update.serverInstall';
+  static const updateServerReady = 'update.serverReady';
+  static const updateServerRestart = 'update.serverRestart';
+  static const updateServerTitle = 'update.serverTitle';
+  static const updateSize = 'update.size';
+  static const updateTitle = 'update.title';
+  static const updateTvHint = 'update.tvHint';
+  static const updateVerifying = 'update.verifying';
+  static const updateVersionDir = 'update.versionDir';
   // ---- video ----
-  static const videoActionCopyTitle = 'video.action.copyTitle';
   static const videoActionCopyPath = 'video.action.copyPath';
-  static const videoActionSetActorCover = 'video.action.setActorCover';
+  static const videoActionCopyTitle = 'video.action.copyTitle';
   static const videoActionDeleteSeason = 'video.action.deleteSeason';
   static const videoActionDeleteSeries = 'video.action.deleteSeries';
   static const videoActionExcludeScrape = 'video.action.excludeScrape';
@@ -2607,6 +3362,7 @@ class I18nKeys {
   static const videoActionScrape = 'video.action.scrape';
   static const videoActionScrapeCleanup = 'video.action.scrapeCleanup';
   static const videoActionScrapeForce = 'video.action.scrapeForce';
+  static const videoActionSetActorCover = 'video.action.setActorCover';
   static const videoActionUnfavorite = 'video.action.unfavorite';
   static const videoBadgeChinese = 'video.badge.chinese';
   static const videoBadgeSubtitle = 'video.badge.subtitle';
@@ -2633,10 +3389,10 @@ class I18nKeys {
   static const videoCardUnwatched = 'video.card.unwatched';
   static const videoCardWatched = 'video.card.watched';
   static const videoClientAudioNormalize = 'video.client.audioNormalize';
+  static const videoClientAudioNormalizeForceOff = 'video.client.audioNormalizeForceOff';
+  static const videoClientAudioNormalizeForceOn = 'video.client.audioNormalizeForceOn';
   static const videoClientAudioNormalizeHint = 'video.client.audioNormalizeHint';
   static const videoClientAudioNormalizeInherit = 'video.client.audioNormalizeInherit';
-  static const videoClientAudioNormalizeForceOn = 'video.client.audioNormalizeForceOn';
-  static const videoClientAudioNormalizeForceOff = 'video.client.audioNormalizeForceOff';
   static const videoClientBitrateNow = 'video.client.bitrateNow';
   static const videoClientCodec = 'video.client.codec';
   static const videoClientCodecHint = 'video.client.codecHint';
@@ -2713,10 +3469,10 @@ class I18nKeys {
   static const videoDetailPeople = 'video.detail.people';
   static const videoDetailPlayEpisode = 'video.detail.playEpisode';
   static const videoDetailRegion = 'video.detail.region';
+  static const videoDetailReleaseDate = 'video.detail.releaseDate';
   static const videoDetailResolution = 'video.detail.resolution';
   static const videoDetailResumeEpisodeMinute = 'video.detail.resumeEpisodeMinute';
   static const videoDetailResumeMinute = 'video.detail.resumeMinute';
-  static const videoDetailReleaseDate = 'video.detail.releaseDate';
   static const videoDetailRuntime = 'video.detail.runtime';
   static const videoDetailScore = 'video.detail.score';
   static const videoDetailSource = 'video.detail.source';
@@ -2797,33 +3553,28 @@ class I18nKeys {
   static const videoHomeScrapeAll = 'video.home.scrapeAll';
   static const videoHomeSources = 'video.home.sources';
   static const videoJpActor = 'video.jp.actor';
-  static const videoJpCoverDone = 'video.jp.coverDone';
-  static const videoJpCoverPick = 'video.jp.coverPick';
+  static const videoJpActorScopeChanged = 'video.jp.actorScopeChanged';
   static const videoJpActorTitle = 'video.jp.actorTitle';
+  static const videoJpActorWorksTooMany = 'video.jp.actorWorksTooMany';
   static const videoJpBack = 'video.jp.back';
   static const videoJpBirthday = 'video.jp.birthday';
   static const videoJpBirthplace = 'video.jp.birthplace';
+  static const videoJpBlockActor = 'video.jp.blockActor';
+  static const videoJpBlockedBadge = 'video.jp.blockedBadge';
+  static const videoJpBlockedDone = 'video.jp.blockedDone';
   static const videoJpBust = 'video.jp.bust';
+  static const videoJpCopyActorName = 'video.jp.copyActorName';
+  static const videoJpCoverDone = 'video.jp.coverDone';
+  static const videoJpCoverPick = 'video.jp.coverPick';
   static const videoJpDaily = 'video.jp.daily';
+  static const videoJpDeleteAllWorksCount = 'video.jp.deleteAllWorksCount';
   static const videoJpDeleteNeedFilter = 'video.jp.deleteNeedFilter';
   static const videoJpDeleteTooMany = 'video.jp.deleteTooMany';
   static const videoJpDeleteWorks = 'video.jp.deleteWorks';
   static const videoJpDeleteWorksBody = 'video.jp.deleteWorksBody';
   static const videoJpDeleteWorksBodyAll = 'video.jp.deleteWorksBodyAll';
-  static const videoJpDeleteWorksDone = 'video.jp.deleteWorksDone';
   static const videoJpDeleteWorksCount = 'video.jp.deleteWorksCount';
-  static const videoJpDeleteAllWorksCount = 'video.jp.deleteAllWorksCount';
-  static const videoJpMarkFilteredWatched = 'video.jp.markFilteredWatched';
-  static const videoJpMarkFilteredWatchedDone = 'video.jp.markFilteredWatchedDone';
-  static const videoJpActorWorksTooMany = 'video.jp.actorWorksTooMany';
-  static const videoJpBlockActor = 'video.jp.blockActor';
-  static const videoJpUnblockActor = 'video.jp.unblockActor';
-  static const videoJpBlockedBadge = 'video.jp.blockedBadge';
-  static const videoJpBlockedDone = 'video.jp.blockedDone';
-  static const videoJpUnblockedDone = 'video.jp.unblockedDone';
-  static const videoJpCopyActorName = 'video.jp.copyActorName';
-  static const videoJpShowBlocked = 'video.jp.showBlocked';
-  static const videoJpActorScopeChanged = 'video.jp.actorScopeChanged';
+  static const videoJpDeleteWorksDone = 'video.jp.deleteWorksDone';
   static const videoJpEmpty = 'video.jp.empty';
   static const videoJpEmptyActors = 'video.jp.emptyActors';
   static const videoJpFanart = 'video.jp.fanart';
@@ -2834,6 +3585,8 @@ class I18nKeys {
   static const videoJpHips = 'video.jp.hips';
   static const videoJpInLibrary = 'video.jp.inLibrary';
   static const videoJpItems = 'video.jp.items';
+  static const videoJpMarkFilteredWatched = 'video.jp.markFilteredWatched';
+  static const videoJpMarkFilteredWatchedDone = 'video.jp.markFilteredWatchedDone';
   static const videoJpMonthly = 'video.jp.monthly';
   static const videoJpMovie = 'video.jp.movie';
   static const videoJpNoWorks = 'video.jp.noWorks';
@@ -2841,6 +3594,7 @@ class I18nKeys {
   static const videoJpPoster = 'video.jp.poster';
   static const videoJpRankTitle = 'video.jp.rankTitle';
   static const videoJpSearchHint = 'video.jp.searchHint';
+  static const videoJpShowBlocked = 'video.jp.showBlocked';
   static const videoJpSort = 'video.jp.sort';
   static const videoJpSortCount = 'video.jp.sortCount';
   static const videoJpSortHot = 'video.jp.sortHot';
@@ -2848,6 +3602,8 @@ class I18nKeys {
   static const videoJpSortSmart = 'video.jp.sortSmart';
   static const videoJpSortUnwatched = 'video.jp.sortUnwatched';
   static const videoJpSource = 'video.jp.source';
+  static const videoJpUnblockActor = 'video.jp.unblockActor';
+  static const videoJpUnblockedDone = 'video.jp.unblockedDone';
   static const videoJpUnfavorite = 'video.jp.unfavorite';
   static const videoJpWaist = 'video.jp.waist';
   static const videoJpWeekly = 'video.jp.weekly';
@@ -2903,12 +3659,6 @@ class I18nKeys {
   static const videoLibraryTypeMovie = 'video.library.type.movie';
   static const videoLibraryTypeShortTv = 'video.library.type.shortTv';
   static const videoLibraryTypeTv = 'video.library.type.tv';
-  static const videoScrapeBulkCleaned = 'video.scrape.bulkCleaned';
-  static const videoScrapeBulkExcluded = 'video.scrape.bulkExcluded';
-  static const videoScrapeBulkRunning = 'video.scrape.bulkRunning';
-  static const videoSeriesMainCast = 'video.series.mainCast';
-  static const videoSeriesOverview = 'video.series.overview';
-  static const videoShortPlayHint = 'video.shortPlay.hint';
   static const videoListCount = 'video.list.count';
   static const videoListFilter = 'video.list.filter';
   static const videoListFilterAll = 'video.list.filter.all';
@@ -2925,16 +3675,6 @@ class I18nKeys {
   static const videoListPosterSize = 'video.list.posterSize';
   static const videoListReset = 'video.list.reset';
   static const videoListSearchHint = 'video.list.searchHint';
-  static const videoSearchTitle = 'video.search.title';
-  static const videoSearchGlobalHint = 'video.search.globalHint';
-  static const videoSearchTip = 'video.search.tip';
-  static const videoSearchEmpty = 'video.search.empty';
-  static const videoSearchFailed = 'video.search.failed';
-  static const videoSearchSectionMovies = 'video.search.sectionMovies';
-  static const videoSearchSectionSeries = 'video.search.sectionSeries';
-  static const videoSearchSectionActors = 'video.search.sectionActors';
-  static const videoSearchSeriesEpisodes = 'video.search.seriesEpisodes';
-  static const videoSearchActorWorks = 'video.search.actorWorks';
   static const videoListSelected = 'video.list.selected';
   static const videoListShowFanart = 'video.list.showFanart';
   static const videoListShowPoster = 'video.list.showPoster';
@@ -2997,96 +3737,96 @@ class I18nKeys {
   static const videoNavSettingsGroup = 'video.nav.settingsGroup';
   static const videoNavSettingsHint = 'video.nav.settingsHint';
   static const videoNavSourceSettings = 'video.nav.sourceSettings';
-  static const videoOpenFailed = 'video.openFailed';
+  static const videoOfflineAudio = 'video.offline.audio';
+  static const videoOfflineAudioDefault = 'video.offline.audioDefault';
+  static const videoOfflineBitrate = 'video.offline.bitrate';
+  static const videoOfflineBitrateUnit = 'video.offline.bitrateUnit';
+  static const videoOfflineCancel = 'video.offline.cancel';
   static const videoOfflineChangeRoot = 'video.offline.changeRoot';
   static const videoOfflineChangeRootBody = 'video.offline.changeRootBody';
   static const videoOfflineChangeRootTitle = 'video.offline.changeRootTitle';
+  static const videoOfflineClearAll = 'video.offline.clearAll';
+  static const videoOfflineClearDone = 'video.offline.clearDone';
+  static const videoOfflineCodec = 'video.offline.codec';
+  static const videoOfflineDeleteBody = 'video.offline.deleteBody';
+  static const videoOfflineDeleteSelected = 'video.offline.deleteSelected';
+  static const videoOfflineDeleteTitle = 'video.offline.deleteTitle';
+  static const videoOfflineDialogTitle = 'video.offline.dialogTitle';
+  static const videoOfflineDownload = 'video.offline.download';
+  static const videoOfflineDownloadSettings = 'video.offline.downloadSettings';
+  static const videoOfflineDownloaded = 'video.offline.downloaded';
+  static const videoOfflineDownloading = 'video.offline.downloading';
+  static const videoOfflineEmpty = 'video.offline.empty';
+  static const videoOfflineEpisodeLabel = 'video.offline.episodeLabel';
+  static const videoOfflineEpisodes = 'video.offline.episodes';
+  static const videoOfflineEstimated = 'video.offline.estimated';
+  static const videoOfflineFailed = 'video.offline.failed';
+  static const videoOfflineHint = 'video.offline.hint';
   static const videoOfflineManage = 'video.offline.manage';
   static const videoOfflineMigrateDone = 'video.offline.migrateDone';
   static const videoOfflineMigrateFailed = 'video.offline.migrateFailed';
   static const videoOfflineMigrating = 'video.offline.migrating';
+  static const videoOfflineMultiConn = 'video.offline.multiConn';
+  static const videoOfflineMultiConnHint = 'video.offline.multiConnHint';
+  static const videoOfflineOriginal = 'video.offline.original';
+  static const videoOfflineOriginalHint = 'video.offline.originalHint';
   static const videoOfflinePause = 'video.offline.pause';
   static const videoOfflinePausedState = 'video.offline.pausedState';
+  static const videoOfflinePreparing = 'video.offline.preparing';
+  static const videoOfflineQuality = 'video.offline.quality';
+  static const videoOfflineQualityHigh = 'video.offline.qualityHigh';
+  static const videoOfflineQualitySaver = 'video.offline.qualitySaver';
+  static const videoOfflineQualityStandard = 'video.offline.qualityStandard';
   static const videoOfflineRemoveTask = 'video.offline.removeTask';
+  static const videoOfflineReplaceBody = 'video.offline.replaceBody';
+  static const videoOfflineReplaceConfirm = 'video.offline.replaceConfirm';
+  static const videoOfflineReplaceTitle = 'video.offline.replaceTitle';
+  static const videoOfflineResolution = 'video.offline.resolution';
   static const videoOfflineResume = 'video.offline.resume';
+  static const videoOfflineRetry = 'video.offline.retry';
+  static const videoOfflineSelectedSpace = 'video.offline.selectedSpace';
+  static const videoOfflineServerCleanup = 'video.offline.serverCleanup';
+  static const videoOfflineServerCleanupDone = 'video.offline.serverCleanupDone';
+  static const videoOfflineServerCleanupFailed = 'video.offline.serverCleanupFailed';
+  static const videoOfflineServerCleanupHint = 'video.offline.serverCleanupHint';
+  static const videoOfflineServerCleanupNone = 'video.offline.serverCleanupNone';
+  static const videoOfflineServerCleanupSkipped = 'video.offline.serverCleanupSkipped';
+  static const videoOfflineServerCleanupTitle = 'video.offline.serverCleanupTitle';
+  static const videoOfflineServerKeepAll = 'video.offline.serverKeepAll';
+  static const videoOfflineServerKeepRecent = 'video.offline.serverKeepRecent';
+  static const videoOfflineServerOldest = 'video.offline.serverOldest';
+  static const videoOfflineServerUsage = 'video.offline.serverUsage';
+  static const videoOfflineServerUsageEmpty = 'video.offline.serverUsageEmpty';
+  static const videoOfflineSettingsHint = 'video.offline.settingsHint';
+  static const videoOfflineSourceInfo = 'video.offline.sourceInfo';
+  static const videoOfflineSpec = 'video.offline.spec';
   static const videoOfflineSpeedHint = 'video.offline.speedHint';
   static const videoOfflineSpeedLimit = 'video.offline.speedLimit';
   static const videoOfflineSpeedUnlimited = 'video.offline.speedUnlimited';
-  static const videoOfflineDownloadSettings = 'video.offline.downloadSettings';
-  static const videoOfflineMultiConn = 'video.offline.multiConn';
-  static const videoOfflineMultiConnHint = 'video.offline.multiConnHint';
+  static const videoOfflineStageDownloading = 'video.offline.stageDownloading';
+  static const videoOfflineStageQueued = 'video.offline.stageQueued';
+  static const videoOfflineStageReplacing = 'video.offline.stageReplacing';
+  static const videoOfflineStageTranscoding = 'video.offline.stageTranscoding';
+  static const videoOfflineStageVerifying = 'video.offline.stageVerifying';
+  static const videoOfflineStart = 'video.offline.start';
+  static const videoOfflineStorage = 'video.offline.storage';
+  static const videoOfflineStorageHint = 'video.offline.storageHint';
   static const videoOfflineSubtitle = 'video.offline.subtitle';
+  static const videoOfflineSubtitleCounts = 'video.offline.subtitleCounts';
   static const videoOfflineSubtitleEmbed = 'video.offline.subtitleEmbed';
   static const videoOfflineSubtitleExternal = 'video.offline.subtitleExternal';
   static const videoOfflineSubtitleNone = 'video.offline.subtitleNone';
-  static const videoOfflineSubtitleCounts = 'video.offline.subtitleCounts';
   static const videoOfflineSubtitleNoneFound = 'video.offline.subtitleNoneFound';
   static const videoOfflineTabActive = 'video.offline.tabActive';
   static const videoOfflineTabDone = 'video.offline.tabDone';
   static const videoOfflineTabFailed = 'video.offline.tabFailed';
   static const videoOfflineTitle = 'video.offline.title';
-  static const videoOfflineHint = 'video.offline.hint';
-  static const videoOfflineEmpty = 'video.offline.empty';
-  static const videoOfflineDownload = 'video.offline.download';
-  static const videoOfflineDownloading = 'video.offline.downloading';
-  static const videoOfflineDownloaded = 'video.offline.downloaded';
-  static const videoOfflinePreparing = 'video.offline.preparing';
-  static const videoOfflineStageQueued = 'video.offline.stageQueued';
-  static const videoOfflineStageTranscoding = 'video.offline.stageTranscoding';
-  static const videoOfflineStageDownloading = 'video.offline.stageDownloading';
-  static const videoOfflineStageVerifying = 'video.offline.stageVerifying';
-  static const videoOfflineStageReplacing = 'video.offline.stageReplacing';
-  static const videoOfflineServerCleanup = 'video.offline.serverCleanup';
-  static const videoOfflineServerCleanupTitle = 'video.offline.serverCleanupTitle';
-  static const videoOfflineServerUsage = 'video.offline.serverUsage';
-  static const videoOfflineServerOldest = 'video.offline.serverOldest';
-  static const videoOfflineServerUsageEmpty = 'video.offline.serverUsageEmpty';
-  static const videoOfflineServerCleanupHint = 'video.offline.serverCleanupHint';
-  static const videoOfflineServerKeepRecent = 'video.offline.serverKeepRecent';
-  static const videoOfflineServerKeepAll = 'video.offline.serverKeepAll';
-  static const videoOfflineServerCleanupDone = 'video.offline.serverCleanupDone';
-  static const videoOfflineServerCleanupNone = 'video.offline.serverCleanupNone';
-  static const videoOfflineServerCleanupSkipped = 'video.offline.serverCleanupSkipped';
-  static const videoOfflineServerCleanupFailed = 'video.offline.serverCleanupFailed';
-  static const videoOfflineFailed = 'video.offline.failed';
-  static const videoOfflineRetry = 'video.offline.retry';
-  static const videoOfflineCancel = 'video.offline.cancel';
-  static const videoOfflineDialogTitle = 'video.offline.dialogTitle';
-  static const videoOfflineCodec = 'video.offline.codec';
-  static const videoOfflineResolution = 'video.offline.resolution';
-  static const videoOfflineQuality = 'video.offline.quality';
-  static const videoOfflineQualitySaver = 'video.offline.qualitySaver';
-  static const videoOfflineQualityStandard = 'video.offline.qualityStandard';
-  static const videoOfflineQualityHigh = 'video.offline.qualityHigh';
-  static const videoOfflineBitrate = 'video.offline.bitrate';
-  static const videoOfflineBitrateUnit = 'video.offline.bitrateUnit';
-  static const videoOfflineEstimated = 'video.offline.estimated';
-  static const videoOfflineAudio = 'video.offline.audio';
-  static const videoOfflineAudioDefault = 'video.offline.audioDefault';
-  static const videoOfflineSourceInfo = 'video.offline.sourceInfo';
-  static const videoOfflineStart = 'video.offline.start';
-  static const videoOfflineOriginal = 'video.offline.original';
-  static const videoOfflineOriginalHint = 'video.offline.originalHint';
-  static const videoOfflineEpisodes = 'video.offline.episodes';
-  static const videoOfflineEpisodeLabel = 'video.offline.episodeLabel';
-  static const videoOfflineReplaceTitle = 'video.offline.replaceTitle';
-  static const videoOfflineReplaceBody = 'video.offline.replaceBody';
-  static const videoOfflineReplaceConfirm = 'video.offline.replaceConfirm';
-  static const videoOfflineDeleteTitle = 'video.offline.deleteTitle';
-  static const videoOfflineDeleteBody = 'video.offline.deleteBody';
-  static const videoOfflineDeleteSelected = 'video.offline.deleteSelected';
-  static const videoOfflineSelectedSpace = 'video.offline.selectedSpace';
-  static const videoOfflineSpec = 'video.offline.spec';
   static const videoOfflineUnsupported = 'video.offline.unsupported';
-  static const videoOfflineStorage = 'video.offline.storage';
-  static const videoOfflineStorageHint = 'video.offline.storageHint';
   static const videoOfflineUsage = 'video.offline.usage';
-  static const videoOfflineClearAll = 'video.offline.clearAll';
-  static const videoOfflineClearDone = 'video.offline.clearDone';
-  static const videoOfflineSettingsHint = 'video.offline.settingsHint';
   static const videoOfflineWaitingWifi = 'video.offline.waitingWifi';
   static const videoOfflineWifiOnly = 'video.offline.wifiOnly';
   static const videoOfflineWifiOnlyHint = 'video.offline.wifiOnlyHint';
+  static const videoOpenFailed = 'video.openFailed';
   static const videoPlayUrlFailed = 'video.playUrlFailed';
   static const videoPruneConfirm = 'video.pruneConfirm';
   static const videoScanAlreadyRunning = 'video.scan.alreadyRunning';
@@ -3095,12 +3835,15 @@ class I18nKeys {
   static const videoScrapeApply = 'video.scrape.apply';
   static const videoScrapeBatchConfirm = 'video.scrape.batchConfirm';
   static const videoScrapeBatchDone = 'video.scrape.batchDone';
-  static const videoScrapeFailedTitle = 'video.scrape.failedTitle';
-  static const videoScrapeFailedHint = 'video.scrape.failedHint';
+  static const videoScrapeBulkCleaned = 'video.scrape.bulkCleaned';
+  static const videoScrapeBulkExcluded = 'video.scrape.bulkExcluded';
+  static const videoScrapeBulkRunning = 'video.scrape.bulkRunning';
   static const videoScrapeCleaned = 'video.scrape.cleaned';
   static const videoScrapeConfigured = 'video.scrape.configured';
   static const videoScrapeDone = 'video.scrape.done';
   static const videoScrapeExcluded = 'video.scrape.excluded';
+  static const videoScrapeFailedHint = 'video.scrape.failedHint';
+  static const videoScrapeFailedTitle = 'video.scrape.failedTitle';
   static const videoScrapeGroup = 'video.scrape.group';
   static const videoScrapeKey = 'video.scrape.key';
   static const videoScrapeKeyHint = 'video.scrape.keyHint';
@@ -3117,6 +3860,16 @@ class I18nKeys {
   static const videoScrapeToSettings = 'video.scrape.toSettings';
   static const videoScrapeWriteSidecar = 'video.scrape.writeSidecar';
   static const videoScrapeWriteSidecarHint = 'video.scrape.writeSidecarHint';
+  static const videoSearchActorWorks = 'video.search.actorWorks';
+  static const videoSearchEmpty = 'video.search.empty';
+  static const videoSearchFailed = 'video.search.failed';
+  static const videoSearchGlobalHint = 'video.search.globalHint';
+  static const videoSearchSectionActors = 'video.search.sectionActors';
+  static const videoSearchSectionMovies = 'video.search.sectionMovies';
+  static const videoSearchSectionSeries = 'video.search.sectionSeries';
+  static const videoSearchSeriesEpisodes = 'video.search.seriesEpisodes';
+  static const videoSearchTip = 'video.search.tip';
+  static const videoSearchTitle = 'video.search.title';
   static const videoSeasonMissing = 'video.season.missing';
   static const videoSeasonMissingOne = 'video.season.missingOne';
   static const videoSeasonEpisodes = 'video.seasonEpisodes';
@@ -3124,6 +3877,8 @@ class I18nKeys {
   static const videoSeriesEpisode = 'video.series.episode';
   static const videoSeriesEpisodeCount = 'video.series.episodeCount';
   static const videoSeriesEpisodeList = 'video.series.episodeList';
+  static const videoSeriesMainCast = 'video.series.mainCast';
+  static const videoSeriesOverview = 'video.series.overview';
   static const videoSeriesPlay = 'video.series.play';
   static const videoSeriesResume = 'video.series.resume';
   static const videoSeriesSeason = 'video.series.season';
@@ -3136,6 +3891,7 @@ class I18nKeys {
   static const videoSeriesWatchPartial = 'video.series.watch.partial';
   static const videoSeriesWatchProgress = 'video.series.watch.progress';
   static const videoSeriesLoadFailed = 'video.seriesLoadFailed';
+  static const videoShortPlayHint = 'video.shortPlay.hint';
   static const videoSmart4k = 'video.smart.4k';
   static const videoSmartAtmos = 'video.smart.atmos';
   static const videoSmartContinue = 'video.smart.continue';
@@ -3202,10 +3958,10 @@ class I18nKeys {
   static const videoSubJavUserHint = 'video.sub.javUserHint';
   static const videoSubLangAuto = 'video.sub.langAuto';
   static const videoSubNotConfigured = 'video.sub.notConfigured';
-  static const videoSubOpenSub = 'video.sub.openSub';
-  static const videoSubOpenSubHint = 'video.sub.openSubHint';
   static const videoSubOpenSite = 'video.sub.openSite';
   static const videoSubOpenSiteFailed = 'video.sub.openSiteFailed';
+  static const videoSubOpenSub = 'video.sub.openSub';
+  static const videoSubOpenSubHint = 'video.sub.openSubHint';
   static const videoSubPreExtract = 'video.sub.preExtract';
   static const videoSubPreExtractHint = 'video.sub.preExtractHint';
   static const videoSubSources = 'video.sub.sources';
@@ -3224,6 +3980,7 @@ class I18nKeys {
   static const videoTaskKindScan = 'video.task.kind.scan';
   static const videoTaskKindScrape = 'video.task.kind.scrape';
   static const videoTaskKindSubtitle = 'video.task.kind.subtitle';
+  static const videoTaskKindTrickplay = 'video.task.kind.trickplay';
   static const videoTaskNone = 'video.task.none';
   static const videoTaskStateCanceled = 'video.task.state.canceled';
   static const videoTaskStateDone = 'video.task.state.done';
@@ -3248,58 +4005,18 @@ class I18nKeys {
   static const videoTranscodeTitle = 'video.transcode.title';
   static const videoTranscodeFailed = 'video.transcodeFailed';
   static const videoTranscodeIncomplete = 'video.transcodeIncomplete';
+  static const videoTrickplayCacheDir = 'video.trickplay.cacheDir';
+  static const videoTrickplayCacheDirHint = 'video.trickplay.cacheDirHint';
+  static const videoTrickplayChangeDir = 'video.trickplay.changeDir';
+  static const videoTrickplayHint = 'video.trickplay.hint';
+  static const videoTrickplayMigrateFailed = 'video.trickplay.migrateFailed';
+  static const videoTrickplayMigrated = 'video.trickplay.migrated';
+  static const videoTrickplayMigrating = 'video.trickplay.migrating';
+  static const videoTrickplayPickTitle = 'video.trickplay.pickTitle';
+  static const videoTrickplayTitle = 'video.trickplay.title';
   static const videoWatchMarked = 'video.watch.marked';
   static const videoWatchUnmarked = 'video.watch.unmarked';
-  // ---- settings ----
-  static const settingsStartInTray = 'settings.startInTray';
-  static const settingsStartInTrayHint = 'settings.startInTrayHint';
-  static const settingsStartInTrayUnsupported = 'settings.startInTrayUnsupported';
-  // ---- tray ----
-  static const trayStartInTray = 'tray.startInTray';
-  // ---- update ----
-  static const updateTitle = 'update.title';
-  static const updateNow = 'update.now';
-  static const updateLater = 'update.later';
-  static const updateRetry = 'update.retry';
-  static const updateCancel = 'update.cancel';
-  static const updateCheck = 'update.check';
-  static const updateChecking = 'update.checking';
-  static const updateNone = 'update.none';
-  static const updateNoneWithVersion = 'update.noneWithVersion';
-  static const updateSize = 'update.size';
-  static const updateVerifying = 'update.verifying';
-  static const updateInstalling = 'update.installing';
-  static const updateFailed = 'update.failed';
-  static const updateRestartHint = 'update.restartHint';
-  static const updateSectionTitle = 'update.sectionTitle';
-  static const updateClientTitle = 'update.clientTitle';
-  static const updateClientAvailable = 'update.clientAvailable';
-  static const updateServerTitle = 'update.serverTitle';
-  static const updateServerAvailable = 'update.serverAvailable';
-  static const updateServerInstall = 'update.serverInstall';
-  static const updateServerRestart = 'update.serverRestart';
-  static const updateRestartNow = 'update.restartNow';
-  static const updateServerReady = 'update.serverReady';
-  static const updateRestartingServer = 'update.restartingServer';
-  static const updateModeDelta = 'update.modeDelta';
-  static const updateModeFull = 'update.modeFull';
-  static const updateFullNeedAuth = 'update.fullNeedAuth';
-  static const updateDeltaInstall = 'update.deltaInstall';
-  static const updateFullInstall = 'update.fullInstall';
-  static const updateDeltaAutoRestart = 'update.deltaAutoRestart';
-  static const updateFullAutoInstall = 'update.fullAutoInstall';
-  static const updateNeedsReshell = 'update.needsReshell';
-  static const updateRollback = 'update.rollback';
-  static const updateAutoCheck = 'update.autoCheck';
-  static const updateAutoCheckHint = 'update.autoCheckHint';
-  static const updatePreChannel = 'update.preChannel';
-  static const updatePreChannelHint = 'update.preChannelHint';
-  static const updateVersionDir = 'update.versionDir';
-  static const updateTvHint = 'update.tvHint';
-  static const updateFullReady = 'update.fullReady';
-  static const updateCheckFailed = 'update.checkFailed';
-  static const updateNoAsset = 'update.noAsset';
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3250;
+const int i18nKeyCount = 3619;

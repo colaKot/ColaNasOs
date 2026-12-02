@@ -1932,7 +1932,7 @@ class ColanasClient:
         return self._request("GET", "/api/v1/video/subtitle", params, "query")
 
     def video_subtitle_fetch(self, **params):
-        """手动抓取一条日本片的字幕（avsubtitles 五步链路）"""
+        """手动抓取一条字幕（有番号走番号站，其余走迅雷 / Assrt / OpenSubtitles）"""
         return self._request("POST", "/api/v1/video/subtitle/fetch", params, "body")
 
     def video_subtitle_fetch_library(self, **params):
@@ -1962,6 +1962,18 @@ class ColanasClient:
     def video_tmdb_test(self, **params):
         """测试 TMDB 连通性（用当前配置的 Key）"""
         return self._request("POST", "/api/v1/video/tmdb/test", params, "body")
+
+    def video_trickplay_index(self, **params):
+        """进度条缩略图图集索引（未生成时 ready=false）"""
+        return self._request("GET", "/api/v1/video/trickplay/index", params, "query")
+
+    def video_trickplay_relocate(self, **params):
+        """迁移进度条缩略图缓存目录（后台任务，返回 taskId）"""
+        return self._request("POST", "/api/v1/video/trickplay/relocate", params, "body")
+
+    def video_trickplay_sprite(self, **params):
+        """进度条缩略图雪碧图（按索引切格显示）"""
+        return self._request("GET", "/api/v1/video/trickplay/sprite", params, "query")
 
     def video_watch_mark(self, **params):
         """标记已观看 / 未观看（电视剧可一次展开到全部集）"""

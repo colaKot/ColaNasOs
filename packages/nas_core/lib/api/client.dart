@@ -2895,7 +2895,7 @@ class ApiClient {
     return _asMap(_decode(res));
   }
 
-  /// 手动抓取一条日本片的字幕（avsubtitles 五步链路）
+  /// 手动抓取一条字幕（有番号走番号站，其余走迅雷 / Assrt / OpenSubtitles）
   Future<Map<String, dynamic>> videoSubtitleFetch({required Map<String, dynamic> body}) async {
     final res = await transport.send('POST', _uri('/api/v1/video/subtitle/fetch'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
     return _asMap(_decode(res));
@@ -3300,6 +3300,33 @@ class ApiClient {
     };
     final res = await transport.send('GET', _uri('/api/v1/video/stream-url', query), headers: await _headers());
     return VideoStreamUrlResponse.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 进度条缩略图图集索引（未生成时 ready=false）
+  Future<VideoTrickplayIndex> videoTrickplayIndex({required String id, String? token}) async {
+    final query = <String, String>{
+      'id': id,
+      if (token != null) 'token': token,
+    };
+    final res = await transport.send('GET', _uri('/api/v1/video/trickplay/index', query), headers: await _headers());
+    return VideoTrickplayIndex.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 进度条缩略图雪碧图（按索引切格显示）
+  Future<Map<String, dynamic>> videoTrickplaySprite({required String id, required int n, String? token}) async {
+    final query = <String, String>{
+      'id': id,
+      'n': '$n',
+      if (token != null) 'token': token,
+    };
+    final res = await transport.send('GET', _uri('/api/v1/video/trickplay/sprite', query), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// 迁移进度条缩略图缓存目录（后台任务，返回 taskId）
+  Future<Map<String, dynamic>> videoTrickplayRelocate({required Map<String, dynamic> body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/video/trickplay/relocate'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
+    return _asMap(_decode(res));
   }
 
   /// 外挂字幕列表（与影片同目录、同主名）

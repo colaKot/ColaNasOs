@@ -1,0 +1,342 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { sql } from 'kysely';
+import type { KernelApi } from '../../../kernel/types';
+import { filesRoot, resolveAnyPath } from '../files/fs-root';
+import { setTrickplayCacheDir, trickplayRoot } from './routes/settings';
+import { isOfflinePath, offlineSmbPrefixes } from './sources';
+
+/**
+ * 进度条缩略图预览（Trickplay）的生成与缓存。
+ *
+ * 产物（免数据库迁移，文件即状态）：
+ *   `<dataDir>/trickplay/<libraryId>/<key>/index.json + s000.webp …`
+ *
+ * `key` 由「相对路径 + size + mtime + 抽帧规格」算出：片源一变 key 就变，
+ * 旧目录自然失效，不需要在 `video_items` 上加列或跑迁移。
+ * 生成过程写 `<key>.tmp/`，全部 sprite 成功、index.json 原子落盘后才整目录
+ * rename —— 任何时刻都不会把半成品暴露给播放页。
+ */
+
+/** 抽帧间隔（秒）：与客户端按时间定位单元格一一对应 */
+export const TRICKPLAY_INTERVAL_SEC = 10;
+/** 单帧宽（高按比例），客户端预览框直接按这个尺寸画 */
+export const TRICKPLAY_CELL_W = 160;
+export const TRICKPLAY_COLS = 10;
+export const TRICKPLAY_ROWS = 10;
+/** 一次 sidecar 调用覆盖的时长（1000s = 100 帧 = 一张 10x10） */
+export const TRICKPLAY_SPAN_SEC = TRICKPLAY_INTERVAL_SEC * TRICKPLAY_COLS * TRICKPLAY_ROWS;
+/** 太短的片子拖动范围小，预览意义不大，也省掉大量 ffmpeg 启动 */
+export const TRICKPLAY_MIN_DURATION_MS = 60_000;
+const TRICKPLAY_VERSION = 1;
+
+export interface TrickplayIndex {
+  v: number;
+  libraryId: string;
+  intervalMs: number;
+  cellW: number;
+  cellH: number;
+  cols: number;
+  rows: number;
+  count: number;
+  sprites: number;
+  ext: 'webp' | 'jpg';
+  durationMs: number;
+}
+
+export interface TrickplayItemRow {
+  id: string;
+  rel_path: string;
+  size: number | null;
+  mtime: number | null;
+  duration: number | null;
+  media_type?: string | null;
+}
+
+export function trickplayKey(row: {
+  rel_path?: string | null;
+  size?: number | null;
+  mtime?: number | null;
+}): string {
+  const rel = String(row.rel_path || '').replace(/\\/g, '/');
+  return crypto
+    .createHash('sha1')
+    .update(
+      `${rel}|${Number(row.size) || 0}|${Math.floor(Number(row.mtime) || 0)}|` +
+        `${TRICKPLAY_INTERVAL_SEC}|${TRICKPLAY_CELL_W}|${TRICKPLAY_COLS}x${TRICKPLAY_ROWS}|v${TRICKPLAY_VERSION}`,
+    )
+    .digest('hex')
+    .slice(0, 32);
+}
+
+export function trickplayDir(k: KernelApi, libraryId: string, key: string): string {
+  return path.join(trickplayRoot(k), libraryId, key);
+}
+
+export function readTrickplayIndex(dir: string): TrickplayIndex | null {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf-8')) as TrickplayIndex;
+    if (!raw || raw.v !== TRICKPLAY_VERSION) return null;
+    if (!raw.sprites || !raw.count || !raw.cellW || !raw.cellH) return null;
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+/** 删掉某个库已不再引用的目录（片源替换 / 删除后的孤儿缓存） */
+export async function purgeLibraryTrickplay(
+  k: KernelApi,
+  libraryId: string,
+  keepKeys: Set<string>,
+): Promise<void> {
+  const root = path.join(trickplayRoot(k), libraryId);
+  let names: string[];
+  try {
+    names = await fsp.readdir(root);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    if (keepKeys.has(name)) continue;
+    await fsp.rm(path.join(root, name), { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/** 库被删除时整目录清掉（尽力而为，失败不影响删除流程） */
+export async function removeLibraryTrickplay(k: KernelApi, libraryId: string): Promise<void> {
+  await fsp
+    .rm(path.join(trickplayRoot(k), libraryId), { recursive: true, force: true })
+    .catch(() => undefined);
+}
+
+/**
+ * 迁移目标解析：实际缓存根固定是 `<所选目录>/trickplay`。
+ * 与当前根相同 / 互相包含时报错，避免自己搬给自己。
+ */
+export function resolveTrickplayRelocateTarget(
+  k: KernelApi,
+  to: string,
+): { from: string; parent: string; target: string } {
+  const from = trickplayRoot(k);
+  const parent = path.resolve(to);
+  const target = path.join(parent, 'trickplay');
+  const norm = (p: string): string => path.resolve(p).toLowerCase();
+  if (norm(target) === norm(from)) throw new Error('trickplay cache dir unchanged');
+  const inside = (child: string, base: string): boolean => {
+    const rel = path.relative(base, child);
+    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  };
+  if (inside(target, from) || inside(from, target)) {
+    throw new Error('trickplay cache dir overlaps');
+  }
+  return { from, parent, target };
+}
+
+async function treeBytes(p: string): Promise<number> {
+  const st = await fsp.stat(p);
+  if (!st.isDirectory()) return st.size;
+  let sum = 0;
+  for (const name of await fsp.readdir(p)) sum += await treeBytes(path.join(p, name));
+  return sum;
+}
+
+/** 跨盘复制（`rename` 报 EXDEV 时）：逐文件上报字节数，供迁移进度条使用 */
+async function copyTreeMoving(
+  src: string,
+  dst: string,
+  report: (bytes: number) => void,
+): Promise<void> {
+  const st = await fsp.stat(src);
+  if (st.isDirectory()) {
+    await fsp.mkdir(dst, { recursive: true });
+    for (const name of await fsp.readdir(src)) {
+      await copyTreeMoving(path.join(src, name), path.join(dst, name), report);
+    }
+    await fsp.rm(src, { recursive: true, force: true }).catch(() => undefined);
+    return;
+  }
+  await pipeline(fs.createReadStream(src), fs.createWriteStream(dst));
+  report(st.size);
+  await fsp.rm(src, { force: true });
+}
+
+async function moveEntry(
+  src: string,
+  dst: string,
+  report: (bytes: number) => void,
+): Promise<void> {
+  const size = await treeBytes(src);
+  try {
+    await fsp.rename(src, dst);
+    report(size);
+    return;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err;
+  }
+  await copyTreeMoving(src, dst, report);
+}
+
+/**
+ * 迁移缓存目录：把当前根下的每个库目录搬到 `<to>/trickplay`，全部成功后写回配置。
+ * 进度按字节上报（doneBytes / totalBytes）；迁移期间读取仍走旧根，切换是原子的。
+ */
+export async function relocateTrickplayCache(
+  k: KernelApi,
+  to: string,
+  onProgress?: (doneBytes: number, totalBytes: number) => void,
+): Promise<{ from: string; to: string; moved: number; bytes: number }> {
+  const { from, parent, target } = resolveTrickplayRelocateTarget(k, to);
+  await fsp.mkdir(target, { recursive: true });
+
+  let names: string[] = [];
+  try {
+    names = await fsp.readdir(from);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+  let total = 0;
+  for (const name of names) total += await treeBytes(path.join(from, name));
+
+  let done = 0;
+  onProgress?.(0, total);
+  for (const name of names) {
+    const src = path.join(from, name);
+    const dst = path.join(target, name);
+    // 目标里已有同名库目录（上次迁移残留）：整目录覆盖，缓存不存在合并语义
+    await fsp.rm(dst, { recursive: true, force: true }).catch(() => undefined);
+    await moveEntry(src, dst, (bytes) => {
+      done += bytes;
+      onProgress?.(done, total);
+    });
+  }
+
+  await setTrickplayCacheDir(k, parent);
+  await fsp.rm(from, { recursive: true, force: true }).catch(() => undefined);
+  onProgress?.(total, total);
+  return { from, to: target, moved: names.length, bytes: total };
+}
+
+async function generateOne(
+  k: KernelApi,
+  row: TrickplayItemRow,
+  libraryId: string,
+  dir: string,
+): Promise<boolean> {
+  const abs = resolveAnyPath(filesRoot(), row.rel_path);
+  await fsp.access(abs);
+  const durationMs = Math.max(0, Number(row.duration) || 0);
+  const durationSec = durationMs / 1000;
+  const frames = Math.floor(durationSec / TRICKPLAY_INTERVAL_SEC) + 1;
+  const tiles = Math.max(1, Math.ceil(frames / (TRICKPLAY_COLS * TRICKPLAY_ROWS)));
+
+  const tmp = `${dir}.tmp`;
+  await fsp.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
+  await fsp.mkdir(tmp, { recursive: true });
+
+  let sprites = 0;
+  let cellW = TRICKPLAY_CELL_W;
+  let cellH = Math.round((TRICKPLAY_CELL_W * 9) / 16);
+  let ext: 'webp' | 'jpg' = 'webp';
+  try {
+    for (let n = 0; n < tiles; n += 1) {
+      const res = await k.media.trickplayTile(
+        abs,
+        path.join(tmp, `s${String(n).padStart(3, '0')}`),
+        {
+          startSec: n * TRICKPLAY_SPAN_SEC,
+          spanSec: TRICKPLAY_SPAN_SEC,
+          thumbW: TRICKPLAY_CELL_W,
+          cols: TRICKPLAY_COLS,
+          rows: TRICKPLAY_ROWS,
+        },
+      );
+      if (n === 0) {
+        cellW = res.cellW > 0 ? res.cellW : TRICKPLAY_CELL_W;
+        cellH = res.cellH > 0 ? res.cellH : cellH;
+        ext = res.ext === 'jpg' ? 'jpg' : 'webp';
+      }
+      sprites = n + 1;
+    }
+
+    const index: TrickplayIndex = {
+      v: TRICKPLAY_VERSION,
+      libraryId,
+      intervalMs: TRICKPLAY_INTERVAL_SEC * 1000,
+      cellW,
+      cellH,
+      cols: TRICKPLAY_COLS,
+      rows: TRICKPLAY_ROWS,
+      count: Math.min(frames, sprites * TRICKPLAY_COLS * TRICKPLAY_ROWS),
+      sprites,
+      ext,
+      durationMs,
+    };
+    const tmpIndex = path.join(tmp, 'index.json.tmp');
+    await fsp.writeFile(tmpIndex, JSON.stringify(index));
+    await fsp.rename(tmpIndex, path.join(tmp, 'index.json'));
+    await fsp.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    await fsp.rename(tmp, dir);
+    return true;
+  } catch (err) {
+    await fsp.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
+    throw err;
+  }
+}
+
+/**
+ * 为一个库补齐图集：已在缓存的跳过；单片失败只记日志继续，不影响整库。
+ * 进度按条目数上报（面板可见 done/total）。
+ */
+export async function runTrickplayForLibrary(
+  k: KernelApi,
+  libraryId: string,
+  onProgress?: (pct: number, done: number, total: number) => void,
+): Promise<{ generated: number; skipped: number; failed: number }> {
+  const rows = (
+    await sql<TrickplayItemRow>`
+      select id, rel_path, size, mtime, duration, media_type
+        from video_items
+       where library_id = ${libraryId}
+         and media_type = 'video'
+         and coalesce(duration, 0) >= ${TRICKPLAY_MIN_DURATION_MS}
+    `.execute(k.db)
+  ).rows;
+  const prefixes = await offlineSmbPrefixes(k.db);
+  const valid = new Set<string>();
+  let generated = 0;
+  let skipped = 0;
+  let failed = 0;
+
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    const key = trickplayKey(row);
+    valid.add(key);
+    const dir = trickplayDir(k, libraryId, key);
+    if (isOfflinePath(row.rel_path, prefixes)) {
+      skipped += 1;
+    } else if (fs.existsSync(path.join(dir, 'index.json'))) {
+      skipped += 1;
+    } else {
+      try {
+        await generateOne(k, row, libraryId, dir);
+        generated += 1;
+      } catch (err) {
+        failed += 1;
+        k.log.debug({ err: String(err), item: row.id }, 'trickplay generate failed');
+      }
+    }
+    const total = rows.length;
+    onProgress?.(
+      total > 0 ? Math.round(((i + 1) / total) * 100) : 100,
+      i + 1,
+      total,
+    );
+  }
+
+  await purgeLibraryTrickplay(k, libraryId, valid);
+  return { generated, skipped, failed };
+}

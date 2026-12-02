@@ -31,6 +31,10 @@ export default [
       'docs/**',
       // 工具/经验库的临时副本（accept 补丁会复制一份原文件，不能进 lint）
       '.codeartsdoer/**',
+      // AI 助手自己的技能脚本 / 本地缓存（与 .codeartsdoer 同类，不参与 lint）
+      '.codebuddy/**',
+      '.workbuddy/**',
+      '.trae/**',
       // 本地临时目录（冒烟数据、实验脚本）
       '.devdata/**',
       // 冒烟测试在 .cache/rss 等目录里生成的临时 JS（每次跑都可能出现，不该进 lint）

@@ -95,6 +95,8 @@ const { TaskQueue } = require(path.join(root, 'dist', 'kernel', 'queue'));
 
   // 5. 队列：enqueue → claim → 失败重投 → 超限失败
   const queue = await TaskQueue.create(db, raw);
+  // claim 只认已注册 handler 的类型（旧版实例共用库时不抢新任务）
+  queue.register('noop', async () => 0);
 
   const id1 = await queue.enqueue('noop', { n: 1 }, { maxAttempts: 2 });
   const claimed1 = await queue.claim(1);

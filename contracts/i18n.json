@@ -155,6 +155,8 @@
     "accounts.twofa.on": {},
     "accounts.twofa.orManual": {},
     "accounts.twofa.scanHint": {},
+    "add_to_play_list": {},
+    "all": {},
     "app.accounts": {},
     "app.ai": {},
     "app.blog": {},
@@ -169,88 +171,13 @@
     "app.terminal": {},
     "app.transfer": {},
     "app.transmission": {},
-    "common.collapse": {},
-    "common.expand": {},
-    "files.noDirGranted": {},
-    "files.noDirGrantedHint": {},
-    "music.search.backspace": {},
-    "music.search.empty": {},
-    "music.search.hint": {},
-    "music.search.hot": {},
-    "music.search.placeholder": {},
-    "music.search.recent": {},
-    "music.search.recentClear": {},
-    "music.search.searching": {},
-    "music.search.sectionAlbums": {},
-    "music.search.sectionArtists": {},
-    "music.search.sectionCollections": {},
-    "music.search.sectionPlaylists": {},
-    "music.search.sectionSongs": {},
-    "music.search.title": {},
-    "photo.memory.confirmAll": {
-      "count": {}
-    },
-    "photo.memory.confirmAllBody": {
-      "count": {}
-    },
-    "photo.memory.confirmAllDone": {
-      "count": {}
-    },
-    "transmission.peers": {
-      "connected": {},
-      "known": {}
-    },
-    "transmission.peersOnly": {
-      "connected": {}
-    },
-    "transmission.ratio": {},
-    "transmission.fullUi": {},
-    "transmission.openFailed": {},
-    "transmission.sources": {
-      "count": {}
-    },
-    "transmission.uploading": {},
-    "transmission.autoUploadHint": {},
-    "transmission.selectAll": {},
-    "transmission.selectedCount": {},
-    "transmission.cancelSelect": {},
-    "transmission.batchPause": {},
-    "transmission.batchStart": {},
-    "transmission.batchRemove": {},
-    "transmission.removeConfirm": {},
-    "transmission.removeFiles": {},
-    "transmission.errDuplicate": {},
-    "transmission.noDaemon": {},
-    "transmission.deleting": {},
-    "transmission.deletingHint": {},
-    "transmission.actionTimeout": {},
-    "transmission.actionFailed": {},
-    "transmission.completed": {},
-    "transmission.uploadingTo": {
-      "count": {}
-    },
-    "tv.search.backspace": {},
-    "tv.search.clear": {},
-    "tv.search.group.movie": {},
-    "tv.search.group.tv": {},
-    "tv.search.history": {},
-    "tv.search.hot": {},
-    "ui.book.020": {},
-    "ui.book.hd9c32a": {},
-    "transmission.seeding": {},
-    "transmission.paused": {},
-    "transmission.downloading": {},
-    "transmission.emptyHint": {},
-    "transmission.empty": {},
-    "transmission.external": {},
-    "transmission.builtin": {},
-    "transmission.webUiMissing": {},
     "app.video": {},
     "audio.channelName": {},
     "auth.login": {},
     "auth.logout": {},
     "auth.scopes": {},
     "auth.token": {},
+    "back": {},
     "blog.api.base": {},
     "blog.api.custom": {},
     "blog.api.enable": {},
@@ -281,6 +208,7 @@
     "blog.collection.added": {
       "added": {}
     },
+    "blog.collection.continuePlay": {},
     "blog.collection.create": {},
     "blog.collection.createAndAdd": {},
     "blog.collection.createFailed": {
@@ -310,64 +238,21 @@
     "blog.collection.removeFailed": {
       "error": {}
     },
-    "blog.collection.continuePlay": {},
     "blog.collection.removeItem": {},
     "blog.collection.removeSelectedConfirm": {
       "count": {}
     },
-    "blog.collection.selected": {
-      "count": {}
-    },
     "blog.collection.saveFailed": {
       "error": {}
+    },
+    "blog.collection.selected": {
+      "count": {}
     },
     "blog.collection.subtitle": {},
     "blog.collection.title": {},
     "blog.collection.tracks": {
       "count": {}
     },
-    "blog.local.addFailed": {
-      "error": {}
-    },
-    "blog.local.listened": {},
-    "blog.local.addSource": {},
-    "blog.local.addSourceFailed": {
-      "error": {}
-    },
-    "blog.local.addSourceTitle": {},
-    "blog.local.addToCollection": {},
-    "blog.local.added": {
-      "added": {}
-    },
-    "blog.local.browseEmpty": {},
-    "blog.local.delete": {},
-    "blog.local.deleteConfirm": {
-      "count": {}
-    },
-    "blog.local.deleteDone": {
-      "count": {}
-    },
-    "blog.local.deleteFailed": {
-      "error": {}
-    },
-    "blog.local.pickFolder": {},
-    "blog.local.play": {},
-    "blog.local.removeSource": {},
-    "blog.local.removeSourceConfirm": {
-      "name": {}
-    },
-    "blog.local.selected": {
-      "count": {}
-    },
-    "blog.local.sourceAdded": {},
-    "blog.local.sourceName": {},
-    "blog.local.sourceNameHint": {},
-    "blog.local.sourcePath": {},
-    "blog.local.sourcesEmpty": {},
-    "blog.local.sourcesEmptyHint": {},
-    "blog.local.subtitle": {},
-    "blog.local.title": {},
-    "blog.local.up": {},
     "blog.count.unit": {
       "count": {}
     },
@@ -424,13 +309,55 @@
       "error": {}
     },
     "blog.loading": {},
-    "blog.mt.model.cancel": {},
+    "blog.local.addFailed": {
+      "error": {}
+    },
+    "blog.local.addSource": {},
+    "blog.local.addSourceFailed": {
+      "error": {}
+    },
+    "blog.local.addSourceTitle": {},
+    "blog.local.addToCollection": {},
+    "blog.local.added": {
+      "added": {}
+    },
+    "blog.local.browseEmpty": {},
+    "blog.local.delete": {},
+    "blog.local.deleteConfirm": {
+      "count": {}
+    },
+    "blog.local.deleteDone": {
+      "count": {}
+    },
+    "blog.local.deleteFailed": {
+      "error": {}
+    },
+    "blog.local.listened": {},
+    "blog.local.pickFolder": {},
+    "blog.local.play": {},
+    "blog.local.removeSource": {},
+    "blog.local.removeSourceConfirm": {
+      "name": {}
+    },
+    "blog.local.selected": {
+      "count": {}
+    },
+    "blog.local.sourceAdded": {},
+    "blog.local.sourceName": {},
+    "blog.local.sourceNameHint": {},
+    "blog.local.sourcePath": {},
+    "blog.local.sourcesEmpty": {},
+    "blog.local.sourcesEmptyHint": {},
+    "blog.local.subtitle": {},
+    "blog.local.title": {},
+    "blog.local.up": {},
     "blog.model.manual.dir": {},
     "blog.model.manual.files": {},
     "blog.model.manual.hint": {},
     "blog.model.manual.mirror": {},
     "blog.model.manual.title": {},
     "blog.model.manual.url": {},
+    "blog.mt.model.cancel": {},
     "blog.mt.model.cancelled": {},
     "blog.mt.model.dir": {
       "dir": {}
@@ -534,6 +461,14 @@
       "name": {}
     },
     "blog.voice.warm": {},
+    "book_delete_confirm_count": {
+      "count": {}
+    },
+    "book_delete_confirm_list": {},
+    "book_delete_confirm_path_line": {
+      "path": {}
+    },
+    "cancel": {},
     "capability.limited": {
       "name": {}
     },
@@ -541,6 +476,9 @@
       "name": {}
     },
     "capability.webHint": {},
+    "change_disc_style": {},
+    "choose_path": {},
+    "collapse": {},
     "common.back": {},
     "common.cancel": {},
     "common.clean": {},
@@ -548,6 +486,7 @@
       "error": {}
     },
     "common.close": {},
+    "common.collapse": {},
     "common.confirm": {},
     "common.copied": {},
     "common.copy": {},
@@ -565,6 +504,7 @@
     "common.errorWith": {
       "error": {}
     },
+    "common.expand": {},
     "common.getFailed": {
       "error": {}
     },
@@ -577,9 +517,9 @@
     },
     "common.more": {},
     "common.name": {},
-    "common.ok": {},
     "common.noPermission": {},
     "common.noPermissionHint": {},
+    "common.ok": {},
     "common.open": {},
     "common.pathCopied": {},
     "common.pending": {},
@@ -613,10 +553,18 @@
     "common.size": {},
     "common.test": {},
     "common.unknown": {},
+    "confirm": {},
+    "confirm_delete": {},
+    "create": {},
+    "create_time": {},
+    "delete": {},
+    "delete_failed": {},
+    "delete_success": {},
     "dev.overlap.hint": {
       "port": {}
     },
     "dev.overlap.title": {},
+    "dir": {},
     "discover.board.info": {
       "name": {}
     },
@@ -847,12 +795,194 @@
     "discover.tasks.status.paused": {},
     "discover.tasks.status.proposed": {},
     "discover.tasks.status.removed": {},
+    "discover_add": {},
+    "discover_archive_hint": {},
+    "discover_archive_movie": {},
+    "discover_archive_title": {},
+    "discover_archive_tv": {},
+    "discover_audio": {},
+    "discover_auto_download": {},
+    "discover_back_home": {},
+    "discover_cache_usage": {},
+    "discover_catalog_back": {},
+    "discover_catalog_empty": {},
+    "discover_catalog_official": {},
+    "discover_detail_cast": {},
+    "discover_detail_company": {},
+    "discover_detail_country": {},
+    "discover_detail_creator": {},
+    "discover_detail_episodes": {},
+    "discover_detail_info": {},
+    "discover_detail_language": {},
+    "discover_detail_minutes": {},
+    "discover_detail_network": {},
+    "discover_detail_overview": {},
+    "discover_detail_seasons": {},
+    "discover_detail_status": {},
+    "discover_douban_cookie": {},
+    "discover_douban_cookie_check": {},
+    "discover_douban_cookie_fail": {},
+    "discover_douban_cookie_hint": {},
+    "discover_douban_cookie_none": {},
+    "discover_douban_cookie_ok": {},
+    "discover_douban_match": {},
+    "discover_douban_site_test": {},
+    "discover_douban_test": {},
+    "discover_douban_test_fail": {},
+    "discover_douban_test_ok": {},
+    "discover_download_dir_default": {},
+    "discover_download_time": {},
+    "discover_downloaded": {},
+    "discover_downloading": {},
+    "discover_fav_downloaded": {},
+    "discover_fav_empty": {},
+    "discover_fav_waiting": {},
+    "discover_favorited": {},
+    "discover_feed_applied": {
+      "n": {}
+    },
+    "discover_feed_submitted": {
+      "n": {}
+    },
+    "discover_file_name": {},
+    "discover_filter_sites": {},
+    "discover_hdr": {},
+    "discover_in_library": {},
+    "discover_keyword_hint": {},
+    "discover_ledger_clear": {},
+    "discover_ledger_clear_confirm": {},
+    "discover_ledger_clear_ok": {},
+    "discover_ledger_delete": {},
+    "discover_ledger_empty": {},
+    "discover_ledger_title": {},
+    "discover_media_search_empty": {},
+    "discover_media_search_hint": {},
+    "discover_min_score": {},
+    "discover_minutes": {},
+    "discover_movie": {},
+    "discover_no_more": {},
+    "discover_owned": {},
+    "discover_owned_confirm_body": {
+      "title": {},
+      "action": {}
+    },
+    "discover_owned_confirm_ok": {},
+    "discover_owned_confirm_title": {},
+    "discover_pt_add_site": {},
+    "discover_pt_empty": {},
+    "discover_pt_excluded": {},
+    "discover_pt_results": {},
+    "discover_pt_search": {},
+    "discover_pt_site_error": {},
+    "discover_pt_sites": {},
+    "discover_pt_test_done": {},
+    "discover_pt_testing": {},
+    "discover_quality": {},
+    "discover_rating_douban": {},
+    "discover_rating_hint": {},
+    "discover_refresh": {},
+    "discover_release_date": {},
+    "discover_reset": {},
+    "discover_rss_add_feed": {},
+    "discover_rss_auto_download": {},
+    "discover_rss_auto_hint": {},
+    "discover_rss_default_dir": {},
+    "discover_rss_dir": {},
+    "discover_rss_feeds": {},
+    "discover_rss_immediate": {},
+    "discover_rss_immediate_hint": {},
+    "discover_rss_immediate_short": {},
+    "discover_rss_immediate_short_hint": {},
+    "discover_rss_no_dir": {},
+    "discover_rss_pick_dir": {},
+    "discover_rss_refresh_one": {},
+    "discover_rss_save_path": {},
+    "discover_rss_save_path_hint": {},
+    "discover_rss_url": {},
+    "discover_rule_excluded": {},
+    "discover_rule_list_hint": {},
+    "discover_rule_max_size": {},
+    "discover_rule_max_size_hint": {},
+    "discover_rule_min_seeders": {},
+    "discover_save": {},
+    "discover_save_failed": {},
+    "discover_saved": {},
+    "discover_scan_interval": {},
+    "discover_scan_none": {},
+    "discover_scan_now": {},
+    "discover_scan_result": {
+      "scanned": {},
+      "submitted": {},
+      "skipped": {}
+    },
+    "discover_scanning": {},
+    "discover_score_unit": {},
+    "discover_search": {},
+    "discover_search_pt": {},
+    "discover_settings_proxy_now": {},
+    "discover_settings_token_set": {},
+    "discover_settings_token_test": {},
+    "discover_settings_token_test_fail": {},
+    "discover_settings_token_test_ok": {},
+    "discover_settings_token_unset": {},
+    "discover_site_api": {},
+    "discover_site_api_invalid": {},
+    "discover_site_auth_api": {},
+    "discover_site_auth_cookie": {},
+    "discover_site_auth_mode": {},
+    "discover_site_browser": {},
+    "discover_site_cookie": {},
+    "discover_site_cookie_hint": {},
+    "discover_site_name": {},
+    "discover_site_name_required": {},
+    "discover_site_priority": {},
+    "discover_site_proxy": {},
+    "discover_site_rate_limit": {},
+    "discover_site_timeout": {},
+    "discover_site_token": {},
+    "discover_site_token_hint": {},
+    "discover_site_ua": {},
+    "discover_status_completed": {},
+    "discover_status_downloading": {},
+    "discover_status_error": {},
+    "discover_status_paused": {},
+    "discover_status_queued": {},
+    "discover_sub_add": {},
+    "discover_sub_added": {},
+    "discover_sub_empty": {},
+    "discover_sub_rule": {},
+    "discover_sub_title": {},
+    "discover_subscribe": {},
+    "discover_task_action": {},
+    "discover_task_delete": {},
+    "discover_task_delete_confirm": {},
+    "discover_task_delete_ok": {},
+    "discover_task_pause": {},
+    "discover_task_resume": {},
+    "discover_task_retry": {},
+    "discover_task_to_favorite": {},
+    "discover_tasks_empty": {},
+    "discover_tmdb_api_url": {},
+    "discover_tmdb_language": {},
+    "discover_tmdb_token": {},
+    "discover_total": {},
+    "discover_tv": {},
+    "download": {},
+    "edit": {},
+    "error": {},
     "error.conflict": {},
     "error.forbidden": {},
     "error.internal": {},
     "error.notFound": {},
     "error.unauthorized": {},
     "error.unprocessable": {},
+    "expand": {},
+    "favorites": {},
+    "file": {},
+    "file_browse": {},
+    "file_name": {},
+    "file_open_in_system": {},
+    "file_show_in_folder": {},
     "files.check": {},
     "files.chunk": {},
     "files.delete": {},
@@ -881,6 +1011,8 @@
     "files.name": {},
     "files.nameHint": {},
     "files.newFolder": {},
+    "files.noDirGranted": {},
+    "files.noDirGrantedHint": {},
     "files.path": {},
     "files.recent.clear": {},
     "files.recent.empty": {},
@@ -896,6 +1028,8 @@
     },
     "files.view.grid": {},
     "files.view.list": {},
+    "filter": {},
+    "get_file_property_failed": {},
     "guide.body": {},
     "guide.ok": {},
     "guide.title": {},
@@ -948,12 +1082,19 @@
     "home.systemStatus": {},
     "home.viewGrid": {},
     "home.viewList": {},
+    "input_please": {},
+    "load_more": {},
+    "loading": {},
+    "location": {},
     "login.autoLogin": {},
     "login.autoMatched": {
       "url": {}
     },
     "login.changeServer": {},
     "login.connect": {},
+    "login.connectedTo": {
+      "host": {}
+    },
     "login.device.approved": {},
     "login.device.cancel": {},
     "login.device.canceled": {},
@@ -971,9 +1112,6 @@
     "login.device.show": {},
     "login.device.title": {},
     "login.device.unsupported": {},
-    "login.connectedTo": {
-      "host": {}
-    },
     "login.failed": {
       "reason": {}
     },
@@ -996,6 +1134,7 @@
     "login.totp": {},
     "login.twoFactor": {},
     "login.username": {},
+    "modified_at": {},
     "monitor.cpu": {
       "cores": {},
       "load": {}
@@ -1009,6 +1148,8 @@
       "platform": {},
       "arch": {}
     },
+    "more": {},
+    "multi_select": {},
     "music.addedTo": {
       "name": {}
     },
@@ -1125,6 +1266,20 @@
       "probed": {}
     },
     "music.scanQueued": {},
+    "music.search.backspace": {},
+    "music.search.empty": {},
+    "music.search.hint": {},
+    "music.search.hot": {},
+    "music.search.placeholder": {},
+    "music.search.recent": {},
+    "music.search.recentClear": {},
+    "music.search.searching": {},
+    "music.search.sectionAlbums": {},
+    "music.search.sectionArtists": {},
+    "music.search.sectionCollections": {},
+    "music.search.sectionPlaylists": {},
+    "music.search.sectionSongs": {},
+    "music.search.title": {},
     "music.settings.limit": {},
     "music.settings.prune": {},
     "music.settings.pruneHint": {},
@@ -1167,6 +1322,141 @@
       "albums": {},
       "artists": {}
     },
+    "music_cache_settings_apply": {},
+    "music_cache_settings_cached_count": {},
+    "music_cache_settings_cached_size": {},
+    "music_cache_settings_clear": {},
+    "music_cache_settings_clearing": {},
+    "music_cache_settings_enabled": {},
+    "music_cache_settings_enabled_tip": {},
+    "music_cache_settings_invalid_max_items": {},
+    "music_cache_settings_max_items": {},
+    "music_cache_settings_section_options": {},
+    "music_cache_settings_section_stats": {},
+    "music_cache_settings_title": {},
+    "music_collection_title": {},
+    "music_create_collection": {},
+    "music_create_collection_alert": {},
+    "music_detail_album_not_found": {},
+    "music_detail_all_tracks": {},
+    "music_detail_artist_not_found": {},
+    "music_detail_col_actions": {},
+    "music_detail_col_artist": {},
+    "music_detail_col_duration": {},
+    "music_detail_col_track": {},
+    "music_detail_copied": {},
+    "music_detail_download_all": {},
+    "music_detail_favorite": {},
+    "music_detail_genre": {},
+    "music_detail_hot": {},
+    "music_detail_intro": {},
+    "music_detail_load_failed": {},
+    "music_detail_owned_albums": {},
+    "music_detail_play_all": {},
+    "music_detail_publish": {},
+    "music_detail_search_hint": {},
+    "music_detail_share": {},
+    "music_detail_shuffle": {},
+    "music_detail_sort": {},
+    "music_detail_sort_album": {},
+    "music_detail_sort_hot": {},
+    "music_detail_sort_name": {},
+    "music_detail_total_duration": {},
+    "music_detail_track_count": {},
+    "music_detail_type_album": {},
+    "music_detail_type_ep": {},
+    "music_detail_type_single": {},
+    "music_label_album": {},
+    "music_label_singer": {},
+    "music_lastfm_account_desc": {},
+    "music_lastfm_account_title": {},
+    "music_lastfm_apply_link": {},
+    "music_lastfm_apply_prefix": {},
+    "music_lastfm_bind": {},
+    "music_lastfm_bind_failed": {},
+    "music_lastfm_binding": {},
+    "music_lastfm_cache_cleared": {},
+    "music_lastfm_cache_hint": {},
+    "music_lastfm_callback_auto": {},
+    "music_lastfm_callback_title": {},
+    "music_lastfm_clear_cache": {},
+    "music_lastfm_clear_credentials": {},
+    "music_lastfm_cleared": {},
+    "music_lastfm_complete_failed": {},
+    "music_lastfm_complete_hint": {},
+    "music_lastfm_complete_link": {},
+    "music_lastfm_complete_no_token": {},
+    "music_lastfm_copied": {},
+    "music_lastfm_copy": {},
+    "music_lastfm_desc": {},
+    "music_lastfm_input_required": {},
+    "music_lastfm_key_label": {},
+    "music_lastfm_key_masked": {
+      "key": {}
+    },
+    "music_lastfm_key_placeholder": {},
+    "music_lastfm_link_copied": {},
+    "music_lastfm_linked_as": {
+      "name": {}
+    },
+    "music_lastfm_not_configured": {},
+    "music_lastfm_not_linked": {},
+    "music_lastfm_refresh": {},
+    "music_lastfm_save": {},
+    "music_lastfm_saved": {},
+    "music_lastfm_secret_configured": {},
+    "music_lastfm_secret_label": {},
+    "music_lastfm_secret_placeholder": {},
+    "music_lastfm_test": {},
+    "music_lastfm_test_failed": {},
+    "music_lastfm_test_ok": {},
+    "music_lastfm_testing": {},
+    "music_lastfm_title": {},
+    "music_lastfm_unlink": {},
+    "music_lastfm_unlinked": {},
+    "music_list_filter_albums": {},
+    "music_list_filter_artists": {},
+    "music_list_filter_genres": {},
+    "music_list_load_more": {},
+    "music_list_next_page": {},
+    "music_list_no_more": {},
+    "music_list_page_of": {
+      "page": {},
+      "total": {}
+    },
+    "music_list_prev_page": {},
+    "music_list_search_hint": {},
+    "music_menu_library_albums": {},
+    "music_menu_library_artists": {},
+    "music_menu_library_history": {},
+    "music_menu_library_playlists": {},
+    "music_next_track": {},
+    "music_no_lyric": {},
+    "music_no_more": {},
+    "music_playlist_load_more": {},
+    "music_playlist_no_more": {},
+    "music_playlist_search_hint": {},
+    "music_playlist_select": {},
+    "music_prev_track": {},
+    "music_search_lyric": {},
+    "music_show_type_alert": {},
+    "music_source_add_card": {},
+    "music_source_delete_confirm": {
+      "path": {}
+    },
+    "music_source_help_add_source": {},
+    "music_source_help_scan_interval": {},
+    "music_source_help_scan_when_change": {},
+    "music_source_help_scan_when_start": {},
+    "music_source_scan_all": {},
+    "music_source_scan_interval": {},
+    "music_source_scan_interval_hours": {},
+    "music_source_scan_now": {},
+    "music_source_scan_when_change": {},
+    "music_source_scan_when_start": {},
+    "music_source_show_type": {},
+    "music_source_show_type_switch_confirm": {},
+    "name": {},
     "nav.collapse": {},
     "nav.expand": {},
     "nav.favorites": {},
@@ -1178,6 +1468,19 @@
     "nav.home": {},
     "nav.logout": {},
     "nav.more": {},
+    "need_confirm": {},
+    "no_data": {},
+    "no_more": {},
+    "no_path": {},
+    "ok": {},
+    "open": {},
+    "open_settings": {},
+    "operation_failed": {},
+    "operation_success": {},
+    "path": {},
+    "pause": {},
+    "permission_notification_content": {},
+    "permission_notification_title": {},
     "photo.about.build": {
       "code": {}
     },
@@ -1285,6 +1588,7 @@
     "photo.ai.taskProgress": {},
     "photo.ai.threads": {},
     "photo.ai.threadsHint": {},
+    "photo.album.activity": {},
     "photo.album.addActivity": {},
     "photo.album.addDate": {},
     "photo.album.addFace": {},
@@ -1293,7 +1597,6 @@
     "photo.album.added": {
       "n": {}
     },
-    "photo.album.activity": {},
     "photo.album.autoCover": {},
     "photo.album.cover": {},
     "photo.album.coverBadge": {},
@@ -1317,16 +1620,16 @@
     "photo.album.moveDown": {},
     "photo.album.moveUp": {},
     "photo.album.name": {},
+    "photo.album.noActivity": {},
     "photo.album.noFace": {},
     "photo.album.noNamedFace": {},
-    "photo.album.noActivity": {},
     "photo.album.noScene": {},
     "photo.album.photoCount": {
       "n": {}
     },
+    "photo.album.pickActivity": {},
     "photo.album.pickDate": {},
     "photo.album.pickFace": {},
-    "photo.album.pickActivity": {},
     "photo.album.pickScene": {},
     "photo.album.removePhoto": {},
     "photo.album.rules": {},
@@ -1381,6 +1684,7 @@
     "photo.backup.checking": {
       "count": {}
     },
+    "photo.backup.counting": {},
     "photo.backup.dirByAlbum": {},
     "photo.backup.dirByMonth": {},
     "photo.backup.dirByYear": {},
@@ -1446,7 +1750,6 @@
     "photo.backup.pickSource": {},
     "photo.backup.pickSourceHint": {},
     "photo.backup.pickTitle": {},
-    "photo.backup.counting": {},
     "photo.backup.progressCount": {
       "done": {},
       "total": {}
@@ -1589,12 +1892,6 @@
     "photo.duplicate.title": {},
     "photo.duplicate.topWasted": {},
     "photo.duplicate.wasted": {},
-    "photo.face.candidateMeta": {
-      "sim": {},
-      "evidence": {},
-      "a": {},
-      "b": {}
-    },
     "photo.face.batchAll": {},
     "photo.face.batchDelete": {},
     "photo.face.batchDeleteConfirm": {
@@ -1609,25 +1906,21 @@
     "photo.face.batchNone": {},
     "photo.face.batchNoneSelected": {},
     "photo.face.batchSelect": {},
-    "photo.face.clusterSelected": { "count": {} },
-    "photo.face.hideSelected": {},
-    "photo.face.hide": {},
-    "photo.face.mergedMany": { "count": {}, "name": {}, "faces": {} },
-    "photo.face.unhideSelected": {},
-    "photo.face.hiddenDone": { "count": {} },
-    "photo.face.unhiddenDone": { "count": {} },
-    "photo.face.showHidden": {},
-    "photo.face.hideHidden": {},
-    "photo.face.dissolveSelected": {},
-    "photo.face.dissolveSelectedBody": { "count": {} },
-    "photo.face.dissolvedMany": { "count": {} },
-    "photo.face.selectPhotos": {},
     "photo.face.batchSelected": {
       "count": {}
+    },
+    "photo.face.candidateMeta": {
+      "sim": {},
+      "evidence": {},
+      "a": {},
+      "b": {}
     },
     "photo.face.candidates": {},
     "photo.face.candidatesTitle": {},
     "photo.face.clusterCount": {
+      "count": {}
+    },
+    "photo.face.clusterSelected": {
       "count": {}
     },
     "photo.face.coverSet": {},
@@ -1635,7 +1928,20 @@
     "photo.face.dissolveBody": {
       "count": {}
     },
+    "photo.face.dissolveSelected": {},
+    "photo.face.dissolveSelectedBody": {
+      "count": {}
+    },
     "photo.face.dissolved": {},
+    "photo.face.dissolvedMany": {
+      "count": {}
+    },
+    "photo.face.hiddenDone": {
+      "count": {}
+    },
+    "photo.face.hide": {},
+    "photo.face.hideHidden": {},
+    "photo.face.hideSelected": {},
     "photo.face.manage": {},
     "photo.face.manageTitle": {
       "name": {}
@@ -1647,6 +1953,11 @@
       "restored": {},
       "faces": {}
     },
+    "photo.face.mergedMany": {
+      "count": {},
+      "name": {},
+      "faces": {}
+    },
     "photo.face.moveOut": {},
     "photo.face.moveTo": {},
     "photo.face.moveToCluster": {},
@@ -1656,7 +1967,13 @@
     "photo.face.noOtherCluster": {},
     "photo.face.removeFromCluster": {},
     "photo.face.removeFromClusterConfirm": {},
+    "photo.face.selectPhotos": {},
     "photo.face.setCover": {},
+    "photo.face.showHidden": {},
+    "photo.face.unhiddenDone": {
+      "count": {}
+    },
+    "photo.face.unhideSelected": {},
     "photo.faceCluster.unnamed": {
       "id": {}
     },
@@ -1754,6 +2071,89 @@
     "photo.groupWasted": {
       "count": {},
       "bytes": {}
+    },
+    "photo.growth.asc": {},
+    "photo.growth.auto": {},
+    "photo.growth.desc": {},
+    "photo.growth.granularity": {},
+    "photo.growth.hintNoScenePortrait": {},
+    "photo.growth.milestoneFirstPlace": {},
+    "photo.growth.milestoneFirstScene": {},
+    "photo.growth.month": {},
+    "photo.growth.namedHint": {},
+    "photo.growth.noCandidates": {},
+    "photo.growth.noPerson": {},
+    "photo.growth.noPersonHint": {},
+    "photo.growth.noStages": {},
+    "photo.growth.noStagesHint": {},
+    "photo.growth.personMore": {},
+    "photo.growth.personPicker": {},
+    "photo.growth.personPickerHint": {},
+    "photo.growth.photoCount": {
+      "count": {}
+    },
+    "photo.growth.pinned": {},
+    "photo.growth.poem1": {
+      "month": {},
+      "place": {},
+      "year": {}
+    },
+    "photo.growth.poem2": {
+      "month": {},
+      "place": {}
+    },
+    "photo.growth.poem3": {
+      "month": {},
+      "place": {}
+    },
+    "photo.growth.poem4": {
+      "month": {},
+      "place": {},
+      "year": {}
+    },
+    "photo.growth.poem5": {
+      "place": {}
+    },
+    "photo.growth.poem6": {
+      "month": {},
+      "place": {}
+    },
+    "photo.growth.quarter": {},
+    "photo.growth.rebuild": {},
+    "photo.growth.rebuilt": {
+      "stages": {}
+    },
+    "photo.growth.recordYear": {
+      "n": {}
+    },
+    "photo.growth.repin": {},
+    "photo.growth.repinDone": {},
+    "photo.growth.repinTitle": {},
+    "photo.growth.somewhere": {},
+    "photo.growth.spanHalfYear": {},
+    "photo.growth.spanMonth": {},
+    "photo.growth.spanQuarter": {},
+    "photo.growth.spanYear": {},
+    "photo.growth.stageIndex": {
+      "seq": {}
+    },
+    "photo.growth.stagePhotos": {
+      "count": {}
+    },
+    "photo.growth.subtitle": {},
+    "photo.growth.summary": {
+      "cities": {},
+      "first": {},
+      "last": {},
+      "stages": {}
+    },
+    "photo.growth.title": {},
+    "photo.growth.unknownPlace": {},
+    "photo.growth.unnamed": {},
+    "photo.growth.year": {},
+    "photo.growth.yearStats": {
+      "photos": {},
+      "stages": {}
     },
     "photo.home.allPeople": {},
     "photo.home.cities": {},
@@ -1923,6 +2323,15 @@
     "photo.memory.chapters": {},
     "photo.memory.chaptersHint": {},
     "photo.memory.confirm": {},
+    "photo.memory.confirmAll": {
+      "count": {}
+    },
+    "photo.memory.confirmAllBody": {
+      "count": {}
+    },
+    "photo.memory.confirmAllDone": {
+      "count": {}
+    },
     "photo.memory.empty": {},
     "photo.memory.emptyHint": {},
     "photo.memory.hint": {},
@@ -2006,91 +2415,8 @@
     "photo.nav.favorites": {},
     "photo.nav.files": {},
     "photo.nav.gps": {},
-    "photo.nav.home": {},
-    "photo.growth.asc": {},
-    "photo.growth.auto": {},
-    "photo.growth.desc": {},
-    "photo.growth.granularity": {},
-    "photo.growth.hintNoScenePortrait": {},
-    "photo.growth.milestoneFirstPlace": {},
-    "photo.growth.milestoneFirstScene": {},
-    "photo.growth.month": {},
-    "photo.growth.namedHint": {},
-    "photo.growth.noCandidates": {},
-    "photo.growth.noPerson": {},
-    "photo.growth.noPersonHint": {},
-    "photo.growth.noStages": {},
-    "photo.growth.noStagesHint": {},
-    "photo.growth.personMore": {},
-    "photo.growth.personPicker": {},
-    "photo.growth.personPickerHint": {},
-    "photo.growth.photoCount": {
-      "count": {}
-    },
-    "photo.growth.pinned": {},
-    "photo.growth.poem1": {
-      "month": {},
-      "place": {},
-      "year": {}
-    },
-    "photo.growth.poem2": {
-      "month": {},
-      "place": {}
-    },
-    "photo.growth.poem3": {
-      "month": {},
-      "place": {}
-    },
-    "photo.growth.poem4": {
-      "month": {},
-      "place": {},
-      "year": {}
-    },
-    "photo.growth.poem5": {
-      "place": {}
-    },
-    "photo.growth.poem6": {
-      "month": {},
-      "place": {}
-    },
-    "photo.growth.recordYear": {
-      "n": {}
-    },
-    "photo.growth.yearStats": {
-      "photos": {},
-      "stages": {}
-    },
-    "photo.growth.somewhere": {},
-    "photo.growth.quarter": {},
-    "photo.growth.rebuild": {},
-    "photo.growth.rebuilt": {
-      "stages": {}
-    },
-    "photo.growth.repin": {},
-    "photo.growth.repinDone": {},
-    "photo.growth.repinTitle": {},
-    "photo.growth.spanHalfYear": {},
-    "photo.growth.spanMonth": {},
-    "photo.growth.spanQuarter": {},
-    "photo.growth.spanYear": {},
-    "photo.growth.stageIndex": {
-      "seq": {}
-    },
-    "photo.growth.stagePhotos": {
-      "count": {}
-    },
-    "photo.growth.subtitle": {},
-    "photo.growth.summary": {
-      "cities": {},
-      "first": {},
-      "last": {},
-      "stages": {}
-    },
-    "photo.growth.title": {},
-    "photo.growth.unnamed": {},
-    "photo.growth.unknownPlace": {},
-    "photo.growth.year": {},
     "photo.nav.growth": {},
+    "photo.nav.home": {},
     "photo.nav.journey": {},
     "photo.nav.memory": {},
     "photo.nav.models": {},
@@ -2268,22 +2594,22 @@
     },
     "photo.timeContrast.fallbackSimilar": {},
     "photo.timeContrast.fallbackTime": {},
-    "photo.timeContrast.moreFaces": {
-      "count": {}
-    },
-    "photo.timeContrast.noFace": {},
-    "photo.timeContrast.noPair": {},
     "photo.timeContrast.gap": {
       "count": {}
     },
     "photo.timeContrast.hint": {},
     "photo.timeContrast.latest": {},
+    "photo.timeContrast.moreFaces": {
+      "count": {}
+    },
+    "photo.timeContrast.noFace": {},
+    "photo.timeContrast.noPair": {},
     "photo.timeContrast.open": {},
     "photo.timeContrast.pickDate": {},
+    "photo.timeContrast.samePerson": {},
     "photo.timeContrast.span": {
       "count": {}
     },
-    "photo.timeContrast.samePerson": {},
     "photo.timeContrast.target": {},
     "photo.timeContrast.title": {},
     "photo.timeContrast.unknownTarget": {},
@@ -2352,10 +2678,14 @@
     },
     "photo.yearView.title": {},
     "photo.yearView.wholeYear": {},
+    "photo_source_relocate": {},
+    "photo_source_relocate_confirm": {},
+    "play": {},
+    "player.active": {},
     "player.audioCodec": {},
     "player.audioDownmix": {},
+    "player.audioFallback": {},
     "player.audioNormalize": {},
-    "player.toneMapRequiresTranscode": {},
     "player.audioTrack": {},
     "player.back": {},
     "player.bitrate": {},
@@ -2368,9 +2698,6 @@
       "want": {}
     },
     "player.codecHintDirect": {},
-    "player.webTranscode": {
-      "actual": {}
-    },
     "player.codecToTranscode": {
       "preset": {},
       "codec": {}
@@ -2379,26 +2706,18 @@
       "source": {},
       "actual": {}
     },
-    "player.audioFallback": {},
-    "player.directFailed": {
-      "actual": {}
-    },
-    "player.tunnelOffRetry": {},
-    "player.dvDirect": {},
-    "player.hdrDirect": {},
-    "player.active": {},
-    "player.inactiveTranscode": {},
-    "player.inactiveNativeOff": {},
-    "player.inactiveToneMap": {},
-    "player.renderer": {},
     "player.compatOn": {},
-    "player.dolbyVision": {},
-    "player.embeddedSubtitle": {
-      "n": {}
-    },
     "player.deleteCurrent": {},
     "player.deleteDontAsk": {},
     "player.deleteDontAskHint": {},
+    "player.directFailed": {
+      "actual": {}
+    },
+    "player.dolbyVision": {},
+    "player.dvDirect": {},
+    "player.embeddedSubtitle": {
+      "n": {}
+    },
     "player.fit": {},
     "player.fitContain": {},
     "player.fitCover": {},
@@ -2406,8 +2725,12 @@
     "player.fullscreen": {},
     "player.fullscreenExit": {},
     "player.hdr": {},
+    "player.hdrDirect": {},
     "player.help": {},
     "player.helpContent": {},
+    "player.inactiveNativeOff": {},
+    "player.inactiveToneMap": {},
+    "player.inactiveTranscode": {},
     "player.info": {},
     "player.lock": {},
     "player.loop": {},
@@ -2423,12 +2746,12 @@
     "player.off": {},
     "player.on": {},
     "player.original": {},
+    "player.originalAlsoUnsupported": {},
+    "player.originalPlaybackFailed": {},
     "player.outputCodec": {},
     "player.pause": {},
     "player.play": {},
     "player.playFailed": {},
-    "player.originalAlsoUnsupported": {},
-    "player.originalPlaybackFailed": {},
     "player.playbackSource": {},
     "player.playlist": {},
     "player.preparing": {},
@@ -2457,6 +2780,7 @@
     "player.reason.hevc": {},
     "player.reason.hlg": {},
     "player.reason.truehd": {},
+    "player.renderer": {},
     "player.resolution": {},
     "player.retry": {},
     "player.retryWithH264": {},
@@ -2470,10 +2794,11 @@
     "player.seekForward": {
       "n": {}
     },
+    "player.seekNotReady": {},
     "player.settings": {},
-    "player.sourceDirect": {},
-    "player.sourceAudioProcessed": {},
     "player.sourceAudioOriginal": {},
+    "player.sourceAudioProcessed": {},
+    "player.sourceDirect": {},
     "player.sourceTranscode": {},
     "player.speed": {},
     "player.speedBoost": {},
@@ -2497,39 +2822,59 @@
       "error": {}
     },
     "player.switching": {},
+    "player.toneMap": {},
+    "player.toneMapRequiresTranscode": {},
     "player.transcodeDone": {},
     "player.transcodePending": {},
     "player.transcodeState": {},
     "player.transcoding": {},
-    "player.toneMap": {},
+    "player.tryOriginal": {},
+    "player.tunnelOffRetry": {},
     "player.tv.close": {},
-    "player.tvDirectOriginal": {},
+    "player.tv.forward30": {},
     "player.tv.hdrCapability": {},
     "player.tv.hdrNone": {},
     "player.tv.hdrUnknown": {},
-    "player.tv.rewind10": {},
-    "player.tv.forward30": {},
+    "player.tv.hint": {},
     "player.tv.info": {},
     "player.tv.original": {},
-    "player.tv.hint": {},
+    "player.tv.rewind10": {},
     "player.tv.subtitleLarger": {},
     "player.tv.subtitlePos.0": {},
     "player.tv.subtitlePos.1": {},
     "player.tv.subtitlePos.2": {},
     "player.tv.subtitleSmaller": {},
     "player.tv.subtitleTitle": {},
-    "player.tryOriginal": {},
+    "player.tvDirectOriginal": {},
+    "player.unlock": {},
+    "player.videoCodec": {},
+    "player.volume": {},
     "player.waitingTarget": {
       "time": {}
     },
-    "player.unlock": {},
-    "player.seekNotReady": {},
-    "player.videoCodec": {},
-    "player.volume": {},
+    "player.webTranscode": {
+      "actual": {}
+    },
+    "player_playlist": {},
+    "property": {},
+    "put_in_recycle_bin": {},
+    "refresh": {},
+    "remove_from_play_list": {},
+    "rename": {},
+    "reset": {},
+    "retry": {},
+    "search": {},
+    "select": {},
+    "selected": {},
+    "series": {},
+    "server_version_too_low": {},
     "settings.about": {},
     "settings.account": {
       "name": {}
     },
+    "settings.account.roleAdmin": {},
+    "settings.account.roleLimited": {},
+    "settings.account.title": {},
     "settings.appearance": {},
     "settings.autostart": {},
     "settings.autostartHint": {},
@@ -2597,23 +2942,20 @@
     "settings.logsTruncated": {
       "lines": {}
     },
-    "settings.mcp.title": {},
+    "settings.mcp.contentHint": {},
+    "settings.mcp.copied": {},
+    "settings.mcp.copy": {},
+    "settings.mcp.devHint": {},
+    "settings.mcp.genToken": {},
+    "settings.mcp.genTokenHint": {},
     "settings.mcp.subtitle": {},
     "settings.mcp.tabContent": {},
     "settings.mcp.tabDev": {},
-    "settings.mcp.copy": {},
-    "settings.mcp.copied": {},
-    "settings.mcp.genToken": {},
-    "settings.mcp.genTokenHint": {},
-    "settings.mcp.contentHint": {},
-    "settings.mcp.devHint": {},
+    "settings.mcp.title": {},
     "settings.mcp.toolsTitle": {},
     "settings.mediaSection": {},
-    "settings.nav.account": {},
-    "settings.account.title": {},
-    "settings.account.roleAdmin": {},
-    "settings.account.roleLimited": {},
     "settings.nav.about": {},
+    "settings.nav.account": {},
     "settings.nav.appearance": {},
     "settings.nav.logs": {},
     "settings.nav.other": {},
@@ -2680,6 +3022,9 @@
     "settings.sessionOnly": {
       "locale": {}
     },
+    "settings.startInTray": {},
+    "settings.startInTrayHint": {},
+    "settings.startInTrayUnsupported": {},
     "settings.switched": {
       "url": {}
     },
@@ -2704,6 +3049,7 @@
     },
     "settings.welcome": {},
     "settings.welcomeHint": {},
+    "settings_source": {},
     "setup.alreadyDone": {},
     "setup.checkAgain": {},
     "setup.confirm": {},
@@ -2716,6 +3062,8 @@
     "setup.tooShort": {},
     "setup.username": {},
     "setup.usernameRequired": {},
+    "sort": {},
+    "source": {},
     "style.apply": {},
     "style.aurora": {},
     "style.aurora.desc": {},
@@ -2873,6 +3221,8 @@
     "terminal.failed": {
       "error": {}
     },
+    "tip": {},
+    "total_size": {},
     "transfer.added": {
       "count": {}
     },
@@ -2915,13 +3265,66 @@
     "transfer.uploading": {
       "percent": {}
     },
+    "transmission.actionFailed": {},
+    "transmission.actionTimeout": {},
+    "transmission.autoUploadHint": {},
+    "transmission.batchPause": {},
+    "transmission.batchRemove": {},
+    "transmission.batchStart": {},
+    "transmission.builtin": {},
+    "transmission.cancelSelect": {},
+    "transmission.completed": {},
+    "transmission.deleting": {},
+    "transmission.deletingHint": {},
+    "transmission.downloading": {},
+    "transmission.empty": {},
+    "transmission.emptyHint": {},
+    "transmission.errDuplicate": {},
+    "transmission.external": {},
+    "transmission.fullUi": {},
+    "transmission.noDaemon": {},
+    "transmission.openFailed": {},
+    "transmission.paused": {},
+    "transmission.peers": {
+      "connected": {},
+      "known": {}
+    },
+    "transmission.peersOnly": {
+      "connected": {}
+    },
+    "transmission.ratio": {},
+    "transmission.removeConfirm": {},
+    "transmission.removeFiles": {},
+    "transmission.seeding": {},
+    "transmission.selectAll": {},
+    "transmission.selectedCount": {},
+    "transmission.sources": {
+      "count": {}
+    },
+    "transmission.uploading": {},
+    "transmission.uploadingTo": {
+      "count": {}
+    },
+    "transmission.webUiMissing": {},
     "tray.autostart": {},
     "tray.quit": {},
     "tray.show": {},
+    "tray.startInTray": {},
     "tv.exit.hint": {},
     "tv.field.openHint": {},
     "tv.field.systemHint": {},
     "tv.hint.keys": {},
+    "tv.keyboard.backspace": {},
+    "tv.keyboard.cancel": {},
+    "tv.keyboard.clear": {},
+    "tv.keyboard.confirm": {},
+    "tv.keyboard.hint": {},
+    "tv.keyboard.letters": {},
+    "tv.keyboard.numbers": {},
+    "tv.keyboard.shift": {},
+    "tv.keyboard.space": {},
+    "tv.keyboard.symbols": {},
+    "tv.keyboard.system": {},
     "tv.movie.all": {},
     "tv.movie.collections": {},
     "tv.movie.count": {
@@ -2929,7 +3332,6 @@
     },
     "tv.movie.play": {},
     "tv.movie.related": {},
-    "tv.preview.transcodeUnsupported": {},
     "tv.music.addFailed": {
       "error": {}
     },
@@ -2964,13 +3366,49 @@
     "tv.music.tracks": {
       "n": {}
     },
-    "tv.music.unknownArtist": {},
     "tv.music.unfavoriteAllDone": {
       "n": {}
     },
+    "tv.music.unknownArtist": {},
     "tv.music.viewArtist": {},
     "tv.music.year": {
       "year": {}
+    },
+    "tv.placeholder.hint": {},
+    "tv.placeholder.title": {},
+    "tv.player.close": {},
+    "tv.player.hint": {},
+    "tv.preview.transcodeUnsupported": {},
+    "tv.profile.account": {},
+    "tv.profile.defaultCodec": {},
+    "tv.profile.defaultCodecHint": {},
+    "tv.profile.defaultPreset": {},
+    "tv.profile.defaultPresetHint": {},
+    "tv.profile.logout": {},
+    "tv.profile.logoutConfirm": {},
+    "tv.profile.relogin": {},
+    "tv.profile.server": {},
+    "tv.profile.title": {},
+    "tv.profile.version": {},
+    "tv.search.action": {},
+    "tv.search.backspace": {},
+    "tv.search.clear": {},
+    "tv.search.empty": {},
+    "tv.search.failed": {
+      "error": {}
+    },
+    "tv.search.group.album": {},
+    "tv.search.group.artist": {},
+    "tv.search.group.movie": {},
+    "tv.search.group.series": {},
+    "tv.search.group.track": {},
+    "tv.search.group.tv": {},
+    "tv.search.group.video": {},
+    "tv.search.hint": {},
+    "tv.search.history": {},
+    "tv.search.hot": {},
+    "tv.search.noResult": {
+      "q": {}
     },
     "tv.series.all": {},
     "tv.series.count": {
@@ -2986,46 +3424,6 @@
     },
     "tv.series.unwatched": {
       "n": {}
-    },
-    "tv.placeholder.hint": {},
-    "tv.placeholder.title": {},
-    "tv.keyboard.backspace": {},
-    "tv.keyboard.cancel": {},
-    "tv.keyboard.clear": {},
-    "tv.keyboard.confirm": {},
-    "tv.keyboard.hint": {},
-    "tv.keyboard.letters": {},
-    "tv.keyboard.numbers": {},
-    "tv.keyboard.shift": {},
-    "tv.keyboard.space": {},
-    "tv.keyboard.symbols": {},
-    "tv.keyboard.system": {},
-    "tv.profile.account": {},
-    "tv.profile.defaultCodec": {},
-    "tv.profile.defaultCodecHint": {},
-    "tv.profile.defaultPreset": {},
-    "tv.profile.defaultPresetHint": {},
-    "tv.profile.logout": {},
-    "tv.profile.logoutConfirm": {},
-    "tv.profile.relogin": {},
-    "tv.profile.server": {},
-    "tv.profile.title": {},
-    "tv.profile.version": {},
-    "tv.player.close": {},
-    "tv.player.hint": {},
-    "tv.search.action": {},
-    "tv.search.empty": {},
-    "tv.search.failed": {
-      "error": {}
-    },
-    "tv.search.group.album": {},
-    "tv.search.group.artist": {},
-    "tv.search.group.series": {},
-    "tv.search.group.track": {},
-    "tv.search.group.video": {},
-    "tv.search.hint": {},
-    "tv.search.noResult": {
-      "q": {}
     },
     "tv.tab.profile": {},
     "tv.tab.search": {},
@@ -3055,6 +3453,8 @@
     "ui.accounts.h3f790d": {},
     "ui.accounts.ha0a92d": {},
     "ui.accounts.hcaaca9": {},
+    "ui.book.020": {},
+    "ui.book.hd9c32a": {},
     "ui.discover.001": {},
     "ui.discover.002": {},
     "ui.discover.003": {},
@@ -3371,9 +3771,69 @@
     "ui.video.hd179a3": {},
     "ui.video.he348df": {},
     "ui.video.he63140": {},
-    "video.action.copyTitle": {},
+    "unfavorite": {},
+    "update.autoCheck": {},
+    "update.autoCheckHint": {},
+    "update.cancel": {},
+    "update.check": {},
+    "update.checkFailed": {},
+    "update.checking": {},
+    "update.clientAvailable": {
+      "version": {}
+    },
+    "update.clientTitle": {},
+    "update.deltaAutoRestart": {},
+    "update.deltaInstall": {
+      "size": {}
+    },
+    "update.failed": {
+      "error": {}
+    },
+    "update.fullAutoInstall": {},
+    "update.fullInstall": {
+      "size": {}
+    },
+    "update.fullNeedAuth": {},
+    "update.fullReady": {},
+    "update.installing": {},
+    "update.later": {},
+    "update.modeDelta": {
+      "size": {}
+    },
+    "update.modeFull": {},
+    "update.needsReshell": {},
+    "update.noAsset": {},
+    "update.none": {},
+    "update.noneWithVersion": {
+      "version": {}
+    },
+    "update.now": {},
+    "update.preChannel": {},
+    "update.preChannelHint": {},
+    "update.restartHint": {},
+    "update.restartNow": {},
+    "update.restartingServer": {},
+    "update.retry": {},
+    "update.rollback": {},
+    "update.sectionTitle": {},
+    "update.serverAvailable": {
+      "version": {}
+    },
+    "update.serverInstall": {},
+    "update.serverReady": {},
+    "update.serverRestart": {},
+    "update.serverTitle": {},
+    "update.size": {
+      "size": {}
+    },
+    "update.title": {},
+    "update.tvHint": {},
+    "update.verifying": {},
+    "update.versionDir": {
+      "dir": {}
+    },
     "video.action.copyPath": {},
-    "video.action.setActorCover": {},
+    "video.action.copyTitle": {},
     "video.action.deleteSeason": {
       "count": {}
     },
@@ -3391,6 +3851,7 @@
     "video.action.scrape": {},
     "video.action.scrapeCleanup": {},
     "video.action.scrapeForce": {},
+    "video.action.setActorCover": {},
     "video.action.unfavorite": {},
     "video.badge.chinese": {},
     "video.badge.subtitle": {},
@@ -3427,10 +3888,10 @@
     "video.card.unwatched": {},
     "video.card.watched": {},
     "video.client.audioNormalize": {},
+    "video.client.audioNormalizeForceOff": {},
+    "video.client.audioNormalizeForceOn": {},
     "video.client.audioNormalizeHint": {},
     "video.client.audioNormalizeInherit": {},
-    "video.client.audioNormalizeForceOn": {},
-    "video.client.audioNormalizeForceOff": {},
     "video.client.bitrateNow": {
       "rate": {}
     },
@@ -3531,6 +3992,7 @@
       "n": {}
     },
     "video.detail.region": {},
+    "video.detail.releaseDate": {},
     "video.detail.resolution": {},
     "video.detail.resumeEpisodeMinute": {
       "episode": {},
@@ -3539,7 +4001,6 @@
     "video.detail.resumeMinute": {
       "minute": {}
     },
-    "video.detail.releaseDate": {},
     "video.detail.runtime": {},
     "video.detail.score": {},
     "video.detail.source": {},
@@ -3653,16 +4114,27 @@
     "video.home.scrapeAll": {},
     "video.home.sources": {},
     "video.jp.actor": {},
+    "video.jp.actorScopeChanged": {},
+    "video.jp.actorTitle": {},
+    "video.jp.actorWorksTooMany": {},
+    "video.jp.back": {},
+    "video.jp.birthday": {},
+    "video.jp.birthplace": {},
+    "video.jp.blockActor": {},
+    "video.jp.blockedBadge": {},
+    "video.jp.blockedDone": {
+      "name": {}
+    },
+    "video.jp.bust": {},
+    "video.jp.copyActorName": {},
     "video.jp.coverDone": {
       "name": {}
     },
     "video.jp.coverPick": {},
-    "video.jp.actorTitle": {},
-    "video.jp.back": {},
-    "video.jp.birthday": {},
-    "video.jp.birthplace": {},
-    "video.jp.bust": {},
     "video.jp.daily": {},
+    "video.jp.deleteAllWorksCount": {
+      "count": {}
+    },
     "video.jp.deleteNeedFilter": {},
     "video.jp.deleteTooMany": {
       "count": {}
@@ -3675,28 +4147,12 @@
       "name": {},
       "count": {}
     },
-    "video.jp.deleteWorksDone": {
-      "count": {}
-    },
     "video.jp.deleteWorksCount": {
       "count": {}
     },
-    "video.jp.deleteAllWorksCount": { "count": {} },
-    "video.jp.markFilteredWatched": {
+    "video.jp.deleteWorksDone": {
       "count": {}
     },
-    "video.jp.markFilteredWatchedDone": {
-      "count": {}
-    },
-    "video.jp.actorWorksTooMany": {},
-    "video.jp.blockActor": {},
-    "video.jp.unblockActor": {},
-    "video.jp.blockedBadge": {},
-    "video.jp.blockedDone": { "name": {} },
-    "video.jp.unblockedDone": { "name": {} },
-    "video.jp.copyActorName": {},
-    "video.jp.showBlocked": {},
-    "video.jp.actorScopeChanged": {},
     "video.jp.empty": {},
     "video.jp.emptyActors": {},
     "video.jp.fanart": {},
@@ -3709,6 +4165,12 @@
     "video.jp.hips": {},
     "video.jp.inLibrary": {},
     "video.jp.items": {},
+    "video.jp.markFilteredWatched": {
+      "count": {}
+    },
+    "video.jp.markFilteredWatchedDone": {
+      "count": {}
+    },
     "video.jp.monthly": {},
     "video.jp.movie": {},
     "video.jp.noWorks": {},
@@ -3716,6 +4178,7 @@
     "video.jp.poster": {},
     "video.jp.rankTitle": {},
     "video.jp.searchHint": {},
+    "video.jp.showBlocked": {},
     "video.jp.sort": {},
     "video.jp.sortCount": {},
     "video.jp.sortHot": {},
@@ -3723,6 +4186,10 @@
     "video.jp.sortSmart": {},
     "video.jp.sortUnwatched": {},
     "video.jp.source": {},
+    "video.jp.unblockActor": {},
+    "video.jp.unblockedDone": {
+      "name": {}
+    },
     "video.jp.unfavorite": {},
     "video.jp.waist": {},
     "video.jp.weekly": {},
@@ -3797,19 +4264,6 @@
     "video.library.type.movie": {},
     "video.library.type.shortTv": {},
     "video.library.type.tv": {},
-    "video.scrape.bulkCleaned": {
-      "count": {}
-    },
-    "video.scrape.bulkExcluded": {
-      "count": {}
-    },
-    "video.scrape.bulkRunning": {
-      "done": {},
-      "total": {}
-    },
-    "video.series.mainCast": {},
-    "video.series.overview": {},
-    "video.shortPlay.hint": {},
     "video.list.count": {
       "count": {},
       "scraped": {}
@@ -3829,24 +4283,6 @@
     "video.list.posterSize": {},
     "video.list.reset": {},
     "video.list.searchHint": {},
-    "video.search.title": {},
-    "video.search.globalHint": {},
-    "video.search.tip": {},
-    "video.search.empty": {
-      "q": {}
-    },
-    "video.search.failed": {
-      "error": {}
-    },
-    "video.search.sectionMovies": {},
-    "video.search.sectionSeries": {},
-    "video.search.sectionActors": {},
-    "video.search.seriesEpisodes": {
-      "count": {}
-    },
-    "video.search.actorWorks": {
-      "count": {}
-    },
     "video.list.selected": {
       "count": {}
     },
@@ -3918,15 +4354,43 @@
     "video.nav.settingsGroup": {},
     "video.nav.settingsHint": {},
     "video.nav.sourceSettings": {},
-    "video.openFailed": {
-      "error": {}
-    },
+    "video.offline.audio": {},
+    "video.offline.audioDefault": {},
+    "video.offline.bitrate": {},
+    "video.offline.bitrateUnit": {},
+    "video.offline.cancel": {},
     "video.offline.changeRoot": {},
     "video.offline.changeRootBody": {
       "n": {},
       "size": {}
     },
     "video.offline.changeRootTitle": {},
+    "video.offline.clearAll": {},
+    "video.offline.clearDone": {
+      "n": {}
+    },
+    "video.offline.codec": {},
+    "video.offline.deleteBody": {},
+    "video.offline.deleteSelected": {
+      "n": {}
+    },
+    "video.offline.deleteTitle": {},
+    "video.offline.dialogTitle": {},
+    "video.offline.download": {},
+    "video.offline.downloadSettings": {},
+    "video.offline.downloaded": {},
+    "video.offline.downloading": {},
+    "video.offline.empty": {},
+    "video.offline.episodeLabel": {
+      "n": {}
+    },
+    "video.offline.episodes": {
+      "done": {},
+      "total": {}
+    },
+    "video.offline.estimated": {},
+    "video.offline.failed": {},
+    "video.offline.hint": {},
     "video.offline.manage": {},
     "video.offline.migrateDone": {},
     "video.offline.migrateFailed": {
@@ -3936,213 +4400,101 @@
       "done": {},
       "total": {}
     },
+    "video.offline.multiConn": {},
+    "video.offline.multiConnHint": {},
+    "video.offline.original": {},
+    "video.offline.originalHint": {},
     "video.offline.pause": {},
     "video.offline.pausedState": {},
+    "video.offline.preparing": {},
+    "video.offline.quality": {},
+    "video.offline.qualityHigh": {},
+    "video.offline.qualitySaver": {},
+    "video.offline.qualityStandard": {},
     "video.offline.removeTask": {},
+    "video.offline.replaceBody": {
+      "old": {},
+      "new": {}
+    },
+    "video.offline.replaceConfirm": {},
+    "video.offline.replaceTitle": {},
+    "video.offline.resolution": {},
     "video.offline.resume": {},
+    "video.offline.retry": {},
+    "video.offline.selectedSpace": {
+      "n": {},
+      "size": {}
+    },
+    "video.offline.serverCleanup": {},
+    "video.offline.serverCleanupDone": {
+      "count": {},
+      "size": {}
+    },
+    "video.offline.serverCleanupFailed": {
+      "error": {}
+    },
+    "video.offline.serverCleanupHint": {},
+    "video.offline.serverCleanupNone": {},
+    "video.offline.serverCleanupSkipped": {
+      "count": {}
+    },
+    "video.offline.serverCleanupTitle": {},
+    "video.offline.serverKeepAll": {},
+    "video.offline.serverKeepRecent": {},
+    "video.offline.serverOldest": {
+      "days": {}
+    },
+    "video.offline.serverUsage": {
+      "count": {},
+      "size": {}
+    },
+    "video.offline.serverUsageEmpty": {},
+    "video.offline.settingsHint": {},
+    "video.offline.sourceInfo": {},
+    "video.offline.spec": {
+      "height": {},
+      "codec": {},
+      "kbps": {}
+    },
     "video.offline.speedHint": {},
     "video.offline.speedLimit": {},
     "video.offline.speedUnlimited": {},
-    "video.offline.downloadSettings": {},
-    "video.offline.multiConn": {},
-    "video.offline.multiConnHint": {},
+    "video.offline.stageDownloading": {
+      "percent": {}
+    },
+    "video.offline.stageQueued": {},
+    "video.offline.stageReplacing": {},
+    "video.offline.stageTranscoding": {
+      "percent": {}
+    },
+    "video.offline.stageVerifying": {},
+    "video.offline.start": {},
+    "video.offline.storage": {},
+    "video.offline.storageHint": {},
     "video.offline.subtitle": {},
-    "video.offline.subtitleEmbed": {},
-    "video.offline.subtitleExternal": {},
-    "video.offline.subtitleNone": {},
     "video.offline.subtitleCounts": {
       "embedded": {},
       "external": {}
     },
+    "video.offline.subtitleEmbed": {},
+    "video.offline.subtitleExternal": {},
+    "video.offline.subtitleNone": {},
     "video.offline.subtitleNoneFound": {},
     "video.offline.tabActive": {},
     "video.offline.tabDone": {},
     "video.offline.tabFailed": {},
     "video.offline.title": {},
-    "video.offline.hint": {},
-    "video.offline.empty": {},
-    "video.offline.download": {},
-    "video.offline.downloading": {},
-    "video.offline.downloaded": {},
-    "video.offline.preparing": {},
-    "video.offline.stageQueued": {},
-    "video.offline.stageTranscoding": {
-      "percent": {}
-    },
-    "video.offline.stageDownloading": {
-      "percent": {}
-    },
-    "video.offline.stageVerifying": {},
-    "video.offline.stageReplacing": {},
-    "video.offline.serverCleanup": {},
-    "video.offline.serverCleanupTitle": {},
-    "video.offline.serverUsage": {
-      "count": {},
-      "size": {}
-    },
-    "video.offline.serverOldest": {
-      "days": {}
-    },
-    "video.offline.serverUsageEmpty": {},
-    "video.offline.serverCleanupHint": {},
-    "video.offline.serverKeepRecent": {},
-    "video.offline.serverKeepAll": {},
-    "video.offline.serverCleanupDone": {
-      "count": {},
-      "size": {}
-    },
-    "video.offline.serverCleanupNone": {},
-    "video.offline.serverCleanupSkipped": {
-      "count": {}
-    },
-    "video.offline.serverCleanupFailed": {
-      "error": {}
-    },
-    "video.offline.failed": {},
-    "video.offline.retry": {},
-    "video.offline.cancel": {},
-    "video.offline.dialogTitle": {},
-    "video.offline.codec": {},
-    "video.offline.resolution": {},
-    "video.offline.quality": {},
-    "video.offline.qualitySaver": {},
-    "video.offline.qualityStandard": {},
-    "video.offline.qualityHigh": {},
-    "video.offline.bitrate": {},
-    "video.offline.bitrateUnit": {},
-    "video.offline.estimated": {},
-    "video.offline.audio": {},
-    "video.offline.audioDefault": {},
-    "video.offline.sourceInfo": {},
-    "video.offline.start": {},
-    "video.offline.original": {},
-    "video.offline.originalHint": {},
-    "video.offline.episodes": {
-      "done": {},
-      "total": {}
-    },
-    "video.offline.episodeLabel": {
-      "n": {}
-    },
-    "video.offline.replaceTitle": {},
-    "video.offline.replaceBody": {
-      "old": {},
-      "new": {}
-    },
-    "video.offline.replaceConfirm": {},
-    "video.offline.deleteTitle": {},
-    "video.offline.deleteBody": {},
-    "video.offline.deleteSelected": {
-      "n": {}
-    },
-    "video.offline.selectedSpace": {
-      "n": {},
-      "size": {}
-    },
-    "video.offline.spec": {
-      "height": {},
-      "codec": {},
-      "kbps": {}
-    },
     "video.offline.unsupported": {},
-    "video.offline.title": {},
-    "video.offline.hint": {},
-    "video.offline.empty": {},
-    "video.offline.download": {},
-    "video.offline.downloading": {},
-    "video.offline.downloaded": {},
-    "video.offline.preparing": {},
-    "video.offline.stageQueued": {},
-    "video.offline.stageTranscoding": {
-      "percent": {}
-    },
-    "video.offline.stageDownloading": {
-      "percent": {}
-    },
-    "video.offline.stageVerifying": {},
-    "video.offline.stageReplacing": {},
-    "video.offline.serverCleanup": {},
-    "video.offline.serverCleanupTitle": {},
-    "video.offline.serverUsage": {
-      "count": {},
-      "size": {}
-    },
-    "video.offline.serverOldest": {
-      "days": {}
-    },
-    "video.offline.serverUsageEmpty": {},
-    "video.offline.serverCleanupHint": {},
-    "video.offline.serverKeepRecent": {},
-    "video.offline.serverKeepAll": {},
-    "video.offline.serverCleanupDone": {
-      "count": {},
-      "size": {}
-    },
-    "video.offline.serverCleanupNone": {},
-    "video.offline.serverCleanupFailed": {
-      "error": {}
-    },
-    "video.offline.failed": {},
-    "video.offline.retry": {},
-    "video.offline.cancel": {},
-    "video.offline.dialogTitle": {},
-    "video.offline.codec": {},
-    "video.offline.resolution": {},
-    "video.offline.quality": {},
-    "video.offline.qualitySaver": {},
-    "video.offline.qualityStandard": {},
-    "video.offline.qualityHigh": {},
-    "video.offline.bitrate": {},
-    "video.offline.bitrateUnit": {},
-    "video.offline.estimated": {},
-    "video.offline.audio": {},
-    "video.offline.audioDefault": {},
-    "video.offline.sourceInfo": {},
-    "video.offline.start": {},
-    "video.offline.original": {},
-    "video.offline.originalHint": {},
-    "video.offline.episodes": {
-      "done": {},
-      "total": {}
-    },
-    "video.offline.episodeLabel": {
-      "n": {}
-    },
-    "video.offline.replaceTitle": {},
-    "video.offline.replaceBody": {
-      "old": {},
-      "new": {}
-    },
-    "video.offline.replaceConfirm": {},
-    "video.offline.deleteTitle": {},
-    "video.offline.deleteBody": {},
-    "video.offline.deleteSelected": {
-      "n": {}
-    },
-    "video.offline.selectedSpace": {
-      "n": {},
-      "size": {}
-    },
-    "video.offline.spec": {
-      "height": {},
-      "codec": {},
-      "kbps": {}
-    },
-    "video.offline.unsupported": {},
-    "video.offline.storage": {},
-    "video.offline.storageHint": {},
     "video.offline.usage": {
       "size": {},
       "n": {}
     },
-    "video.offline.clearAll": {},
-    "video.offline.clearDone": {
-      "n": {}
-    },
-    "video.offline.settingsHint": {},
     "video.offline.waitingWifi": {},
     "video.offline.wifiOnly": {},
     "video.offline.wifiOnlyHint": {},
+    "video.openFailed": {
+      "error": {}
+    },
     "video.playUrlFailed": {
       "error": {}
     },
@@ -4167,10 +4519,16 @@
       "notfound": {},
       "unavailable": {}
     },
-    "video.scrape.failedTitle": {
+    "video.scrape.bulkCleaned": {
       "count": {}
     },
-    "video.scrape.failedHint": {},
+    "video.scrape.bulkExcluded": {
+      "count": {}
+    },
+    "video.scrape.bulkRunning": {
+      "done": {},
+      "total": {}
+    },
     "video.scrape.cleaned": {},
     "video.scrape.configured": {},
     "video.scrape.done": {
@@ -4178,6 +4536,10 @@
       "source": {}
     },
     "video.scrape.excluded": {},
+    "video.scrape.failedHint": {},
+    "video.scrape.failedTitle": {
+      "count": {}
+    },
     "video.scrape.group": {},
     "video.scrape.key": {},
     "video.scrape.keyHint": {},
@@ -4194,6 +4556,24 @@
     "video.scrape.toSettings": {},
     "video.scrape.writeSidecar": {},
     "video.scrape.writeSidecarHint": {},
+    "video.search.actorWorks": {
+      "count": {}
+    },
+    "video.search.empty": {
+      "q": {}
+    },
+    "video.search.failed": {
+      "error": {}
+    },
+    "video.search.globalHint": {},
+    "video.search.sectionActors": {},
+    "video.search.sectionMovies": {},
+    "video.search.sectionSeries": {},
+    "video.search.seriesEpisodes": {
+      "count": {}
+    },
+    "video.search.tip": {},
+    "video.search.title": {},
     "video.season.missing": {
       "list": {}
     },
@@ -4216,6 +4596,8 @@
       "n": {}
     },
     "video.series.episodeList": {},
+    "video.series.mainCast": {},
+    "video.series.overview": {},
     "video.series.play": {},
     "video.series.resume": {},
     "video.series.season": {
@@ -4235,6 +4617,7 @@
     "video.seriesLoadFailed": {
       "error": {}
     },
+    "video.shortPlay.hint": {},
     "video.smart.4k": {},
     "video.smart.atmos": {},
     "video.smart.continue": {},
@@ -4310,10 +4693,10 @@
     "video.sub.javUserHint": {},
     "video.sub.langAuto": {},
     "video.sub.notConfigured": {},
-    "video.sub.openSub": {},
-    "video.sub.openSubHint": {},
     "video.sub.openSite": {},
     "video.sub.openSiteFailed": {},
+    "video.sub.openSub": {},
+    "video.sub.openSubHint": {},
     "video.sub.preExtract": {},
     "video.sub.preExtractHint": {},
     "video.sub.sources": {},
@@ -4336,6 +4719,7 @@
     "video.task.kind.scan": {},
     "video.task.kind.scrape": {},
     "video.task.kind.subtitle": {},
+    "video.task.kind.trickplay": {},
     "video.task.none": {},
     "video.task.state.canceled": {},
     "video.task.state.done": {},
@@ -4367,61 +4751,22 @@
       "status": {},
       "error": {}
     },
+    "video.trickplay.cacheDir": {},
+    "video.trickplay.cacheDirHint": {},
+    "video.trickplay.changeDir": {},
+    "video.trickplay.hint": {},
+    "video.trickplay.migrateFailed": {
+      "error": {}
+    },
+    "video.trickplay.migrated": {},
+    "video.trickplay.migrating": {},
+    "video.trickplay.pickTitle": {},
+    "video.trickplay.title": {},
     "video.watch.marked": {
       "count": {}
     },
     "video.watch.unmarked": {
       "count": {}
-    },
-    "settings.startInTray": {},
-    "settings.startInTrayHint": {},
-    "settings.startInTrayUnsupported": {},
-    "tray.startInTray": {},
-    "update.title": {},
-    "update.now": {},
-    "update.later": {},
-    "update.retry": {},
-    "update.cancel": {},
-    "update.check": {},
-    "update.checking": {},
-    "update.none": {},
-    "update.noneWithVersion": {"version": {}},
-    "update.size": {"size": {}},
-    "update.verifying": {},
-    "update.installing": {},
-    "update.failed": {"error": {}},
-    "update.restartHint": {},
-    "update.sectionTitle": {},
-    "update.clientTitle": {},
-    "update.clientAvailable": {"version": {}},
-    "update.serverTitle": {},
-    "update.serverAvailable": {"version": {}},
-    "update.serverInstall": {},
-    "update.serverRestart": {},
-    "update.restartNow": {},
-    "update.serverReady": {},
-    "update.restartingServer": {},
-    "update.modeDelta": {"size": {}},
-    "update.modeFull": {},
-    "update.fullNeedAuth": {},
-    "update.deltaInstall": {
-      "size": {}
-    },
-    "update.fullInstall": {
-      "size": {}
-    },
-    "update.deltaAutoRestart": {},
-    "update.fullAutoInstall": {},
-    "update.needsReshell": {},
-    "update.rollback": {},
-    "update.autoCheck": {},
-    "update.autoCheckHint": {},
-    "update.preChannel": {},
-    "update.preChannelHint": {},
-    "update.versionDir": {"dir": {}},
-    "update.tvHint": {},
-    "update.fullReady": {},
-    "update.checkFailed": {},
-    "update.noAsset": {}
+    }
   }
 }

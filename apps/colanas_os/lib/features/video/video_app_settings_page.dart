@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/display_labels.dart';
 import '../../core/session.dart';
 import '../../shell/app_widgets.dart';
+import '../photo/folder_picker.dart';
 
 /// 影视设置（**服务端级**，所有客户端共享）。
 ///
@@ -56,6 +57,12 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
   final _tempDirCtrl = TextEditingController();
   String _hwaccel = 'auto';
   String _effectiveTempDir = '';
+  /// 进度条缩略图预览（服务端级，默认关闭）
+  bool _trickplayEnabled = false;
+  /// 缓存父目录（空 = 服务端 dataDir）；实际缓存根由服务端返回
+  String _trickplayCacheDir = '';
+  String _trickplayEffectiveDir = '';
+  bool _relocating = false;
   bool _writeSidecar = true;
   bool _configured = false;
   bool _saving = false;
@@ -107,6 +114,7 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
         _writeSidecar = tmdb.writeSidecar;
         final sub = (st['subtitle'] as Map?) ?? const {};
         final trans = (st['transcode'] as Map?) ?? const {};
+        final trick = (st['trickplay'] as Map?) ?? const {};
         _preExtract = sub['preExtract'] == true;
         _defaultLang = '${sub['defaultLang'] ?? 'zh-CN'}';
         _javUserCtrl.text = '${sub['javUser'] ?? ''}';
@@ -123,6 +131,9 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
         _hwaccel = '${trans['hwaccel'] ?? 'auto'}';
         _tempDirCtrl.text = '${trans['tempDir'] ?? ''}';
         _effectiveTempDir = '${trans['effectiveTempDir'] ?? ''}';
+        _trickplayEnabled = trick['enabled'] == true;
+        _trickplayCacheDir = '${trick['cacheDir'] ?? ''}';
+        _trickplayEffectiveDir = '${trick['effectiveDir'] ?? ''}';
         _loading = false;
       });
       await _loadTasks();
@@ -663,11 +674,18 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
     );
   }
 
-  static const List<String> _kKindOrder = ['scan', 'scrape', 'subtitle'];
+  static const List<String> _kKindOrder = [
+    'scan',
+    'scrape',
+    'trickplay',
+    'subtitle',
+  ];
 
   static String _kindOf(String type) {
     if (type.startsWith('video.scan')) return 'scan';
     if (type.startsWith('video.scrape')) return 'scrape';
+    // 进度条缩略图（含缓存目录迁移）：以前落到 other，任务面板永远看不到进度
+    if (type.startsWith('video.trickplay')) return 'trickplay';
     if (type.startsWith('video.subtitle')) return 'subtitle';
     return 'other';
   }
@@ -678,6 +696,8 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
         return tr('video.task.kind.scan');
       case 'scrape':
         return tr('video.task.kind.scrape');
+      case 'trickplay':
+        return tr('video.task.kind.trickplay');
       default:
         return tr('video.task.kind.subtitle');
     }
@@ -1164,6 +1184,59 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
             ),
           ),
         ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        value: _trickplayEnabled,
+        title: Text(tr('video.trickplay.title')),
+        subtitle: Text(
+          tr('video.trickplay.hint'),
+          style: TextStyle(
+            fontSize: NasTokens.fontCaption,
+            color: context.nasTextSecondary,
+          ),
+        ),
+        onChanged: (v) => setState(() => _trickplayEnabled = v),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr('video.trickplay.cacheDir'),
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _trickplayEffectiveDir.isEmpty ? '—' : _trickplayEffectiveDir,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: NasTokens.fontCaption,
+                      color: context.nasTextSecondary,
+                    ),
+                  ),
+                  Text(
+                    tr('video.trickplay.cacheDirHint'),
+                    style: TextStyle(
+                      fontSize: NasTokens.fontCaption,
+                      color: context.nasTextSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: _relocating ? null : _relocateTrickplay,
+              child: Text(tr('video.trickplay.changeDir')),
+            ),
+          ],
+        ),
+      ),
       const SizedBox(height: NasTokens.spaceSm),
       Align(
         alignment: Alignment.centerRight,
@@ -1173,6 +1246,43 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
         ),
       ),
     ];
+  }
+
+  /// 修改缩略图缓存目录：公共目录选择器 → 后台迁移任务 → 进度弹窗（完成后自动关闭）。
+  ///
+  /// 服务端只在迁移**成功**后才写回配置，所以进度条中途失败时旧缓存仍可用。
+  Future<void> _relocateTrickplay() async {
+    if (_relocating) return;
+    final picked = await showFolderPicker(
+      context,
+      initialPath: _trickplayCacheDir.isEmpty ? null : _trickplayCacheDir,
+      title: tr('video.trickplay.pickTitle'),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _relocating = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final res = await ApiSession.instance.client.videoTrickplayRelocate(
+        body: {'to': picked},
+      );
+      final taskId = '${res['taskId'] ?? ''}';
+      if (taskId.isEmpty) throw StateError('taskId missing');
+      if (!mounted) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _TrickplayRelocateDialog(taskId: taskId),
+      );
+      if (!mounted) return;
+      if (ok == true) {
+        NasSnack.showOn(messenger, tr('video.trickplay.migrated'));
+        await _load();
+      }
+    } catch (e) {
+      NasSnack.showOn(messenger, errorMessageOf(e));
+    } finally {
+      if (mounted) setState(() => _relocating = false);
+    }
   }
 
   /// 一次提交三段（TMDB / 字幕 / 转码）：设置页只有一个「保存」，别让用户猜哪个按钮管哪段。
@@ -1208,6 +1318,7 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
             'hwaccel': _hwaccel,
             'tempDir': _tempDirCtrl.text.trim(),
           },
+          'trickplay': {'enabled': _trickplayEnabled},
         },
       );
       NasSnack.showOn(messenger, tr('video.scrape.saved'));
@@ -1273,6 +1384,108 @@ class _TaskAgg {
   /// 面板右侧「已完成/总数」用的条数（来自运行中那条任务）
   final int doneCount;
   final int totalCount;
+}
+
+/// 缓存目录迁移进度：轮询 `GET /tasks/:id`，完成后自动关闭（返回 true）。
+///
+/// 失败时保留弹窗并展示服务端错误（用户需要知道自己选错了什么目录），
+/// 关掉之后旧缓存仍在原处，不影响播放。
+class _TrickplayRelocateDialog extends StatefulWidget {
+  const _TrickplayRelocateDialog({required this.taskId});
+
+  final String taskId;
+
+  @override
+  State<_TrickplayRelocateDialog> createState() =>
+      _TrickplayRelocateDialogState();
+}
+
+class _TrickplayRelocateDialogState extends State<_TrickplayRelocateDialog> {
+  Timer? _timer;
+  double _progress = 0;
+  String? _error;
+  bool _finished = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick();
+    _timer = Timer.periodic(const Duration(milliseconds: 500), (_) => _tick());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _tick() async {
+    if (_finished) return;
+    try {
+      final t = await ApiSession.instance.client.tasksGet(id: widget.taskId);
+      if (!mounted || _finished) return;
+      final state = '${t['state'] ?? ''}';
+      final pct = (t['progress'] as num?)?.toDouble() ?? 0;
+      setState(() => _progress = (pct / 100).clamp(0.0, 1.0).toDouble());
+      if (state == 'done') {
+        _finished = true;
+        _timer?.cancel();
+        Navigator.of(context).pop(true);
+      } else if (state == 'failed' || state == 'canceled') {
+        _finished = true;
+        _timer?.cancel();
+        setState(() {
+          _error = '${t['error'] ?? tr('video.trickplay.migrateFailed', {'error': state})}';
+        });
+      }
+    } catch (e) {
+      if (!mounted || _finished) return;
+      _finished = true;
+      _timer?.cancel();
+      setState(() {
+        _error = tr('video.trickplay.migrateFailed', {'error': '$e'});
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: Text(tr('video.trickplay.migrating')),
+      content: SizedBox(
+        width: 360,
+        child: _error != null
+            ? Text(_error!, style: TextStyle(color: scheme.error))
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LinearProgressIndicator(
+                    value: _progress <= 0 ? null : _progress,
+                  ),
+                  const SizedBox(height: NasTokens.spaceSm),
+                  Text(
+                    '${(_progress * 100).round()}%',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: NasTokens.fontCaption,
+                      color: context.nasTextSecondary,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+      actions: _error == null
+          ? null
+          : [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text(tr('common.close')),
+              ),
+            ],
+    );
+  }
 }
 
 /// TMDB / 字幕语言：`值 → 展示名`。展示名一律用**该语言自己的写法**

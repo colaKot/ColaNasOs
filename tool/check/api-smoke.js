@@ -82,12 +82,39 @@ process.chdir(root);
   const bearer = { authorization: 'Bearer ' + token };
 
   // 3. 有 files:read → 200
+  // 根视图现在是「此电脑」：超级管理员只看到盘符（不再把个人目录内容摊在根上）
   r = await app.inject({ method: 'GET', url: '/api/v1/files/list', headers: bearer });
   const body = r.json();
   check(
     'scope_allow',
-    r.statusCode === 200 && Array.isArray(body.items) && body.items.length === 2,
+    r.statusCode === 200 &&
+      Array.isArray(body.items) &&
+      body.items.length >= 1 &&
+      body.items.every((i) => i.dir === true),
     'status=' + r.statusCode + ' items=' + (body.items || []).length,
+  );
+
+  // 绝对路径仍然能正常列目录（列目录主链路；根视图换形态不影响按路径浏览）。
+  // 用全权 token：路径 ACL 只给 `*` / ownerAdmin 放行任意绝对路径，
+  // 普通 files:read 账号走规则裁剪（这里不测那部分）。
+  const adminDev = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/dev-token',
+    payload: { sub: 'admin', scopes: ['*'] },
+  });
+  const adminBearer = { authorization: 'Bearer ' + (adminDev.json().token || '') };
+  r = await app.inject({
+    method: 'GET',
+    url: '/api/v1/files/list?path=' + encodeURIComponent(filesRoot),
+    headers: adminBearer,
+  });
+  const absBody = r.json();
+  check(
+    'scope_allow_absolute',
+    r.statusCode === 200 &&
+      (absBody.items || []).some((i) => i.name === 'a.txt') &&
+      (absBody.items || []).some((i) => i.name === 'sub' && i.dir === true),
+    'status=' + r.statusCode + ' items=' + (absBody.items || []).length,
   );
 
   // 4. 只有 files:read，访问 tasks:read → 403
@@ -129,6 +156,10 @@ process.chdir(root);
   check('public_health', r.statusCode === 200, 'status=' + r.statusCode);
 
   // 9. 队列：enqueue → claim → recover（模拟崩溃）
+  // claim 只认本进程注册过的类型（旧版实例共用库时不抢新任务），
+  // 所以这里先注册一个 noop 并停掉 worker，避免它自己把任务执行掉。
+  k.queue.register('noop', async () => 0);
+  await k.queue.stop();
   const id = await k.queue.enqueue('noop', { a: 1 });
   const claimed = await k.queue.claim(1);
   const wasRunning =

@@ -181,6 +181,19 @@ export class MediaBridge {
   }
 
   /**
+   * 进度条缩略图雪碧图：`dst` 传**不含扩展名**的基名，
+   * 实际输出 `dst.webp`（无 libwebp 时回退 `.jpg`），格式由 sidecar 决定。
+   */
+  async trickplayTile(
+    src: string,
+    dst: string,
+    opts: { startSec: number; spanSec: number; thumbW: number; cols: number; rows: number },
+  ): Promise<{ dst: string; ext: string; ms: number; cellW: number; cellH: number }> {
+    const sup = await this.ensure();
+    return sup.request('trickplay', { src, dst, ...opts }, 5 * 60_000);
+  }
+
+  /**
    * 转码：`preset` = `audio`（AAC 192k）/ `web720`（H.264 720p）/ `copy`（只转封装）。
    * `options` 为参数化编码（mode/format/vcodec/resolution/bitrate/fps/threads…），
    * 同一 (src,dst,preset,options) 的并发请求由 sidecar 合并，后到者拿 `reused: true`。

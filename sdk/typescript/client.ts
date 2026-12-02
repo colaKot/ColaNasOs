@@ -2402,7 +2402,7 @@ export class ColanasClient {
     return this.request('GET', '/api/v1/video/subtitle', params, 'query');
   }
 
-  /** 手动抓取一条日本片的字幕（avsubtitles 五步链路） */
+  /** 手动抓取一条字幕（有番号走番号站，其余走迅雷 / Assrt / OpenSubtitles） */
   async videoSubtitleFetch(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/video/subtitle/fetch', params, 'body');
   }
@@ -2440,6 +2440,21 @@ export class ColanasClient {
   /** 测试 TMDB 连通性（用当前配置的 Key） */
   async videoTmdbTest(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/video/tmdb/test', params, 'body');
+  }
+
+  /** 进度条缩略图图集索引（未生成时 ready=false） */
+  async videoTrickplayIndex(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/video/trickplay/index', params, 'query');
+  }
+
+  /** 迁移进度条缩略图缓存目录（后台任务，返回 taskId） */
+  async videoTrickplayRelocate(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/video/trickplay/relocate', params, 'body');
+  }
+
+  /** 进度条缩略图雪碧图（按索引切格显示） */
+  async videoTrickplaySprite(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/video/trickplay/sprite', params, 'query');
   }
 
   /** 标记已观看 / 未观看（电视剧可一次展开到全部集） */

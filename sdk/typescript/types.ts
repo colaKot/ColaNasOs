@@ -3841,6 +3841,30 @@ export type VideoErrorResponse = {
   "details"?: Record<string, unknown>;
 };
 
+export type VideoTrickplayIndex = {
+  "ready": boolean;
+  "intervalMs"?: number;
+  "cellW"?: number;
+  "cellH"?: number;
+  "cols"?: number;
+  "rows"?: number;
+  "count"?: number;
+  "sprites"?: number;
+  "ext"?: "webp" | "jpg";
+  "durationMs"?: number;
+};
+
+export type VideoTrickplayQuery = {
+  "id": string;
+  "token"?: string;
+};
+
+export type VideoTrickplaySpriteQuery = {
+  "id": string;
+  "n": number;
+  "token"?: string;
+};
+
 export type VideoListCountQuery = {
   "libraryId"?: string;
   "series"?: string;

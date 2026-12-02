@@ -293,7 +293,7 @@ class _MediaSearchBarState extends State<_MediaSearchBar> {
             _squareIcon(
               context,
               icon: Icons.home_outlined,
-              tooltip: 'nav.home'.tr,
+              tooltip: 'discover_back_home'.tr,
               onTap: AppNavShell.onExitToHome,
             ),
             const SizedBox(width: 8),

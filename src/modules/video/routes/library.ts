@@ -3,6 +3,7 @@ import { Type } from '@sinclair/typebox';
 import { secured } from '../../../../kernel/route';
 import { pathVisible, visibilityOf } from '../../files/visibility';
 import { scanVideoLibrary, type VideoLibraryRow } from '../scan';
+import { removeLibraryTrickplay } from '../trickplay';
 import { libTypeOf, normalizeLibType } from '../media-type';
 import {
   parseUnc,
@@ -625,10 +626,13 @@ export async function registerVideoLibrary(
       // 刚删掉的条目又 insert 回来（这就是「删了库还留一堆孤儿」的来源）。
       await sql`
         update tasks set state = 'canceled', finished_at = ${Date.now()}
-         where type = 'video.scan'
+         where type in ('video.scan', 'video.trickplay')
            and state in ('pending', 'running', 'paused')
            and payload like ${'%' + lib.id + '%'}
       `.execute(k.db);
+
+      // 图集缓存按库分目录，整库删掉时顺手清干净（尽力而为，失败不影响删除）
+      void removeLibraryTrickplay(k, lib.id);
 
       void h.libWatch.refresh();
       return { ok: true };

@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import { Type } from '@sinclair/typebox';
 import fs from 'node:fs';
+import path from 'node:path';
 import { secured } from '../../../../kernel/route';
 import { proxyFetch } from '../../../../kernel/proxy-fetch';
 import { TAG } from '../util';
@@ -21,6 +22,7 @@ import type { KernelApi } from '../../../../kernel/types';
 
 const SUB_CFG = 'video.subtitle';
 const TRANS_CFG = 'video.transcode';
+const TRICK_CFG = 'video.trickplay';
 
 export interface SubtitleConf {
   /** 预提取：入库时先把视频里的内嵌字幕抽出来，避免播放时才现抽 */
@@ -63,6 +65,40 @@ const SUB_DEFAULTS: SubtitleConf = {
 };
 
 const TRANS_DEFAULTS: TranscodeConf = { hwaccel: 'auto', tempDir: '' };
+
+export interface TrickplayConf {
+  /**
+   * 进度条缩略图预览：影视库扫描完成后批量生成 sprite 图集。
+   * 默认关闭 —— 生成要顺序读整片，是否值得由用户自己决定。
+   */
+  enabled: boolean;
+  /**
+   * 缓存**父目录**（空 = dataDir）。实际缓存根固定是 `<cacheDir>/trickplay`：
+   * 用户误选一个已有目录时不会把库目录直接倒进去，而是生成一个自解释的子目录。
+   * 只由迁移任务写回，PUT 不接受它，避免「配置指到空目录、旧缓存变孤儿」。
+   */
+  cacheDir: string;
+}
+
+const TRICK_DEFAULTS: TrickplayConf = { enabled: false, cacheDir: '' };
+
+export function trickplayConf(k: KernelApi): TrickplayConf {
+  const raw = (k.config.get<Partial<TrickplayConf>>(TRICK_CFG) || {}) as Partial<TrickplayConf>;
+  return { ...TRICK_DEFAULTS, ...raw };
+}
+
+/** 缩略图缓存的真实根目录：`<cacheDir>/trickplay`，未配置时回落 dataDir */
+export function trickplayRoot(k: KernelApi): string {
+  const conf = trickplayConf(k);
+  const base = String(conf.cacheDir || '').trim() || k.paths.dataDir;
+  return path.join(base, 'trickplay');
+}
+
+/** 迁移成功后写回缓存父目录（只给迁移任务用，PUT 不暴露 cacheDir） */
+export async function setTrickplayCacheDir(k: KernelApi, dir: string): Promise<void> {
+  const cur = (k.config.get<Partial<TrickplayConf>>(TRICK_CFG) || {}) as Partial<TrickplayConf>;
+  await k.config.set(TRICK_CFG, { ...cur, cacheDir: dir });
+}
 
 export function subtitleConf(k: KernelApi): SubtitleConf {
   const raw = (k.config.get<Partial<SubtitleConf>>(SUB_CFG) || {}) as Partial<SubtitleConf>;
@@ -156,6 +192,10 @@ const TranscodeFields = {
   tempDir: Type.Optional(Type.String({ maxLength: 400, description: '空 = 用默认缓存目录' })),
 };
 
+const TrickplayFields = {
+  enabled: Type.Optional(Type.Boolean({ description: '扫描后批量生成进度条缩略图图集' })),
+};
+
 export async function registerVideoSettings(
   app: FastifyInstance,
   k: KernelApi,
@@ -189,6 +229,11 @@ export async function registerVideoSettings(
               tempDir: Type.String(),
               effectiveTempDir: Type.String({ description: '实际生效目录（配置无效时回落）' }),
             }),
+            trickplay: Type.Object({
+              enabled: Type.Boolean(),
+              cacheDir: Type.String({ description: '缓存父目录；空 = dataDir' }),
+              effectiveDir: Type.String({ description: '实际生效的缓存根（<cacheDir>/trickplay）' }),
+            }),
           }),
         },
       },
@@ -212,6 +257,7 @@ export async function registerVideoSettings(
           dailyHour: s.dailyHour,
         },
         transcode: { ...t, effectiveTempDir: hlsRoot(k) },
+        trickplay: { ...trickplayConf(k), effectiveDir: trickplayRoot(k) },
       };
     },
   );
@@ -226,6 +272,7 @@ export async function registerVideoSettings(
         body: Type.Object({
           subtitle: Type.Optional(Type.Object(SubtitleFields)),
           transcode: Type.Optional(Type.Object(TranscodeFields)),
+          trickplay: Type.Optional(Type.Object(TrickplayFields)),
         }),
         response: { 200: Type.Object({ ok: Type.Boolean() }) },
       },
@@ -234,6 +281,7 @@ export async function registerVideoSettings(
       const body = (req.body || {}) as {
         subtitle?: Partial<SubtitleConf>;
         transcode?: Partial<TranscodeConf>;
+        trickplay?: Partial<TrickplayConf>;
       };
       if (body.subtitle) {
         const cur = (k.config.get<Partial<SubtitleConf>>(SUB_CFG) || {}) as Partial<SubtitleConf>;
@@ -268,6 +316,19 @@ export async function registerVideoSettings(
         }
         if (b.tempDir !== undefined) next.tempDir = String(b.tempDir).trim();
         await k.config.set(TRANS_CFG, next);
+      }
+      if (body.trickplay) {
+        const cur = trickplayConf(k);
+        const next = {
+          ...((k.config.get<Partial<TrickplayConf>>(TRICK_CFG) || {}) as Partial<TrickplayConf>),
+        };
+        const b = body.trickplay;
+        if (b.enabled !== undefined) next.enabled = b.enabled === true;
+        await k.config.set(TRICK_CFG, next);
+        // 打开开关后立刻给全部库排一次生成（已有缓存的条目在任务里直接跳过）
+        if (b.enabled === true && !cur.enabled) {
+          void k.tasks.enqueueIfIdle('video.trickplay', {}, { maxAttempts: 2 }).catch(() => null);
+        }
       }
       return { ok: true };
     },
@@ -495,6 +556,17 @@ export async function registerVideoSettings(
             await k.config.set('video.actor.gfriends.lastRunDay', day);
             void k.tasks
               .enqueueIfIdle('video.actor.gfriendsThumbs', {}, { maxAttempts: 1 })
+              .catch(() => null);
+          }
+          // 每日缩略图补漏：监控漏掉 / 离线盘恢复 / 手工拷贝没触发 watch 的新片，
+          // 每天按开关补一轮。已在缓存的条目任务里直接跳过，重复跑成本是一次 SQL。
+          if (
+            trickplayConf(k).enabled &&
+            k.config.get<string>('video.trickplay.lastRunDay') !== day
+          ) {
+            await k.config.set('video.trickplay.lastRunDay', day);
+            void k.tasks
+              .enqueueIfIdle('video.trickplay', {}, { maxAttempts: 1 })
               .catch(() => null);
           }
         }

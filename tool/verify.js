@@ -131,6 +131,7 @@ const STEPS = [
   { script: 'smoke:video', label: '影视库 / 探测 / 海报', est: 26050 },
   { script: 'smoke:video-series', label: '剧集识别 / 季集列表', est: 4630 },
   { script: 'smoke:video-progress', label: '观看进度（隔离 / 排序）', est: 4420 },
+  { script: 'smoke:video-trickplay', label: '进度条缩略图（开关 / 生成 / 取图 / 清缓存）', est: 60000 },
   { script: 'smoke:subtitles', label: '外挂字幕（发现 / srt·ass·vtt / WebVTT）', est: 4440 },
   { script: 'smoke:music', label: '音乐库 / tags / 封面 / 歌单', est: 5740 },
   { script: 'smoke:music-compat', label: '音乐兼容层（兼容形状 / int id / 偏移分页）', est: 3200 },
@@ -170,7 +171,7 @@ const MODULE_RULES = [
   { dir: 'rss', steps: ['smoke:rss'], domains: ['rss'] },
   { dir: 'sync', steps: ['smoke:sync'], domains: ['sync'] },
   { dir: 'system', steps: ['smoke:system', 'smoke:https', 'smoke:terminal'], domains: ['system'] },
-  { dir: 'video', steps: ['smoke:video-duplicates', 'smoke:video-image', 'smoke:video', 'smoke:video-series', 'smoke:video-progress', 'smoke:subtitles', 'smoke:player'], domains: ['video'] },
+  { dir: 'video', steps: ['smoke:video-duplicates', 'smoke:video-image', 'smoke:video', 'smoke:video-series', 'smoke:video-progress', 'smoke:video-trickplay', 'smoke:subtitles', 'smoke:player'], domains: ['video'] },
   { dir: 'videoPlayer', steps: ['smoke:player'], domains: ['video'] },
   { dir: 'transfer', steps: ['smoke:transfer', 'smoke:upload', 'smoke:download'], domains: [] },
   { dir: 'offline-download', steps: ['smoke:offline', 'smoke:player'], domains: ['video'] },
@@ -369,7 +370,7 @@ function selectSteps(files) {
     if (/^(docs\/|mypic\/)/.test(p)) continue;
     // media sidecar 只影响转码 / 缩略图链路，改它不需要把全网 smoke 跑一遍。
     if (/^sidecars\/media\//.test(p)) {
-      ['smoke:media', 'smoke:thumb', 'smoke:player', 'smoke:video'].forEach((s) => pick.add(s));
+      ['smoke:media', 'smoke:thumb', 'smoke:player', 'smoke:video', 'smoke:video-trickplay'].forEach((s) => pick.add(s));
       domains.add('video');
       continue;
     }

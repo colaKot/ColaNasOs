@@ -793,6 +793,44 @@ export const ErrorResponse = Type.Object(
   { $id: 'VideoErrorResponse' },
 );
 
+/** 进度条缩略图图集索引：`ready=false` 表示未生成 / 开关关闭 / 片源不适用 */
+export const TrickplayIndex = Type.Object(
+  {
+    ready: Type.Boolean({ description: '图集是否已生成，可直接用于拖动预览' }),
+    intervalMs: Type.Optional(Type.Integer({ description: '抽帧间隔（毫秒）' })),
+    cellW: Type.Optional(Type.Integer({ description: '单帧宽（像素）' })),
+    cellH: Type.Optional(Type.Integer({ description: '单帧高（像素）' })),
+    cols: Type.Optional(Type.Integer({ description: '雪碧图每行格数' })),
+    rows: Type.Optional(Type.Integer({ description: '雪碧图每列格数' })),
+    count: Type.Optional(Type.Integer({ description: '有效帧数' })),
+    sprites: Type.Optional(Type.Integer({ description: '雪碧图张数' })),
+    ext: Type.Optional(Type.Union([Type.Literal('webp'), Type.Literal('jpg')])),
+    durationMs: Type.Optional(Type.Integer()),
+  },
+  { $id: 'VideoTrickplayIndex' },
+);
+
+export const TrickplayQuery = Type.Object(
+  {
+    id: Type.String({ minLength: 1 }),
+    token: Type.Optional(
+      Type.String({ description: '短期令牌（<img> 直取图集时放 query）' }),
+    ),
+  },
+  { $id: 'VideoTrickplayQuery' },
+);
+
+export const TrickplaySpriteQuery = Type.Object(
+  {
+    id: Type.String({ minLength: 1 }),
+    n: Type.Integer({ minimum: 0, maximum: 9999, description: '第几张雪碧图' }),
+    token: Type.Optional(
+      Type.String({ description: '短期令牌（<img> 直取图集时放 query）' }),
+    ),
+  },
+  { $id: 'VideoTrickplaySpriteQuery' },
+);
+
 
 /** 批量收藏 / 取消收藏 */
 export const FavoriteBody = Type.Object(
@@ -1490,6 +1528,10 @@ export const VIDEO_SCHEMAS = [
   SubtitleCue,
   SubtitleResponse,
   ErrorResponse,
+  // 进度条缩略图预览（Trickplay）
+  TrickplayIndex,
+  TrickplayQuery,
+  TrickplaySpriteQuery,
   // 列表计数 / 统计（带库过滤）
   ListCountQuery,
   ListCountResponse,

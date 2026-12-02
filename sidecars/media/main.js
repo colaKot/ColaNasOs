@@ -4,6 +4,8 @@
  *
  * 协议：
  *   invoke('thumb', { src, dst, size?, quality? }) -> { dst, ms }
+ *   invoke('trickplay', { src, dst, startSec?, spanSec?, thumbW?, cols?, rows? })
+ *                                                   -> { dst, ext, ms, cellW, cellH }
  *   invoke('transcode', { src, dst, preset? })     -> { dst, ms, reused }
  *   invoke('bench', { src, dir, count?, size?, concurrency? }) -> { count, ms, throughput }
  *   invoke('stats')                                -> 计数器
@@ -108,6 +110,15 @@ function runFfmpeg(args, timeoutMs = 120_000, opts = {}) {
     });
     const hlsKey = opts.hlsKey || null;
     if (hlsKey) activeHls.set(hlsKey, child);
+    // 取消可能恰好落在「attempt 已查过取消标记、ffmpeg 刚 fork 出来还没登记」的缝隙里，
+    // 那时 cancel() 还看不到 this child。这里补一刀，别让被抢占的旧会话继续跑满一整段。
+    if (hlsKey && canceledHls.has(hlsKey)) {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        /* 已退出 */
+      }
+    }
     let err = '';
     let settled = false;
     const finish = (fn, value) => {
@@ -435,6 +446,137 @@ async function thumb(params) {
   );
   stats.thumbs += 1;
   return { dst, ms: Number(process.hrtime.bigint() - started) / 1e6 };
+}
+
+/** 图集生成单独排队且只允许 1 路：它要顺序读整片，跟播放转码抢 IO/CPU 会一起变慢 */
+const trickLimit = createLimiter(1);
+/** libwebp 是否可用（首次调用探测一次；`-encoders` 是异步的，别阻塞心跳） */
+let trickplayWebp = null;
+async function trickplayCanWebp() {
+  if (trickplayWebp != null) return trickplayWebp;
+  try {
+    trickplayWebp = /\blibwebp\b/.test(await encoderListing());
+  } catch {
+    trickplayWebp = false;
+  }
+  return trickplayWebp;
+}
+
+/** 有播放转码在跑时让路（最多等 5 分钟），图集不抢编码器和磁盘 */
+async function waitHlsIdle(maxMs = 5 * 60_000) {
+  const startedAt = Date.now();
+  while (activeHls.size > 0 && Date.now() - startedAt < maxMs) {
+    await new Promise((r) => setTimeout(r, 15_000));
+  }
+}
+
+/** 读图片尺寸（`ffmpeg -i` 的 stderr），用来反算雪碧图单元格大小 */
+async function probeImageSize(file) {
+  const r = await runCapture(['-hide_banner', '-i', file], 10_000);
+  const m = /(\d{3,5})x(\d{3,5})/.exec(String((r && r.stderr) || ''));
+  return m ? { width: Number(m[1]) || 0, height: Number(m[2]) || 0 } : { width: 0, height: 0 };
+}
+
+/**
+ * 进度条缩略图雪碧图（trickplay）：**一次调用只产一张**。
+ *
+ * `dst` 是**不含扩展名**的目标基名，实际输出 `${dst}.webp`（无 libwebp 时 `.jpg`）。
+ * 服务端按 spanSec 循环调用：2 小时片约 7~8 次，单次的内存 / 超时 / 取消都可控，
+ * 也方便上报「已生成到第几段」的进度。抽帧间隔固定 10 秒、10x10 一张，
+ * 与客户端索引（intervalMs / cols / rows / cellW / cellH）一一对应。
+ */
+async function trickplay(params) {
+  const { src, dst } = params || {};
+  if (!src || !dst) throw Object.assign(new Error('src/dst required'), { code: 'E_PARAM' });
+  const startSec = Math.max(0, Number(params.startSec) || 0);
+  const spanSec = Math.max(1, Math.min(Number(params.spanSec) || 1000, 3600));
+  const thumbW = Math.max(64, Math.min(Math.round(Number(params.thumbW) || 160), 480));
+  const cols = Math.max(1, Math.min(Math.round(Number(params.cols) || 10), 16));
+  const rows = Math.max(1, Math.min(Math.round(Number(params.rows) || 10), 16));
+  const quality = Math.max(40, Math.min(Math.round(Number(params.quality) || 75), 95));
+
+  const forced = String(process.env.COLANAS_TRICKPLAY_FORMAT || '').trim().toLowerCase();
+  const ext =
+    forced === 'jpg' || forced === 'jpeg'
+      ? 'jpg'
+      : forced === 'webp'
+        ? 'webp'
+        : (await trickplayCanWebp())
+          ? 'webp'
+          : 'jpg';
+  const out = `${dst}.${ext}`;
+
+  const common = [
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-nostdin',
+    '-y',
+    '-ss',
+    String(startSec),
+    '-t',
+    String(spanSec),
+    '-i',
+    src,
+    '-vf',
+    `fps=1/10,scale=${thumbW}:-2:flags=bilinear,tile=${cols}x${rows}:padding=0:margin=0`,
+    '-frames:v',
+    '1',
+    '-an',
+    '-sn',
+    '-dn',
+    '-threads',
+    '2',
+    '-pix_fmt',
+    'yuv420p',
+  ];
+  const encoderArgs =
+    ext === 'webp'
+      ? ['-c:v', 'libwebp', '-quality', String(quality), '-compression_level', '4']
+      : ['-c:v', 'mjpeg', '-q:v', '5'];
+
+  const started = process.hrtime.bigint();
+  // 硬件解码尝试：`-hwaccel auto` 让 ffmpeg 自己挑 d3d11va / cuda / qsv，
+  // 把「解码整片」的成本挪到 GPU（2026-12-01 提速需求）。部分编码器 / 片源
+  // 不支持硬解或 `-skip_frame`，所以按「快 → 慢」逐级回退到纯 CPU。
+  // `COLANAS_TRICKPLAY_HWACCEL=0` 可强制走 CPU（排查 / CI 用）。
+  const hwPref = String(process.env.COLANAS_TRICKPLAY_HWACCEL || 'auto').trim().toLowerCase();
+  const hwArgs = ['0', 'off', 'none', 'cpu', 'false'].includes(hwPref) ? [] : ['-hwaccel', 'auto'];
+  const variants = [];
+  const addVariant = (args) => {
+    const key = args.join(' ');
+    if (!variants.some((v) => v.join(' ') === key)) variants.push(args);
+  };
+  // 硬解 + 只解 I 帧 → 硬解全解码 → CPU 只解 I 帧 → CPU 全解码
+  addVariant([...hwArgs, '-skip_frame', 'nokey']);
+  addVariant([...hwArgs]);
+  addVariant(['-skip_frame', 'nokey']);
+  addVariant([]);
+
+  await waitHlsIdle();
+  await trickLimit(async () => {
+    fs.mkdirSync(nodePath.dirname(out), { recursive: true });
+    let lastErr = null;
+    for (const extra of variants) {
+      try {
+        await runFfmpeg([...extra, ...common, ...encoderArgs, out], 5 * 60_000);
+        if (fs.existsSync(out) && fs.statSync(out).size > 0) return;
+        lastErr = new Error('empty sprite');
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || Object.assign(new Error('trickplay failed'), { code: 'E_FFMPEG' });
+  });
+
+  const dim = await probeImageSize(out);
+  return {
+    dst: out,
+    ext,
+    ms: Number(process.hrtime.bigint() - started) / 1e6,
+    cellW: dim.width > 0 ? Math.round(dim.width / cols) : thumbW,
+    cellH: dim.height > 0 ? Math.round(dim.height / rows) : Math.round((thumbW * 9) / 16),
+  };
 }
 
 function transcodeArgs(params) {
@@ -1122,9 +1264,15 @@ async function hls(params) {
   ];
 
   fs.mkdirSync(dir, { recursive: true });
-  // 新会话复用同一目录时先把「已取消」标记清掉；同一次 hls() 内部的重试不清，
-  // 否则被抢占的旧会话会在重试里继续跑、和新会话抢 GPU。
-  canceledHls.delete(dir);
+  // 这里**不能**无条件清「已取消」标记：旧会话被抢占时，可能正好处在
+  // 「上一段转完、下一段的任务刚被领走、ffmpeg 还没起来」的窗口里 —— 那时
+  // cancel() 在 activeHls 里找不到 child，只能打标记。要是这里把标记清掉，
+  // 这一路又会被拉起来跑满一整段（3 分钟提前量，AV1 实测 30s+），和新会话
+  // 抢全局 GPU 闸，新会话首片能从 1s 被拖到 20s 以上，表现为「拖一下进度条卡住」。
+  // 目录按会话 id + pN 递增，被取消的会话不会被 dupe 复用，标记留下不会挡合法转码。
+  if (canceledHls.has(dir)) {
+    throw Object.assign(new Error('ffmpeg canceled'), { code: 'E_CANCELED' });
+  }
   const {
     source,
     sourceNeedsTonemap,
@@ -1765,6 +1913,7 @@ async function handle(msg) {
 
   const handlers = {
     thumb,
+    trickplay,
     transcode,
     hls,
     encode,

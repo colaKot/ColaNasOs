@@ -83,6 +83,15 @@ export interface KernelApi {
      * 相册里长视频的首帧常是黑屏，海报图要指定位置。
      */
     thumb(src: string, dst: string, size?: number, atSec?: number): Promise<{ ms: number }>;
+    /**
+     * 进度条缩略图雪碧图：`dst` 不含扩展名，实际格式由 sidecar 决定（webp / jpg）。
+     * 一次只产一张（10x10），服务端按 spanSec 循环调用。
+     */
+    trickplayTile(
+      src: string,
+      dst: string,
+      opts: { startSec: number; spanSec: number; thumbW: number; cols: number; rows: number },
+    ): Promise<{ dst: string; ext: string; ms: number; cellW: number; cellH: number }>;
     /** 转码：`preset` = audio / web720 / copy（缺省 copy）；`options` 为参数化编码 */
     transcode(
       src: string,

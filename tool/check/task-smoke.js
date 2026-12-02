@@ -131,17 +131,15 @@ async function waitFor(fn, timeoutMs = 8000, stepMs = 50) {
   const b = await queue.enqueueIfIdle('test.echo', { dedupe: 1 });
   check('enqueue_dedupe', a.id === b.id && b.reused === true, `${a.reused}/${b.reused}`);
 
-  // 4. 未注册类型 → 直接 failed（不重试）
+  // 4. 未注册类型：本进程不认领（保持 pending），不会被「no handler」判死。
+  // 旧版安装实例与开发实例共用同一个库时，新任务类型必须留给认识它的进程。
   const noHandlerId = await queue.enqueue('test.unknown', {});
-  const noHandler = await waitFor(async () => {
-    const t = await queue.get(noHandlerId);
-    return t && t.state === 'failed' ? t : null;
-  });
-  check('unknown_type_failed', Boolean(noHandler), 'task stayed pending');
+  await new Promise((r) => setTimeout(r, 800));
+  const noHandler = await queue.get(noHandlerId);
   check(
-    'unknown_type_reason',
-    noHandler && String(noHandler.error || '').includes('no handler'),
-    noHandler && noHandler.error,
+    'unknown_type_not_claimed',
+    Boolean(noHandler) && noHandler.state === 'pending',
+    'state=' + (noHandler && noHandler.state),
   );
 
   // 5. 取消 pending：先停 worker，入队后经 HTTP 取消

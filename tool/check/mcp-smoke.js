@@ -201,7 +201,9 @@ function startMcp(baseUrl, token) {
     );
 
     // ---- 只读调用 ----
-    r = await mcp.call('tools/call', { name: 'files_list', arguments: { path: '/' } });
+    // 根视图现在是「此电脑」（超级管理员看到盘符），种子文件要按绝对路径列：
+    // filesRoot 里才有 seed.txt / docs。
+    r = await mcp.call('tools/call', { name: 'files_list', arguments: { path: filesRoot } });
     const filesText =
       r.result && r.result.content && r.result.content[0] && r.result.content[0].text;
     let filesJson = null;

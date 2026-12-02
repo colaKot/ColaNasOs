@@ -348,10 +348,21 @@ export class TaskQueue {
 
   async claim(limit = 1): Promise<TaskRow[]> {
     const now = Date.now();
+    // 只认领**本进程注册过 handler**的类型。
+    // 开发实例与旧版安装实例可能共用同一个库（`COLANAS_DATA_DIR` / 重叠实例），
+    // 旧进程不认识新任务类型，却会把新任务领走并以 `no handler` 直接判死
+    // —— 2026-12-01 缓存目录迁移「第一次点击报错」就是这么来的。
+    const types = [...this.handlers.keys()];
+    if (types.length === 0) return [];
+    const typeList = sql.join(
+      types.map((t) => sql`${t}`),
+      sql`, `,
+    );
     const rows = (
       await sql`
         select * from tasks
          where state = 'pending' and (next_run_at is null or next_run_at <= ${now})
+           and type in (${typeList})
          order by priority asc, created_at asc limit ${limit}
       `.execute(this.db)
     ).rows as TaskRow[];

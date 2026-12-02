@@ -306,6 +306,18 @@ class _PlayerPageState extends State<PlayerPage>
   String? _seekHint;
   Timer? _seekHintTimer;
 
+  // —— 进度条缩略图预览（Trickplay）
+  /// 服务端图集索引；null = 未开启 / 未生成 / 加载失败，拖动只显示时间
+  VideoTrickplayIndex? _trickIndex;
+  bool _trickAsked = false;
+  /// 预览浮层要显示的目标时间（毫秒）；null = 不显示
+  double? _trickPreviewMs;
+  /// 目标时间在进度条上的比例（0..1），用于浮层水平跟手
+  double _trickFrac = 0;
+  Timer? _trickHideTimer;
+  /// 加载失败的雪碧图序号 → 失败时间：60 秒内不再重试，快速拖动不刷请求
+  final Map<int, DateTime> _trickFailedAt = {};
+
   bool _immersive = false;
   Timer? _hideTimer;
 
@@ -806,6 +818,8 @@ class _PlayerPageState extends State<PlayerPage>
     // 「画面冻住了但日志里一条告警都没有」的事故。常驻之后，任何一条路径都
     // 只能重置判定基准（[_armStallWatch]），不能让它消失。
     _armStallWatch();
+    // 进度条缩略图预览：只拉一次索引，拉不到就静默降级（不影响播放）。
+    unawaited(_loadTrickplay());
     // 开硬件解码：media_kit 默认不设 hwdec，libmpv 会走软解。H.264 720p 软解
     // 还撑得住，但 AV1 走 dav1d 软解、同时服务端在做 4K tonemap + AV1 编码，
     // 客户端会掉到 0.5fps（实测 30s 只有 12~16 帧，而 raster 仅 2.3ms ——
@@ -1369,6 +1383,7 @@ class _PlayerPageState extends State<PlayerPage>
   void dispose() {
     _hideTimer?.cancel();
     _seekHintTimer?.cancel();
+    _trickHideTimer?.cancel();
     _noticeTimer?.cancel();
     _stallTicker?.cancel();
     _seekByTimer?.cancel();
@@ -5430,6 +5445,157 @@ class _PlayerPageState extends State<PlayerPage>
     await showAddToCollectionDialog(context, itemIds: [id]);
   }
 
+  // -------------------------------------------------- 进度条缩略图预览（Trickplay）
+
+  /// 拉一次图集索引。服务端开关关闭 / 还没生成 / 时长不够都会返回 ready=false，
+  /// 这里静默降级为「只显示时间」，任何失败都不影响播放。
+  Future<void> _loadTrickplay() async {
+    final id = widget.itemId;
+    if (id == null || _tvMode || _trickAsked) return;
+    _trickAsked = true;
+    try {
+      final idx = await ApiSession.instance.client.videoTrickplayIndex(id: id);
+      if (!mounted || idx.ready != true) return;
+      if ((idx.count ?? 0) <= 0 || (idx.sprites ?? 0) <= 0) return;
+      if ((idx.cellW ?? 0) <= 0 || (idx.cellH ?? 0) <= 0) return;
+      setState(() => _trickIndex = idx);
+    } catch (_) {
+      // 静默：预览是锦上添花，不能因为图集问题弹错打断播放
+    }
+  }
+
+  String _trickSpriteUrl(int n) {
+    final s = ApiSession.instance;
+    final t = s.token;
+    final id = Uri.encodeComponent(widget.itemId ?? '');
+    final tok = (t == null || t.isEmpty) ? '' : '&token=${Uri.encodeComponent(t)}';
+    return '${s.baseUrl}/api/v1/video/trickplay/sprite?id=$id&n=$n$tok';
+  }
+
+  /// 拖动进度条时同步预览（只更新 UI 状态，不参与 seek 决策）
+  void _trickFollow(double ms, int max) {
+    if (_trickIndex == null || max <= 0) return;
+    final frac = (ms / max).clamp(0.0, 1.0);
+    if (!mounted) return;
+    setState(() {
+      _trickFrac = frac;
+      _trickPreviewMs = ms;
+    });
+  }
+
+  void _onTrickHover(double dx, double width, int max) {
+    if (_trickIndex == null || max <= 0 || width <= 0) return;
+    _trickHideTimer?.cancel();
+    // Slider 轨道两端留了拇指内边距，粗略扣掉让预览位置别偏太多
+    const inset = 12.0;
+    final frac = ((dx - inset) / (width - inset * 2)).clamp(0.0, 1.0);
+    setState(() {
+      _trickFrac = frac;
+      _trickPreviewMs = frac * max;
+    });
+  }
+
+  void _trickHideSoon() {
+    _trickHideTimer?.cancel();
+    _trickHideTimer = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      setState(() => _trickPreviewMs = null);
+    });
+  }
+
+  void _trickHideNow() {
+    _trickHideTimer?.cancel();
+    if (_trickPreviewMs == null || !mounted) return;
+    setState(() => _trickPreviewMs = null);
+  }
+
+  /// 浮层：按目标时间算出雪碧图序号与格子，再用 Align 的 widthFactor 裁出单格。
+  Widget _trickPreviewCard({required double width}) {
+    final idx = _trickIndex;
+    final ms = _trickPreviewMs;
+    if (idx == null || ms == null) return const SizedBox.shrink();
+    final intervalSec = ((idx.intervalMs ?? 10000) / 1000).clamp(1, 3600).toDouble();
+    final cells = idx.count ?? 0;
+    final cols = idx.cols ?? 10;
+    final rows = idx.rows ?? 10;
+    final sprites = idx.sprites ?? 0;
+    final per = cols * rows;
+    if (cells <= 0 || per <= 0 || sprites <= 0) return const SizedBox.shrink();
+
+    var cell = (ms / 1000 / intervalSec).floor();
+    if (cell < 0) cell = 0;
+    if (cell >= cells) cell = cells - 1;
+    final n = cell ~/ per;
+    if (n < 0 || n >= sprites) return const SizedBox.shrink();
+    final failedAt = _trickFailedAt[n];
+    if (failedAt != null &&
+        DateTime.now().difference(failedAt) < const Duration(seconds: 60)) {
+      return const SizedBox.shrink();
+    }
+
+    final cellW = (idx.cellW ?? 160).toDouble();
+    final cellH = (idx.cellH ?? 90).toDouble();
+    final sheetW = cellW * cols;
+    final sheetH = cellH * rows;
+    final inSheet = cell % per;
+    final col = inSheet % cols;
+    final row = inSheet ~/ cols;
+    final ax = sheetW > cellW ? (col * cellW) / (sheetW - cellW) * 2 - 1 : 0.0;
+    final ay = sheetH > cellH ? (row * cellH) / (sheetH - cellH) * 2 - 1 : 0.0;
+    final left = (width * _trickFrac - cellW / 2).clamp(
+      0.0,
+      math.max(0.0, width - cellW),
+    ).toDouble();
+
+    return Positioned(
+      left: left,
+      bottom: 44,
+      child: IgnorePointer(
+        child: Container(
+          width: cellW,
+          decoration: BoxDecoration(
+            color: const Color(0xE6000000),
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: const Color(0x66FFFFFF)),
+            boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 8)],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipRect(
+                child: Align(
+                  alignment: Alignment(ax, ay),
+                  widthFactor: cellW / sheetW,
+                  heightFactor: cellH / sheetH,
+                  child: Image.network(
+                    _trickSpriteUrl(n),
+                    width: sheetW,
+                    height: sheetH,
+                    fit: BoxFit.fill,
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.low,
+                    errorBuilder: (_, _, _) {
+                      // 记住失败，60s 内不再重试；本次直接不显示图（只剩时间）
+                      _trickFailedAt[n] = DateTime.now();
+                      return const SizedBox.shrink();
+                    },
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text(
+                  _fmt(Duration(milliseconds: ms.round())),
+                  style: const TextStyle(color: Colors.white, fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _progressRow() => StreamBuilder<Duration>(
     stream: _positionStream,
     builder: (_, pos) => StreamBuilder<Duration>(
@@ -5455,33 +5621,55 @@ class _PlayerPageState extends State<PlayerPage>
               style: const TextStyle(color: Colors.white70, fontSize: 12),
             ),
             Expanded(
-              child: SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  thumbShape: const RoundSliderThumbShape(
-                    enabledThumbRadius: 6,
-                  ),
-                  trackHeight: _LoadedTrackShape.baseHeight,
-                  trackShape: const _LoadedTrackShape(),
-                  // 已加载段：比底轨粗一倍，一眼能看出「能跳到哪儿」
-                  inactiveTrackColor: const Color(0x3DFFFFFF),
-                  secondaryActiveTrackColor: const Color(0x8AFFFFFF),
-                ),
-                child: Slider(
-                  value: cur.toDouble(),
-                  max: max > 0 ? max.toDouble() : 1.0,
-                  secondaryTrackValue: loaded,
-                  // 拖动时只跟随已加载区间；松手才决定要不要为「还没转出来的位置」
-                  // 另起会话（`_seekTo` 的 allowJump）
-                  onChanged: max > 0
-                      ? (v) => _seekTo(
-                          Duration(milliseconds: v.round()),
-                          allowJump: false,
-                        )
-                      : null,
-                  onChangeEnd: max > 0
-                      ? (v) => _seekTo(Duration(milliseconds: v.round()))
-                      : null,
-                ),
+              child: LayoutBuilder(
+                builder: (_, box) {
+                  final w = box.maxWidth;
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      MouseRegion(
+                        onHover: (e) => _onTrickHover(e.localPosition.dx, w, max),
+                        onExit: (_) => _trickHideNow(),
+                        child: SliderTheme(
+                          data: SliderTheme.of(context).copyWith(
+                            thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 6,
+                            ),
+                            trackHeight: _LoadedTrackShape.baseHeight,
+                            trackShape: const _LoadedTrackShape(),
+                            // 已加载段：比底轨粗一倍，一眼能看出「能跳到哪儿」
+                            inactiveTrackColor: const Color(0x3DFFFFFF),
+                            secondaryActiveTrackColor: const Color(0x8AFFFFFF),
+                          ),
+                          child: Slider(
+                            value: cur.toDouble(),
+                            max: max > 0 ? max.toDouble() : 1.0,
+                            secondaryTrackValue: loaded,
+                            // 拖动时只跟随已加载区间；松手才决定要不要为「还没转出来的位置」
+                            // 另起会话（`_seekTo` 的 allowJump）。缩略图预览只旁路更新状态。
+                            onChanged: max > 0
+                                ? (v) {
+                                    _trickFollow(v, max);
+                                    _seekTo(
+                                      Duration(milliseconds: v.round()),
+                                      allowJump: false,
+                                    );
+                                  }
+                                : null,
+                            onChangeEnd: max > 0
+                                ? (v) {
+                                    _trickFollow(v, max);
+                                    _trickHideSoon();
+                                    _seekTo(Duration(milliseconds: v.round()));
+                                  }
+                                : null,
+                          ),
+                        ),
+                      ),
+                      if (_trickPreviewMs != null) _trickPreviewCard(width: w),
+                    ],
+                  );
+                },
               ),
             ),
             Text(

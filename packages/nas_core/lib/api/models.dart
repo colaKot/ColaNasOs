@@ -12942,6 +12942,58 @@ class VideoErrorResponse {
       };
 }
 
+class VideoTrickplayIndex {
+  final bool ready;
+  final int? intervalMs;
+  final int? cellW;
+  final int? cellH;
+  final int? cols;
+  final int? rows;
+  final int? count;
+  final int? sprites;
+  final dynamic ext;
+  final int? durationMs;
+
+  const VideoTrickplayIndex({
+    required this.ready,
+    this.intervalMs,
+    this.cellW,
+    this.cellH,
+    this.cols,
+    this.rows,
+    this.count,
+    this.sprites,
+    this.ext,
+    this.durationMs,
+  });
+
+  factory VideoTrickplayIndex.fromJson(Map<String, dynamic> json) => VideoTrickplayIndex(
+        ready: json['ready'] as bool,
+        intervalMs: json['intervalMs'] == null ? null : json['intervalMs'] as int,
+        cellW: json['cellW'] == null ? null : json['cellW'] as int,
+        cellH: json['cellH'] == null ? null : json['cellH'] as int,
+        cols: json['cols'] == null ? null : json['cols'] as int,
+        rows: json['rows'] == null ? null : json['rows'] as int,
+        count: json['count'] == null ? null : json['count'] as int,
+        sprites: json['sprites'] == null ? null : json['sprites'] as int,
+        ext: json['ext'] == null ? null : (json['ext'] as dynamic),
+        durationMs: json['durationMs'] == null ? null : json['durationMs'] as int,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'ready': ready,
+        if (intervalMs != null) 'intervalMs': intervalMs!,
+        if (cellW != null) 'cellW': cellW!,
+        if (cellH != null) 'cellH': cellH!,
+        if (cols != null) 'cols': cols!,
+        if (rows != null) 'rows': rows!,
+        if (count != null) 'count': count!,
+        if (sprites != null) 'sprites': sprites!,
+        if (ext != null) 'ext': ext!,
+        if (durationMs != null) 'durationMs': durationMs!,
+      };
+}
+
 class VideoListCountResponse {
   final int total;
   final int scraped;

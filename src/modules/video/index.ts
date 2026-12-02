@@ -88,7 +88,9 @@ import { registerVideoActorAvatar } from './routes/actor-avatar';
 import { cacheActorAvatars, fillActorThumbsBySearch, fillActorThumbsFromTmdb } from './actor-avatars';
 import { fillActorThumbsFromGfriends } from './actor-avatars-gfriends';
 import { computeScrapeStats, saveScrapeStats } from './scrape-stats';
-import { registerVideoSettings, hlsRoot, transcodeConf } from './routes/settings';
+import { registerVideoSettings, hlsRoot, transcodeConf, trickplayConf } from './routes/settings';
+import { registerVideoTrickplay } from './routes/trickplay';
+import { relocateTrickplayCache, runTrickplayForLibrary } from './trickplay';
 import { scrapeItem } from './scrape';
 
 /**
@@ -282,7 +284,51 @@ export const video: ServerModule = {
           .enqueueIfIdle('video.scrape.auto', { libraryId }, { maxAttempts: 1 })
           .catch(() => null);
       }
+      // 进度条缩略图预览：扫完再排，避免和扫描本身的 IO 撞在一起。
+      // 开关默认关闭；任务里还会再判一次，防止排队期间被关掉。
+      if (trickplayConf(k).enabled) {
+        void k.tasks
+          .enqueueIfIdle('video.trickplay', { libraryId }, { maxAttempts: 2 })
+          .catch(() => null);
+      }
       return r.added + r.updated;
+    });
+    // 进度条缩略图预览（Trickplay）：按库批量生成 sprite 图集。
+    // payload 带 libraryId = 扫描后触发单库；空 payload = 全部库（设置页打开开关时入队）。
+    // 已在缓存的条目直接跳过，所以重复入队的成本只是一次 SQL。
+    k.tasks.register('video.trickplay', async (payload, ctx) => {
+      if (!trickplayConf(k).enabled) return 0;
+      const libraryId = String((payload as { libraryId?: string } | null)?.libraryId || '');
+      const libs = (
+        libraryId
+          ? await sql<{ id: string }>`
+              select id from video_libraries where id = ${libraryId}
+            `.execute(k.db)
+          : await sql<{ id: string }>`select id from video_libraries`.execute(k.db)
+      ).rows;
+      let generated = 0;
+      for (const lib of libs) {
+        const r = await runTrickplayForLibrary(k, lib.id, (pct, done, total) => {
+          void ctx.progress(pct, done, total);
+        });
+        generated += r.generated;
+        k.log.info(
+          { library: lib.id, ...r },
+          'video.trickplay',
+        );
+      }
+      return generated;
+    });
+    // 缩略图缓存目录迁移：把旧根下的库目录搬到 `<to>/trickplay`，成功后写回配置。
+    // 进度按字节上报，客户端弹窗轮询 /tasks/:id 显示百分比，完成自动关闭。
+    k.tasks.register('video.trickplay.relocate', async (payload, ctx) => {
+      const to = String((payload as { to?: string } | null)?.to || '').trim();
+      if (!to) return 0;
+      const r = await relocateTrickplayCache(k, to, (done, total) =>
+        void ctx.progress(total > 0 ? Math.round((done / total) * 100) : 100, done, total),
+      );
+      k.log.info(r, 'video.trickplay.relocate');
+      return r.moved;
     });
     // 每日刮削进度统计（2026-11-04）：只读本地库，不联网、几十毫秒。
     // 结果写 video_scrape_stats（一天一行），任务面板里也能看到这条跑过。
@@ -620,6 +666,14 @@ export const video: ServerModule = {
             .enqueueIfIdle('video.scrape.auto', { libraryId: lib.id }, { maxAttempts: 1 })
             .catch(() => null);
         }
+        // 进度条缩略图：监控扫到新增 / 替换的片子同样要补图集，不经过
+        // `video.scan` 任务（那条钩子只挂在任务里）。enqueueIfIdle 自带去重，
+        // 连续丢多个文件也只排一次。
+        if (trickplayConf(k).enabled && (result.added > 0 || result.updated > 0)) {
+          void k.tasks
+            .enqueueIfIdle('video.trickplay', { libraryId: lib.id }, { maxAttempts: 2 })
+            .catch(() => null);
+        }
         return result;
       },
       // 文件监控：视频 / 图片会入库；`.nfo` 不入库但**会触发增量扫描**，
@@ -639,6 +693,7 @@ export const video: ServerModule = {
     await registerVideoSeriesDisplay(app, k);
     await registerVideoFacets(app, k, h);
     await registerVideoPlayback(app, k, h);
+    await registerVideoTrickplay(app, k, h);
     await registerVideoSubtitles(app, k, h);
     await registerVideoCollections(app, k, h);
     await registerVideoBrowse(app, k, h);

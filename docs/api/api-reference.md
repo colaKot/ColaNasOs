@@ -1,7 +1,7 @@
 # API 参考
 
 > 由 `tool/gen-api-doc.js` 从 `contracts/openapi.json` 生成，**请勿手改**；改契约后执行 `npm run api:doc`。
-> 当前：**455 个路径 / 486 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
+> 当前：**458 个路径 / 489 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
 
 ## 域索引
 
@@ -23,7 +23,7 @@
 - **系统监控**（`system`）· 29 个操作 · [跳转](#system)
 - **tasks**（`tasks`）· 5 个操作 · [跳转](#tasks)
 - **transfer**（`transfer`）· 8 个操作 · [跳转](#transfer)
-- **影视**（`video`）· 79 个操作 · [跳转](#video)
+- **影视**（`video`）· 82 个操作 · [跳转](#video)
 
 ## accounts
 
@@ -3272,7 +3272,7 @@ HTTPS 证书状态（用户上传证书方案） · `systemTlsInfo`
 
 写影视设置（只传要改的段 / 字段） · `videoSettingsSet`
 
-- 请求体：`subtitle` object · 可选<br>`transcode` object · 可选
+- 请求体：`subtitle` object · 可选<br>`transcode` object · 可选<br>`trickplay` object · 可选
 - 响应：200 object
 
 #### `GET /api/v1/video/smart-albums`
@@ -3332,7 +3332,7 @@ HTTPS 证书状态（用户上传证书方案） · `systemTlsInfo`
 
 #### `POST /api/v1/video/subtitle/fetch`
 
-手动抓取一条日本片的字幕（avsubtitles 五步链路） · `videoSubtitleFetch`
+手动抓取一条字幕（有番号走番号站，其余走迅雷 / Assrt / OpenSubtitles） · `videoSubtitleFetch`
 
 - 请求体：`id` string · **必填**
 - 响应：200 object · 错误 404
@@ -3384,6 +3384,27 @@ HTTPS 证书状态（用户上传证书方案） · `systemTlsInfo`
 
 - 请求体：`apiKey` string · 可选
 - 响应：200 object
+
+#### `GET /api/v1/video/trickplay/index`
+
+进度条缩略图图集索引（未生成时 ready=false） · `videoTrickplayIndex`
+
+- 参数：`id` · 查询 · string · **必填**<br>`token` · 查询 · string · 可选
+- 响应：200 `VideoTrickplayIndex`
+
+#### `POST /api/v1/video/trickplay/relocate`
+
+迁移进度条缩略图缓存目录（后台任务，返回 taskId） · `videoTrickplayRelocate`
+
+- 请求体：`to` string · **必填**
+- 响应：200 object
+
+#### `GET /api/v1/video/trickplay/sprite`
+
+进度条缩略图雪碧图（按索引切格显示） · `videoTrickplaySprite`
+
+- 参数：`id` · 查询 · string · **必填**<br>`n` · 查询 · integer · **必填**<br>`token` · 查询 · string · 可选
+- 响应：200 -
 
 #### `POST /api/v1/video/watch`
 
