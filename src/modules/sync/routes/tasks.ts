@@ -530,7 +530,7 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
         if (!pathAllowed(req, body.remoteDir || '', 'write')) {
           return { exists: false, writable: false, allowed: false, message: 'permission' };
         }
-        let exists = false;
+        let exists: boolean;
         try {
           exists = (await fs.promises.stat(abs)).isDirectory();
         } catch {
