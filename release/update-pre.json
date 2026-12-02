@@ -1,38 +1,38 @@
 {
   "schema": 1,
   "channel": "pre",
-  "releasedAt": "2026-12-02T14:13:13.260Z",
+  "releasedAt": "2026-12-02T14:34:15.693Z",
   "keyId": "k2026a",
   "notes": {
-    "zh": "进度条缩略图缓存 key 去掉路径：影片移动/改名后直接复用旧图；压缩/重编码后按片长兜底复用，不要求分辨率一致"
+    "zh": "缩略图复用改为「文件名 + 时长」匹配（同时长不同片不再误匹配）；升级时把历史缓存原地 rename 到新 key，不重新生成"
   },
   "components": {
     "server": {
-      "semver": "1.8.7",
-      "version": 10807,
+      "semver": "1.8.8",
+      "version": 10808,
       "delta": {
         "from": [
-          "1.8.6"
+          "1.8.7"
         ],
         "files": [
           {
             "path": "web/main.dart.js",
             "size": 6301195,
-            "sha256": "99eb85a7772413bacc82a2e6d3222fa3d2a8a479fce3dea65fae79a4ebd5f56a",
+            "sha256": "4a1f1688f2bc8fe95eec01b76bd4394ef10fd0e17d0c29b91cdb07423f01c505",
             "br": {
-              "size": 1309509,
-              "sha256": "687492b1ea0451f911ddb59bc2e3ec1a1eb3b73501fa01a103b798443768b634"
+              "size": 1309798,
+              "sha256": "ff5933aa8caae5b55050964d664f9f287827346133ac62f0017d86b70a8f5b59"
             },
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.7/0-99eb85a77724-main.dart.js.br"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.8/0-4a1f1688f2bc-main.dart.js.br"
             ]
           }
         ],
         "bundles": [
           {
-            "name": "smallfiles-e9dc25a95d1e.brb",
-            "size": 5090,
-            "sha256": "e9dc25a95d1e9054c0e61befb6b6b95a5874edc3f10b4d85f50938db00b1ebe0",
+            "name": "smallfiles-db575f6d3c41.brb",
+            "size": 5814,
+            "sha256": "db575f6d3c41f5b5c553b4c63f865b8f778fa0ee38ab8b72d02066a94ea9b879",
             "members": [
               "src/modules/video/trickplay.js",
               "version.json",
@@ -40,26 +40,26 @@
               "web/version.json"
             ],
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.7/smallfiles-e9dc25a95d1e.brb"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.8/smallfiles-db575f6d3c41.brb"
             ]
           }
         ],
         "urlBase": [
-          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.7"
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.8"
         ],
         "manifest": {
           "size": 66279,
-          "sha256": "b624037763b3293333053d440bcb9447b2034f54acbd7a01e33a6f7aa0f38cde",
+          "sha256": "8dc511c182e33edbaf8a5059dd692f5d0ebbc182b3ea46564f9f0e1dc505418d",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.7/manifest-D10807-b624037763b3.json"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.8/manifest-D10808-8dc511c182e3.json"
           ]
         }
       },
       "full": {
-        "size": 577678305,
-        "sha256": "b2f3be4fc71495f98845a0e9ae114972028d75d6efc4ecbcc25c20acde3ebeaf",
+        "size": 577678845,
+        "sha256": "7c01da056c3917226337073444342ad72de0f8942f8c981edc32e50d86ce7aa8",
         "urls": [
-          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.7/ColaNasOs-Server-1.8.7-Setup.exe"
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.8/ColaNasOs-Server-1.8.8-Setup.exe"
         ]
       }
     },
