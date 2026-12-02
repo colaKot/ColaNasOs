@@ -18,6 +18,7 @@ import '../../core/client_log.dart';
 import '../../core/codec_support.dart';
 import '../../core/display_caps.dart';
 import '../../core/latest_seek_queue.dart';
+import '../../core/play_error.dart';
 import '../../core/play_preferences.dart';
 import '../../core/play_quality.dart';
 import '../../core/play_quality_scope.dart';
@@ -34,43 +35,6 @@ import 'video_card.dart';
 import 'video_collection_picker.dart';
 import 'video_item_actions.dart';
 import 'tv_media3_player.dart';
-
-String _redactedUrlForLog(String value) {
-  final uri = Uri.tryParse(value);
-  if (uri == null) return '<unparseable-url>';
-  if (!uri.hasAuthority) return '<relative-url>';
-  return uri
-      .replace(userInfo: '', path: '', query: '', fragment: '')
-      .toString();
-}
-
-bool _isExplicitDecoderOpenFailure(String message) {
-  final m = message.toLowerCase();
-  return m.contains('failed to recognize file format') ||
-      m.contains('no video or audio streams') ||
-      m.contains('no video tracks') ||
-      m.contains('no decoder found') ||
-      m.contains('no suitable decoder') ||
-      m.contains('decoder not found') ||
-      m.contains('decoder initialization') ||
-      m.contains('decoder init') ||
-      m.contains('decoding_failed') ||
-      m.contains('error_code_decoding') ||
-      m.contains('decoder_video_renderer') ||
-      m.contains('format_supported=no') ||
-      m.contains('unsupported format') ||
-      m.contains('unsupported codec') ||
-      m.contains('unknown codec') ||
-      m.contains('failed to initialize video decoder') ||
-      m.contains('error while decoding') ||
-      // MKV 里 DV 配置只有 dvcC、没有 hvcC 时，Media3 解析器会抛这类异常；
-      // 部分非标准封装还会在轨道校验阶段直接抛 IllegalStateException
-      // （ERROR_CODE_FAILED_RUNTIME_CHECK: Unexpected runtime error），
-      // 同样是「本机解不了」，必须落到转码兜底，而不是直接弹「播放失败」。
-      m.contains('illegalargumentexception') ||
-      m.contains('illegalstateexception') ||
-      m.contains('error_code_failed_runtime_check');
-}
 
 /// 内置播放器：media_kit 作为跨平台内核，**控制层全部自绘**。
 ///
@@ -914,7 +878,7 @@ class _PlayerPageState extends State<PlayerPage>
         route: 'player',
         detail:
             'item=${widget.itemId} session=$_sessionId preset=$_preset '
-            'codec=$_codec url=${_redactedUrlForLog(_url)}',
+            'codec=$_codec url=${redactedUrlForLog(_url)}',
       );
       // 「play() 被新 load / 移除元素打断」是浏览器换 src 的正常副作用，
       // 不是播放失败：既不重开（会再次打断新的 play()），也不显示错误页。
@@ -1236,7 +1200,7 @@ class _PlayerPageState extends State<PlayerPage>
       route: 'player',
       detail:
           'item=${widget.itemId} session=$_sessionId preset=$_preset '
-          'codec=$_codec url=${_redactedUrlForLog(_url)}',
+          'codec=$_codec url=${redactedUrlForLog(_url)}',
     );
     // 音频没有解码器：视频照原样 copy，只把音频换成 AAC。
     // 绝不能走 `_transcodeFallback` —— 那会把 4K 杜比视界整片重压成 1440p，
@@ -1297,7 +1261,7 @@ class _PlayerPageState extends State<PlayerPage>
         !message.toLowerCase().contains('illegalstateexception') &&
         !_isTranscode &&
         widget.itemId != null &&
-        _isExplicitDecoderOpenFailure(message)) {
+        isExplicitDecoderOpenFailure(message)) {
       _tunnelOffRetried = true;
       ClientLogger.instance.warn(
         'Media3 隧道模式失败 → 关隧道重开原片：$message',
@@ -1319,7 +1283,7 @@ class _PlayerPageState extends State<PlayerPage>
         !_isTranscode &&
         widget.itemId != null &&
         !_nativeFallbackAttempted &&
-        _isExplicitDecoderOpenFailure(message)) {
+        isExplicitDecoderOpenFailure(message)) {
       _nativeFallbackAttempted = true;
       final codec = _codec == 'original' ? defaultTranscodeCodec() : _codec;
       final preset = _transcodeFallback(codec: codec);
@@ -1483,7 +1447,7 @@ class _PlayerPageState extends State<PlayerPage>
     ClientLogger.instance.info(
       'open 开始',
       route: 'player.open/${_sessionId ?? 'direct'}',
-      detail: _redactedUrlForLog(u),
+      detail: redactedUrlForLog(u),
     );
     try {
       // 视频也带声音：开播前先让音乐 / 播客 / 音色试听让路
@@ -1578,13 +1542,13 @@ class _PlayerPageState extends State<PlayerPage>
       ClientLogger.instance.warn(
         'open 失败 ${openSw.elapsedMilliseconds}ms: ${e.runtimeType}',
         route: 'player.open/${_sessionId ?? 'direct'}',
-        detail: _redactedUrlForLog(u),
+        detail: redactedUrlForLog(u),
       );
       if (!_isTranscode &&
           _tvMode &&
           widget.itemId != null &&
           !_originalFallbackAttempted &&
-          _isExplicitDecoderOpenFailure('$e')) {
+          isExplicitDecoderOpenFailure('$e')) {
         unawaited(_markDirectBlocked(true));
         final fallbackCodec = defaultTranscodeCodec();
         final fallback = _transcodeFallback(codec: fallbackCodec);
@@ -2102,7 +2066,7 @@ class _PlayerPageState extends State<PlayerPage>
     ClientLogger.instance.info(
       '会话已创建 ${sw.elapsedMilliseconds}ms preset=$preset codec=$outCodec',
       route: 'player.session/${created.id}',
-      detail: _redactedUrlForLog(u),
+      detail: redactedUrlForLog(u),
     );
     _jobStatus = null;
     _transcodedMs = 0;
@@ -6299,7 +6263,7 @@ class _PlayerPageState extends State<PlayerPage>
         ClientLogger.instance.info(
           '编码 $requestedCodec 不可用，尝试原码直连',
           route: 'player.fallback',
-          detail: _redactedUrlForLog(url),
+          detail: redactedUrlForLog(url),
         );
         await _openUrl(url, seekTo: target, autoPlay: shouldPlay);
       }
