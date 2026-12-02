@@ -1,53 +1,41 @@
 {
   "schema": 1,
   "channel": "pre",
-  "releasedAt": "2026-12-02T01:06:50.096Z",
+  "releasedAt": "2026-12-02T10:30:23.331Z",
   "keyId": "k2026a",
   "notes": {
-    "zh": "1.8.4：同步请求路径改用异步文件 IO，网络盘不再阻塞事件循环；播放器错误分类与日志脱敏抽到独立模块并补充测试。"
+    "zh": "进度条缩略图抽帧默认改走 CPU 只解 I 帧，生成速度大幅提升；新增 GPU 硬件加速开关（默认关，打开需二次确认）"
   },
   "components": {
     "server": {
-      "semver": "1.8.4",
-      "version": 10804,
+      "semver": "1.8.5",
+      "version": 10805,
       "delta": {
         "from": [
-          "1.8.1"
+          "1.8.4"
         ],
         "files": [
           {
             "path": "web/main.dart.js",
-            "size": 6299699,
-            "sha256": "bc359fb6549e49d838843452f8616ffeee16b1f8c5485d3561792934733c5fbb",
+            "size": 6301195,
+            "sha256": "5ed547f89bac0c9cb6aaf012771ad7e1ac4ffe805ba9d5462b08af1e23de63f6",
             "br": {
-              "size": 1309694,
-              "sha256": "41d11e340d557e801816450ea818ace196b72570a1830a476643bb1e688dba4a"
+              "size": 1309395,
+              "sha256": "2c8a27b13689f4bb4f6f3510137975439792294e7759f301d0373a7e13c6f74d"
             },
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.4/0-bc359fb6549e-main.dart.js.br"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.5/0-5ed547f89bac-main.dart.js.br"
             ]
           }
         ],
         "bundles": [
           {
-            "name": "smallfiles-a6a35f64306b.brb",
-            "size": 176631,
-            "sha256": "a6a35f64306bfeb5dba158727d12315064a1b67657eec3b9d62e108a4f9c7c46",
+            "name": "smallfiles-dace845fbac0.brb",
+            "size": 115105,
+            "sha256": "dace845fbac05e7303ce042ddc03b683f756e56f6cf5874fab5a3805a4bae1ed",
             "members": [
-              "kernel/index.js",
-              "kernel/queue.js",
-              "kernel/sidecar/media-bridge.js",
               "sidecars/media/main.js",
-              "src/modules/files/list.js",
-              "src/modules/sync/routes/jobs.js",
-              "src/modules/sync/routes/tasks.js",
-              "src/modules/sync/util.js",
-              "src/modules/video/index.js",
-              "src/modules/video/jp-routes.js",
-              "src/modules/video/routes/library.js",
               "src/modules/video/routes/settings.js",
-              "src/modules/video/routes/trickplay.js",
-              "src/modules/video/schemas.js",
               "src/modules/video/trickplay.js",
               "version.json",
               "web/.last_build_id",
@@ -56,26 +44,26 @@
               "web/version.json"
             ],
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.4/smallfiles-a6a35f64306b.brb"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.5/smallfiles-dace845fbac0.brb"
             ]
           }
         ],
         "urlBase": [
-          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.4"
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.5"
         ],
         "manifest": {
           "size": 66279,
-          "sha256": "dea60d83e83c0b8526918a7168f3b9c7cd220a2c2203b89e30c3f98b863db631",
+          "sha256": "fbae9f320f928d2a873aa4774ba3b8163ea6f75e12c26e81db91fe5b934993f4",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.4/manifest-D10804-dea60d83e83c.json"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.5/manifest-D10805-fbae9f320f92.json"
           ]
         }
       },
       "full": {
-        "size": 577675805,
-        "sha256": "40ce82e43e57c38b9364221c2bc8379d49b350da7e5cd5a7a4c0adbf7a9c11a8",
+        "size": 577676973,
+        "sha256": "12ab954ded90b23e6251649cda256d7f76b4e72d226d356f7d33fea00aca48ce",
         "urls": [
-          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.4/ColaNasOs-Server-1.8.4-Setup.exe"
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.5/ColaNasOs-Server-1.8.5-Setup.exe"
         ]
       }
     },
