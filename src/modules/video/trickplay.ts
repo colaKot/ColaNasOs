@@ -59,11 +59,21 @@ export interface TrickplayItemRow {
   /** 分辨率：用于自动判断该走 CPU 还是 GPU（4K/2K 走 GPU） */
   width?: number | null;
   height?: number | null;
+  /** 视频编码（hevc / h264 / av1…）：HEVC/AV1 软解重，1080p 也走 GPU */
+  video_codec?: string | null;
 }
 
 /** 源文件名（不含目录，统一正斜杠），作为复用匹配的第一要素 */
 function baseNameOf(relPath?: string | null): string {
   return path.basename(String(relPath || '').replace(/\\/g, '/'));
+}
+
+/**
+ * HEVC / AV1 / VP9 软解很重（尤其 10bit HDR），1080p 也建议走 GPU；
+ * H.264 1080p 反而 CPU 只解 I 帧最快（约 0.2s），保持 CPU。
+ */
+function isHeavyCodec(codec?: string | null): boolean {
+  return /hevc|h\.?265|av1|vp9/.test(String(codec || '').toLowerCase());
 }
 
 /**
@@ -437,7 +447,7 @@ export async function runTrickplayForLibrary(
 ): Promise<{ generated: number; skipped: number; failed: number; reused: number }> {
   const rows = (
     await sql<TrickplayItemRow>`
-      select id, rel_path, size, mtime, duration, media_type, width, height
+      select id, rel_path, size, mtime, duration, media_type, width, height, video_codec
         from video_items
        where library_id = ${libraryId}
          and media_type = 'video'
@@ -483,12 +493,14 @@ export async function runTrickplayForLibrary(
       }
       if (!reusedOk) {
         try {
-          // 强制 GPU 优先；否则按分辨率自动选（宽高未知时传 undefined 交给 sidecar 探测）
+          // 强制 GPU 优先；HEVC/AV1 软解重也直接 GPU；其余按分辨率（宽高未知交给 sidecar 探测）
           const useGpu = forceGpu
             ? true
-            : row.width && row.height
-              ? row.width >= 2560 || row.height >= 1440
-              : undefined;
+            : isHeavyCodec(row.video_codec)
+              ? true
+              : row.width && row.height
+                ? row.width >= 2560 || row.height >= 1440
+                : undefined;
           await generateOne(k, row, libraryId, dir, useGpu);
           generated += 1;
         } catch (err) {
