@@ -1,41 +1,40 @@
 {
   "schema": 1,
   "channel": "pre",
-  "releasedAt": "2026-12-02T10:30:23.331Z",
+  "releasedAt": "2026-12-02T11:42:15.750Z",
   "keyId": "k2026a",
   "notes": {
-    "zh": "进度条缩略图抽帧默认改走 CPU 只解 I 帧，生成速度大幅提升；新增 GPU 硬件加速开关（默认关，打开需二次确认）"
+    "zh": "按分辨率自动选择抽帧：4K/2K 走 GPU（约 4 倍快），1080p 走 CPU；显式 d3d11va 替代 auto，4K 单张降到约 6 秒"
   },
   "components": {
     "server": {
-      "semver": "1.8.5",
-      "version": 10805,
+      "semver": "1.8.6",
+      "version": 10806,
       "delta": {
         "from": [
-          "1.8.4"
+          "1.8.5"
         ],
         "files": [
           {
             "path": "web/main.dart.js",
             "size": 6301195,
-            "sha256": "5ed547f89bac0c9cb6aaf012771ad7e1ac4ffe805ba9d5462b08af1e23de63f6",
+            "sha256": "f513c14cf041722cd9862c2f088c563e71cf64106ee57c3d1a751441434bdba3",
             "br": {
-              "size": 1309395,
-              "sha256": "2c8a27b13689f4bb4f6f3510137975439792294e7759f301d0373a7e13c6f74d"
+              "size": 1309484,
+              "sha256": "bfcd62413c5b2b735e208108ab3e6a941adebe49ff9f22e796fd42eb37da59c5"
             },
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.5/0-5ed547f89bac-main.dart.js.br"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.6/0-f513c14cf041-main.dart.js.br"
             ]
           }
         ],
         "bundles": [
           {
-            "name": "smallfiles-dace845fbac0.brb",
-            "size": 115105,
-            "sha256": "dace845fbac05e7303ce042ddc03b683f756e56f6cf5874fab5a3805a4bae1ed",
+            "name": "smallfiles-3e17387bbb32.brb",
+            "size": 110529,
+            "sha256": "3e17387bbb324b8fe97e7b4e15e65364295b20b41dd9db4a554698223040bb1d",
             "members": [
               "sidecars/media/main.js",
-              "src/modules/video/routes/settings.js",
               "src/modules/video/trickplay.js",
               "version.json",
               "web/.last_build_id",
@@ -44,26 +43,26 @@
               "web/version.json"
             ],
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.5/smallfiles-dace845fbac0.brb"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.6/smallfiles-3e17387bbb32.brb"
             ]
           }
         ],
         "urlBase": [
-          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.5"
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.6"
         ],
         "manifest": {
           "size": 66279,
-          "sha256": "fbae9f320f928d2a873aa4774ba3b8163ea6f75e12c26e81db91fe5b934993f4",
+          "sha256": "4511ba1f28aaa67c4180965f082bf7cbbf9674891db2eb2fa0fdddd4afc99071",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.5/manifest-D10805-fbae9f320f92.json"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.6/manifest-D10806-4511ba1f28aa.json"
           ]
         }
       },
       "full": {
-        "size": 577676973,
-        "sha256": "12ab954ded90b23e6251649cda256d7f76b4e72d226d356f7d33fea00aca48ce",
+        "size": 577677621,
+        "sha256": "d2c79e02bdf41e3972eed82c6a0bc806872f9ce50e3ec74782e779ad1153971e",
         "urls": [
-          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.5/ColaNasOs-Server-1.8.5-Setup.exe"
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.8.6/ColaNasOs-Server-1.8.6-Setup.exe"
         ]
       }
     },
