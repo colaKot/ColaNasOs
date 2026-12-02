@@ -59,17 +59,25 @@ export async function listHandler(q: ListQuery, log: Logger, vis?: Visibility) {
     dir: e.isDirectory(),
   }));
 
-  // 子账号的文件根里可能一条授权都没有（授权都在 D:/、F:/ 这些别的盘）。
-  // 这时把「包含授权目录的盘符」补到根列表里，否则文件页一进来是空的，
-  // 也永远走不到被授权的目录（用户 2026-11-14 反馈）。点进去后照常逐层裁剪。
+  // 根视图 = 「此电脑」：
+  // - 超级管理员：只列盘符 + 已登记来源根，不再把文件根（默认个人目录）的内容
+  //   摊在根上 —— 用户进「文件」要看到的是 C:/D:/E:，个人目录在某个盘下面
+  //   （用户 2026-12-01 反馈）。
+  // - 子账号：文件根里可能一条授权都没有（授权都在 D:/、F:/ 这些别的盘），
+  //   把「包含授权目录的盘符」补到根列表里，否则文件页一进来是空的，
+  //   也永远走不到被授权的目录（用户 2026-11-14 反馈）。点进去后照常逐层裁剪。
   const atRoot = !absolute && path.resolve(target) === path.resolve(root);
-  if (restricted && atRoot) {
+  if (atRoot) {
     const known = new Set(items.map((i) => i.name.toLowerCase()));
-    const drives = listBrowsableRoots()
-      .filter((r) => r.kind === 'drive' && dirVisible(vis as Visibility, r.path))
+    const roots = listBrowsableRoots()
+      .filter((r) =>
+        restricted
+          ? r.kind === 'drive' && dirVisible(vis as Visibility, r.path)
+          : r.kind !== 'home',
+      )
       .filter((r) => !known.has(r.label.toLowerCase()))
       .map((r) => ({ name: r.label, dir: true }));
-    items = [...drives, ...items].slice(0, limit);
+    items = (restricted ? [...roots, ...items] : roots).slice(0, limit);
   }
 
   log.debug({ root, target, count: items.length }, 'files.list');

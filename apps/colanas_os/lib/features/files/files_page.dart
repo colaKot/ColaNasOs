@@ -113,6 +113,12 @@ class _FilesPageState extends State<FilesPage> {
 
   void _up() {
     if (_path == '/' || _path.isEmpty) return;
+    // 盘符根（`C:` / `C:/`）的上一级是「此电脑」根视图（根列表只列盘符）
+    if (RegExp(r'^[A-Za-z]:/?$').hasMatch(_path)) {
+      _path = '/';
+      _load();
+      return;
+    }
     final idx = _path.lastIndexOf('/');
     _path = idx <= 0 ? '/' : _path.substring(0, idx);
     _load();
