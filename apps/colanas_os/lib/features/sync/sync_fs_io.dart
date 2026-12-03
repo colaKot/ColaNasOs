@@ -72,11 +72,14 @@ class IoSyncFs implements SyncFs {
     List<String> include = const [],
     List<String> exclude = const [],
     SyncFilterConfig filter = const SyncFilterConfig(),
+    int limit = 0,
   }) async {
     final dir = Directory(root);
     if (!await dir.exists()) {
       throw FileSystemException(tr('sync.dirMissing'), root);
     }
+    // 规则只编译一次：几百条规则 × 几万个文件的逐个 RegExp 构造会明显拖慢扫描
+    final rules = SyncRuleSet(include: include, exclude: exclude);
     final out = <SyncLocalEntry>[];
     await for (final entity in dir.list(recursive: true, followLinks: false)) {
       if (entity is! File) continue;
@@ -84,7 +87,7 @@ class IoSyncFs implements SyncFs {
         entity.path.substring(root.length).replaceAll(RegExp(r'^[/\\]+'), ''),
       );
       if (rel.isEmpty) continue;
-      if (!inSyncScope(rel, include, exclude)) continue;
+      if (!rules.allows(rel)) continue;
       try {
         final st = await entity.stat();
         if (filterExcluded(rel, st.size, filter)) continue;
@@ -95,11 +98,37 @@ class IoSyncFs implements SyncFs {
             mtimeMs: st.modified.millisecondsSinceEpoch,
           ),
         );
+        if (limit > 0 && out.length >= limit) break;
       } catch (_) {
         // 扫描期间被删除 / 占用：跳过，服务端下一轮会重新判定
       }
     }
     out.sort((a, b) => a.path.compareTo(b.path));
+    return out;
+  }
+
+  @override
+  Future<List<SyncDirNode>> listDirs(String root, {int limit = 500}) async {
+    if (root.trim().isEmpty) return const [];
+    final out = <SyncDirNode>[];
+    try {
+      await for (final e
+          in Directory(root).list(followLinks: false)) {
+        if (e is! Directory) continue;
+        final rel = normalizeRel(
+          e.path.substring(root.length).replaceAll(RegExp(r'^[/\\]+'), ''),
+        );
+        if (rel.isEmpty) continue;
+        final name = rel.split('/').last;
+        out.add(SyncDirNode(name: name, path: rel));
+        if (out.length >= limit) break;
+      }
+    } catch (_) {
+      return const [];
+    }
+    out.sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
     return out;
   }
 

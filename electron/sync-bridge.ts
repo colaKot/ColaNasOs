@@ -61,7 +61,9 @@ async function handle(req: Record<string, unknown>): Promise<unknown> {
     case 'pickDirectory':
       return pickDirectory();
     case 'scan':
-      return scan(String(req.root ?? ''));
+      return scan(String(req.root ?? ''), Number(req.limit ?? 0));
+    case 'listDirs':
+      return listDirs(String(req.root ?? ''), Number(req.limit ?? 500));
     case 'sizeOf':
       return sizeOf(String(req.path ?? ''));
     case 'readChunk':
@@ -118,7 +120,7 @@ async function pickDirectory(): Promise<{ path: string | null }> {
 }
 
 /** 递归扫描（不跟随符号链接）；过滤规则在客户端做，这里只吐原始条目 */
-async function scan(root: string): Promise<{ entries: ScanEntry[] }> {
+async function scan(root: string, limit = 0): Promise<{ entries: ScanEntry[] }> {
   const rootAbs = path.resolve(root);
   const out: ScanEntry[] = [];
   const stack: string[] = [rootAbs];
@@ -149,9 +151,30 @@ async function scan(root: string): Promise<{ entries: ScanEntry[] }> {
       } catch {
         /* 单个文件读不到不中断整趟扫描 */
       }
+      if (limit > 0 && out.length >= limit) return { entries: out };
     }
   }
   return { entries: out };
+}
+
+/** 列出**一层**子目录（过滤界面的目录树用）；相对路径就是目录名 */
+async function listDirs(
+  root: string,
+  limit = 500,
+): Promise<{ dirs: Array<{ name: string; path: string }> }> {
+  const rootAbs = path.resolve(root);
+  let items: fs.Dirent[];
+  try {
+    items = await fsp.readdir(rootAbs, { withFileTypes: true });
+  } catch {
+    return { dirs: [] };
+  }
+  const dirs = items
+    .filter((it) => it.isDirectory() && !it.isSymbolicLink())
+    .map((it) => ({ name: it.name, path: it.name }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, Math.max(1, limit));
+  return { dirs };
 }
 
 async function sizeOf(file: string): Promise<{ size: number }> {

@@ -22,7 +22,12 @@ class StubSyncFs implements SyncFs {
     List<String> include = const [],
     List<String> exclude = const [],
     SyncFilterConfig filter = const SyncFilterConfig(),
+    int limit = 0,
   }) async =>
+      const [];
+
+  @override
+  Future<List<SyncDirNode>> listDirs(String root, {int limit = 500}) async =>
       const [];
 
   @override

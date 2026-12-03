@@ -67,11 +67,14 @@ class WebSyncFs implements SyncFs {
     List<String> include = const [],
     List<String> exclude = const [],
     SyncFilterConfig filter = const SyncFilterConfig(),
+    int limit = 0,
   }) async {
     if (!_hasBridge) return const [];
-    final r = await _invoke('scan', {'root': root});
+    final r = await _invoke('scan', {'root': root, 'limit': limit});
     final list = (r['entries'] as List?) ?? const [];
     final out = <SyncLocalEntry>[];
+    // 规则只编译一次（几万个条目逐个建 RegExp 会明显拖慢）
+    final rules = SyncRuleSet(include: include, exclude: exclude);
     for (final e in list) {
       if (e is! Map) continue;
       final rel = normalizeRel('${e['path'] ?? ''}');
@@ -79,7 +82,7 @@ class WebSyncFs implements SyncFs {
       final size = (e['size'] as num?)?.toInt() ?? 0;
       // include/exclude 与体积规则在客户端算（与服务端 `plan.ts` 同一口径），
       // 主进程只负责「把目录扫出来」
-      if (!inSyncScope(rel, include, exclude)) continue;
+      if (!rules.allows(rel)) continue;
       if (filterExcluded(rel, size, filter)) continue;
       out.add(
         SyncLocalEntry(
@@ -88,6 +91,23 @@ class WebSyncFs implements SyncFs {
           mtimeMs: (e['mtimeMs'] as num?)?.toInt() ?? 0,
         ),
       );
+      if (limit > 0 && out.length >= limit) break;
+    }
+    return out;
+  }
+
+  @override
+  Future<List<SyncDirNode>> listDirs(String root, {int limit = 500}) async {
+    if (!_hasBridge || root.trim().isEmpty) return const [];
+    final r = await _invoke('listDirs', {'root': root, 'limit': limit});
+    final list = (r['dirs'] as List?) ?? const [];
+    final out = <SyncDirNode>[];
+    for (final e in list) {
+      if (e is! Map) continue;
+      final rel = normalizeRel('${e['path'] ?? ''}');
+      if (rel.isEmpty) continue;
+      final name = '${e['name'] ?? ''}'.trim();
+      out.add(SyncDirNode(name: name.isEmpty ? rel.split('/').last : name, path: rel));
     }
     return out;
   }

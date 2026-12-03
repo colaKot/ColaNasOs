@@ -74,6 +74,29 @@ function norm(p: string): string {
     .replace(/\/+$/, '');
 }
 
+/**
+ * 规则行是否注释（`#` 开头）。`\#recycle/` 这种转义写法不算注释。
+ * 客户端 `sync_fs.dart#isRuleComment` 同一口径。
+ */
+export function isRuleComment(rule: string): boolean {
+  const t = String(rule || '').trim();
+  return t.startsWith('#');
+}
+
+/** 规则行是否取反（`!` 开头 = 从排除里重新包含） */
+export function isRuleNegated(rule: string): boolean {
+  return String(rule || '').trim().startsWith('!');
+}
+
+/** 规则要匹配的目标路径（去 `!` 前缀、去首尾斜杠）；注释/空行返回空串 */
+export function ruleTarget(rule: string): string {
+  let t = String(rule || '').trim();
+  if (!t || t.startsWith('#')) return '';
+  if (t.startsWith('!')) t = t.slice(1).trim();
+  if (t.startsWith('\\#') || t.startsWith('\\!')) t = t.slice(1);
+  return norm(t);
+}
+
 function sameTime(a: number, b: number): boolean {
   return Math.abs(Math.round(a) - Math.round(b)) <= MTIME_TOLERANCE_MS;
 }
@@ -307,19 +330,39 @@ export function buildPlan(
   return { actions, stats, compared: paths.size };
 }
 
-/** 简单的 include/exclude 匹配（`*` 不跨目录、`**` 跨目录、`?` 单字符），并覆盖其子路径 */
-export function matchPattern(relPath: string, pattern: string): boolean {
-  const p = norm(relPath);
-  const pat = norm(pattern);
-  if (!pat) return false;
+/**
+ * 把一条 include/exclude 规则编译成正则（客户端 `compileSyncPattern` 同一口径）。
+ *
+ * - `*` 单级、`**` 跨层级、`?` 单字符
+ * - 不以 `/` 开头 → 任意层级匹配（`node_modules/` 也能命中 `项目/node_modules`）
+ * - 以 `/` 开头 → 只匹配同步根目录（`/dist/` 不碰 `项目/dist`）
+ * - `!` 前缀 → 取反（由 `inScope` 解释，这里只剥掉）
+ * - `#` 开头 → 注释，返回 null
+ */
+export function compilePattern(pattern: string): RegExp | null {
+  let raw = String(pattern || '').trim();
+  if (!raw || raw.startsWith('#')) return null;
+  if (raw.startsWith('!')) raw = raw.slice(1).trim();
+  if (raw.startsWith('\\#') || raw.startsWith('\\!')) raw = raw.slice(1);
+  if (!raw) return null;
+
+  const anchored = raw.startsWith('/');
+  const pat = norm(raw);
+  if (!pat) return null;
 
   let out = '';
   for (let i = 0; i < pat.length; i += 1) {
     const ch = pat[i];
     if (ch === '*') {
       if (pat[i + 1] === '*') {
-        out += '.*';
         i += 1;
+        // `**/` 表示「任意层级（含当前层）」
+        if (pat[i + 1] === '/') {
+          out += '(?:.*/)?';
+          i += 1;
+        } else {
+          out += '.*';
+        }
       } else {
         out += '[^/]*';
       }
@@ -331,14 +374,52 @@ export function matchPattern(relPath: string, pattern: string): boolean {
   }
 
   try {
-    return new RegExp(`^${out}(/.*)?$`).test(p);
+    return new RegExp(`${anchored ? '^' : '^(?:.*/)?'}${out}(/.*)?$`);
   } catch {
-    return false;
+    return null;
   }
 }
 
+/** 简单的 include/exclude 匹配（见 [compilePattern] 的语法说明） */
+export function matchPattern(relPath: string, pattern: string): boolean {
+  const re = compilePattern(pattern);
+  if (!re) return false;
+  return re.test(norm(relPath));
+}
+
+/**
+ * 规则求值：规则从上到下、**后面的覆盖前面的**。
+ *
+ * 排除规则里出现 `!` 表示重新包含，所以 `*.log` 后面跟一条 `!important.log`
+ * 就能保留那个文件。返回命中的最后一条规则，没命中返回 null。
+ */
+function ruleWinner(relPath: string, rules: string[]): string | null {
+  const p = norm(relPath);
+  let hit: string | null = null;
+  for (const rule of rules) {
+    if (isRuleComment(rule)) continue;
+    const re = compilePattern(rule);
+    if (re && re.test(p)) hit = String(rule).trim();
+  }
+  return hit;
+}
+
+/** 命中的排除规则（`!` 重新包含后返回 null） */
+export function excludeRuleHit(relPath: string, exclude: string[]): string | null {
+  const hit = ruleWinner(relPath, exclude);
+  if (!hit) return null;
+  return isRuleNegated(hit) ? null : hit;
+}
+
+/** 命中的包含规则 */
+export function includeRuleHit(relPath: string, include: string[]): string | null {
+  const hit = ruleWinner(relPath, include);
+  if (!hit || isRuleNegated(hit)) return null;
+  return hit;
+}
+
 export function inScope(relPath: string, include: string[], exclude: string[]): boolean {
-  if (exclude.some((x) => matchPattern(relPath, x))) return false;
+  if (excludeRuleHit(relPath, exclude)) return false;
   if (include.length === 0) return true;
-  return include.some((x) => matchPattern(relPath, x));
+  return includeRuleHit(relPath, include) !== null;
 }

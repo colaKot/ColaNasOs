@@ -3,6 +3,8 @@ import 'package:nas_ui/nas_ui.dart';
 
 import '../../core/session.dart';
 import 'sync_engine.dart';
+import 'sync_filter_dialog.dart';
+import 'sync_filter_rules.dart';
 import 'sync_fs.dart';
 import 'sync_remote_dir_picker.dart';
 
@@ -27,28 +29,18 @@ class SyncCreateWizard extends StatefulWidget {
 }
 
 class _SyncCreateWizardState extends State<SyncCreateWizard> {
-  static const _presetExcludes = <String>[
-    'node_modules',
-    '*.tmp',
-    '*.log',
-    '.git',
-    '.DS_Store',
-    'Thumbs.db',
-    '@eaDir',
-  ];
-
   late final TextEditingController _name;
   late final TextEditingController _deviceName;
   late final TextEditingController _localDir;
   late final TextEditingController _remoteDir;
-  late final TextEditingController _include;
-  late final TextEditingController _exclude;
   late final TextEditingController _intervalCtrl;
 
   int _step = 0;
   String _mode = 'bidirectional';
   late SyncFilterConfig _filter;
   late SyncTaskConfig _config;
+  late List<String> _includeRules;
+  late List<String> _excludeRules;
   bool _saving = false;
   String? _error;
 
@@ -64,8 +56,6 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     );
     _localDir = TextEditingController(text: e?.localDir ?? '');
     _remoteDir = TextEditingController(text: e?.remoteDir ?? '');
-    _include = TextEditingController(text: (e?.include ?? const []).join('\n'));
-    _exclude = TextEditingController(text: (e?.exclude ?? const []).join('\n'));
     _mode = e?.mode ?? 'bidirectional';
     _filter = e?.filterConfig ?? const SyncFilterConfig();
     _config = e?.syncConfig ??
@@ -73,6 +63,13 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     _intervalCtrl = TextEditingController(
       text: (_config.intervalMinutes > 0) ? '${_config.intervalMinutes}' : '',
     );
+    _includeRules = List<String>.of(e?.include ?? const <String>[]);
+    final incomingExclude = e?.exclude ?? const <String>[];
+    // 新任务自带一套默认排除规则（系统垃圾/临时文件/构建产物）：
+    // 空着等于「全同步」，第一次同步会把 node_modules 一起搬上 NAS。
+    _excludeRules = (e == null && incomingExclude.isEmpty)
+        ? defaultSyncExcludeRules()
+        : List<String>.of(incomingExclude);
   }
 
   @override
@@ -81,17 +78,9 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     _deviceName.dispose();
     _localDir.dispose();
     _remoteDir.dispose();
-    _include.dispose();
-    _exclude.dispose();
     _intervalCtrl.dispose();
     super.dispose();
   }
-
-  List<String> _lines(TextEditingController c) => c.text
-      .split('\n')
-      .map((e) => e.trim())
-      .where((e) => e.isNotEmpty)
-      .toList();
 
   Future<void> _pickLocal() async {
     final picked = await SyncEngine.instance.fs.pickDirectory();
@@ -125,6 +114,16 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
 
   String _filterSummary() {
     final parts = <String>[];
+    if (_includeRules.isNotEmpty) {
+      parts.add(
+        tr('sync.filter.includeCount', {'count': '${_includeRules.length}'}),
+      );
+    }
+    final excludes =
+        _excludeRules.where((r) => !isRuleComment(r)).length;
+    if (excludes > 0) {
+      parts.add(tr('sync.filter.excludeCount', {'count': '$excludes'}));
+    }
     if (_filter.excludeSmallEnabled && _filter.excludeSmallSize > 0) {
       parts.add(
         '${tr('sync.wizard.filterSmall')} ${_filter.excludeSmallSize} ${_filter.excludeSmallUnit}',
@@ -141,171 +140,23 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
         '${tr('sync.wizard.filterExt')} ${_filter.excludeExtensions.join(', ')}',
       );
     }
-    return parts.isEmpty
-        ? tr('sync.wizard.filterNone')
-        : tr('sync.wizard.filterSummary', {'summary': parts.join(' · ')});
+    return parts.isEmpty ? tr('sync.filter.summaryNone') : parts.join(' · ');
   }
 
-  Future<void> _openFilterDialog() async {
-    var f = _filter;
-    final smallCtrl = TextEditingController(
-      text: f.excludeSmallSize > 0 ? '${f.excludeSmallSize}' : '',
+  Future<void> _openFilterEditor() async {
+    final result = await showSyncFilterDialog(
+      context,
+      localDir: _localDir.text.trim(),
+      include: _includeRules,
+      exclude: _excludeRules,
+      filter: _filter,
     );
-    final largeCtrl = TextEditingController(
-      text: f.excludeLargeSize > 0 ? '${f.excludeLargeSize}' : '',
-    );
-    final extCtrl = TextEditingController(text: f.excludeExtensions.join(', '));
-    try {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            Widget unitField(
-              String value,
-              ValueChanged<String> onChanged,
-            ) {
-              return SizedBox(
-                width: 90,
-                child: NasDropdown<String>(
-                  initialValue: value,
-                  isDense: true,
-                  items: const [
-                    DropdownMenuItem(value: 'KB', child: Text('KB')),
-                    DropdownMenuItem(value: 'MB', child: Text('MB')),
-                    DropdownMenuItem(value: 'GB', child: Text('GB')),
-                  ],
-                  onChanged: (v) => setDialogState(() => onChanged(v ?? 'KB')),
-                ),
-              );
-            }
-
-            return AlertDialog(
-              title: Text(tr('sync.wizard.filterTitle')),
-              content: SizedBox(
-                width: 560,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(tr('sync.wizard.filterSmall')),
-                        value: f.excludeSmallEnabled,
-                        onChanged: (v) => setDialogState(
-                          () => f = f.copyWith(excludeSmallEnabled: v),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: smallCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: InputDecoration(
-                                labelText: tr('sync.wizard.filterSize'),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: NasTokens.spaceSm),
-                          unitField(
-                            f.excludeSmallUnit,
-                            (v) => f = f.copyWith(excludeSmallUnit: v),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: NasTokens.spaceMd),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(tr('sync.wizard.filterLarge')),
-                        value: f.excludeLargeEnabled,
-                        onChanged: (v) => setDialogState(
-                          () => f = f.copyWith(excludeLargeEnabled: v),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: largeCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: InputDecoration(
-                                labelText: tr('sync.wizard.filterSize'),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: NasTokens.spaceSm),
-                          unitField(
-                            f.excludeLargeUnit,
-                            (v) => f = f.copyWith(excludeLargeUnit: v),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: NasTokens.spaceMd),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(tr('sync.wizard.filterHidden')),
-                        value: f.excludeHidden,
-                        onChanged: (v) => setDialogState(
-                          () => f = f.copyWith(excludeHidden: v),
-                        ),
-                      ),
-                      const SizedBox(height: NasTokens.spaceMd),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(tr('sync.wizard.filterExt')),
-                        value: f.excludeExtensionEnabled,
-                        onChanged: (v) => setDialogState(
-                          () => f = f.copyWith(excludeExtensionEnabled: v),
-                        ),
-                      ),
-                      TextField(
-                        controller: extCtrl,
-                        decoration: const InputDecoration(
-                          hintText: 'jpg, png, tmp',
-                          isDense: true,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text(tr('common.cancel')),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: Text(tr('common.save')),
-                ),
-              ],
-            );
-          },
-        ),
-      );
-      if (ok != true) return;
-      final next = f.copyWith(
-        excludeSmallSize: int.tryParse(smallCtrl.text.trim()) ?? 0,
-        excludeLargeSize: int.tryParse(largeCtrl.text.trim()) ?? 0,
-        excludeExtensions: extCtrl.text
-            .split(',')
-            .map((e) => e.trim().replaceFirst(RegExp(r'^\.'), ''))
-            .where((e) => e.isNotEmpty)
-            .toList(),
-      );
-      if (!mounted) return;
-      setState(() => _filter = next);
-    } finally {
-      smallCtrl.dispose();
-      largeCtrl.dispose();
-      extCtrl.dispose();
-    }
+    if (result == null || !mounted) return;
+    setState(() {
+      _includeRules = result.include;
+      _excludeRules = result.exclude;
+      _filter = result.filter;
+    });
   }
 
   Future<void> _save() async {
@@ -372,8 +223,8 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
           'mode': _mode,
           'localDir': local,
           'remoteDir': remote,
-          'include': _lines(_include),
-          'exclude': _lines(_exclude),
+          'include': _includeRules,
+          'exclude': _excludeRules,
           'filterConfig': _filter.toJson(),
           'syncConfig': _config.toJson(),
         },
@@ -788,86 +639,53 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
         ),
         const Divider(height: 1),
         const SizedBox(height: NasTokens.spaceSm),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                tr('sync.wizard.filterTitle'),
-                style: Theme.of(context).textTheme.titleSmall,
+        NasCard(
+          padding: const EdgeInsets.all(NasTokens.spaceMd),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.filter_alt_outlined,
+                    size: NasTokens.iconSm,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: NasTokens.spaceXs),
+                  Expanded(
+                    child: Text(
+                      tr('sync.wizard.filterTitle'),
+                      style: const TextStyle(
+                        fontSize: NasTokens.fontCaption,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _openFilterEditor,
+                    icon: const Icon(Icons.tune, size: 16),
+                    label: Text(tr('sync.filter.edit')),
+                  ),
+                ],
               ),
-            ),
-            TextButton.icon(
-              onPressed: _openFilterDialog,
-              icon: const Icon(Icons.tune, size: 16),
-              label: Text(tr('sync.wizard.editFilter')),
-            ),
-          ],
-        ),
-        Text(
-          _filterSummary(),
-          style: TextStyle(
-            fontSize: NasTokens.fontCaption,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: NasTokens.spaceXs),
-        Text(
-          tr('sync.wizard.ruleHint'),
-          style: TextStyle(
-            fontSize: NasTokens.fontCaption,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: NasTokens.spaceSm),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _include,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  labelText: tr('sync.wizard.include'),
-                  hintText: '*',
+              const SizedBox(height: NasTokens.spaceXs),
+              Text(
+                _filterSummary(),
+                style: TextStyle(
+                  fontSize: NasTokens.fontCaption,
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
-            ),
-            const SizedBox(width: NasTokens.spaceSm),
-            Expanded(
-              child: TextField(
-                controller: _exclude,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  labelText: tr('sync.wizard.exclude'),
-                  hintText: 'node_modules\n*.tmp',
+              const SizedBox(height: NasTokens.spaceXs),
+              Text(
+                tr('sync.filter.priorityHint'),
+                style: TextStyle(
+                  fontSize: NasTokens.fontMicro,
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: NasTokens.spaceSm),
-        Wrap(
-          spacing: NasTokens.spaceXs,
-          runSpacing: NasTokens.spaceXs,
-          children: [
-            Text(
-              '${tr('sync.wizard.rulePreset')}: ',
-              style: TextStyle(
-                fontSize: NasTokens.fontMicro,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            for (final rule in _presetExcludes)
-              ActionChip(
-                label: Text(rule),
-                onPressed: () {
-                  final list = _lines(_exclude);
-                  if (list.contains(rule)) return;
-                  list.add(rule);
-                  setState(() => _exclude.text = list.join('\n'));
-                },
-              ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -945,6 +763,53 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
                   fontSize: NasTokens.fontCaption,
                   color: context.nasTextSecondary,
                 ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: NasTokens.spaceSm),
+        NasCard(
+          padding: const EdgeInsets.fromLTRB(
+            NasTokens.spaceMd,
+            NasTokens.spaceXs,
+            NasTokens.spaceXs,
+            NasTokens.spaceXs,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.filter_alt_outlined,
+                size: NasTokens.iconSm,
+                color: scheme.primary,
+              ),
+              const SizedBox(width: NasTokens.spaceXs),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr('sync.wizard.filterTitle'),
+                      style: const TextStyle(
+                        fontSize: NasTokens.fontCaption,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      _filterSummary(),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: NasTokens.fontMicro,
+                        color: context.nasTextSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // 目录选好后再调过滤最顺手：这里也给一个入口，不用退回上一步
+              TextButton(
+                onPressed: _openFilterEditor,
+                child: Text(tr('sync.filter.edit')),
               ),
             ],
           ),

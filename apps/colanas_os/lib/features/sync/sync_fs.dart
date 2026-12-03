@@ -137,12 +137,18 @@ abstract class SyncFs {
   Future<String?> pickDirectory();
 
   /// 递归扫描本地目录（不跟随符号链接），按 include/exclude 过滤
+  ///
+  /// [limit] > 0 时扫到该条数就停（预览用，避免几万个文件把界面拖住）
   Future<List<SyncLocalEntry>> scan(
     String root, {
     List<String> include = const [],
     List<String> exclude = const [],
     SyncFilterConfig filter = const SyncFilterConfig(),
+    int limit = 0,
   });
+
+  /// 列出 [root] 下一层文件夹（不递归），用于过滤界面的目录树
+  Future<List<SyncDirNode>> listDirs(String root, {int limit = 500});
 
   /// 读取本地文件区间（用于分片上传）
   Future<List<int>> readChunk(String path, int start, int end);
@@ -184,6 +190,48 @@ class SyncLocalEntry {
       };
 }
 
+/// 目录树节点（`path` 相对同步根目录，POSIX 风格）
+class SyncDirNode {
+  const SyncDirNode({required this.name, required this.path});
+
+  final String name;
+  final String path;
+}
+
+/// 过滤预览：当前规则会排除多少东西
+class SyncFilterPreview {
+  const SyncFilterPreview({
+    this.files = 0,
+    this.bytes = 0,
+    this.scanned = 0,
+    this.truncated = false,
+    this.ready = true,
+  });
+
+  /// 统计不可用（读不到目录 / 还没选目录）
+  const SyncFilterPreview.unavailable()
+      : files = 0,
+        bytes = 0,
+        scanned = 0,
+        truncated = false,
+        ready = false;
+
+  /// 被排除的文件数
+  final int files;
+
+  /// 被排除文件的总大小
+  final int bytes;
+
+  /// 实际检查了多少个文件
+  final int scanned;
+
+  /// 文件太多，只统计了一部分
+  final bool truncated;
+
+  /// 是否有统计结果
+  final bool ready;
+}
+
 SyncFs createSyncFs() => createPlatformSyncFs();
 
 /// 相对路径归一化（`\` → `/`，去掉首尾斜杠）
@@ -205,22 +253,54 @@ String joinPosix(List<String> parts) {
   return out.join('/');
 }
 
-/// include/exclude 匹配：`*` 不跨目录、`**` 跨目录、`?` 单字符，并覆盖其子路径。
+/// 规则行是否为注释（`#` 开头，不参与匹配）
+bool isRuleComment(String rule) => rule.trimLeft().startsWith('#');
+
+/// 规则行是否取反（`!` 开头 = 从排除里把它捞回来）
+bool isRuleNegated(String rule) => rule.trimLeft().startsWith('!');
+
+/// 规则要匹配的目标路径：去掉 `!` 前缀与首尾斜杠；注释/空行返回空串
+String ruleTarget(String rule) {
+  final t = rule.trim();
+  if (t.isEmpty || t.startsWith('#')) return '';
+  return normalizeRel(t.startsWith('!') ? t.substring(1).trim() : t);
+}
+
+/// 把通配规则编译成正则。
 ///
-/// 与 `src/modules/sync/plan.ts#matchPattern` 同一口径；客户端先滤一遍是为了
-/// 少传几千条无效条目，服务端仍会再校验一次（两边不一致时以服务端为准）。
-bool matchSyncPattern(String relPath, String pattern) {
-  final p = normalizeRel(relPath);
-  final pat = normalizeRel(pattern);
-  if (pat.isEmpty) return false;
+/// 语法（与服务端 `src/modules/sync/plan.ts#compilePattern` 同一口径）：
+/// - `*` 单级任意字符、`**` 跨层级、`?` 单字符
+/// - 不以 `/` 开头：任意层级匹配（`*.tmp` 命中所有目录下的 tmp）
+/// - 以 `/` 开头：只匹配同步根目录（`/dist/` 不碰 `项目/dist`）
+/// - `!` 前缀：从排除里重新包含
+/// - `#` 开头整行是注释；`\#` 转义表示名字真的以 `#` 开头
+RegExp? compileSyncPattern(String pattern) {
+  var raw = pattern.trim();
+  if (raw.isEmpty || raw.startsWith('#')) return null;
+  if (raw.startsWith('!')) raw = raw.substring(1).trim();
+  // `\#recycle` 这类名字不能当注释，先把转义反斜杠吃掉
+  if (raw.startsWith(r'\#') || raw.startsWith(r'\!')) {
+    raw = raw.substring(1);
+  }
+  if (raw.isEmpty) return null;
+
+  final anchored = raw.startsWith('/');
+  final pat = normalizeRel(raw);
+  if (pat.isEmpty) return null;
 
   final out = StringBuffer();
   for (var i = 0; i < pat.length; i += 1) {
     final ch = pat[i];
     if (ch == '*') {
       if (i + 1 < pat.length && pat[i + 1] == '*') {
-        out.write('.*');
         i += 1;
+        // `**/` 表示「任意层级（含当前层）」，别要求中间真的有一级目录
+        if (i + 1 < pat.length && pat[i + 1] == '/') {
+          out.write('(?:.*/)?');
+          i += 1;
+        } else {
+          out.write('.*');
+        }
       } else {
         out.write('[^/]*');
       }
@@ -232,15 +312,107 @@ bool matchSyncPattern(String relPath, String pattern) {
   }
 
   try {
-    return RegExp('^$out(/.*)?\$').hasMatch(p);
+    // 非锚定规则：任意层级命中都算（`^(?:.*/)?pat(/.*)?$`）
+    return RegExp('${anchored ? '^' : '^(?:.*/)?'}$out(/.*)?\$');
   } catch (_) {
-    return false;
+    return null;
   }
 }
 
-/// 与 `src/modules/sync/plan.ts#inScope` 一致
+bool matchSyncPattern(String relPath, String pattern) {
+  final re = compileSyncPattern(pattern);
+  if (re == null) return false;
+  return re.hasMatch(normalizeRel(relPath));
+}
+
+/// 规则集：一次编译、反复匹配。
+///
+/// 目录里动辄几万个文件，每匹配一条规则都新建 RegExp 会把预览算成幻灯片；
+/// 界面上的实时预览/目录树状态统一走这里。规则顺序有意义（后面的覆盖前面的），
+/// 所以只做「编译缓存」，不改变顺序。
+class SyncRuleSet {
+  SyncRuleSet({List<String> include = const [], List<String> exclude = const []})
+      : _include = _compile(include, skipNegated: true),
+        _exclude = _compile(exclude);
+
+  factory SyncRuleSet.of({
+    required List<String> include,
+    required List<String> exclude,
+  }) =>
+      SyncRuleSet(include: include, exclude: exclude);
+
+  final List<_CompiledRule> _include;
+  final List<_CompiledRule> _exclude;
+
+  static List<_CompiledRule> _compile(
+    List<String> rules, {
+    bool skipNegated = false,
+  }) {
+    final out = <_CompiledRule>[];
+    for (final rule in rules) {
+      if (isRuleComment(rule)) continue;
+      if (skipNegated && isRuleNegated(rule)) continue;
+      final re = compileSyncPattern(rule);
+      if (re == null) continue;
+      out.add(
+        _CompiledRule(
+          rule: rule.trim(),
+          negated: isRuleNegated(rule),
+          regex: re,
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// 命中的排除规则（`!` 重新包含后返回 null）；后面的规则覆盖前面的
+  String? excludeHit(String relPath) {
+    final p = normalizeRel(relPath);
+    String? winner;
+    for (final r in _exclude) {
+      if (r.regex.hasMatch(p)) winner = r.rule;
+    }
+    if (winner == null) return null;
+    return isRuleNegated(winner) ? null : winner;
+  }
+
+  /// 命中的包含规则（白名单）；没写包含规则时返回 null
+  String? includeHit(String relPath) {
+    final p = normalizeRel(relPath);
+    String? winner;
+    for (final r in _include) {
+      if (r.regex.hasMatch(p)) winner = r.rule;
+    }
+    return winner;
+  }
+
+  bool get hasInclude => _include.isNotEmpty;
+
+  /// 与 `inSyncScope` 相同语义
+  bool allows(String relPath) {
+    if (excludeHit(relPath) != null) return false;
+    if (!hasInclude) return true;
+    return includeHit(relPath) != null;
+  }
+}
+
+class _CompiledRule {
+  const _CompiledRule({
+    required this.rule,
+    required this.negated,
+    required this.regex,
+  });
+
+  final String rule;
+  final bool negated;
+  final RegExp regex;
+}
+
+/// 与 `src/modules/sync/plan.ts#inScope` 一致。
+///
+/// 单次判断用它就够了；成批判断（扫描 / 预览）请自己建一个 [SyncRuleSet]
+/// 复用编译结果 —— 每个文件都新建一遍 RegExp 会把预览算成幻灯片。
 bool inSyncScope(String relPath, List<String> include, List<String> exclude) {
-  if (exclude.any((x) => matchSyncPattern(relPath, x))) return false;
-  if (include.isEmpty) return true;
-  return include.any((x) => matchSyncPattern(relPath, x));
+  if (include.isEmpty && exclude.isEmpty) return true;
+  return SyncRuleSet(include: include, exclude: exclude).allows(relPath);
 }
