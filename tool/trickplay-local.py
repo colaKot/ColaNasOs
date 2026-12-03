@@ -95,6 +95,9 @@ def _run_ffmpeg(ffmpeg_bin: str, hwaccel: str, src: str, start: int, out: str):
     cmd = [ffmpeg_bin, '-hide_banner', '-loglevel', 'error', '-y', '-nostdin']
     if hwaccel:
         cmd += ['-hwaccel', hwaccel]
+    # -skip_frame nokey 是提速关键（必须放在 -i 前）：fps=1/10 只按时间戳取帧，
+    # 画面不变，但解码器只解关键帧——不加这一条会把 1000 秒窗口内几万帧全解完。
+    cmd += ['-skip_frame', 'nokey']
     cmd += [
         '-ss', str(start), '-t', str(SPAN), '-i', src, '-vf', vf,
         '-frames:v', '1', '-an', '-sn', '-dn', '-threads', '2',
@@ -181,7 +184,7 @@ def main():
     ap.add_argument('--ffmpeg', default='ffmpeg')
     ap.add_argument('--ffprobe', default='ffprobe')
     ap.add_argument('--hwaccel', default='auto', help='auto / cuda / d3d11va / qsv；cpu = 纯软解')
-    ap.add_argument('--jobs', type=int, default=1, help='并发处理的视频数')
+    ap.add_argument('--jobs', type=int, default=4, help='并发处理的视频数（默认 4）')
     args = ap.parse_args()
 
     if args.hwaccel == 'auto':
