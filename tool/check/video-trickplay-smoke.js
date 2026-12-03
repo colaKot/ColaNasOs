@@ -200,7 +200,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         idx.intervalMs === 10000 &&
           idx.cols === 10 &&
           idx.rows === 10 &&
-          idx.cellW === 160 &&
+          idx.cellW === 320 &&
           idx.cellH > 0 &&
           idx.count >= 6 &&
           idx.sprites >= 1 &&

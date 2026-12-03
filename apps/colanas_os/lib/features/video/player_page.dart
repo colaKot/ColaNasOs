@@ -5584,8 +5584,8 @@ class _PlayerPageState extends State<PlayerPage>
       return const SizedBox.shrink();
     }
 
-    final cellW = (idx.cellW ?? 160).toDouble();
-    final cellH = (idx.cellH ?? 90).toDouble();
+    final cellW = (idx.cellW ?? 320).toDouble();
+    final cellH = (idx.cellH ?? 180).toDouble();
     // 预览卡片宽度：手机 264 / 桌面 168（上一轮 176 / 112 再放大 50%）。
     // 6 寸屏上 176 依然要「凑近看」，再放大一档才看得清画面内容。
     final screenW = MediaQuery.sizeOf(context).width;
@@ -5643,7 +5643,9 @@ class _PlayerPageState extends State<PlayerPage>
                           height: sheetH,
                           fit: BoxFit.fill,
                           gaplessPlayback: true,
-                          filterQuality: FilterQuality.low,
+                          // 预览卡 168/264 逻辑像素，手机端要把单帧再放大 2 倍多；
+                          // low 是最近邻，放大后锯齿明显，medium 双线性看着更干净
+                          filterQuality: FilterQuality.medium,
                           errorBuilder: (_, _, _) {
                             // 记住失败，60s 内不再重试；本次直接不显示图（只剩时间）
                             _trickFailedAt[n] = DateTime.now();

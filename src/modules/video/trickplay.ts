@@ -23,8 +23,15 @@ import { isOfflinePath, offlineSmbPrefixes } from './sources';
 
 /** 抽帧间隔（秒）：与客户端按时间定位单元格一一对应 */
 export const TRICKPLAY_INTERVAL_SEC = 10;
-/** 单帧宽（高按比例），客户端预览框直接按这个尺寸画 */
-export const TRICKPLAY_CELL_W = 160;
+/**
+ * 单帧宽（高按片源比例）。
+ *
+ * 客户端预览卡手机 264 / 桌面 168 逻辑像素，手机 DPR 3 时物理宽度接近 800：
+ * 160 宽的格子等于被放大 5 倍，看着就是一团糊。320 是这一档的性价比拐点
+ * （Jellyfin 同档）：桌面端变成下采样、手机端放大 2.5 倍；雪碧图 3200×1800，
+ * 单张 webp 约 300~600KB，解码约 23MB。
+ */
+export const TRICKPLAY_CELL_W = 320;
 export const TRICKPLAY_COLS = 10;
 export const TRICKPLAY_ROWS = 10;
 /** 太短的片子拖动范围小，预览意义不大，也省掉大量 ffmpeg 启动 */
@@ -358,8 +365,8 @@ async function generateOne(
   }
 }
 
-/** 复用候选：库内已有缓存的时长 -> 目录 + 单元格高 + 源文件名 */
-export type ReuseEntry = { dir: string; cellH: number; name: string };
+/** 复用候选：库内已有缓存的时长 -> 目录 + 单元格宽高 + 源文件名 */
+export type ReuseEntry = { dir: string; cellW: number; cellH: number; name: string };
 
 /**
  * 把历史版本的缓存目录**原地 rename** 到新 key（文件名+时长），并补上 name 指纹。
@@ -379,6 +386,9 @@ export function migrateLegacyCache(
     if (legacy === newKey) continue;
     const oldDir = trickplayDir(k, libraryId, legacy);
     if (!fs.existsSync(path.join(oldDir, 'index.json'))) continue;
+    // 规格不同（老缓存单帧宽不是当前值）就不要搬：搬过来等于「清晰度没变」
+    const oldIdx = readTrickplayIndex(oldDir);
+    if (!oldIdx || oldIdx.cellW !== TRICKPLAY_CELL_W) continue;
     try {
       fs.renameSync(oldDir, newDir);
     } catch {
@@ -414,7 +424,12 @@ export async function buildReuseIndex(libRoot: string): Promise<Map<number, Reus
     if (idx && idx.durationMs > 0) {
       const sec = Math.round(idx.durationMs / 1000);
       const arr = index.get(sec) ?? [];
-      arr.push({ dir, cellH: idx.cellH, name: idx.name || '' });
+      arr.push({
+        dir,
+        cellW: idx.cellW,
+        cellH: idx.cellH,
+        name: idx.name || '',
+      });
       index.set(sec, arr);
     }
   }
@@ -438,8 +453,11 @@ export async function copyTrickplayDir(
 }
 
 /**
- * 按片长（秒级精确）挑一个可复用目录：优先宽高比一致（cellH 相同），
- * 否则取第一个。压缩改了分辨率但比例不变时仍能命中。
+ * 按片长（秒级精确）挑一个可复用目录：只在**同一抽帧规格**（单帧宽一致）里挑，
+ * 优先宽高比一致（cellH 相同），否则取第一个。
+ *
+ * 规格不同不能复用：老缓存是 160 宽的低清图，直接搬过来会让「提高清晰度」
+ * 这件事看起来完全没生效（2026-12-03）。
  */
 export function pickReusableDir(
   index: Map<number, ReuseEntry[]>,
@@ -449,7 +467,9 @@ export function pickReusableDir(
   const name = baseNameOf(row.rel_path);
   const sec = Math.round((Number(row.duration) || 0) / 1000);
   // 文件名 + 时长都要对上：同时长不同片不会误匹配
-  const cands = (index.get(sec) ?? []).filter((c) => c.dir !== selfDir && c.name === name);
+  const cands = (index.get(sec) ?? []).filter(
+    (c) => c.dir !== selfDir && c.name === name && c.cellW === TRICKPLAY_CELL_W,
+  );
   if (cands.length === 0) return null;
   const myCellH =
     row.width && row.height

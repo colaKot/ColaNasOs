@@ -9,7 +9,7 @@
 
 产物格式与主程序完全一致：
   <root>/trickplay_out/<key>/index.json + s000.webp / s001.webp …
-  key = sha1(文件名|时长秒|10|160|10x10|v1)[:32]
+  key = sha1(文件名|时长秒|10|320|10x10|v1)[:32]
 
 用法：
   python trickplay-local.py                      # 遍历当前目录
@@ -28,7 +28,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-CELL_W = 160
+CELL_W = 320
 COLS = 10
 ROWS = 10
 INTERVAL = 10
