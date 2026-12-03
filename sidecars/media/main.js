@@ -600,13 +600,13 @@ async function trickplay(params) {
     const key = args.join(' ');
     if (!variants.some((v) => v.join(' ') === key)) variants.push(args);
   };
-  // CPU 只解 I 帧 → CPU 全解码；硬解默认垫底，`=1` 时提前。
+  // 只解关键帧（画面不变，快一个数量级）。不再保留「全解」兜底——
+  // 全解会把单张拖慢几倍；走硬解时也只保留「硬解+nokey」与「CPU+nokey」两条。
   addVariant(['-skip_frame', 'nokey']);
-  addVariant([]);
   if (hwArgs.length) {
-    const hwVariants = [[...hwArgs, '-skip_frame', 'nokey'], [...hwArgs]];
-    if (hwFirst) variants.unshift(...hwVariants);
-    else variants.push(...hwVariants);
+    const hwKey = [...hwArgs, '-skip_frame', 'nokey'];
+    if (hwFirst) variants.unshift(hwKey);
+    else variants.push(hwKey);
   }
 
   await waitHlsIdle();
