@@ -90,7 +90,7 @@ import { fillActorThumbsFromGfriends } from './actor-avatars-gfriends';
 import { computeScrapeStats, saveScrapeStats } from './scrape-stats';
 import { registerVideoSettings, hlsRoot, transcodeConf, trickplayConf } from './routes/settings';
 import { registerVideoTrickplay } from './routes/trickplay';
-import { relocateTrickplayCache, runTrickplayForLibrary } from './trickplay';
+import { importExternalTrickplay, relocateTrickplayCache, runTrickplayForLibrary } from './trickplay';
 import { scrapeItem } from './scrape';
 
 /**
@@ -246,6 +246,16 @@ export const video: ServerModule = {
       k.log.info('[dev] 重叠模式：跳过影视 SMB 在线探测');
     }
 
+    // 启动时先导入一次外部生成的图集（别的电脑本地生成 → 各库根 trickplay_out）。
+    // 只搬现成的、不自动入队全量生成，避免每次开机把所有库重跑一遍。
+    setTimeout(() => {
+      void importExternalTrickplay(k)
+        .then((r) => {
+          if (r.imported > 0) k.log.info(r, 'video.trickplay import on boot');
+        })
+        .catch(() => null);
+    }, 15_000).unref?.();
+
     const absLibs = await sql<{ root_path: string }>`
       select distinct root_path from video_libraries
     `.execute(k.db);
@@ -298,6 +308,10 @@ export const video: ServerModule = {
     // 已在缓存的条目直接跳过，所以重复入队的成本只是一次 SQL。
     k.tasks.register('video.trickplay', async (payload, ctx) => {
       if (!trickplayConf(k).enabled) return 0;
+      // 先导入外部生成好的图集（别的电脑本地生成，放在各库根 trickplay_out），
+      // 这样下面的 runTrickplayForLibrary 会直接跳过这些已就绪的片
+      const imp = await importExternalTrickplay(k).catch(() => ({ imported: 0, skipped: 0 }));
+      if (imp.imported > 0) k.log.info(imp, 'video.trickplay import');
       const libraryId = String((payload as { libraryId?: string } | null)?.libraryId || '');
       const libs = (
         libraryId

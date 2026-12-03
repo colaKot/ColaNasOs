@@ -520,3 +520,101 @@ export async function runTrickplayForLibrary(
   await purgeLibraryTrickplay(k, libraryId, valid);
   return { generated, skipped, failed, reused };
 }
+
+/**
+ * 导入外部生成的缩略图：别的电脑用 `tool/trickplay-local.py` 本地生成好后，
+ * 产物放在「库根目录 / trickplay_out/<key>/」。这里按 key 匹配到具体库，
+ * 复制进正式缓存并补 libraryId，再把源目录删掉（导入 = 搬走，避免重复）。
+ *
+ * key 只由「文件名 + 时长 + 抽帧规格」决定，和库无关，所以脚本无需知道 libraryId。
+ */
+export async function importExternalTrickplay(
+  k: KernelApi,
+): Promise<{ imported: number; skipped: number }> {
+  const libs = (
+    await sql<{ id: string; root_path: string | null }>`
+      select id, root_path from video_libraries
+    `.execute(k.db)
+  ).rows;
+  const items = (
+    await sql<{ library_id: string; rel_path: string; duration: number | null }>`
+      select library_id, rel_path, duration from video_items where media_type = 'video'
+    `.execute(k.db)
+  ).rows;
+  const keyToLib = new Map<string, string>();
+  for (const it of items) {
+    keyToLib.set(trickplayKey({ rel_path: it.rel_path, duration: it.duration }), it.library_id);
+  }
+
+  let imported = 0;
+  let skipped = 0;
+  const seen = new Set<string>();
+
+  const scanDir = async (dir: string): Promise<void> => {
+    let names: string[] = [];
+    try {
+      names = await fsp.readdir(dir);
+    } catch {
+      return; // 目录不存在 = 没有外部产物
+    }
+    for (const name of names) {
+      if (!/^[0-9a-f]{32}$/.test(name) || seen.has(name)) continue;
+      const src = path.join(dir, name);
+      try {
+        const st = await fsp.stat(src);
+        if (!st.isDirectory()) continue;
+      } catch {
+        continue;
+      }
+      const libId = keyToLib.get(name);
+      if (!libId) {
+        skipped += 1;
+        continue;
+      }
+      const dst = trickplayDir(k, libId, name);
+      if (fs.existsSync(path.join(dst, 'index.json'))) {
+        seen.add(name);
+        skipped += 1;
+        continue;
+      }
+      const tmp = `${dst}.tmp`;
+      try {
+        await fsp.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
+        await fsp.cp(src, tmp, { recursive: true });
+        const idx = readTrickplayIndex(tmp);
+        if (!idx) {
+          await fsp.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
+          skipped += 1;
+          continue;
+        }
+        await fsp.writeFile(
+          path.join(tmp, 'index.json'),
+          JSON.stringify({ ...idx, libraryId: libId }),
+          'utf8',
+        );
+        await fsp.rm(dst, { recursive: true, force: true }).catch(() => undefined);
+        await fsp.rename(tmp, dst);
+        await fsp.rm(src, { recursive: true, force: true }).catch(() => undefined);
+        seen.add(name);
+        imported += 1;
+      } catch (err) {
+        await fsp.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
+        k.log.debug({ err: String(err), dir: src }, 'trickplay import failed');
+        skipped += 1;
+      }
+    }
+  };
+
+  for (const lib of libs) {
+    const rp = String(lib.root_path || '').trim();
+    if (!rp) continue;
+    let abs = '';
+    try {
+      abs = resolveAnyPath(filesRoot(), rp);
+    } catch {
+      continue;
+    }
+    await scanDir(path.join(abs, 'trickplay_out'));
+  }
+  return { imported, skipped };
+}
