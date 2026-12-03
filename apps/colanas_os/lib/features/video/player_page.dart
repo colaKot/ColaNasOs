@@ -154,6 +154,8 @@ class _PlayerPageState extends State<PlayerPage>
 
   /// 隧道模式失败后退回「非隧道」重开过没有（每个播放页只试一次）。
   bool _tunnelOffRetried = false;
+  /// 分片 404 后重开当前流的时间（60 秒内只重开一次，避免和服务端互刷）。
+  DateTime? _segmentRetryAt;
   int _nativeDecoderLoggedGeneration = -1;
   int _nativeFirstFrameLoggedGeneration = -1;
 
@@ -236,6 +238,19 @@ class _PlayerPageState extends State<PlayerPage>
   /// 整条操作栏收掉，用户还在拖、界面却没了；松手后又因为要等跳转/Buffering
   /// 才由 [`_poke`] 叫回来，观感就是「拖完进度条操作栏消失，加载好才重现」。
   bool _barDragging = false;
+
+  /// 拖动中的目标位置（毫秒）；null = 没在拖。
+  ///
+  /// 用 ValueNotifier 而不是 setState：拖动每帧都在变，setState 会把整个播放页
+  /// （含视频层、字幕层、按钮栏）全部重建一遍；这里只需要进度条那一行跟着刷新。
+  final ValueNotifier<double?> _dragSeekVN = ValueNotifier<double?>(null);
+
+  /// 松手到跳转落成之间，进度条先停在手指松开的位置。
+  ///
+  /// 目标落在「已转出区间」外要重建会话，播放器位置要好几秒才追上来；这段
+  /// 时间里如果立刻退回旧位置，用户看到的就是「松手后进度条弹回去，再跳回来」。
+  double? _seekHoldMs;
+  DateTime? _seekHoldUntil;
 
   /// 换集时铺着的「下一条抽帧」还在不在。
   ///
@@ -1201,6 +1216,20 @@ class _PlayerPageState extends State<PlayerPage>
     );
   }
 
+  /// Media3 报的是「分片取不到」（404 / 410），不是解码失败。
+  ///
+  /// 401 / 403 不算：那是 token 过期，要走 [_renewIfTokenExpired] 续期，
+  /// 当成瞬时分片错误吞掉会变成「一直转圈但永远不播」。
+  bool _isTransientSegmentError(String m) {
+    final s = m.toLowerCase();
+    if (s.contains('response code: 401') || s.contains('response code: 403')) {
+      return false;
+    }
+    return s.contains('bad_http_status') ||
+        s.contains('response code: 404') ||
+        s.contains('response code: 410');
+  }
+
   Future<void> _handleTvMedia3Error(String message) async {
     ClientLogger.instance.error(
       'Media3 播放失败：$message',
@@ -1209,6 +1238,39 @@ class _PlayerPageState extends State<PlayerPage>
           'item=${widget.itemId} session=$_sessionId preset=$_preset '
           'codec=$_codec url=${redactedUrlForLog(_url)}',
     );
+    // 分片 404 / 410 不是「这片放不了」：换会话（拖进度条重建 / 换档 / 等转码）
+    // 时播放器手里还攥着旧会话的 m3u8，旧会话被 supersede 后那些 seg 自然 404；
+    // 分片还没转出来、服务端刚重启也会这样。以前这里直接摆错误页，用户看到的
+    // 就是「拖一下进度条就报错」（2026-12-03 手机端实测：session a18108c2 之前
+    // 连续 3 次 404 打在已被取消的 beabbcec 上）。
+    if (_isTransientSegmentError(message)) {
+      if (_jumping ||
+          _switching ||
+          _seeking ||
+          _preparing ||
+          _pendingStartMs != null) {
+        ClientLogger.instance.warn(
+          'Media3 分片 404（换流期间，忽略）：$message',
+          route: 'player',
+        );
+        return;
+      }
+      final now = DateTime.now();
+      final last = _segmentRetryAt;
+      if (last == null || now.difference(last) > const Duration(seconds: 60)) {
+        _segmentRetryAt = now;
+        ClientLogger.instance.warn(
+          'Media3 分片 404，重开当前流：$message',
+          route: 'player',
+        );
+        await _openUrl(
+          _url,
+          seekTo: _playbackPosition > Duration.zero ? _playbackPosition : null,
+          retries: 2,
+        );
+        return;
+      }
+    }
     // 音频没有解码器：视频照原样 copy，只把音频换成 AAC。
     // 绝不能走 `_transcodeFallback` —— 那会把 4K 杜比视界整片重压成 1440p，
     // 为了一个音轨把画质和起播时间全赔进去（实测：转码任务直接排不上队、
@@ -1372,6 +1434,7 @@ class _PlayerPageState extends State<PlayerPage>
       sub.cancel();
     }
     _volumeVN.dispose();
+    _dragSeekVN.dispose();
     _swipeAnim.dispose();
     _swipeOffset.dispose();
     // 退出播放器（可能是**在全屏里按返回**，而不是先点退出全屏）必须把屏幕
@@ -5523,10 +5586,10 @@ class _PlayerPageState extends State<PlayerPage>
 
     final cellW = (idx.cellW ?? 160).toDouble();
     final cellH = (idx.cellH ?? 90).toDouble();
-    // 预览卡片宽度：手机 176 —— 原来的 112 在 6 寸屏上只有指甲盖大，画面里
-    // 是谁都看不清（2026-12-03 反馈）；桌面 / 平板保持原来的尺寸。
+    // 预览卡片宽度：手机 264 / 桌面 168（上一轮 176 / 112 再放大 50%）。
+    // 6 寸屏上 176 依然要「凑近看」，再放大一档才看得清画面内容。
     final screenW = MediaQuery.sizeOf(context).width;
-    final previewW = screenW <= 700 ? 176.0 : 112.0;
+    final previewW = screenW <= 700 ? 264.0 : 168.0;
     final previewH = cellH * (previewW / cellW);
     final sheetW = cellW * cols;
     final sheetH = cellH * rows;
@@ -5622,96 +5685,137 @@ class _PlayerPageState extends State<PlayerPage>
         final loaded = !_isTranscode || max <= 0
             ? null
             : loadedMs.clamp(cur, max).toDouble();
-        return Row(
-          children: [
-            // 与 Slider 同源：必须用夹取后的 cur，否则 position 异常时
-            // 左边显示 26:28:05、滑块却被 clamp 到满格。
-            Text(
-              _fmt(Duration(milliseconds: cur)),
-              style: const TextStyle(color: Colors.white70, fontSize: 12),
-            ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (_, box) {
-                  final w = box.maxWidth;
-                  return Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      MouseRegion(
-                        onHover: (e) => _onTrickHover(e.localPosition.dx, w, max),
-                        onExit: (_) => _trickHideNow(),
-                        child: SliderTheme(
-                          data: SliderTheme.of(context).copyWith(
-                            thumbShape: const RoundSliderThumbShape(
-                              enabledThumbRadius: 6,
+        return ValueListenableBuilder<double?>(
+          valueListenable: _dragSeekVN,
+          builder: (_, dragV, _) {
+            // 拖动 / 刚松手等跳转时按目标位置画，不等播放器追上：
+            // 以前滑块只认 position，拖的时候只有缩略图在动，蓝条和滑块不动。
+            final shown = _shownSeekMs(dragV, cur, max);
+            final secondary = loaded?.clamp(shown, max.toDouble());
+            return Row(
+              children: [
+                // 与 Slider 同源：必须用夹取后的值，否则 position 异常时
+                // 左边显示 26:28:05、滑块却被 clamp 到满格。
+                Text(
+                  _fmt(Duration(milliseconds: shown.round())),
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (_, box) {
+                      final w = box.maxWidth;
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          MouseRegion(
+                            onHover: (e) =>
+                                _onTrickHover(e.localPosition.dx, w, max),
+                            onExit: (_) => _trickHideNow(),
+                            child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 6,
+                                ),
+                                trackHeight: _LoadedTrackShape.baseHeight,
+                                trackShape: const _LoadedTrackShape(),
+                                // 已加载段：比底轨粗一倍，一眼能看出「能跳到哪儿」
+                                inactiveTrackColor: const Color(0x3DFFFFFF),
+                                secondaryActiveTrackColor: const Color(0x8AFFFFFF),
+                              ),
+                              child: Slider(
+                                value: shown,
+                                max: max > 0 ? max.toDouble() : 1.0,
+                                secondaryTrackValue: secondary,
+                                // 拖动时只跟随已加载区间；松手才决定要不要为「还没转出来的位置」
+                                // 另起会话（`_seekTo` 的 allowJump）。缩略图预览只旁路更新状态。
+                                onChangeStart: max > 0
+                                    ? (v) {
+                                        // 手指压上进度条：立刻停掉自动收起，并按忙碌态
+                                        // 托管操作栏，直到跳转落成、用户真正松手为止。
+                                        _hideTimer?.cancel();
+                                        _seekHoldMs = null;
+                                        _seekHoldUntil = null;
+                                        _dragSeekVN.value = v;
+                                        if (!_controls) {
+                                          setState(() {
+                                            _controls = true;
+                                            _barDragging = true;
+                                          });
+                                        } else {
+                                          setState(() => _barDragging = true);
+                                        }
+                                      }
+                                    : null,
+                                onChanged: max > 0
+                                    ? (v) {
+                                        _dragSeekVN.value = v;
+                                        _trickFollow(v, max);
+                                        _seekTo(
+                                          Duration(milliseconds: v.round()),
+                                          allowJump: false,
+                                        );
+                                      }
+                                    : null,
+                                onChangeEnd: max > 0
+                                    ? (v) {
+                                        _trickFollow(v, max);
+                                        _trickHideSoon();
+                                        _barDragging = false;
+                                        _dragSeekVN.value = null;
+                                        // 跳转没落成之前，进度条先停在松手处（最多 8 秒，
+                                        // 播放器位置一旦追上就自动交还给它）
+                                        _seekHoldMs = v;
+                                        _seekHoldUntil = DateTime.now().add(
+                                          const Duration(seconds: 8),
+                                        );
+                                        // seek 交给 `_seekTo`，操作栏交给 `_resetHideTimer`：
+                                        // 跳转/等转码期间 `_controlsBusy` 为真，进度条会一直
+                                        // 留在屏幕上，落成后再按正常 4 秒节奏收起。
+                                        if (!_controls) {
+                                          setState(() => _controls = true);
+                                        }
+                                        _seekTo(Duration(milliseconds: v.round()));
+                                        _resetHideTimer();
+                                      }
+                                    : null,
+                              ),
                             ),
-                            trackHeight: _LoadedTrackShape.baseHeight,
-                            trackShape: const _LoadedTrackShape(),
-                            // 已加载段：比底轨粗一倍，一眼能看出「能跳到哪儿」
-                            inactiveTrackColor: const Color(0x3DFFFFFF),
-                            secondaryActiveTrackColor: const Color(0x8AFFFFFF),
                           ),
-                          child: Slider(
-                            value: cur.toDouble(),
-                            max: max > 0 ? max.toDouble() : 1.0,
-                            secondaryTrackValue: loaded,
-                            // 拖动时只跟随已加载区间；松手才决定要不要为「还没转出来的位置」
-                            // 另起会话（`_seekTo` 的 allowJump）。缩略图预览只旁路更新状态。
-                            onChangeStart: max > 0
-                                ? (_) {
-                                    // 手指压上进度条：立刻停掉自动收起，并按忙碌态
-                                    // 托管操作栏，直到跳转落成、用户真正松手为止。
-                                    _hideTimer?.cancel();
-                                    if (!_controls) {
-                                      setState(() {
-                                        _controls = true;
-                                        _barDragging = true;
-                                      });
-                                    } else {
-                                      setState(() => _barDragging = true);
-                                    }
-                                  }
-                                : null,
-                            onChanged: max > 0
-                                ? (v) {
-                                    _trickFollow(v, max);
-                                    _seekTo(
-                                      Duration(milliseconds: v.round()),
-                                      allowJump: false,
-                                    );
-                                  }
-                                : null,
-                            onChangeEnd: max > 0
-                                ? (v) {
-                                    _trickFollow(v, max);
-                                    _trickHideSoon();
-                                    _barDragging = false;
-                                    // seek 交给 `_seekTo`，操作栏交给 `_resetHideTimer`：
-                                    // 跳转/等转码期间 `_controlsBusy` 为真，进度条会一直
-                                    // 留在屏幕上，落成后再按正常 4 秒节奏收起。
-                                    if (!_controls) setState(() => _controls = true);
-                                    _seekTo(Duration(milliseconds: v.round()));
-                                    _resetHideTimer();
-                                  }
-                                : null,
-                          ),
-                        ),
-                      ),
-                      if (_trickPreviewMs != null) _trickPreviewCard(width: w),
-                    ],
-                  );
-                },
-              ),
-            ),
-            Text(
-              _fmt(d),
-              style: const TextStyle(color: Colors.white70, fontSize: 12),
-            ),
-          ],
+                          if (_trickPreviewMs != null) _trickPreviewCard(width: w),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                Text(
+                  _fmt(d),
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+              ],
+            );
+          },
         );
       },
     ),
   );
+
+  /// 进度条此刻应该画到哪儿：拖动值 > 松手后的暂存值 > 真实播放位置。
+  ///
+  /// 暂存值只在「播放器还没追上它（差 3 秒以上）」且「没超过 8 秒」时生效，
+  /// 之后自动交还给真实位置 —— 不能永远停在那儿，那是假进度。
+  double _shownSeekMs(double? dragMs, int curMs, int maxMs) {
+    final upper = maxMs > 0 ? maxMs.toDouble() : 0.0;
+    if (dragMs != null) return dragMs.clamp(0.0, upper);
+    final hold = _seekHoldMs;
+    final until = _seekHoldUntil;
+    if (hold != null &&
+        until != null &&
+        DateTime.now().isBefore(until) &&
+        (hold - curMs).abs() > 3000) {
+      return hold.clamp(0.0, upper);
+    }
+    return curMs.toDouble().clamp(0.0, upper);
+  }
 
   Widget _leftControls(bool wide) => StreamBuilder<bool>(
     stream: _playingStream,

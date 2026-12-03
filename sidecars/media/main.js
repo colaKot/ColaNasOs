@@ -518,14 +518,16 @@ function hwAccelArgs() {
  *
  * `dst` 是**不含扩展名**的目标基名，实际输出 `${dst}.webp`（无 libwebp 时 `.jpg`）。
  * 服务端按 spanSec 循环调用：2 小时片约 7~8 次，单次的内存 / 超时 / 取消都可控，
- * 也方便上报「已生成到第几段」的进度。抽帧间隔固定 10 秒、10x10 一张，
- * 与客户端索引（intervalMs / cols / rows / cellW / cellH）一一对应。
+ * 也方便上报「已生成到第几段」的进度。抽帧间隔由 `stepSec` 给（按时长分档，
+ * 最多 30 秒一张），与客户端索引（intervalMs / cols / rows / cellW / cellH）一一对应。
  */
 async function trickplay(params) {
   const { src, dst } = params || {};
   if (!src || !dst) throw Object.assign(new Error('src/dst required'), { code: 'E_PARAM' });
   const startSec = Math.max(0, Number(params.startSec) || 0);
   const spanSec = Math.max(1, Math.min(Number(params.spanSec) || 1000, 3600));
+  // 抽帧间隔：服务端按时长给（短片 10s、长片最多 30s），单张覆盖 stepSec×cols×rows 秒
+  const stepSec = Math.max(1, Math.min(Math.round(Number(params.stepSec) || 10), 120));
   const thumbW = Math.max(64, Math.min(Math.round(Number(params.thumbW) || 160), 480));
   const cols = Math.max(1, Math.min(Math.round(Number(params.cols) || 10), 16));
   const rows = Math.max(1, Math.min(Math.round(Number(params.rows) || 10), 16));
@@ -555,7 +557,7 @@ async function trickplay(params) {
     '-i',
     src,
     '-vf',
-    `fps=1/10,scale=${thumbW}:-2:flags=bilinear,tile=${cols}x${rows}:padding=0:margin=0`,
+    `fps=1/${stepSec},scale=${thumbW}:-2:flags=bilinear,tile=${cols}x${rows}:padding=0:margin=0`,
     '-frames:v',
     '1',
     '-an',

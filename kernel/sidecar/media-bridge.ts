@@ -190,6 +190,8 @@ export class MediaBridge {
     opts: {
       startSec: number;
       spanSec: number;
+      /** 抽帧间隔（秒）：长片 20/25/30，缺省 10 */
+      stepSec?: number;
       thumbW: number;
       cols: number;
       rows: number;

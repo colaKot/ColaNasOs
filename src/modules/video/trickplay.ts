@@ -27,11 +27,30 @@ export const TRICKPLAY_INTERVAL_SEC = 10;
 export const TRICKPLAY_CELL_W = 160;
 export const TRICKPLAY_COLS = 10;
 export const TRICKPLAY_ROWS = 10;
-/** 一次 sidecar 调用覆盖的时长（1000s = 100 帧 = 一张 10x10） */
-export const TRICKPLAY_SPAN_SEC = TRICKPLAY_INTERVAL_SEC * TRICKPLAY_COLS * TRICKPLAY_ROWS;
 /** 太短的片子拖动范围小，预览意义不大，也省掉大量 ffmpeg 启动 */
 export const TRICKPLAY_MIN_DURATION_MS = 60_000;
 const TRICKPLAY_VERSION = 1;
+
+/** 单张雪碧图覆盖的时长：间隔 × 100 格 */
+export function trickplaySpanSec(intervalSec: number): number {
+  return Math.max(1, Math.round(intervalSec)) * TRICKPLAY_COLS * TRICKPLAY_ROWS;
+}
+
+/**
+ * 抽帧间隔按片长分档。
+ *
+ * 固定 10 秒对长片是灾难：2 小时片子要抽 720 多张、7~8 张雪碧图，
+ * 生成 CPU 与磁盘都被吃掉，而进度条上根本分辨不出 10 秒和 30 秒的差别。
+ * 现在：≤30 分钟 10s（短片预览尽量细）、>30 分钟 20s、>1 小时 25s、
+ * >1.5 小时 30s（上限就是 30s）。
+ */
+export function trickplayIntervalSec(durationMs: number): number {
+  const minutes = Math.max(0, Number(durationMs) || 0) / 60_000;
+  if (minutes > 90) return 30;
+  if (minutes > 60) return 25;
+  if (minutes > 30) return 20;
+  return TRICKPLAY_INTERVAL_SEC;
+}
 
 export interface TrickplayIndex {
   v: number;
@@ -276,7 +295,10 @@ async function generateOne(
   await fsp.access(abs);
   const durationMs = Math.max(0, Number(row.duration) || 0);
   const durationSec = durationMs / 1000;
-  const frames = Math.floor(durationSec / TRICKPLAY_INTERVAL_SEC) + 1;
+  // 长片拉大间隔：2 小时片 720 张 → 240 张（见 trickplayIntervalSec）
+  const intervalSec = trickplayIntervalSec(durationMs);
+  const spanSec = trickplaySpanSec(intervalSec);
+  const frames = Math.floor(durationSec / intervalSec) + 1;
   const tiles = Math.max(1, Math.ceil(frames / (TRICKPLAY_COLS * TRICKPLAY_ROWS)));
 
   const tmp = `${dir}.tmp`;
@@ -293,8 +315,9 @@ async function generateOne(
         abs,
         path.join(tmp, `s${String(n).padStart(3, '0')}`),
         {
-          startSec: n * TRICKPLAY_SPAN_SEC,
-          spanSec: TRICKPLAY_SPAN_SEC,
+          startSec: n * spanSec,
+          spanSec,
+          stepSec: intervalSec,
           thumbW: TRICKPLAY_CELL_W,
           cols: TRICKPLAY_COLS,
           rows: TRICKPLAY_ROWS,
@@ -313,7 +336,7 @@ async function generateOne(
       v: TRICKPLAY_VERSION,
       libraryId,
       name: baseNameOf(row.rel_path),
-      intervalMs: TRICKPLAY_INTERVAL_SEC * 1000,
+      intervalMs: intervalSec * 1000,
       cellW,
       cellH,
       cols: TRICKPLAY_COLS,
