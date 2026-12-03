@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 import 'sync_engine.dart';
+import 'sync_fs.dart';
 
 /// 单个同步任务卡片：状态 / 目录 / 过滤规则 / 进度 / 操作。
 class SyncTaskCard extends StatelessWidget {
@@ -26,11 +27,19 @@ class SyncTaskCard extends StatelessWidget {
 
   bool get _running => engine.isRunning(task.id);
 
+  /// 卡片上只展示有效规则：`#` 注释行不占位（默认规则带了分类注释），
+  /// `!` 开头表示「重新包含」，调用处标成 `+`
+  List<String> _rules(SyncTask task) => <String>[
+        ...task.exclude.where((r) => !isRuleComment(r)),
+        ...task.include.where((r) => !isRuleComment(r)),
+      ];
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final progress = engine.progressOf(task.id);
     final active = _running || (progress != null && !progress.finished);
+    final rules = _rules(task);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: NasTokens.spaceSm),
@@ -103,21 +112,21 @@ class SyncTaskCard extends StatelessWidget {
               ),
             ],
           ),
-          if (task.include.isNotEmpty || task.exclude.isNotEmpty) ...[
+          if (rules.isNotEmpty) ...[
             const SizedBox(height: NasTokens.spaceXs),
             Wrap(
               spacing: NasTokens.spaceXs,
               runSpacing: NasTokens.spaceXs,
               children: [
-                for (final rule in task.exclude.take(3))
-                  _ruleChip(context, '-$rule', scheme.error),
-                for (final rule in task.include.take(3))
-                  _ruleChip(context, '+$rule', scheme.primary),
-                if (task.exclude.length + task.include.length > 6)
+                for (final rule in rules.take(3))
+                  _ruleChip(
+                    context,
+                    '${rule.startsWith('!') ? '+' : '-'}${rule.replaceFirst(RegExp(r'^!'), '')}',
+                    rule.startsWith('!') ? scheme.primary : scheme.error,
+                  ),
+                if (rules.length > 3)
                   Text(
-                    tr('sync.rulesMore', {
-                      'count': task.exclude.length + task.include.length - 6,
-                    }),
+                    tr('sync.rulesMore', {'count': rules.length - 3}),
                     style: TextStyle(
                       fontSize: NasTokens.fontMicro,
                       color: context.nasTextSecondary,
