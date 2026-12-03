@@ -310,6 +310,10 @@ export const video: ServerModule = {
     k.tasks.register('video.trickplay', async (payload, ctx) => {
       if (!trickplayConf(k).enabled) return 0;
       const libraryId = String((payload as { libraryId?: string } | null)?.libraryId || '');
+      // 兼容升级前入队的「空 payload 全库任务」：现在扫描/开关/补漏全部逐库入队，
+      // 这类旧任务不该再存在。直接结束，避免它把整个库重跑一遍、还占住 exclusive
+      // 锁让真正的逐库任务一直「排队中」（前端也挂不到它，因为 payload 没有 libraryId）。
+      if (!libraryId) return 0;
       // 先导入外部生成好的图集（别的电脑本地生成，放在各库根 trickplay_out），
       // 这样下面的 runTrickplayForLibrary 会直接跳过这些已就绪的片。
       // 带 libraryId 时只扫该库，逐库任务不会互相重复扫描。
