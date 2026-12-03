@@ -98,6 +98,11 @@ export interface KernelApi {
         spanSec: number;
         /** 抽帧间隔（秒）：长片 20/25/30，缺省 10 */
         stepSec?: number;
+        /**
+         * 本张雪碧图要抽几帧（≤ cols×rows）。给了就让 sidecar 逐帧 seek，
+         * 只解这几个关键帧；不给则退回「一趟解码 + fps 采样」。
+         */
+        frames?: number;
         thumbW: number;
         cols: number;
         rows: number;

@@ -3278,6 +3278,7 @@
     "sync.wizard.rulePreset": {},
     "sync.wizard.safety": {},
     "sync.wizard.step.device": {},
+    "sync.wizard.step.filter": {},
     "sync.wizard.step.paths": {},
     "sync.wizard.step.rules": {},
     "system.degraded": {},

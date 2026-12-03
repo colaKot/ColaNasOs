@@ -318,6 +318,13 @@ async function generateOne(
   let ext: 'webp' | 'jpg' = 'webp';
   try {
     for (let n = 0; n < tiles; n += 1) {
+      // 本张雪碧图实际要抽几帧（最后一张可能不满 100）：sidecar 按它逐帧 seek，
+      // 只解这几个关键帧，不用把整段的关键帧都过一遍
+      const firstFrame = n * TRICKPLAY_COLS * TRICKPLAY_ROWS;
+      const spriteFrames = Math.max(
+        1,
+        Math.min(TRICKPLAY_COLS * TRICKPLAY_ROWS, frames - firstFrame),
+      );
       const res = await k.media.trickplayTile(
         abs,
         path.join(tmp, `s${String(n).padStart(3, '0')}`),
@@ -325,6 +332,7 @@ async function generateOne(
           startSec: n * spanSec,
           spanSec,
           stepSec: intervalSec,
+          frames: spriteFrames,
           thumbW: TRICKPLAY_CELL_W,
           cols: TRICKPLAY_COLS,
           rows: TRICKPLAY_ROWS,

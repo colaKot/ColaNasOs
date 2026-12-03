@@ -514,12 +514,86 @@ function hwAccelArgs() {
 }
 
 /**
+ * 逐帧 seek 抽帧（每张单独 `-ss`，只解一个关键帧）+ 一次性拼图。
+ *
+ * 为什么不用「一趟解码 + fps 滤镜」：那等于把这一段的**所有关键帧**都解一遍。
+ * 4K HEVC 网剧 GOP 常常 1~2 秒，一张覆盖 50 分钟的雪碧图就要解 1500+ 个 4K 关键帧，
+ * 实测单张 7 分半（还撞 5 分钟超时直接失败）。逐帧 seek 只碰 100 个关键帧，
+ * 同一张图实测 45 秒，画面完全一样（都是原始帧）。
+ */
+async function seekSampleSprite(o) {
+  const fsp = fs.promises;
+  const dir = await fsp.mkdtemp(nodePath.join(tmpdir(), 'colanas-tp-'));
+  try {
+    let lastOk = -1;
+    let next = 0;
+    const workers = Math.max(1, Math.min(o.frames, o.workers || 3));
+    const worker = async () => {
+      for (;;) {
+        const i = next++;
+        if (i >= o.frames) return;
+        const t = o.startSec + i * o.stepSec;
+        const file = nodePath.join(dir, `f${String(i).padStart(4, '0')}.png`);
+        try {
+          await runFfmpeg(
+            [
+              '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+              '-threads', String(o.threads || 2),
+              '-ss', String(Math.max(0, t)),
+              '-i', o.src,
+              '-frames:v', '1',
+              '-vf', `scale=${o.thumbW}:-2:flags=bilinear`,
+              '-an', '-sn', '-dn',
+              file,
+            ],
+            60_000,
+          );
+          if (fs.existsSync(file) && fs.statSync(file).size > 0) {
+            lastOk = Math.max(lastOk, i);
+          }
+        } catch {
+          /* 单帧失败先跳过，最后用相邻帧补齐 */
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: workers }, worker));
+    if (lastOk < 0) throw new Error('no frames sampled');
+
+    // 补齐到整张网格：缺的格子拿相邻帧顶替（客户端按 count 取格，多出来的格子不会显示）
+    let filler = nodePath.join(dir, `f${String(lastOk).padStart(4, '0')}.png`);
+    for (let i = 0; i < o.cols * o.rows; i += 1) {
+      const f = nodePath.join(dir, `f${String(i).padStart(4, '0')}.png`);
+      if (!fs.existsSync(f)) fs.copyFileSync(filler, f);
+      else filler = f;
+    }
+
+    await runFfmpeg(
+      [
+        '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+        '-i', nodePath.join(dir, 'f%04d.png'),
+        '-vf', `tile=${o.cols}x${o.rows}:padding=0:margin=0`,
+        '-frames:v', '1',
+        '-pix_fmt', 'yuv420p',
+        ...o.encoderArgs,
+        o.out,
+      ],
+      120_000,
+    );
+  } finally {
+    await fsp.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/**
  * 进度条缩略图雪碧图（trickplay）：**一次调用只产一张**。
  *
  * `dst` 是**不含扩展名**的目标基名，实际输出 `${dst}.webp`（无 libwebp 时 `.jpg`）。
  * 服务端按 spanSec 循环调用：2 小时片约 7~8 次，单次的内存 / 超时 / 取消都可控，
  * 也方便上报「已生成到第几段」的进度。抽帧间隔由 `stepSec` 给（按时长分档，
  * 最多 30 秒一张），与客户端索引（intervalMs / cols / rows / cellW / cellH）一一对应。
+ *
+ * 抽帧方式：`frames` 给了就走逐帧 seek（快一个数量级，见 `seekSampleSprite`），
+ * 失败自动回落到「一趟解码 + fps 采样」的老路径。
  */
 async function trickplay(params) {
   const { src, dst } = params || {};
@@ -574,6 +648,49 @@ async function trickplay(params) {
       : ['-c:v', 'mjpeg', '-q:v', '5'];
 
   const started = process.hrtime.bigint();
+
+  // 优先走逐帧 seek：服务端按本张实际要抽几帧传 frames，只解这几个关键帧。
+  // 失败（部分帧取不到 / 编码器不支持）再回落下面的「一趟解码 + fps」。
+  const frames = Math.max(0, Math.min(Math.round(Number(params.frames) || 0), cols * rows));
+  if (frames > 1) {
+    await waitHlsIdle();
+    try {
+      await trickLimit(() =>
+        seekSampleSprite({
+          src,
+          out,
+          startSec,
+          stepSec,
+          frames,
+          cols,
+          rows,
+          thumbW,
+          encoderArgs,
+          threads: 2,
+          workers: 3,
+        }),
+      );
+      if (fs.existsSync(out) && fs.statSync(out).size > 0) {
+        const dimKey = `${src}|${thumbW}`;
+        let dim = spriteDimCache.get(dimKey);
+        if (!dim) {
+          dim = await probeImageSize(out);
+          if (dim.width > 0) spriteDimCache.set(dimKey, dim);
+        }
+        return {
+          dst: out,
+          ext,
+          ms: Number(process.hrtime.bigint() - started) / 1e6,
+          cellW: dim.width > 0 ? Math.round(dim.width / cols) : thumbW,
+          cellH: dim.height > 0 ? Math.round(dim.height / rows) : Math.round((thumbW * 9) / 16),
+        };
+      }
+    } catch (err) {
+      // 逐帧失败就回落：慢一点总比没有图强
+      console.error(`[trickplay] seek sampling failed: ${String(err && err.message)}`);
+    }
+  }
+
   // 抽帧顺序：默认先走「CPU + 只解 I 帧」——实测这是最快的一条（1080p H.264 / HEVC
   // 单段约 130~160ms）。`-hwaccel auto` 反而更慢：每个 ffmpeg 进程都得重新初始化
   // 硬件解码器，还要把 GPU 帧拷回内存；而这一段只抽 100 帧，初始化和 hwdownload 的

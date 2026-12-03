@@ -2853,6 +2853,7 @@ class I18nKeys {
   static const syncWizardRulePreset = 'sync.wizard.rulePreset';
   static const syncWizardSafety = 'sync.wizard.safety';
   static const syncWizardStepDevice = 'sync.wizard.step.device';
+  static const syncWizardStepFilter = 'sync.wizard.step.filter';
   static const syncWizardStepPaths = 'sync.wizard.step.paths';
   static const syncWizardStepRules = 'sync.wizard.step.rules';
   // ---- system ----
@@ -4083,4 +4084,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3683;
+const int i18nKeyCount = 3684;

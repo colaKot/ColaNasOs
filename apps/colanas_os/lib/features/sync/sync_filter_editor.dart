@@ -20,39 +20,23 @@ class SyncFilterDraft {
   final SyncFilterConfig filter;
 }
 
-/// 打开「过滤规则」编辑器：基础模式（目录树勾选）+ 高级模式（文本规则）。
+/// 过滤规则编辑器：基础模式（目录树勾选）+ 高级模式（文本规则）。
 ///
 /// 两种模式共用同一份规则（[SyncFilterDraft.include] / `exclude`），
 /// 基础模式的勾选会实时换算成 `排除 / !重新包含` 规则写进高级模式，
 /// 高级模式改了规则切回来时目录树的勾选状态也跟着变 —— 不存在两套真相。
-Future<SyncFilterDraft?> showSyncFilterDialog(
-  BuildContext context, {
-  required String localDir,
-  required List<String> include,
-  required List<String> exclude,
-  required SyncFilterConfig filter,
-  SyncFs? fs,
-}) {
-  return showDialog<SyncFilterDraft>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => _SyncFilterDialog(
-      localDir: localDir,
-      include: include,
-      exclude: exclude,
-      filter: filter,
-      fs: fs,
-    ),
-  );
-}
-
-class _SyncFilterDialog extends StatefulWidget {
-  const _SyncFilterDialog({
+///
+/// 直接嵌在新建/编辑向导的第 3 步里用（父级给高度），改动通过 [onChanged]
+/// 回传给向导；不再套一层对话框，省掉「点一下编辑规则才看得到」的那一步。
+class SyncFilterEditor extends StatefulWidget {
+  const SyncFilterEditor({
+    super.key,
     required this.localDir,
     required this.include,
     required this.exclude,
     required this.filter,
     this.fs,
+    this.onChanged,
   });
 
   final String localDir;
@@ -63,8 +47,11 @@ class _SyncFilterDialog extends StatefulWidget {
   /// 注入点：默认用引擎里的实现，测试可传假的（避免真的读盘）
   final SyncFs? fs;
 
+  /// 规则/辅助过滤有改动时回调（内容与当前编辑器一致）
+  final ValueChanged<SyncFilterDraft>? onChanged;
+
   @override
-  State<_SyncFilterDialog> createState() => _SyncFilterDialogState();
+  State<SyncFilterEditor> createState() => _SyncFilterEditorState();
 }
 
 class _TestMatch {
@@ -75,7 +62,7 @@ class _TestMatch {
   final String? hit;
 }
 
-class _SyncFilterDialogState extends State<_SyncFilterDialog> {
+class _SyncFilterEditorState extends State<SyncFilterEditor> {
   /// 预览最多检查这么多文件，再多就只算前一批（后面标「仅统计前 N 项」）
   static const int _previewLimit = 40000;
 
@@ -99,7 +86,6 @@ class _SyncFilterDialogState extends State<_SyncFilterDialog> {
 
   bool _basic = true;
   bool _auxOpen = false;
-  String? _applyError;
   final Map<String, List<SyncDirNode>?> _children = <String, List<SyncDirNode>?>{};
   final Set<String> _expanded = <String>{};
   final Set<String> _loadingDirs = <String>{};
@@ -143,6 +129,24 @@ class _SyncFilterDialogState extends State<_SyncFilterDialog> {
     _largeCtrl.dispose();
     _extCtrl.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(SyncFilterEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 向导里本地目录可能在这一步才选：换目录就重扫索引和目录树
+    if (oldWidget.localDir == widget.localDir) return;
+    _children.clear();
+    _expanded.clear();
+    _loadingDirs.clear();
+    _failedDirs.clear();
+    _index = null;
+    _preview = const SyncFilterPreview.unavailable();
+    _indexLoading = false;
+    if (widget.localDir.trim().isNotEmpty) {
+      unawaited(_loadIndex());
+      if (_basic) unawaited(_loadDirs(''));
+    }
   }
 
   // ---------------------------------------------------------------- 预览统计
@@ -275,6 +279,17 @@ class _SyncFilterDialogState extends State<_SyncFilterDialog> {
     );
   }
 
+  /// 把当前内容回传给向导（父级据此保存任务）
+  void _notify() {
+    widget.onChanged?.call(
+      SyncFilterDraft(
+        include: List<String>.of(_include),
+        exclude: List<String>.of(_exclude),
+        filter: _filter,
+      ),
+    );
+  }
+
   void _toggleDir(String rel, {required bool excluded}) {
     setState(() {
       _exclude = toggleDirRule(_exclude, rel, excluded: excluded);
@@ -282,6 +297,7 @@ class _SyncFilterDialogState extends State<_SyncFilterDialog> {
       _refreshRuleSet();
     });
     _schedulePreview();
+    _notify();
   }
 
   // -------------------------------------------------------------- 快捷过滤组
@@ -295,6 +311,7 @@ class _SyncFilterDialogState extends State<_SyncFilterDialog> {
       _refreshRuleSet();
     });
     _schedulePreview();
+    _notify();
   }
 
   void _togglePresetRule(String rule, {required bool selected}) {
@@ -306,6 +323,7 @@ class _SyncFilterDialogState extends State<_SyncFilterDialog> {
       _refreshRuleSet();
     });
     _schedulePreview();
+    _notify();
   }
 
   // ------------------------------------------------------------------ 规则编辑
@@ -319,9 +337,9 @@ class _SyncFilterDialogState extends State<_SyncFilterDialog> {
         _exclude = parsed;
       }
       _refreshRuleSet();
-      _applyError = null;
     });
     _schedulePreview();
+    _notify();
   }
 
   Future<void> _restoreDefaults() async {
@@ -338,50 +356,26 @@ class _SyncFilterDialogState extends State<_SyncFilterDialog> {
       _refreshRuleSet();
     });
     _schedulePreview();
+    _notify();
   }
 
   void _runTest() {
     setState(_refreshRuleSet);
   }
 
-  void _apply() {
-    final error = validateSyncRules(_include) ?? validateSyncRules(_exclude);
-    if (error != null) {
-      setState(() => _applyError = tr(error));
-      return;
-    }
-    Navigator.pop(
-      context,
-      SyncFilterDraft(
-        include: List<String>.of(_include),
-        exclude: List<String>.of(_exclude),
-        filter: _filter,
-      ),
-    );
-  }
-
   // --------------------------------------------------------------------- UI
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final width = size.width - 64;
-    final height = size.height - 80;
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: SizedBox(
-        width: width.clamp(640.0, 1080.0),
-        height: height.clamp(520.0, 820.0),
-        child: Column(
-          children: [
-            _header(),
-            const Divider(height: 1),
-            Expanded(child: _basic ? _basicBody() : _advancedBody()),
-            const Divider(height: 1),
-            _footer(),
-          ],
-        ),
-      ),
+    // 高度由父级给（向导第三步用固定高度），这里只负责把三段铺满
+    return Column(
+      children: [
+        _header(),
+        const Divider(height: 1),
+        Expanded(child: _basic ? _basicBody() : _advancedBody()),
+        const Divider(height: 1),
+        _footer(),
+      ],
     );
   }
 
@@ -1194,6 +1188,7 @@ class _SyncFilterDialogState extends State<_SyncFilterDialog> {
   void _updateFilter(SyncFilterConfig next) {
     setState(() => _filter = next);
     _schedulePreview();
+    _notify();
   }
 
   String _auxSummary() {
@@ -1297,32 +1292,7 @@ class _SyncFilterDialogState extends State<_SyncFilterDialog> {
                 ),
               ),
             ),
-          if (_applyError != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                _applyError!,
-                style: TextStyle(
-                  fontSize: NasTokens.fontMicro,
-                  color: scheme.error,
-                ),
-              ),
-            ),
           const SizedBox(height: NasTokens.spaceXs),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(tr('common.cancel')),
-              ),
-              const SizedBox(width: NasTokens.spaceXs),
-              FilledButton(
-                onPressed: _apply,
-                child: Text(tr('sync.filter.apply')),
-              ),
-            ],
-          ),
         ],
       ),
     );

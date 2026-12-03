@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:colanas_os/features/sync/sync_filter_dialog.dart';
+import 'package:colanas_os/features/sync/sync_filter_editor.dart';
 import 'package:colanas_os/features/sync/sync_filter_rules.dart';
 import 'package:colanas_os/features/sync/sync_fs.dart';
 import 'package:flutter/material.dart';
@@ -66,25 +66,22 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: Builder(
-            builder: (ctx) => Center(
-              child: TextButton(
-                onPressed: () => showSyncFilterDialog(
-                  ctx,
-                  localDir: localDir,
-                  include: const <String>[],
-                  exclude: defaultSyncExcludeRules(),
-                  filter: const SyncFilterConfig(),
-                  fs: fs,
-                ),
-                child: const Text('open'),
+          body: Center(
+            child: SizedBox(
+              width: 980,
+              height: 560,
+              child: SyncFilterEditor(
+                localDir: localDir,
+                include: const <String>[],
+                exclude: defaultSyncExcludeRules(),
+                filter: const SyncFilterConfig(),
+                fs: fs,
               ),
             ),
           ),
         ),
       ),
     );
-    await tester.tap(find.text('open'));
     await tester.pump();
     // 假 fs 的 Future 在微任务里就完成，等两帧足够；
     // 不用 pumpAndSettle：加载态的转圈动画永远不会「停稳」。

@@ -3,12 +3,12 @@ import 'package:nas_ui/nas_ui.dart';
 
 import '../../core/session.dart';
 import 'sync_engine.dart';
-import 'sync_filter_dialog.dart';
+import 'sync_filter_editor.dart';
 import 'sync_filter_rules.dart';
 import 'sync_fs.dart';
 import 'sync_remote_dir_picker.dart';
 
-/// 创建 / 编辑同步任务：设备确认 → 规则（名称/模式/按需/高级）→ 路径。
+/// 创建 / 编辑同步任务：设备确认 → 规则（名称/模式/按需/高级）→ 过滤规则 → 路径。
 ///
 /// 「按需同步 / 冲突策略 / 删除传播」先以禁用态展示，
 /// 待服务端 S-C 落地后打开（避免做成假开关）。
@@ -143,19 +143,11 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     return parts.isEmpty ? tr('sync.filter.summaryNone') : parts.join(' · ');
   }
 
-  Future<void> _openFilterEditor() async {
-    final result = await showSyncFilterDialog(
-      context,
-      localDir: _localDir.text.trim(),
-      include: _includeRules,
-      exclude: _excludeRules,
-      filter: _filter,
-    );
-    if (result == null || !mounted) return;
+  /// 从路径步骤回看过滤规则：直接跳回第 3 步（不再弹一次对话框）
+  void _goFilterStep() {
     setState(() {
-      _includeRules = result.include;
-      _excludeRules = result.exclude;
-      _filter = result.filter;
+      _error = null;
+      _step = 2;
     });
   }
 
@@ -163,6 +155,15 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     final name = _name.text.trim();
     final local = _localDir.text.trim();
     final remote = _remotePath(_remoteDir.text);
+    final badRule =
+        validateSyncRules(_includeRules) ?? validateSyncRules(_excludeRules);
+    if (badRule != null) {
+      setState(() {
+        _step = 2;
+        _error = tr(badRule);
+      });
+      return;
+    }
     if (name.isEmpty) {
       setState(() {
         _step = 1;
@@ -172,7 +173,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     }
     if (local.isEmpty || remote.isEmpty) {
       setState(() {
-        _step = 2;
+        _step = 3;
         _error = tr('sync.wizard.required');
       });
       return;
@@ -186,7 +187,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
         if (!mounted) return;
         final msg = '${probe['message'] ?? ''}';
         setState(() {
-          _step = 2;
+          _step = 3;
           // `permission` = 该目录没授权给当前账号（服务端 probe 已按 ACL 拦下），
           // 其余情况才是路径越界；两种提示要分开，用户才知道去改授权还是换路径。
           _error = msg == 'permission'
@@ -198,7 +199,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
       if (probe['exists'] == true && probe['writable'] != true) {
         if (!mounted) return;
         setState(() {
-          _step = 2;
+          _step = 3;
           _error = tr('sync.wizard.probeReadonly');
         });
         return;
@@ -250,10 +251,12 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     final title = widget.editing == null
         ? tr('sync.createTask')
         : tr('sync.editTask');
+    // 过滤这一步要放目录树 + 双栏规则，比其它步骤宽得多
+    final width = _step == 2 ? 980.0 : 660.0;
     return AlertDialog(
       title: Text(title),
       content: SizedBox(
-        width: 660,
+        width: width,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -264,6 +267,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
               switch (_step) {
                 0 => _deviceStep(),
                 1 => _rulesStep(),
+                2 => _filterStep(),
                 _ => _pathsStep(),
               },
               if (_error != null) ...[
@@ -290,12 +294,20 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
             onPressed: _saving ? null : () => setState(() => _step -= 1),
             child: Text(tr('sync.wizard.prev')),
           ),
-        if (_step < 2)
+        if (_step < 3)
           FilledButton(
             onPressed: () {
               if (_step == 1 && _name.text.trim().isEmpty) {
                 setState(() => _error = tr('sync.wizard.nameRequired'));
                 return;
+              }
+              if (_step == 2) {
+                final bad = validateSyncRules(_includeRules) ??
+                    validateSyncRules(_excludeRules);
+                if (bad != null) {
+                  setState(() => _error = tr(bad));
+                  return;
+                }
               }
               setState(() {
                 _error = null;
@@ -318,6 +330,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     const keys = [
       'sync.wizard.step.device',
       'sync.wizard.step.rules',
+      'sync.wizard.step.filter',
       'sync.wizard.step.paths',
     ];
     return Row(
@@ -637,54 +650,56 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
             deleteExtra: v,
           )),
         ),
-        const Divider(height: 1),
+      ],
+    );
+  }
+
+  /// 第 3 步：过滤规则 —— 直接就是编辑器本身，不再套「点一下编辑规则」的按钮
+  Widget _filterStep() {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 目录树要用本地目录，这一步就能直接选，不用退回上一步
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _localDir,
+                decoration: InputDecoration(
+                  labelText: tr('sync.localDir'),
+                  hintText: tr('sync.wizard.localHint'),
+                  isDense: true,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const SizedBox(width: NasTokens.spaceXs),
+            IconButton(
+              tooltip: tr('sync.wizard.pickDir'),
+              onPressed: _pickLocal,
+              icon: const Icon(Icons.folder_open_outlined),
+            ),
+          ],
+        ),
         const SizedBox(height: NasTokens.spaceSm),
-        NasCard(
-          padding: const EdgeInsets.all(NasTokens.spaceMd),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.filter_alt_outlined,
-                    size: NasTokens.iconSm,
-                    color: scheme.primary,
-                  ),
-                  const SizedBox(width: NasTokens.spaceXs),
-                  Expanded(
-                    child: Text(
-                      tr('sync.wizard.filterTitle'),
-                      style: const TextStyle(
-                        fontSize: NasTokens.fontCaption,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: _openFilterEditor,
-                    icon: const Icon(Icons.tune, size: 16),
-                    label: Text(tr('sync.filter.edit')),
-                  ),
-                ],
-              ),
-              const SizedBox(height: NasTokens.spaceXs),
-              Text(
-                _filterSummary(),
-                style: TextStyle(
-                  fontSize: NasTokens.fontCaption,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: NasTokens.spaceXs),
-              Text(
-                tr('sync.filter.priorityHint'),
-                style: TextStyle(
-                  fontSize: NasTokens.fontMicro,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+        Container(
+          height: 500,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            border: Border.all(color: scheme.outlineVariant),
+            borderRadius: BorderRadius.circular(NasTokens.radiusMd),
+          ),
+          child: SyncFilterEditor(
+            localDir: _localDir.text.trim(),
+            include: _includeRules,
+            exclude: _excludeRules,
+            filter: _filter,
+            onChanged: (draft) => setState(() {
+              _includeRules = draft.include;
+              _excludeRules = draft.exclude;
+              _filter = draft.filter;
+            }),
           ),
         ),
       ],
@@ -806,9 +821,9 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
                   ],
                 ),
               ),
-              // 目录选好后再调过滤最顺手：这里也给一个入口，不用退回上一步
+              // 目录选好后再看一遍过滤最顺手：跳回第 3 步，不另开对话框
               TextButton(
-                onPressed: _openFilterEditor,
+                onPressed: _goFilterStep,
                 child: Text(tr('sync.filter.edit')),
               ),
             ],
