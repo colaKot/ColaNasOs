@@ -1,7 +1,7 @@
 name: music_client
 description: ColaNasOs 音乐独立端（通过 path 依赖复用主客户端代码）
 publish_to: 'none'
-version: 1.8.9+94
+version: 1.8.10+95
 
 environment:
   sdk: ^3.13.7
