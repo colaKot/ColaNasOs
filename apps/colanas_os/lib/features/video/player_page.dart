@@ -5499,6 +5499,9 @@ class _PlayerPageState extends State<PlayerPage>
 
     final cellW = (idx.cellW ?? 160).toDouble();
     final cellH = (idx.cellH ?? 90).toDouble();
+    // 预览卡片宽度：比原始格宽小一圈（手机小屏不遮太多画面），高度按同比例缩
+    const previewW = 112.0;
+    final previewH = cellH * (previewW / cellW);
     final sheetW = cellW * cols;
     final sheetH = cellH * rows;
     final inSheet = cell % per;
@@ -5506,9 +5509,9 @@ class _PlayerPageState extends State<PlayerPage>
     final row = inSheet ~/ cols;
     final ax = sheetW > cellW ? (col * cellW) / (sheetW - cellW) * 2 - 1 : 0.0;
     final ay = sheetH > cellH ? (row * cellH) / (sheetH - cellH) * 2 - 1 : 0.0;
-    final left = (width * _trickFrac - cellW / 2).clamp(
+    final left = (width * _trickFrac - previewW / 2).clamp(
       0.0,
-      math.max(0.0, width - cellW),
+      math.max(0.0, width - previewW),
     ).toDouble();
 
     return Positioned(
@@ -5516,7 +5519,7 @@ class _PlayerPageState extends State<PlayerPage>
       bottom: 44,
       child: IgnorePointer(
         child: Container(
-          width: cellW,
+          width: previewW,
           decoration: BoxDecoration(
             color: const Color(0xE6000000),
             borderRadius: BorderRadius.circular(4),
@@ -5526,23 +5529,40 @@ class _PlayerPageState extends State<PlayerPage>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ClipRect(
-                child: Align(
-                  alignment: Alignment(ax, ay),
-                  widthFactor: cellW / sheetW,
-                  heightFactor: cellH / sheetH,
-                  child: Image.network(
-                    _trickSpriteUrl(n),
-                    width: sheetW,
-                    height: sheetH,
-                    fit: BoxFit.fill,
-                    gaplessPlayback: true,
-                    filterQuality: FilterQuality.low,
-                    errorBuilder: (_, _, _) {
-                      // 记住失败，60s 内不再重试；本次直接不显示图（只剩时间）
-                      _trickFailedAt[n] = DateTime.now();
-                      return const SizedBox.shrink();
-                    },
+              // 先用「原始格尺寸」把雪碧图裁成一格（OverflowBox 允许图溢出父约束，
+              // 不会被压到格宽），再整体缩到 previewW。
+              // 之前用 Align(widthFactor) 会把 Image 约束到格宽 160，整张 1600×2840
+              // 的图集被压扁成一条竖线——手机端看着就是「比例不对、非常窄」。
+              SizedBox(
+                width: previewW,
+                height: previewH,
+                child: FittedBox(
+                  fit: BoxFit.fill,
+                  child: SizedBox(
+                    width: cellW,
+                    height: cellH,
+                    child: ClipRect(
+                      child: OverflowBox(
+                        minWidth: sheetW,
+                        maxWidth: sheetW,
+                        minHeight: sheetH,
+                        maxHeight: sheetH,
+                        alignment: Alignment(ax, ay),
+                        child: Image.network(
+                          _trickSpriteUrl(n),
+                          width: sheetW,
+                          height: sheetH,
+                          fit: BoxFit.fill,
+                          gaplessPlayback: true,
+                          filterQuality: FilterQuality.low,
+                          errorBuilder: (_, _, _) {
+                            // 记住失败，60s 内不再重试；本次直接不显示图（只剩时间）
+                            _trickFailedAt[n] = DateTime.now();
+                            return const SizedBox.shrink();
+                          },
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
