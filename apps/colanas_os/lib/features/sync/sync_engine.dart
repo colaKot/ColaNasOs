@@ -458,23 +458,31 @@ class SyncEngine {
 
       if (deleteRemote.isNotEmpty) {
         bump(SyncPhase.cleaning, '');
-        try {
-          final res = await ApiSession.instance.client.syncDeleteRemote(
-            body: <String, dynamic>{
-              'taskId': task.id,
-              'paths': deleteRemote,
-            },
-          );
-          final removed = (res['removed'] as num?)?.toInt() ?? 0;
-          deleted += removed;
-          for (final rel in deleteRemote) {
-            applied.add({'path': rel, 'kind': 'deleteRemote', 'ok': true});
+        // 分批发：一次把上万条路径塞进一个请求，body 会撞上限被服务端直接断连
+        // （客户端只看到 Write failed 10053）。分批还能让单批失败不连累其余。
+        const chunkSize = 500;
+        for (var i = 0; i < deleteRemote.length; i += chunkSize) {
+          final end =
+              i + chunkSize > deleteRemote.length ? deleteRemote.length : i + chunkSize;
+          final part = deleteRemote.sublist(i, end);
+          try {
+            final res = await ApiSession.instance.client.syncDeleteRemote(
+              body: <String, dynamic>{
+                'taskId': task.id,
+                'paths': part,
+              },
+            );
+            final removed = (res['removed'] as num?)?.toInt() ?? 0;
+            deleted += removed;
+            for (final rel in part) {
+              applied.add({'path': rel, 'kind': 'deleteRemote', 'ok': true});
+            }
+          } catch (e) {
+            failed += part.length;
+            errors.add('deleteRemote: $e');
           }
-        } catch (e) {
-          failed += deleteRemote.length;
-          errors.add('deleteRemote: $e');
+          doneActions += part.length;
         }
-        doneActions += deleteRemote.length;
       }
 
       _set(

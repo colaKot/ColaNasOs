@@ -434,6 +434,9 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
     app.post(
       '/api/v1/sync/deleteRemote',
       secured('sync:write', {
+        // 待删清单可能上万条：不抬限就是默认 1 MiB → 413，连接会被直接掐断
+        // （客户端只看到 SocketException: Write failed 10053，看起来像「删不掉」）
+        bodyLimit: SYNC_BODY_LIMIT,
         schema: {
           operationId: 'syncDeleteRemote',
           tags: TAG,
