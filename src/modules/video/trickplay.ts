@@ -512,10 +512,13 @@ export async function runTrickplayForLibrary(
         }
       }
     }
+    // 进度口径：已完成（已生成 + 已跳过 + 已复用）/ 当前库全部视频数。
+    // 失败条目不推进度，收尾时队列层会把 done 对齐到 total（见 TaskQueue.complete）。
     const total = rows.length;
+    const finished = generated + skipped + reused;
     onProgress?.(
-      total > 0 ? Math.round(((i + 1) / total) * 100) : 100,
-      i + 1,
+      total > 0 ? Math.round((finished / total) * 100) : 100,
+      finished,
       total,
     );
   }
@@ -533,11 +536,17 @@ export async function runTrickplayForLibrary(
  */
 export async function importExternalTrickplay(
   k: KernelApi,
+  onlyLibraryId?: string,
 ): Promise<{ imported: number; skipped: number }> {
+  // 逐库任务只扫自己那条库，避免每条任务都把全库 trickplay_out 重扫一遍
   const libs = (
-    await sql<{ id: string; root_path: string | null }>`
-      select id, root_path from video_libraries
-    `.execute(k.db)
+    onlyLibraryId
+      ? await sql<{ id: string; root_path: string | null }>`
+          select id, root_path from video_libraries where id = ${onlyLibraryId}
+        `.execute(k.db)
+      : await sql<{ id: string; root_path: string | null }>`
+          select id, root_path from video_libraries
+        `.execute(k.db)
   ).rows;
   const items = (
     await sql<{ library_id: string; rel_path: string; duration: number | null }>`

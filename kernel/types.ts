@@ -40,8 +40,11 @@ export interface KernelApi {
       payload?: unknown,
       opts?: { priority?: number; maxAttempts?: number },
     ): Promise<{ id: string; reused: boolean }>;
-    /** 注册任务处理器；同名重复注册直接抛错（启动期暴露，而不是运行期静默丢任务） */
-    register(type: string, handler: TaskHandler): void;
+    /**
+     * 注册任务处理器；同名重复注册直接抛错（启动期暴露，而不是运行期静默丢任务）。
+     * `opts.exclusive = true`：同类型串行，已有 running 时新任务保持 pending（面板显示「排队中」）。
+     */
+    register(type: string, handler: TaskHandler, opts?: { exclusive?: boolean }): void;
     registered(): string[];
     /**
      * 取消一条任务（pending / running / paused 都适用）。

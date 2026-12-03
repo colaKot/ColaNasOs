@@ -86,6 +86,12 @@ function retryBaseMs(): number {
  */
 export class TaskQueue {
   private handlers = new Map<string, TaskHandler>();
+  /**
+   * 同类型互斥的任务类型：同一类型同一时刻只允许一个实例 running，其余保持 pending。
+   * 用途：缩略图生成这类「单路 IO/解码」任务，多库并发只会互相拖慢，
+   * 且面板上会同时出现两个「生成中」，看不出谁在真跑。
+   */
+  private exclusiveTypes = new Set<string>();
   private running = 0;
   private stopped = true;
   /** db 已关（`stop()` 后置真）。注意别和 `stopped` 混：`stopped` 表示 loop 未启动，这是「已终结」 */
@@ -181,9 +187,15 @@ export class TaskQueue {
 
   // ------------------------------------------------------------ 消费者
 
-  register(type: string, handler: TaskHandler): void {
+  /**
+   * 注册任务处理器。
+   * `opts.exclusive = true` 表示同类型串行：该类型有任务在 running 时，新的同类型
+   * 任务保持 `pending`（面板显示「排队中」），不会并发抢同一份 IO / 解码器。
+   */
+  register(type: string, handler: TaskHandler, opts?: { exclusive?: boolean }): void {
     if (this.handlers.has(type)) throw new Error(`task handler already registered: ${type}`);
     this.handlers.set(type, handler);
+    if (opts?.exclusive) this.exclusiveTypes.add(type);
   }
 
   registered(): string[] {
@@ -358,6 +370,24 @@ export class TaskQueue {
       types.map((t) => sql`${t}`),
       sql`, `,
     );
+    // 互斥类型：已有 running 实例时，本轮的同类 pending 一律不领，
+    // 让它们继续 pending（面板显示「排队中」）。用一条子查询拿当前 running 的类型集合。
+    const busyExclusive = new Set<string>();
+    if (this.exclusiveTypes.size > 0) {
+      const excl = [...this.exclusiveTypes];
+      const exclList = sql.join(
+        excl.map((t) => sql`${t}`),
+        sql`, `,
+      );
+      const rows = (
+        await sql<{ type: string }>`
+          select distinct type from tasks
+           where state = 'running' and type in (${exclList})
+        `.execute(this.db)
+      ).rows;
+      for (const r of rows) busyExclusive.add(r.type);
+    }
+
     const rows = (
       await sql`
         select * from tasks
@@ -373,6 +403,12 @@ export class TaskQueue {
     );
 
     for (const r of rows) {
+      // 互斥类型：本轮已有同类被领走（或外部已在跑）就跳过，保持 pending
+      if (this.exclusiveTypes.has(r.type)) {
+        if (busyExclusive.has(r.type)) continue;
+        // 本轮内第一次领到该类，标记为忙，后续同类全部跳过
+        busyExclusive.add(r.type);
+      }
       const res = stmt.run(now, r.id);
       if (res.changes === 1) {
         claimed.push({ ...r, state: 'running', attempts: r.attempts + 1, started_at: now });

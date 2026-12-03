@@ -306,13 +306,18 @@ export const video: ServerModule = {
     // 进度条缩略图预览（Trickplay）：按库批量生成 sprite 图集。
     // payload 带 libraryId = 扫描后触发单库；空 payload = 全部库（设置页打开开关时入队）。
     // 已在缓存的条目直接跳过，所以重复入队的成本只是一次 SQL。
+    // exclusive：缩略图生成单路串行——同一时刻只让一个库在跑，其余库排队中。
     k.tasks.register('video.trickplay', async (payload, ctx) => {
       if (!trickplayConf(k).enabled) return 0;
-      // 先导入外部生成好的图集（别的电脑本地生成，放在各库根 trickplay_out），
-      // 这样下面的 runTrickplayForLibrary 会直接跳过这些已就绪的片
-      const imp = await importExternalTrickplay(k).catch(() => ({ imported: 0, skipped: 0 }));
-      if (imp.imported > 0) k.log.info(imp, 'video.trickplay import');
       const libraryId = String((payload as { libraryId?: string } | null)?.libraryId || '');
+      // 先导入外部生成好的图集（别的电脑本地生成，放在各库根 trickplay_out），
+      // 这样下面的 runTrickplayForLibrary 会直接跳过这些已就绪的片。
+      // 带 libraryId 时只扫该库，逐库任务不会互相重复扫描。
+      const imp = await importExternalTrickplay(k, libraryId || undefined).catch(() => ({
+        imported: 0,
+        skipped: 0,
+      }));
+      if (imp.imported > 0) k.log.info(imp, 'video.trickplay import');
       const libs = (
         libraryId
           ? await sql<{ id: string }>`
@@ -332,7 +337,7 @@ export const video: ServerModule = {
         );
       }
       return generated;
-    });
+    }, { exclusive: true });
     // 缩略图缓存目录迁移：把旧根下的库目录搬到 `<to>/trickplay`，成功后写回配置。
     // 进度按字节上报，客户端弹窗轮询 /tasks/:id 显示百分比，完成自动关闭。
     k.tasks.register('video.trickplay.relocate', async (payload, ctx) => {

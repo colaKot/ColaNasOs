@@ -336,9 +336,18 @@ export async function registerVideoSettings(
         if (b.enabled !== undefined) next.enabled = b.enabled === true;
         if (b.hwaccel !== undefined) next.hwaccel = b.hwaccel === true;
         await k.config.set(TRICK_CFG, next);
-        // 打开开关后立刻给全部库排一次生成（已有缓存的条目在任务里直接跳过）
+        // 打开开关后立刻给全部库排一次生成（已有缓存的条目在任务里直接跳过）。
+        // 逐库入队而不是空 payload 一把全库：任务面板才能按库显示准确的「已生成/该库总数」，
+        // 且 exclusive 保证同时只有一个库在跑，其余显示「排队中」。
         if (b.enabled === true && !cur.enabled) {
-          void k.tasks.enqueueIfIdle('video.trickplay', {}, { maxAttempts: 2 }).catch(() => null);
+          const libs = (
+            await sql<{ id: string }>`select id from video_libraries`.execute(k.db)
+          ).rows;
+          for (const lib of libs) {
+            void k.tasks
+              .enqueueIfIdle('video.trickplay', { libraryId: lib.id }, { maxAttempts: 2 })
+              .catch(() => null);
+          }
         }
       }
       return { ok: true };
@@ -576,9 +585,15 @@ export async function registerVideoSettings(
             k.config.get<string>('video.trickplay.lastRunDay') !== day
           ) {
             await k.config.set('video.trickplay.lastRunDay', day);
-            void k.tasks
-              .enqueueIfIdle('video.trickplay', {}, { maxAttempts: 1 })
-              .catch(() => null);
+            // 同样逐库入队：每库一条任务，进度按「该库已生成/该库总数」显示
+            const libs = (
+              await sql<{ id: string }>`select id from video_libraries`.execute(k.db)
+            ).rows;
+            for (const lib of libs) {
+              void k.tasks
+                .enqueueIfIdle('video.trickplay', { libraryId: lib.id }, { maxAttempts: 1 })
+                .catch(() => null);
+            }
           }
         }
         if (!s.dailyEnable) return;
