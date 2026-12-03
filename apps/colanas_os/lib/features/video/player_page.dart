@@ -230,6 +230,13 @@ class _PlayerPageState extends State<PlayerPage>
   bool _controls = true;
   bool _locked = false;
 
+  /// 手指正压在进度条上（Slider 拖动中）。
+  ///
+  /// 期间自动隐藏定时器必须停摆：手机上拖十几秒进度条是常事，定时器一到就把
+  /// 整条操作栏收掉，用户还在拖、界面却没了；松手后又因为要等跳转/Buffering
+  /// 才由 [`_poke`] 叫回来，观感就是「拖完进度条操作栏消失，加载好才重现」。
+  bool _barDragging = false;
+
   /// 换集时铺着的「下一条抽帧」还在不在。
   ///
   /// 只有 [PlayerPage.previewItem] 非空（上下切集进来）时才为 true；
@@ -3266,14 +3273,31 @@ class _PlayerPageState extends State<PlayerPage>
     }
   }
 
+  /// 用户此刻还在「操作播放」：手指压着进度条、画面在拖、或者刚松手正在等
+  /// 跳转（建会话 / 等转码追上）。这些状态下操作栏一律不许自动收起 ——
+  /// 收起后要等跳转落成才会被 [_poke] 叫回来，用户看到的就是「拖完进度条
+  /// 操作栏消失，加载好了才出现」（手机端反馈）。
+  bool get _controlsBusy =>
+      _barDragging ||
+      _dragSeeking ||
+      _jumping ||
+      _seeking ||
+      _switching ||
+      _preparing ||
+      _waitingTarget != null;
+
   void _resetHideTimer() {
     _hideTimer?.cancel();
     // TV 用 6 秒：遥控器挪到想要的按钮要花时间，4 秒经常「刚按到就没了」。
     final seconds = _tvMode ? 6 : 4;
     _hideTimer = Timer(Duration(seconds: seconds), () {
-      if (mounted && !_locked && _error == null && !_preparing) {
-        setState(() => _controls = false);
+      if (!mounted) return;
+      // 忙的时候不收起，重新计时等它忙完再说
+      if (_controlsBusy) {
+        _resetHideTimer();
+        return;
       }
+      if (!_locked && _error == null) setState(() => _controls = false);
     });
   }
 
@@ -5499,8 +5523,10 @@ class _PlayerPageState extends State<PlayerPage>
 
     final cellW = (idx.cellW ?? 160).toDouble();
     final cellH = (idx.cellH ?? 90).toDouble();
-    // 预览卡片宽度：比原始格宽小一圈（手机小屏不遮太多画面），高度按同比例缩
-    const previewW = 112.0;
+    // 预览卡片宽度：手机 176 —— 原来的 112 在 6 寸屏上只有指甲盖大，画面里
+    // 是谁都看不清（2026-12-03 反馈）；桌面 / 平板保持原来的尺寸。
+    final screenW = MediaQuery.sizeOf(context).width;
+    final previewW = screenW <= 700 ? 176.0 : 112.0;
     final previewH = cellH * (previewW / cellW);
     final sheetW = cellW * cols;
     final sheetH = cellH * rows;
@@ -5567,10 +5593,10 @@ class _PlayerPageState extends State<PlayerPage>
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
+                padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Text(
                   _fmt(Duration(milliseconds: ms.round())),
-                  style: const TextStyle(color: Colors.white, fontSize: 11),
+                  style: const TextStyle(color: Colors.white, fontSize: 12.5),
                 ),
               ),
             ],
@@ -5631,6 +5657,21 @@ class _PlayerPageState extends State<PlayerPage>
                             secondaryTrackValue: loaded,
                             // 拖动时只跟随已加载区间；松手才决定要不要为「还没转出来的位置」
                             // 另起会话（`_seekTo` 的 allowJump）。缩略图预览只旁路更新状态。
+                            onChangeStart: max > 0
+                                ? (_) {
+                                    // 手指压上进度条：立刻停掉自动收起，并按忙碌态
+                                    // 托管操作栏，直到跳转落成、用户真正松手为止。
+                                    _hideTimer?.cancel();
+                                    if (!_controls) {
+                                      setState(() {
+                                        _controls = true;
+                                        _barDragging = true;
+                                      });
+                                    } else {
+                                      setState(() => _barDragging = true);
+                                    }
+                                  }
+                                : null,
                             onChanged: max > 0
                                 ? (v) {
                                     _trickFollow(v, max);
@@ -5644,7 +5685,13 @@ class _PlayerPageState extends State<PlayerPage>
                                 ? (v) {
                                     _trickFollow(v, max);
                                     _trickHideSoon();
+                                    _barDragging = false;
+                                    // seek 交给 `_seekTo`，操作栏交给 `_resetHideTimer`：
+                                    // 跳转/等转码期间 `_controlsBusy` 为真，进度条会一直
+                                    // 留在屏幕上，落成后再按正常 4 秒节奏收起。
+                                    if (!_controls) setState(() => _controls = true);
                                     _seekTo(Duration(milliseconds: v.round()));
+                                    _resetHideTimer();
                                   }
                                 : null,
                           ),
