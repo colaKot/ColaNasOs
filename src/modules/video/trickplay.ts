@@ -34,13 +34,8 @@ export const TRICKPLAY_INTERVAL_SEC = 10;
 export const TRICKPLAY_CELL_W = 320;
 export const TRICKPLAY_COLS = 10;
 export const TRICKPLAY_ROWS = 10;
-/**
- * 太短的片子拖动范围小，预览意义不大，也省掉大量 ffmpeg 启动。
- *
- * 2026-12-03 从 60 秒抬到 10 分钟：杂项库（other / down）里 4000 多部一分钟上下的
- * 短片本来不会有人去拖进度条，却要按「一部一次」的速度排在队里 —— 光它们就要几十小时。
- */
-export const TRICKPLAY_MIN_DURATION_MS = 10 * 60_000;
+/** 太短的片子拖动范围小，预览意义不大，也省掉大量 ffmpeg 启动 */
+export const TRICKPLAY_MIN_DURATION_MS = 60_000;
 const TRICKPLAY_VERSION = 1;
 
 /** 单张雪碧图覆盖的时长：间隔 × 100 格 */
@@ -53,15 +48,13 @@ export function trickplaySpanSec(intervalSec: number): number {
  *
  * 固定 10 秒对长片是灾难：2 小时片子要抽 720 多张、7~8 张雪碧图，
  * 生成 CPU 与磁盘都被吃掉，而进度条上根本分辨不出 10 秒和 30 秒的差别。
- *
- * 2026-12-03 再往上抬了一档（25→40 / 30→60）：抽帧是逐帧 seek 的，
- * 帧数直接等于耗时；2 小时片从 241 帧降到 121 帧（3 张 → 2 张），
- * 拖 2 小时的片子每 60 秒一格仍然够用。短片（≤60 分钟）保持原样。
+ * 现在：≤30 分钟 10s（短片预览尽量细）、>30 分钟 20s、>1 小时 25s、
+ * >1.5 小时 30s（上限就是 30s）。
  */
 export function trickplayIntervalSec(durationMs: number): number {
   const minutes = Math.max(0, Number(durationMs) || 0) / 60_000;
-  if (minutes > 90) return 60;
-  if (minutes > 60) return 40;
+  if (minutes > 90) return 30;
+  if (minutes > 60) return 25;
   if (minutes > 30) return 20;
   return TRICKPLAY_INTERVAL_SEC;
 }
