@@ -372,7 +372,8 @@ export async function startKernel(opts: KernelOptions) {
         background.enabled
           ? queue.enqueueIfIdle(type, payload, o)
           : Promise.resolve({ id: skipTask(type, payload), reused: true }),
-      register: (type, handler) => queue.register(type, handler),
+      // 第三个参数（exclusive 等）必须透传，否则模块传了 { exclusive: true } 会被静默丢弃
+      register: (type, handler, opts) => queue.register(type, handler, opts),
       registered: () => queue.registered(),
       stats: () => queue.stats(),
       cancel: (id) => queue.cancel(id),
