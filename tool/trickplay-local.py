@@ -71,7 +71,25 @@ def image_size(ffprobe_bin: str, file: str):
     return int(parts[0]), int(parts[1])
 
 
-def gen_tile(ffmpeg_bin: str, hwaccel: str, src: str, start: int, out: str):
+def detect_hwaccel(ffmpeg_bin: str) -> str:
+    """按优先级挑一个**真的能初始化**的硬解器：NVIDIA(cuda) > d3d11va > qsv > amf。
+    5070Ti 这类 N 卡会选 cuda。光看 `-hwaccels` 不行（它只表示编译进了 ffmpeg，
+    没显卡也会列出来），所以这里实际 `-init_hw_device` 试一次，失败就换下一个。"""
+    for h in ('cuda', 'd3d11va', 'qsv', 'amf'):
+        try:
+            r = subprocess.run(
+                [ffmpeg_bin, '-hide_banner', '-loglevel', 'error', '-init_hw_device', h,
+                 '-f', 'lavfi', '-i', 'testsrc=d=0.1:size=64x64', '-frames:v', '1', '-f', 'null', '-'],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20,
+            )
+            if r.returncode == 0:
+                return h
+        except Exception:  # noqa: BLE001
+            pass
+    return ''
+
+
+def _run_ffmpeg(ffmpeg_bin: str, hwaccel: str, src: str, start: int, out: str):
     vf = (f"fps=1/{INTERVAL},scale={CELL_W}:-2:flags=bilinear,"
           f"tile={COLS}x{ROWS}:padding=0:margin=0")
     cmd = [ffmpeg_bin, '-hide_banner', '-loglevel', 'error', '-y', '-nostdin']
@@ -83,6 +101,17 @@ def gen_tile(ffmpeg_bin: str, hwaccel: str, src: str, start: int, out: str):
         '-pix_fmt', 'yuv420p', '-c:v', 'libwebp', '-quality', '75', out,
     ]
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def gen_tile(ffmpeg_bin: str, hwaccel: str, src: str, start: int, out: str):
+    """硬件解码失败（驱动/编码不被支持）时自动退回 CPU，不让整部片失败。"""
+    try:
+        _run_ffmpeg(ffmpeg_bin, hwaccel, src, start, out)
+    except Exception:  # noqa: BLE001
+        if hwaccel:
+            _run_ffmpeg(ffmpeg_bin, '', src, start, out)
+        else:
+            raise
 
 
 def process(args, path: str):
@@ -151,9 +180,15 @@ def main():
     ap.add_argument('--out', default='', help='输出目录（默认 <root>/trickplay_out）')
     ap.add_argument('--ffmpeg', default='ffmpeg')
     ap.add_argument('--ffprobe', default='ffprobe')
-    ap.add_argument('--hwaccel', default='', help='d3d11va / cuda / qsv；留空用 CPU')
+    ap.add_argument('--hwaccel', default='auto', help='auto / cuda / d3d11va / qsv；cpu = 纯软解')
     ap.add_argument('--jobs', type=int, default=1, help='并发处理的视频数')
     args = ap.parse_args()
+
+    if args.hwaccel == 'auto':
+        args.hwaccel = detect_hwaccel(args.ffmpeg)
+        print(f'[trickplay] 自动硬解: {args.hwaccel or "CPU"}')
+    elif args.hwaccel.lower() in ('cpu', 'none', 'off', '0'):
+        args.hwaccel = ''
 
     root = os.path.abspath(args.root)
     out_root = os.path.abspath(args.out) if args.out else os.path.join(root, 'trickplay_out')

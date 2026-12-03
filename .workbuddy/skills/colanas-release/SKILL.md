@@ -1,6 +1,6 @@
 ---
 name: colanas-release
-description: 用于 ColaNasOs 发版、本地 Git 功能提交、GitCode 默认推送、Release 创建与附件上传校验。仅当用户明确要求时才推 GitHub；否则绝不主动 push origin。当需要发布新版本、按新的增量更新方式打服务端全量+增量包、上传安装包/APK/增量资产到 Release，或处理 GitCode 附件 0 字节/同名上传失败时使用。其他 AI 编程工具可直接把本目录当作发版 playbook，脚本仅依赖 Python 3 标准库。
+description: 用于 ColaNasOs 发版、本地 Git 功能提交、默认不推送任何远端（不 push、不建 Release、不推 tag），只有用户明确说「推送/发版/推 GitCode」时才执行；GitHub 更需显式要求。Release 创建与附件上传校验。当需要发布新版本、按新的增量更新方式打服务端全量+增量包、上传安装包/APK/增量资产到 Release，或处理 GitCode 附件 0 字节/同名上传失败时使用。其他 AI 编程工具可直接把本目录当作发版 playbook，脚本仅依赖 Python 3 标准库。
 agent_created: true
 ---
 
@@ -8,7 +8,7 @@ agent_created: true
 
 ## Overview
 
-把一次 ColaNasOs 发版固化为可复现流程：版本号同步 → 只构建本轮有改动的产物 → 服务端版本目录/全量包/增量包/清单生成 → 验收 → 本地按功能提交 → **默认只 push GitCode + tag** → GitCode Release → 资产按序上传与强校验。服务端现在一律同时发全量包和增量包；GitHub 属于显式例外，只有用户明确说「推 GitHub」时才执行。脚本只依赖 Python 3 标准库，WorkBuddy、Claude Code、Cursor、Copilot 等能读仓库文件的工具都可使用。
+把一次 ColaNasOs 发版固化为可复现流程：版本号同步 → 只构建本轮有改动的产物 → 服务端版本目录/全量包/增量包/清单生成 → 验收 → 本地按功能提交 → **默认不推送**（只有用户明确说「推送/发版」才 push tag + Release）→ GitCode Release → 资产按序上传与强校验。服务端现在一律同时发全量包和增量包；GitHub 属于显式例外，只有用户明确说「推 GitHub」时才执行。脚本只依赖 Python 3 标准库，WorkBuddy、Claude Code、Cursor、Copilot 等能读仓库文件的工具都可使用。
 
 ## When to use
 
@@ -30,7 +30,7 @@ agent_created: true
 7. **dev.bat 在跑时禁止构建 Web**：5173 走热重载，不要为了 7888 重建 `build/web`。
 8. **凭据不进版本库**：GitHub 用 `GITHUB_TOKEN` 或 git credential；GitCode 用环境变量或仓库 `.workbuddy/.env`（已 gitignore，脚本自动读取）。不要写进被提交的文件、日志或临时脚本。
 9. **附件必须强校验**：`gitcode-cli` 的 `✓` 不可信；最终以 API 返回的 `size` 和 `digest` 为准。
-10. **默认只推 GitCode**：不主动 `git push origin`，不主动创建 GitHub Release。只有用户明确要求时才推 GitHub；用户没说就当没要求。
+10. **默认不推送任何远端**：不 `git push`、不建 Release、不推 tag。只有用户明确说「推送 / 发版 / 推 GitCode」时才执行 push + Release；GitHub 需更明确的「推 GitHub」。用户没明确说，就只做本地 commit + 构建，把产物留在 `dist_installer/`。
 11. **服务端一律全量 + 增量**：`release.js` 自动取上一版 `D<NNN>` 作基线，不传 `--from` 也不静默退化成只发全量；真要只发全量必须 `--no-delta` 并在提交信息写明原因。全量包是首次安装和跨版本兜底，不能撤。
 12. **清单最后上传**：资产全部就位后再传 `update.json` / `.sig` / `.sig.json`；传完必须回读 URL（或 GitCode contents API）确认能拿到真 JSON。
 13. **GitCode raw 不可用**：`raw.gitcode.com` 匿名访问返 403「暂不支持预览」；清单源走公开仓库 contents API，签名优先 `.sig.json`（`.sig` 只在取不到时回落）。`<API 根>@@<仓库内路径>` 两侧斜杠必须归一化，否则拼成 `contentsrelease/...` 直接 404。
@@ -147,7 +147,7 @@ cd ../..
 两次构建共用 `app-release.apk` 输出路径：**每次构建完必须立刻复制**，否则 TV 包会覆盖手机包。
 两个 APK 的 zip 条目基本一致，只有 `lib/arm64-v8a/libapp.so` 不同，这是 TV define 生效的正常表现。
 
-## Phase 4：验收、提交、推送
+## Phase 4：验收、提交（默认不推送）
 
 验收：
 
@@ -171,6 +171,13 @@ npm run sbom.check
 git status --short
 git add -- package.json apps/colanas_os/pubspec.yaml apps/colanas_os/lib/core/app_version.dart <其他本次改动>
 git commit -m "chore(release): 发布 v<version>"
+```
+
+**默认到此为止：只本地 commit，不 push、不 tag、不建 Release。**
+
+只有用户明确说「推送 / 发版 / 推 GitCode」时，才继续：
+
+```bash
 git push gitcode main
 git tag -a v<version> -m "ColaNasOs <version>"
 git push gitcode v<version>
@@ -261,7 +268,7 @@ node tool/release/release.js \
 - 上传顺序不变（全量 → 增量 → 客户端 → 清单最后），只是清单换名成 `update-pre.json*`。
 - `gitcode_release.py` 带 `--pre` 时 Release 状态是 `pre`；已存在的 Release 会被复用，
   状态不会自动改 —— 要改状态用 `scripts/patch_release.py`。
-- 提交 `release/update-pre.json` 三件套并 `git push gitcode main` 后，勾了「接收预发布版」的
+- 提交 `release/update-pre.json` 三件套（用户明确要求推送时再 `git push gitcode main`）后，勾了「接收预发布版」的
   设备（服务端设置 `channel=pre`）才能看到这版；没勾的完全无感。
 
 ⚠️ **发预发布不会碰正式清单**，但 `release.js` 仍会用同一个 `dist_release` 生成版本目录 ——

@@ -454,6 +454,9 @@ export async function runTrickplayForLibrary(
          and coalesce(duration, 0) >= ${TRICKPLAY_MIN_DURATION_MS}
     `.execute(k.db)
   ).rows;
+  // 生成顺序：本地盘先、网络盘（UNC / SMB）最后 —— 网络读慢，别让它拖住本地的大批量
+  const isNetPath = (p?: string | null) => /^[\\/]{2}/.test(String(p || ''));
+  rows.sort((a, b) => (isNetPath(a.rel_path) ? 1 : 0) - (isNetPath(b.rel_path) ? 1 : 0));
   const prefixes = await offlineSmbPrefixes(k.db);
   // 每库读一次：true = 强制 GPU；false / 未设 = 自动（按分辨率，4K/2K 走 GPU）
   const forceGpu = trickplayConf(k).hwaccel;
