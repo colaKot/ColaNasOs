@@ -820,9 +820,12 @@ export class UpdateService {
     const tv = this.localTvApkCandidate();
     const photo = this.localPhotoApkCandidate();
     if (!phone && !tv && !photo) return null;
-    // 相册端只认相册调试目录：目录空着就回 null 走清单源，不能因为手机包
-    // 存在就判定「没有更新」—— 那会让相册端永远看不到线上版本。
+    // 本端形态的调试目录空着就回 null 走清单源：目录是「快速迭代」用的，
+    // 里面没有本端那份包不代表线上没有 —— TV 目录空着、手机目录有包时，
+    // 以前会直接回「没有更新」，电视端就永远看不到线上版本（2026-12-03 复现）。
     if (opts.build === 'photo' && !photo) return null;
+    if (opts.build === 'tv' && !tv) return null;
+    if (opts.build === 'phone' && !phone) return null;
     const base = (opts.lanBase || '').replace(/\/+$/, '');
     if (!base) return null;
 
@@ -875,8 +878,10 @@ export class UpdateService {
       }
       fresh.push({ cand: item.cand, kind: item.kind });
     }
-    // 目录里有包但都不比客户端新：明确回「没有更新」，再往下走清单源只会白等
-    if (!fresh.length) return { component, hasUpdate: false, latest: null, assets: [] };
+    // 目录里有包但都不比客户端新：本地覆盖源已经过期，回 null 让调用方去读清单源。
+    // ⛔ 以前这里直接回「没有更新」，投包目录里躺着一个旧 APK 就把线上新版本
+    // 永远挡在外面 —— 2026-12-03 手机 1.8.16 看不到 1.8.17 就是这么来的。
+    if (!fresh.length) return null;
 
     const main = fresh[0].cand;
     const fromName = /(\d+\.\d+\.\d+)/.exec(main.name)?.[1] ?? '';
