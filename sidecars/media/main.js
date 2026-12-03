@@ -519,7 +519,10 @@ function hwAccelArgs() {
  * 为什么不用「一趟解码 + fps 滤镜」：那等于把这一段的**所有关键帧**都解一遍。
  * 4K HEVC 网剧 GOP 常常 1~2 秒，一张覆盖 50 分钟的雪碧图就要解 1500+ 个 4K 关键帧，
  * 实测单张 7 分半（还撞 5 分钟超时直接失败）。逐帧 seek 只碰 100 个关键帧，
- * 同一张图实测 45 秒，画面完全一样（都是原始帧）。
+ * 加上 `-noaccurate_seek -skip_frame nokey` 后实测 106ms/帧（100 帧约 11 秒）。
+ *
+ * 适用面：ffmpeg 能解的容器/编码都能用（mkv/mp4/ts/avi/rmvb…），本地盘和 SMB 都行；
+ * 个别片子取不到帧时用相邻帧补格，整条路径失败再回落到「一趟解码 + fps」。
  */
 async function seekSampleSprite(o) {
   const fsp = fs.promises;
@@ -539,6 +542,11 @@ async function seekSampleSprite(o) {
             [
               '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
               '-threads', String(o.threads || 2),
+              // 只解关键帧 + 不做精确定位：每帧只解一个关键帧就出图。
+              // 实测 4K HEVC 从 708ms/帧 降到 106ms/帧（精确 seek 要一直解到 t）。
+              // 代价是画面落在「t 之前最近的关键帧」，偏差 ≤ 一个 GOP（通常 1~2 秒），
+              // 进度条缩略图这个精度完全够用。
+              '-noaccurate_seek', '-skip_frame', 'nokey',
               '-ss', String(Math.max(0, t)),
               '-i', o.src,
               '-frames:v', '1',
