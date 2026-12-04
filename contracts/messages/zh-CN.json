@@ -2220,6 +2220,7 @@
     "player.inactiveTranscode": "未激活 · 转码",
     "player.info": "媒体信息",
     "player.lanDirect": "局域网 {speed} MB/s：原码播放",
+    "player.lanSlow": "当前 {speed} MB/s（不足 10），按设置转码",
     "player.lock": "锁定",
     "player.loop": "循环模式",
     "player.loopAll": "列表循环",

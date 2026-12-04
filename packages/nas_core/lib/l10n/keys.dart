@@ -2397,6 +2397,7 @@ class I18nKeys {
   static const playerInactiveTranscode = 'player.inactiveTranscode';
   static const playerInfo = 'player.info';
   static const playerLanDirect = 'player.lanDirect';
+  static const playerLanSlow = 'player.lanSlow';
   static const playerLock = 'player.lock';
   static const playerLoop = 'player.loop';
   static const playerLoopAll = 'player.loopAll';
@@ -4201,4 +4202,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3801;
+const int i18nKeyCount = 3802;

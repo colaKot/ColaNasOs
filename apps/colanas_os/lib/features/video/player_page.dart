@@ -716,6 +716,9 @@ class _PlayerPageState extends State<PlayerPage>
   /// 「已切到局域网直推」的提示只弹一次，别每次开片都糊一条
   static bool _lanDirectNoticed = false;
 
+  /// 「网速不够、按设置转码」的提示同样只弹一次（把实测数字说出来便于排查）
+  static bool _lanSlowNoticed = false;
+
   List<String> get _reasons =>
       ((widget.compat?['reasons'] as List?) ?? const [])
           .map((e) => '$e')
@@ -1015,6 +1018,16 @@ class _PlayerPageState extends State<PlayerPage>
             log: '局域网直推 ${LanDetect.mbps.toStringAsFixed(1)}MB/s',
           );
         }
+      } else if (LanDetect.known && LanDetect.onWifi && LanDetect.mbps > 0 &&
+          widget.initialPreset == null && !_lanSlowNoticed) {
+        // 量到了但没到 10MB/s：把实测数说出来，别让人以为「功能没生效」
+        _lanSlowNoticed = true;
+        _showNotice(
+          tr('player.lanSlow', {
+            'speed': LanDetect.mbps.toStringAsFixed(1),
+          }),
+          log: '局域网 ${LanDetect.mbps.toStringAsFixed(1)}MB/s < 10，按设置转码',
+        );
       }
       // 请求转码的原因：源格式不适合直连，或所选策略是 H.265 / AV1。
       // 原码策略保持直连优先；编码策略不能因为用户尚未保存过偏好就被忽略。

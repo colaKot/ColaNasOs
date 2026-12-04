@@ -2735,6 +2735,9 @@
     "player.lanDirect": {
       "speed": {}
     },
+    "player.lanSlow": {
+      "speed": {}
+    },
     "player.lock": {},
     "player.loop": {},
     "player.loopAll": {},

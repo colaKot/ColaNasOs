@@ -2034,6 +2034,7 @@
     "player.inactiveTranscode": "Inactive · transcoding",
     "player.info": "Media info",
     "player.lanDirect": "LAN {speed} MB/s: direct play",
+    "player.lanSlow": "{speed} MB/s (below 10), transcoding by settings",
     "player.lock": "Lock",
     "player.loop": "Loop mode",
     "player.loopAll": "Repeat all",
