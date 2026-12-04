@@ -22,6 +22,7 @@ import '../../core/play_error.dart';
 import '../../core/play_preferences.dart';
 import '../../core/play_quality.dart';
 import '../../core/play_quality_scope.dart';
+import '../../core/lan_detect.dart';
 import '../../core/play_related.dart';
 import '../../core/play_stall.dart';
 import '../../core/play_timeline.dart';
@@ -780,6 +781,15 @@ class _PlayerPageState extends State<PlayerPage>
   @override
   void initState() {
     super.initState();
+    // 手机在自家 WiFi 上（和服务端同一网段）直接放原片：局域网带宽足够，
+    // 转码纯粹是白烧 CPU + 掉画质。出门（蜂窝 / 别人的网）仍按用户设的
+    // 编码与分辨率走。
+    //
+    // 只在「调用方没指定档位」时生效：详情页的「转码」入口是用户的显式选择，
+    // 不能被这条自动策略改掉。桌面 / Web 不参与（LanDetect 内部已按平台短路）。
+    final lanOriginal = widget.initialPreset == null && LanDetect.sameLan;
+    if (lanOriginal) _codec = 'original';
+
     // 偏好档位先按片源收敛：片源只有 720p 时，1080P 档转出来只是放大后的
     // 假高清，白白多花一倍流量。收敛放在建会话之前，界面显示的档位才和实际一致。
     //
@@ -787,7 +797,7 @@ class _PlayerPageState extends State<PlayerPage>
     // 用户一旦在「我的 → 默认码率」里存过值，就按存的那档走。
     final requestedPreset =
         widget.initialPreset ??
-        (PlayPreferences.codec == 'original'
+        (lanOriginal || PlayPreferences.codec == 'original'
             ? 'original'
             : PlayPreferences.savedPreset ?? PlayPreferences.preset);
     final preferred = requestedPreset == 'original' && _codec != 'original'

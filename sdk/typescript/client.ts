@@ -1847,6 +1847,11 @@ export class ColanasClient {
     return this.request('POST', '/api/v1/system/exec', params, 'body');
   }
 
+  /** 本机局域网 IPv4 列表（客户端判断「是否同一网络」用） */
+  async systemLanAddresses(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/system/lan', params, 'query');
+  }
+
   /** 服务端日志分页（logs/kernel.log，时间倒序；第 1 页为最新） */
   async systemLogs(params: Record<string, any> = {}): Promise<any> {
     return this.request('GET', '/api/v1/system/logs', params, 'query');

@@ -1,7 +1,7 @@
 # API 参考
 
 > 由 `tool/gen-api-doc.js` 从 `contracts/openapi.json` 生成，**请勿手改**；改契约后执行 `npm run api:doc`。
-> 当前：**462 个路径 / 495 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
+> 当前：**463 个路径 / 496 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
 
 ## 域索引
 
@@ -20,7 +20,7 @@
 - **pt**（`pt`）· 29 个操作 · [跳转](#pt)
 - **RSS 订阅**（`rss`）· 15 个操作 · [跳转](#rss)
 - **同步**（`sync`）· 18 个操作 · [跳转](#sync)
-- **系统监控**（`system`）· 29 个操作 · [跳转](#system)
+- **系统监控**（`system`）· 30 个操作 · [跳转](#system)
 - **tasks**（`tasks`）· 5 个操作 · [跳转](#tasks)
 - **transfer**（`transfer`）· 10 个操作 · [跳转](#transfer)
 - **影视**（`video`）· 82 个操作 · [跳转](#video)
@@ -2629,6 +2629,12 @@ RSS 自动下载规则（按账号隔离） · `rssRuleList`
 
 - 请求体：`command` string · **必填**<br>`args` array<string> · 可选<br>`cwd` string · 可选
 - 响应：200 object · 错误 400
+
+#### `GET /api/v1/system/lan`
+
+本机局域网 IPv4 列表（客户端判断「是否同一网络」用） · `systemLanAddresses`
+
+- 响应：200 object
 
 #### `GET /api/v1/system/logs`
 

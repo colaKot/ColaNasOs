@@ -2683,6 +2683,12 @@ class ApiClient {
     return _asMap(_decode(res));
   }
 
+  /// 本机局域网 IPv4 列表（客户端判断「是否同一网络」用）
+  Future<Map<String, dynamic>> systemLanAddresses() async {
+    final res = await transport.send('GET', _uri('/api/v1/system/lan'), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
   /// 缓存命中统计（进程内累计，重启清零）
   Future<Map<String, dynamic>> systemCacheStats() async {
     final res = await transport.send('GET', _uri('/api/v1/system/cache/stats'), headers: await _headers());

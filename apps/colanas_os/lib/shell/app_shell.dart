@@ -9,6 +9,7 @@ import '../core/endpoint_host.dart';
 import '../core/app_settings.dart';
 import '../core/app_visibility.dart';
 import '../core/i18n_setup.dart';
+import '../core/lan_detect.dart';
 import '../core/perf_diagnostics.dart';
 import '../core/session.dart';
 import '../core/settings_store.dart';
@@ -93,6 +94,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     super.initState();
     // 应用 ≤4 个时没有工作台，启动直接落在第一个应用上
     _selected = _ids.first;
+    // 直接落在影视上（受限账号只有一个应用）也要探一次，别等用户去点菜单
+    if (_selected == 'video') LanDetect.start();
     // 性能诊断按「当前页面」归集帧耗时（诊断关闭时是空操作）
     PerfDiagnostics.instance.setSurface(_selected);
     // 外部入口（Electron 托盘的「同步任务」）请求切 App 时走这里
@@ -270,6 +273,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   void _open(String id) {
     PerfDiagnostics.instance.setSurface(id);
+    // 进「影视」时判一次「手机是否和 NAS 在同一局域网」，结果缓存起来给播放器用。
+    // 只在这一下探一次：播放器不再自己探测，免得每次开片都多一次网卡 / 请求。
+    if (id == 'video') LanDetect.start();
     setState(() => _selected = id);
   }
 

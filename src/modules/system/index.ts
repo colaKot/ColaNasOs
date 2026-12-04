@@ -283,6 +283,34 @@ export const system: ServerModule = {
 
     // 缓存命中统计（**只测量**：不改变任何缓存策略，为「要不要做分层缓存」提供数据）
     app.get(
+      '/api/v1/system/lan',
+      secured('system:read', {
+        schema: {
+          operationId: 'systemLanAddresses',
+          tags: TAG,
+          summary: '本机局域网 IPv4 列表（客户端判断「是否同一网络」用）',
+          response: {
+            200: Type.Object({ ok: Type.Boolean(), ips: Type.Array(Type.String()) }),
+          },
+        },
+      }),
+      async () => {
+        // 只回私有网段的 IPv4：客户端拿自己的地址和这些比 /24，
+        // 用来决定「要不要原码直连播放」。回环 / 公网地址没有判别价值。
+        const ips: string[] = [];
+        for (const list of Object.values(os.networkInterfaces())) {
+          for (const a of list ?? []) {
+            if (a.family !== 'IPv4' || a.internal) continue;
+            const ip = String(a.address);
+            if (!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)) continue;
+            ips.push(ip);
+          }
+        }
+        return { ok: true, ips: [...new Set(ips)] };
+      },
+    );
+
+    app.get(
       '/api/v1/system/cache/stats',
       secured('system:read', {
         schema: {

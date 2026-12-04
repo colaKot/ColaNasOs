@@ -1487,6 +1487,10 @@ class ColanasClient:
         """受限命令执行（白名单 + 无 shell + 5 s 超时）"""
         return self._request("POST", "/api/v1/system/exec", params, "body")
 
+    def system_lan_addresses(self, **params):
+        """本机局域网 IPv4 列表（客户端判断「是否同一网络」用）"""
+        return self._request("GET", "/api/v1/system/lan", params, "query")
+
     def system_logs(self, **params):
         """服务端日志分页（logs/kernel.log，时间倒序；第 1 页为最新）"""
         return self._request("GET", "/api/v1/system/logs", params, "query")
