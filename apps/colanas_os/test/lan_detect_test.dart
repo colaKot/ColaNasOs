@@ -1,11 +1,13 @@
 import 'package:colanas_os/core/lan_detect.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// 「手机是否和 NAS 在同一局域网」的判定：这一条判错的代价是「该直连的走了转码」
-/// 或者反过来（局域网被降成 1080P），所以口径要能说清楚：
-///   - 私有地址才算；公网 / DDNS 一律不算
-///   - 只比 /24（拿不到服务端真实掩码，家庭网段就是这个粒度）
-///   - 本机地址里只要有一个命中就算（手机同时挂着 VPN 也认 WiFi 那条）
+/// 「手机该不该原码直推」的判定口径（2026-12-04 用户定）：
+///   - 连着 WiFi（有非蜂窝网卡）；
+///   - 到 NAS 的实测速度 ≥ 10 MiB/s；
+///   - 两个都满足才直推，否则按用户设的编码与分辨率转码。
+///
+/// 网段只作参考：mesh 副路由 / AP 隔离 / 域名访问都会让「同 /24」判不出来，
+/// 吞吐才是唯一可信的依据。
 void main() {
   test('私有网段判定', () {
     expect(isPrivateIPv4('192.168.2.10'), isTrue);
@@ -36,11 +38,35 @@ void main() {
     expect(anySameLan(const <String>[], <String>['192.168.2.199']), isFalse);
   });
 
-  test('未探测时 sameLan 恒 false（调用方回落用户设置）', () {
-    LanDetect.resetForTest();
+  test('WiFi + 速度达标才直推（进影视时探一次的结果）', () {
+    LanDetect.resetForTest(); // 还没探过
     expect(LanDetect.known, isFalse);
-    expect(LanDetect.sameLan, isFalse);
-    LanDetect.resetForTest(same: true);
-    expect(LanDetect.sameLan, isTrue);
+    expect(LanDetect.fastLink, isFalse);
+
+    LanDetect.resetForTest(fast: true, mbps: 23);
+    expect(LanDetect.fastLink, isTrue);
+    expect(LanDetect.mbps, 23);
+    expect(LanDetect.onWifi, isTrue);
+
+    // 阈值边界：正好 10 也算达标
+    LanDetect.resetForTest(fast: true, mbps: kDirectPlayMBps);
+    expect(LanDetect.fastLink, isTrue);
+
+    // 速度不够：老老实实按用户设置转码
+    LanDetect.resetForTest(fast: false, mbps: 6.5);
+    expect(LanDetect.fastLink, isFalse);
+
+    // 蜂窝上没有 WiFi 网卡：速度再快也不直推
+    LanDetect.resetForTest(fast: false, mbps: 30, wifi: false);
+    expect(LanDetect.fastLink, isFalse);
+    expect(LanDetect.onWifi, isFalse);
+
+    // 测不到速度（老服务端没有测速接口）+ 同一网段：退回网段判定，照样直推
+    LanDetect.resetForTest(fast: true, mbps: 0, sameSubnet: true);
+    expect(LanDetect.fastLink, isTrue);
+
+    // 既测不到速度、又不在同一网段：不直推
+    LanDetect.resetForTest(fast: false, mbps: 0);
+    expect(LanDetect.fastLink, isFalse);
   });
 }

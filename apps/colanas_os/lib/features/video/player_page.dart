@@ -698,11 +698,20 @@ class _PlayerPageState extends State<PlayerPage>
     // 没有 compat 说明调用方已经指定了播放地址（如详情页的「转码」对话框），
     // 此时不该再自己建会话，否则会丢掉字幕等转码参数。
     if (compat == null) return false;
+    // 高速局域网直推：直接忽略服务端的兼容判定（HDR / 杜比 / HEVC 都照放）。
+    // 手机解不动时由直连看门狗 / Media3 错误回调切回转码，并把指纹记进
+    // `player.directBlock`，同一类片下次不再硬试。
+    if (_lanDirectPlay && !_directBlocked) return false;
     if (compat['needTranscode'] == true) return true;
     if (!kIsWeb) return false;
     final c = (compat['container'] as String? ?? '').toLowerCase();
     return c.isNotEmpty && !_webContainers.contains(c);
   }
+
+  /// 是否走「局域网高速直推」：移动端 + WiFi + 到 NAS ≥10 MiB/s，
+  /// 且调用方没显式指定档位（详情页「转码」入口不算）。
+  bool get _lanDirectPlay =>
+      widget.initialPreset == null && LanDetect.fastLink;
 
   List<String> get _reasons =>
       ((widget.compat?['reasons'] as List?) ?? const [])
@@ -781,13 +790,13 @@ class _PlayerPageState extends State<PlayerPage>
   @override
   void initState() {
     super.initState();
-    // 手机在自家 WiFi 上（和服务端同一网段）直接放原片：局域网带宽足够，
-    // 转码纯粹是白烧 CPU + 掉画质。出门（蜂窝 / 别人的网）仍按用户设的
-    // 编码与分辨率走。
+    // 手机连着 WiFi、到 NAS 实测 ≥10 MiB/s 时直接原片直推（不走转码，
+    // 包括 HDR / 杜比这类本来会被兼容判定拦下的片源）。判定在进影视菜单时
+    // 就做好了，这里只读缓存。
     //
-    // 只在「调用方没指定档位」时生效：详情页的「转码」入口是用户的显式选择，
-    // 不能被这条自动策略改掉。桌面 / Web 不参与（LanDetect 内部已按平台短路）。
-    final lanOriginal = widget.initialPreset == null && LanDetect.sameLan;
+    // 只在「调用方没指定档位」时生效：详情页的「转码」入口是用户的显式选择。
+    // 设备解不动时的兜底仍在：直连没有画面 / Media3 报错会切回转码并记下指纹。
+    final lanOriginal = widget.initialPreset == null && LanDetect.fastLink;
     if (lanOriginal) _codec = 'original';
 
     // 偏好档位先按片源收敛：片源只有 720p 时，1080P 档转出来只是放大后的

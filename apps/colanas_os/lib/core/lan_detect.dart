@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import 'lan_detect_io.dart'
     if (dart.library.js_interop) 'lan_detect_web.dart' as impl;
@@ -8,7 +9,7 @@ import 'session.dart';
 
 /// IPv4 是不是私有网段（10/8、192.168/16、172.16/12）。
 ///
-/// 只有私有地址之间才谈得上「同一个局域网」：公网地址（DDNS、公司反代）
+/// 私有地址之间才谈得上「同一个局域网」：公网地址（DDNS、公司反代）
 /// 说明流量要绕出去，就算物理上在同一栋楼也不该按局域网对待。
 bool isPrivateIPv4(String ip) {
   final m = RegExp(r'^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$').firstMatch(ip);
@@ -22,9 +23,6 @@ bool isPrivateIPv4(String ip) {
 }
 
 /// 两个 IPv4 是否在同一个 /24（家庭 / 小办公室最常用的掩码）。
-///
-/// 拿不到服务端的真实掩码（`NetworkInterface` 不给），所以用 /24 这个最大公约数：
-/// 判错的代价只是「该直连的走了转码」或反过来，不会造成播放失败。
 bool sameSlash24(String a, String b) {
   final x = a.split('.');
   final y = b.split('.');
@@ -43,39 +41,58 @@ bool anySameLan(Iterable<String> mine, Iterable<String> targets) {
   return false;
 }
 
-/// 「现在是不是和 NAS 在同一个局域网」。
+/// 直连播放的门槛：到服务端 **10 MiB/s**（约 84 Mbps）以上才算高速链路。
 ///
-/// 用途只有一个：**手机在自家 WiFi 上播片时直接原码**，不转码、不降分辨率；
-/// 一旦出门（蜂窝 / 别人的 WiFi）就回到用户自己设的编码与分辨率。
+/// 用户口径（2026-12-04）：「wifi 下、速度大于 10MB 就默认原码直连」。
+/// 普通 4K 原盘码率 60~100 Mbps，低于这条线的直连大概率要缓冲，不如老实转码。
+const double kDirectPlayMBps = 10;
+
+/// 该不该「原码直推」：移动端 + 连着 WiFi + 到 NAS 的**实测速度**达标。
 ///
-/// 判定口径：
-///   1. 只看移动端（桌面 / Web 不参与，免得把 PC 的既有行为改掉）；
-///   2. 本机网卡里的 IPv4（排除蜂窝虚拟网卡）要和服务端地址同 /24；
-///   3. 服务端地址是域名（DDNS / `*.local`）时，问一次
-///      `/system/lan` 拿它自己的局域网地址来比 —— 家里用公网域名回环访问
-///      也能认出「其实就在同一张网里」。
+/// 为什么用实测速度而不是只看网段：同网段也可能判不出来 —— mesh 副路由不在
+/// 同一个 /24、AP 隔离、服务端地址填的是域名。量到 NAS 的吞吐才是
+/// 「这条链路扛不扛得住原片」的真凭据。
 ///
-/// 结果是**缓存值**：播放器在 `initState` 里同步读，不能等异步探测。
-/// 探测只在「点击影视一级菜单」时触发一次（`AppShell._open` → [start]），
-/// 播放器不做任何探测 —— 每次开片都探一次既慢又没必要。
+/// 结果缓存，播放器 `initState` 同步读；探测只在点「影视」一级菜单时做一次。
 class LanDetect {
   LanDetect._();
 
   static bool _known = false;
-  static bool _same = false;
+  static bool _wifi = false;
+  static bool _sameSubnet = false;
+  static double _mbps = 0;
   static DateTime? _at;
   static Future<bool>? _inflight;
 
   /// 缓存有效期：手动 [probe] 不带 force 时才用它（[start] 每次都是新探一次）
   static const Duration _ttl = Duration(minutes: 5);
 
-  /// 是否已探测过（false 时 [sameLan] 一定是 false，调用方走原设置即可）
+  /// 测速读到这么多字节或超时就停（慢链路不白等、不白烧流量）
+  static const int _speedBudgetBytes = 12 * 1024 * 1024;
+  static const Duration _speedBudget = Duration(milliseconds: 2500);
+
   static bool get known => _known;
 
-  /// 是否「移动端 + 同一局域网」。未探测 / 非移动端一律 false。
-  static bool get sameLan => _known && _same;
+  /// 是否连着 WiFi / 有线（有非蜂窝网卡）
+  static bool get onWifi => _known && _wifi;
 
-  /// 预热：启动、回到前台、改服务器地址后调用（不等待结果）
+  /// 和服务端是否同一 /24（只作参考，不作直连依据）
+  static bool get sameSubnet => _known && _sameSubnet;
+
+  /// 到服务端的实测吞吐（MiB/s）
+  static double get mbps => _known ? _mbps : 0;
+
+  /// 播放器读这个：移动端 + WiFi + 速度达标 → 原码直推
+  ///
+  /// 测不到速度（服务端还是老版本、没有 `/system/speed`）时**退回网段判定**：
+  /// 同一 /24 说明就在一张网里，先按局域网对待；等内核升上来自然走速度口径。
+  static bool get fastLink {
+    if (!_known || !_wifi) return false;
+    if (_mbps >= kDirectPlayMBps) return true;
+    return _mbps <= 0 && _sameSubnet;
+  }
+
+  /// 预热：进影视时调用（不等待结果）
   static void start() {
     if (kIsWeb || !_isMobile) return;
     unawaited(probe(force: true));
@@ -92,7 +109,7 @@ class LanDetect {
         _known &&
         at != null &&
         DateTime.now().difference(at) < _ttl) {
-      return Future<bool>.value(_same);
+      return Future<bool>.value(fastLink);
     }
     return _inflight ??= _run().whenComplete(() => _inflight = null);
   }
@@ -100,16 +117,26 @@ class LanDetect {
   static Future<bool> _run() async {
     try {
       final mine = await impl.localIPv4();
-      if (mine.isEmpty) return _set(false);
-      final targets = <String>{};
-      final host = Uri.tryParse(ApiSession.instance.baseUrl)?.host ?? '';
-      // 直连 IP 访问：不用问服务端，本机比一下就够了
-      if (isPrivateIPv4(host)) {
-        targets.add(host);
-      } else if (host.isNotEmpty) {
-        targets.addAll(await _serverLanIps());
+      // 没有非蜂窝网卡 = 在蜂窝上：直接否掉，不算速（省流量）
+      if (mine.isEmpty) {
+        _wifi = false;
+        _sameSubnet = false;
+        _mbps = 0;
+        return _set(false);
       }
-      return _set(anySameLan(mine, targets));
+      _wifi = true;
+
+      final host = Uri.tryParse(ApiSession.instance.baseUrl)?.host ?? '';
+      var targets = const <String>[];
+      if (isPrivateIPv4(host)) {
+        targets = <String>[host];
+      } else if (host.isNotEmpty) {
+        targets = await _serverLanIps();
+      }
+      _sameSubnet = anySameLan(mine, targets);
+
+      _mbps = await _measureMBps();
+      return _set(fastLink);
     } catch (_) {
       return _set(false);
     }
@@ -117,9 +144,45 @@ class LanDetect {
 
   static bool _set(bool value) {
     _known = true;
-    _same = value;
     _at = DateTime.now();
     return value;
+  }
+
+  /// 到服务端实测吞吐（MiB/s）。
+  ///
+  /// 用 `package:http` 的流式响应，读够预算就断开；不走 generated client
+  /// （那个必须把整个响应体读完才返回，慢链路上会一直等）。
+  static Future<double> _measureMBps() async {
+    final base = ApiSession.instance.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (base.isEmpty) return 0;
+    final token = ApiSession.instance.token;
+    final client = http.Client();
+    final watch = Stopwatch()..start();
+    var received = 0;
+    try {
+      final req = http.Request(
+        'GET',
+        Uri.parse('$base/api/v1/system/speed?bytes=$_speedBudgetBytes'),
+      );
+      if (token != null && token.isNotEmpty) {
+        req.headers['authorization'] = 'Bearer $token';
+      }
+      final res = await client.send(req).timeout(const Duration(seconds: 6));
+      if (res.statusCode != 200) return 0;
+      await for (final chunk in res.stream) {
+        received += chunk.length;
+        if (received >= _speedBudgetBytes || watch.elapsed >= _speedBudget) {
+          break;
+        }
+      }
+    } catch (_) {
+      // 超时 / 断流：按已收到的字节算（弱网就是这个结果）
+    } finally {
+      watch.stop();
+      client.close();
+    }
+    if (received < 256 * 1024 || watch.elapsedMilliseconds <= 0) return 0;
+    return received / 1024 / 1024 / (watch.elapsedMilliseconds / 1000);
   }
 
   /// 服务端自己的局域网地址（老服务端没有这个接口时静默返回空）
@@ -144,11 +207,19 @@ class LanDetect {
     return const <String>[];
   }
 
+  /// 测试用：直接摆好状态（`fast = null` 表示「还没探过」）
   @visibleForTesting
-  static void resetForTest({bool? same}) {
-    _known = same != null;
-    _same = same ?? false;
-    _at = same == null ? null : DateTime.now();
+  static void resetForTest({
+    bool? fast,
+    double mbps = 0,
+    bool wifi = true,
+    bool sameSubnet = false,
+  }) {
+    _known = fast != null;
+    _wifi = fast != null && wifi;
+    _sameSubnet = fast != null && sameSubnet;
+    _mbps = fast == null ? 0 : mbps;
+    _at = fast == null ? null : DateTime.now();
     _inflight = null;
   }
 }

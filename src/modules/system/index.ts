@@ -282,6 +282,47 @@ export const system: ServerModule = {
   async register(app, k) {
 
     // 缓存命中统计（**只测量**：不改变任何缓存策略，为「要不要做分层缓存」提供数据）
+    /**
+     * 测速（客户端判断「值不值得原码直连」用）。
+     *
+     * 不下发真实文件：一块 64 KB 的缓冲反复写，客户端读够就断开。
+     * 默认 8 MiB / 上限 32 MiB —— 千兆内网 8 MiB 不到 100 ms，公网也就几秒。
+     */
+    app.get(
+      '/api/v1/system/speed',
+      secured('files:read', { schema: { hide: true } }),
+      async (req, reply) => {
+        const q = (req.query || {}) as Record<string, string>;
+        const want = Number(q.bytes ?? 8 * 1024 * 1024);
+        const total = Math.min(
+          Math.max(Number.isFinite(want) ? Math.floor(want) : 0, 256 * 1024),
+          32 * 1024 * 1024,
+        );
+        reply.hijack();
+        const res = reply.raw;
+        res.writeHead(200, {
+          'content-type': 'application/octet-stream',
+          'content-length': String(total),
+          'cache-control': 'no-store',
+        });
+        const chunk = Buffer.alloc(64 * 1024, 0x61);
+        let sent = 0;
+        let closed = false;
+        req.raw.on('close', () => {
+          closed = true;
+        });
+        while (sent < total && !closed) {
+          const size = Math.min(chunk.length, total - sent);
+          sent += size;
+          const payload = size === chunk.length ? chunk : chunk.subarray(0, size);
+          if (!res.write(payload)) {
+            await new Promise<void>((resolve) => res.once('drain', () => resolve()));
+          }
+        }
+        res.end();
+      },
+    );
+
     app.get(
       '/api/v1/system/lan',
       secured('system:read', {
