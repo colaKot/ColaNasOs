@@ -267,6 +267,15 @@ function exec(
 export class TtsEngine {
   private child: ChildProcessWithoutNullStreams | null = null;
   private closed = false;
+  /**
+   * GPU 合成失败后本进程内固定走 CPU。
+   *
+   * 2026-12-04 实测（780M / 驱动 32.0.32029.2010）：同一份二进制与模型，`-ngl 99`
+   * 在 `clip_encode` 报 `code0 out of range (-1519xx, vocab 3072)` 并直接失败，
+   * `-ngl 0` 正常；换模型、换音色都复现，属于 Vulkan 路径的问题而不是数据问题。
+   * 这里失败后重试一次 CPU 并记住，避免每个分块都白等一次失败；重启服务会重新尝试 GPU。
+   */
+  private cpuOnly = false;
 
   constructor(private opts: TtsEngineOptions) {}
 
@@ -322,14 +331,14 @@ export class TtsEngine {
     return Number.isFinite(n) && n > 0 ? n : 8;
   }
 
-  /** 合成一块 */
+  /** 合成一块；GPU 失败时自动切 CPU 重试一次（见 cpuOnly 注释） */
   private async synthChunk(
     text: string,
     voicePath: string,
     outWav: string,
     maxFrames?: number,
   ): Promise<void> {
-    const args = [
+    const argsFor = (ngl: number): string[] => [
       '-m',
       this.opts.modelPath,
       '-mm',
@@ -341,7 +350,7 @@ export class TtsEngine {
       '--tts-speaker-file',
       voicePath,
       '-ngl',
-      String(this.ngl),
+      String(ngl),
       '-t',
       String(this.threads),
       // 不给 -n 会被工具内部的 512 帧默认值截断（见 predictFrames 注释）
@@ -350,10 +359,22 @@ export class TtsEngine {
       '-o',
       outWav,
     ];
-    const r = await exec(this.opts.binPath, args, (p) => {
-      this.child = p;
-    });
-    this.child = null;
+    const run = async (ngl: number) => {
+      const r = await exec(this.opts.binPath, argsFor(ngl), (p) => {
+        this.child = p;
+      });
+      this.child = null;
+      return r;
+    };
+
+    let r = await run(this.cpuOnly ? 0 : this.ngl);
+    if ((r.code !== 0 || !fs.existsSync(outWav)) && !this.cpuOnly) {
+      const tail = (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-4).join('\n');
+      this.cpuOnly = true;
+      this.opts.log?.('warn', `[tts] GPU 合成失败，已切到 CPU（重启服务会重试 GPU）：${tail}`);
+      fs.rmSync(outWav, { force: true });
+      r = await run(0);
+    }
     if (r.code !== 0 || !fs.existsSync(outWav)) {
       const tail = (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-6).join('\n');
       throw new Error(`语音合成失败（退出码 ${r.code}）：${tail || '没有输出'}`);
