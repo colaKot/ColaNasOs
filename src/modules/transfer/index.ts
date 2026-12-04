@@ -1,4 +1,5 @@
 import type { ServerModule } from '../../../kernel/types';
+import { Type } from '@sinclair/typebox';
 import { secured } from '../../../kernel/route';
 import { Err } from '../../../kernel/errors';
 import { createTransferStore, type TransferDirection, type TransferState } from '../../../kernel/transfer-store';
@@ -47,6 +48,34 @@ export const transfer: ServerModule = {
   async register(app, k) {
     const store = createTransferStore(k.db);
 
+    /**
+     * 自动清理已结束记录：保留天数存 `config`，0 = 永久保留（不自动清）。
+     * 默认 7 天 —— 传输记录只是「最近传过什么」的参照，攒一年没人看。
+     */
+    const RETENTION_KEY = 'transfer.retentionDays';
+    const DEFAULT_RETENTION_DAYS = 7;
+    const readRetention = (): number => {
+      const raw = k.config.get<unknown>(RETENTION_KEY);
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < 0) return DEFAULT_RETENTION_DAYS;
+      return Math.floor(n);
+    };
+    // 列表接口会被多端高频轮询；自动清理最多一小时跑一次
+    let lastAutoPrune = 0;
+    const maybeAutoPrune = async (): Promise<void> => {
+      const days = readRetention();
+      if (days <= 0) return;
+      if (Date.now() - lastAutoPrune < 3600_000) return;
+      lastAutoPrune = Date.now();
+      try {
+        await store.prune(days);
+      } catch {
+        /* 清理失败不影响列表 */
+      }
+    };
+    // 启动时先按保留策略清一次（不阻塞注册流程）
+    void maybeAutoPrune();
+
     // 注册到 Fastify schema 池 → @fastify/swagger 提升为 components.schemas。
     // 不注册的话 `$ref: 'TransferListQuery#'` 会解析失败（启动期直接抛 FastifyError）。
     for (const schema of [
@@ -74,6 +103,8 @@ export const transfer: ServerModule = {
         },
       }),
       async (req) => {
+        // 顺手按策略清一次旧记录（内部一小时最多一次，不拖慢列表）
+        void maybeAutoPrune();
         const q = (req.query || {}) as Record<string, unknown>;
         const { items, total } = await store.list({
           state: q.state === undefined ? undefined : String(q.state),
@@ -207,9 +238,56 @@ export const transfer: ServerModule = {
           operationId: 'transferPrune',
           tags: TAG,
           summary: '清理已结束的旧会话记录（不碰磁盘文件）',
+          body: Type.Object({
+            /** 0 / 不传 = 清空全部已结束记录；>0 = 只删比这个天数更老的 */
+            days: Type.Optional(Type.Integer({ minimum: 0, maximum: 3650 })),
+          }),
+          response: {
+            200: Type.Object({ ok: Type.Boolean(), affected: Type.Integer() }),
+          },
         },
       }),
-      async () => ({ ok: true, affected: await store.prune() }),
+      async (req) => {
+        const days = Number((req.body as { days?: number })?.days ?? 0);
+        return { ok: true, affected: await store.prune(Number.isFinite(days) ? days : 0) };
+      },
+    );
+
+    app.get(
+      '/api/v1/transfer/retention',
+      secured('files:read', {
+        schema: {
+          operationId: 'transferRetentionGet',
+          tags: TAG,
+          summary: '传输记录的自动清理策略（0 = 永久保留）',
+          response: { 200: Type.Object({ days: Type.Integer() }) },
+        },
+      }),
+      async () => ({ days: readRetention() }),
+    );
+
+    app.post(
+      '/api/v1/transfer/retention',
+      secured('files:write', {
+        schema: {
+          operationId: 'transferRetentionSet',
+          tags: TAG,
+          summary: '设置传输记录保留天数（0 = 永久），保存后立即清一次',
+          body: Type.Object({ days: Type.Integer({ minimum: 0, maximum: 3650 }) }),
+          response: {
+            200: Type.Object({ days: Type.Integer(), affected: Type.Integer() }),
+          },
+        },
+      }),
+      async (req) => {
+        const raw = Number((req.body as { days?: number })?.days ?? DEFAULT_RETENTION_DAYS);
+        const days = Number.isFinite(raw) ? Math.max(0, Math.min(3650, Math.floor(raw))) : DEFAULT_RETENTION_DAYS;
+        await k.config.set(RETENTION_KEY, days);
+        lastAutoPrune = Date.now();
+        // 调小保留天数时立刻生效，别等下一个小时
+        const affected = days > 0 ? await store.prune(days) : 0;
+        return { days, affected };
+      },
     );
   },
 };

@@ -8,6 +8,7 @@ import '../../shell/app_nav_shell.dart';
 import '../../shell/app_widgets.dart';
 
 import '../../core/session.dart';
+import '../transfer/transfer_page.dart';
 import 'sync_create_wizard.dart';
 import 'sync_engine.dart';
 import 'sync_record_dialog.dart';
@@ -215,6 +216,8 @@ class _SyncPageState extends State<SyncPage> {
   /// 二级菜单分发（`tool/check/app-nav-check.js` 按这个方法名做对账）
   Widget _content(String key, bool canSync) {
     switch (key) {
+      case 'transfer':
+        return const TransferPage();
       case 'help':
         return _help();
       // nav-default: tasks

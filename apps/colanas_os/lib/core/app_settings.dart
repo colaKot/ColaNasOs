@@ -17,8 +17,9 @@ class AppSettings {
 
   static final AppSettings instance = AppSettings._();
 
+  /// 明暗模式：**默认跟随系统**（首次使用不强行给用户切到暗色）
   final ValueNotifier<ThemeMode> themeMode = ValueNotifier<ThemeMode>(
-    ThemeMode.dark,
+    ThemeMode.system,
   );
   final ValueNotifier<String> schemeId = ValueNotifier<String>('shadBlue');
   final ValueNotifier<String> skinId = ValueNotifier<String>('windows11');

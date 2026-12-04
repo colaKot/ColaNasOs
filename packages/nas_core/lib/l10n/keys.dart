@@ -2795,6 +2795,7 @@ class I18nKeys {
   static const syncLocalDir = 'sync.localDir';
   static const syncMenuHelp = 'sync.menu.help';
   static const syncMenuTasks = 'sync.menu.tasks';
+  static const syncMenuTransfer = 'sync.menu.transfer';
   static const syncMode = 'sync.mode';
   static const syncModeBoth = 'sync.modeBoth';
   static const syncModeDown = 'sync.modeDown';
@@ -2927,6 +2928,14 @@ class I18nKeys {
   static const transferPruned = 'transfer.pruned';
   static const transferQueued = 'transfer.queued';
   static const transferResume = 'transfer.resume';
+  static const transferRetention1d = 'transfer.retention.1d';
+  static const transferRetention1m = 'transfer.retention.1m';
+  static const transferRetention1y = 'transfer.retention.1y';
+  static const transferRetention7d = 'transfer.retention.7d';
+  static const transferRetentionNever = 'transfer.retention.never';
+  static const transferRetentionSaved = 'transfer.retention.saved';
+  static const transferRetentionSavedKeepAll = 'transfer.retention.savedKeepAll';
+  static const transferRetentionTitle = 'transfer.retention.title';
   static const transferSpeed = 'transfer.speed';
   static const transferStatsLine = 'transfer.statsLine';
   static const transferTitleActive = 'transfer.titleActive';
@@ -3003,6 +3012,8 @@ class I18nKeys {
   static const transmissionMenuCopyPath = 'transmission.menu.copyPath';
   static const transmissionMenuDetail = 'transmission.menu.detail';
   static const transmissionMenuOpenDir = 'transmission.menu.openDir';
+  static const transmissionNavDownload = 'transmission.nav.download';
+  static const transmissionNavGroup = 'transmission.nav.group';
   static const transmissionNoDaemon = 'transmission.noDaemon';
   static const transmissionOpenFailed = 'transmission.openFailed';
   static const transmissionPaused = 'transmission.paused';
@@ -4189,4 +4200,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3789;
+const int i18nKeyCount = 3800;

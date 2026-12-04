@@ -236,7 +236,6 @@ const Map<String, AppNavSpec> kAppNavSpecs = <String, AppNavSpec>{
           NavItemSpec(id: 'discover', labelKey: 'ui.discover.006', icon: 'explore_outlined'),
           NavItemSpec(id: 'jp_rank', labelKey: 'video.nav.jpRank', icon: 'leaderboard_outlined', when: 'hasJpLibrary'),
           NavItemSpec(id: 'pt', labelKey: 'discover.pt', icon: 'download_outlined'),
-          NavItemSpec(id: 'rss', labelKey: 'discover.rss', icon: 'rss_feed'),
         ],
       ),
       NavSectionSpec(
@@ -249,7 +248,7 @@ const Map<String, AppNavSpec> kAppNavSpecs = <String, AppNavSpec>{
         ],
       ),
     ],
-    mobileTabs: <String>['discover', 'pt', 'rss', 'tasks', 'settings'],
+    mobileTabs: <String>['discover', 'pt', 'tasks', 'settings'],
   ),
   'music': AppNavSpec(
     appId: 'music',
@@ -318,11 +317,28 @@ const Map<String, AppNavSpec> kAppNavSpecs = <String, AppNavSpec>{
         icon: 'sync',
         items: <NavItemSpec>[
           NavItemSpec(id: 'tasks', labelKey: 'sync.menu.tasks', icon: 'sync'),
+          NavItemSpec(id: 'transfer', labelKey: 'sync.menu.transfer', icon: 'swap_vert'),
           NavItemSpec(id: 'help', labelKey: 'sync.menu.help', icon: 'help_outline'),
         ],
       ),
     ],
-    mobileTabs: <String>['tasks', 'help'],
+    mobileTabs: <String>['tasks', 'transfer', 'help'],
+  ),
+  'transmission': AppNavSpec(
+    appId: 'transmission',
+    style: NavStyle.side,
+    sections: <NavSectionSpec>[
+      NavSectionSpec(
+        id: 'download',
+        titleKey: 'transmission.nav.group',
+        icon: 'download',
+        items: <NavItemSpec>[
+          NavItemSpec(id: 'download', labelKey: 'transmission.nav.download', icon: 'download'),
+          NavItemSpec(id: 'rss', labelKey: 'discover.rss', icon: 'rss_feed'),
+        ],
+      ),
+    ],
+    mobileTabs: <String>['download', 'rss'],
   ),
 };
 

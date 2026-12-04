@@ -30,6 +30,8 @@ const SHELL_OF = {
   discover: 'apps/colanas_os/lib/features/discover/discover_shell.dart',
   // 同步没有单独的 shell 文件：菜单与内容都在 sync_page.dart 里
   sync: 'apps/colanas_os/lib/features/sync/sync_page.dart',
+  // 下载也没有单独壳：菜单在 transmission_page.dart，RSS 由 features/rss 提供
+  transmission: 'apps/colanas_os/lib/features/transmission/transmission_page.dart',
 };
 
 /** 取出 `_content(...)` 方法体（到下一个同类方法或类结束） */

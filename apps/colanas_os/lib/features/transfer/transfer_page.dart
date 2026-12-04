@@ -1,10 +1,11 @@
+import 'dart:async';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 import '../../core/session.dart';
-import '../../shell/mobile_frame.dart';
 import 'transfer_manager.dart';
 
 /// 传输中心。
@@ -29,10 +30,14 @@ class _TransferPageState extends State<TransferPage> {
   _Bucket _bucket = _Bucket.all;
   bool _pruning = false;
 
+  /// 自动清理保留天数（0 = 永久）；默认 7 天，和服务端口径一致
+  int _retentionDays = 7;
+
   @override
   void initState() {
     super.initState();
     _mgr.startPolling();
+    unawaited(_loadRetention());
   }
 
   @override
@@ -41,6 +46,42 @@ class _TransferPageState extends State<TransferPage> {
     _mgr.stopPolling();
     _dirCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadRetention() async {
+    try {
+      final res = await ApiSession.instance.client.transferRetentionGet();
+      if (!mounted) return;
+      setState(() => _retentionDays = (res['days'] as num?)?.toInt() ?? 7);
+    } catch (_) {
+      // 老服务端没有这个接口：保持默认值，不影响列表
+    }
+  }
+
+  Future<void> _setRetention(int days) async {
+    setState(() => _retentionDays = days);
+    try {
+      final res = await ApiSession.instance.client.transferRetentionSet(
+        body: <String, dynamic>{'days': days},
+      );
+      final affected = (res['affected'] as num?)?.toInt() ?? 0;
+      if (!mounted) return;
+      await _mgr.refresh();
+      if (!mounted) return;
+      NasSnack.show(
+        context,
+        days == 0
+            ? tr('transfer.retention.savedKeepAll')
+            : tr('transfer.retention.saved', {
+                'days': '$days',
+                'count': '$affected',
+              }),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      NasSnack.show(context, tr('common.saveFailed', {'error': '$e'}));
+      unawaited(_loadRetention());
+    }
   }
 
   Future<void> _pick() async {
@@ -53,7 +94,8 @@ class _TransferPageState extends State<TransferPage> {
 
   Future<void> _prune() async {
     setState(() => _pruning = true);
-    final n = await _mgr.prune();
+    // 手动「清除」= 清空全部已结束记录（与自动清理的保留天数无关）
+    final n = await _mgr.prune(days: 0);
     if (!mounted) return;
     setState(() => _pruning = false);
     NasSnack.show(context, tr('transfer.pruned', {'count': '$n'}));
@@ -76,35 +118,109 @@ class _TransferPageState extends State<TransferPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: nasPageAppBar(
-        context,
-        title: tr('ui.transfer.001'),
-        actions: [
+    // 这个页面现在挂在「同步 → 传输」的二级菜单里：外壳（AppNavShell）已经有
+    // Scaffold 和顶栏，这里不再套一层 Scaffold / AppBar。
+    return Column(
+      // 默认的 center 会让「宽度跟内容走」的子组件（分隔线以外的各种条）横向居中，
+      // 页面里就出现几条各自为政的中轴线。统一 stretch，全部左边缘对齐。
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _headerBar(),
+        _uploadBar(),
+        const Divider(height: 1),
+        _filterBar(),
+        const Divider(height: 1),
+        Expanded(child: _list()),
+      ],
+    );
+  }
+
+  /// 顶部一行：统计 + 自动清理策略 + 清除记录（右上角）
+  Widget _headerBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        NasTokens.spaceMd,
+        NasTokens.spaceSm,
+        NasTokens.spaceSm,
+        0,
+      ),
+      child: Row(
+        children: [
+          Expanded(child: _statsBar()),
+          _retentionMenu(),
           IconButton(
-            icon: const Icon(Icons.upload_file),
-            tooltip: tr('ui.transfer.002'),
-            onPressed: _pick,
-          ),
-          IconButton(
-            icon: const Icon(Icons.cleaning_services_outlined),
             tooltip: tr('transfer.prune'),
+            iconSize: 20,
+            visualDensity: VisualDensity.compact,
             onPressed: _pruning ? null : _prune,
+            icon: _pruning
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.cleaning_services_outlined),
           ),
         ],
       ),
-      body: Column(
-        // 默认的 center 会让「宽度跟内容走」的子组件（分隔线以外的各种条）横向居中，
-        // 页面里就出现几条各自为政的中轴线。统一 stretch，全部左边缘对齐。
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _uploadBar(),
-          const Divider(height: 1),
-          _statsBar(),
-          _filterBar(),
-          const Divider(height: 1),
-          Expanded(child: _list()),
-        ],
+    );
+  }
+
+  /// 自动清理下拉：1 天 / 7 天 / 1 个月 / 1 年 / 永久
+  Widget _retentionMenu() {
+    const options = <int>[1, 7, 30, 365, 0];
+    String labelOf(int days) => switch (days) {
+          1 => tr('transfer.retention.1d'),
+          7 => tr('transfer.retention.7d'),
+          30 => tr('transfer.retention.1m'),
+          365 => tr('transfer.retention.1y'),
+          _ => tr('transfer.retention.never'),
+        };
+    final scheme = Theme.of(context).colorScheme;
+    return PopupMenuButton<int>(
+      tooltip: tr('transfer.retention.title'),
+      onSelected: _setRetention,
+      itemBuilder: (ctx) => [
+        for (final d in options)
+          CheckedPopupMenuItem<int>(
+            value: d,
+            checked: _retentionDays == d,
+            child: Text(labelOf(d)),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: NasTokens.spaceSm,
+          vertical: 6,
+        ),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(NasTokens.radiusSm),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.auto_delete_outlined,
+              size: 14,
+              color: context.nasTextSecondary,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              '${tr('transfer.retention.title')}：${labelOf(_retentionDays)}',
+              style: TextStyle(
+                fontSize: NasTokens.fontMicro,
+                color: context.nasTextSecondary,
+              ),
+            ),
+            Icon(
+              Icons.arrow_drop_down,
+              size: 16,
+              color: context.nasTextSecondary,
+            ),
+          ],
+        ),
       ),
     );
   }

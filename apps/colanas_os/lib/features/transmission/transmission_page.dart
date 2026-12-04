@@ -8,9 +8,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/page_origin.dart';
 import '../../core/session.dart';
 import '../../core/settings_store.dart';
+import '../../shell/app_nav_shell.dart';
 import '../../shell/app_shell.dart';
-import '../../shell/mobile_frame.dart';
 import '../files/files_page.dart';
+import '../rss/rss_page.dart';
 
 /// 下载器（Transmission）：单一任务列表 + 状态筛选 + 多选批量操作 + 全局限速。
 ///
@@ -697,33 +698,35 @@ class _TransmissionPageState extends State<TransmissionPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: nasPageAppBar(
-        context,
-        title: tr('app.transmission'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.open_in_new),
-            tooltip: tr('transmission.fullUi'),
-            onPressed: _openWebUi,
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: tr('common.refresh'),
-            onPressed: () => _load(),
-          ),
+    // 「下载」一级菜单下有两个二级页：下载本体 / RSS（RSS 是从发现挪过来的）
+    return AppNavShell(
+      appId: 'transmission',
+      defaultKey: 'download',
+      content: (key) => _content(key),
+    );
+  }
+
+  /// 二级菜单分发（`tool/check/app-nav-check.js` 按这个方法名做对账）
+  Widget _content(String key) {
+    switch (key) {
+      case 'rss':
+        return const RssPage();
+      // nav-default: download
+      default:
+        return _downloadView();
+    }
+  }
+
+  Widget _downloadView() {
+    return NasSelectionOverlay(
+      bar: _sel.active && _sel.isNotEmpty ? _batchBar() : null,
+      child: Column(
+        children: [
+          _statusBar(),
+          _toolbar(),
+          const Divider(height: 1),
+          Expanded(child: _list()),
         ],
-      ),
-      body: NasSelectionOverlay(
-        bar: _sel.active && _sel.isNotEmpty ? _batchBar() : null,
-        child: Column(
-          children: [
-            _statusBar(),
-            _toolbar(),
-            const Divider(height: 1),
-            Expanded(child: _list()),
-          ],
-        ),
       ),
     );
   }
@@ -786,12 +789,35 @@ class _TransmissionPageState extends State<TransmissionPage> {
                 speed,
                 const SizedBox(width: NasTokens.spaceSm),
                 _limitMenu(),
+                IconButton(
+                  icon: const Icon(Icons.open_in_new, size: 18),
+                  tooltip: tr('transmission.fullUi'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _openWebUi,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.refresh, size: 18),
+                  tooltip: tr('common.refresh'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _load(),
+                ),
               ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(children: [Expanded(child: source), _limitMenu()]),
+                Row(
+                  children: [
+                    Expanded(child: source),
+                    _limitMenu(),
+                    IconButton(
+                      icon: const Icon(Icons.refresh, size: 18),
+                      tooltip: tr('common.refresh'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _load(),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 4),
                 speed,
               ],

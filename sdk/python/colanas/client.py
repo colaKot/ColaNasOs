@@ -1611,6 +1611,14 @@ class ColanasClient:
         """恢复传输"""
         return self._request("POST", "/api/v1/transfer/resume", params, "body")
 
+    def transfer_retention_get(self, **params):
+        """传输记录的自动清理策略（0 = 永久保留）"""
+        return self._request("GET", "/api/v1/transfer/retention", params, "query")
+
+    def transfer_retention_set(self, **params):
+        """设置传输记录保留天数（0 = 永久），保存后立即清一次"""
+        return self._request("POST", "/api/v1/transfer/retention", params, "body")
+
     def transfer_session_get(self, **params):
         """单个传输会话"""
         return self._request("GET", "/api/v1/transfer/sessions/{id}", params, "query")

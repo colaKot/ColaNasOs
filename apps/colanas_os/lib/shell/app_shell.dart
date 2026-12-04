@@ -8,6 +8,7 @@ import '../core/dev_overlap.dart';
 import '../core/endpoint_host.dart';
 import '../core/app_settings.dart';
 import '../core/app_visibility.dart';
+import '../core/i18n_setup.dart';
 import '../core/perf_diagnostics.dart';
 import '../core/session.dart';
 import '../core/settings_store.dart';
@@ -107,6 +108,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     unawaited(DevOverlapStatus.refresh());
     // 权限快照变化时重建导航：管理员改了账号权限，界面入口要跟着变，而不是等重开客户端
     ApiSession.instance.accessRevision.addListener(_onAccessChanged);
+    // 语言切换：页面是 const 实例，不重建就一直是旧语言的文案
+    i18nRevision.addListener(_onLocaleChanged);
     // 前台恢复时主动刷新一次授权（详见 didChangeAppLifecycleState）
     WidgetsBinding.instance.addObserver(this);
   }
@@ -218,6 +221,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void dispose() {
     ApiSession.instance.accessRevision.removeListener(_onAccessChanged);
     WidgetsBinding.instance.removeObserver(this);
+    i18nRevision.removeListener(_onLocaleChanged);
     if (AppShell.openAppRequest == _open) AppShell.openAppRequest = null;
     AppNavShell.onExitToHome = null;
     super.dispose();
@@ -276,8 +280,23 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   /// 一级导航与工作台都从契约取图标（`AppVisuals.iconFor`），手机端不再有底部一级栏。
-  Widget _pageOf(String id) =>
-      id == 'home' ? _home : (_pageById[id] ?? const SizedBox.shrink());
+  ///
+  /// 语言切换后**必须换 key**：页面在 `_pageById` 里是 const 实例，父级重建时
+  /// Flutter 直接复用同一棵子树，build 里取的 `tr()` 永远是旧语言 ——
+  /// 表现就是「切成中文了，影视/发现/发现设置还是英文」。换 key 让页面整体重挂，
+  /// 页面里的标题、页签、二级菜单都会按新语言重新取文案。
+  Widget _pageOf(String id) {
+    final locale = I18n.instance.locale;
+    if (id == 'home') {
+      return KeyedSubtree(key: ValueKey<String>('home@$locale'), child: _home);
+    }
+    final page = _pageById[id] ?? const SizedBox.shrink();
+    return KeyedSubtree(key: ValueKey<String>('$id@$locale'), child: page);
+  }
+
+  void _onLocaleChanged() {
+    if (mounted) setState(() {});
+  }
 
   /// 端能力矩阵（docs/04 §64）：受限 / 不提供的能力必须在 UI 上明确告知，
   /// 不允许「看起来能用但点了没反应」。档位为 full 或该 App 未声明能力时不提示。

@@ -417,11 +417,6 @@
                 "id": "pt",
                 "labelKey": "discover.pt",
                 "icon": "download_outlined"
-              },
-              {
-                "id": "rss",
-                "labelKey": "discover.rss",
-                "icon": "rss_feed"
               }
             ]
           },
@@ -447,7 +442,6 @@
           "tabs": [
             "discover",
             "pt",
-            "rss",
             "tasks",
             "settings"
           ]
@@ -683,6 +677,11 @@
                 "icon": "sync"
               },
               {
+                "id": "transfer",
+                "labelKey": "sync.menu.transfer",
+                "icon": "swap_vert"
+              },
+              {
                 "id": "help",
                 "labelKey": "sync.menu.help",
                 "icon": "help_outline"
@@ -693,6 +692,7 @@
         "mobile": {
           "tabs": [
             "tasks",
+            "transfer",
             "help"
           ]
         }
@@ -709,7 +709,7 @@
         "mobile",
         "web"
       ],
-      "available": true,
+      "available": false,
       "group": "service",
       "accent": [
         "#22C55E",
@@ -732,7 +732,35 @@
       "accent": [
         "#0EA5E9",
         "#22D3EE"
-      ]
+      ],
+      "nav": {
+        "style": "side",
+        "sections": [
+          {
+            "id": "download",
+            "titleKey": "transmission.nav.group",
+            "icon": "download",
+            "items": [
+              {
+                "id": "download",
+                "labelKey": "transmission.nav.download",
+                "icon": "download"
+              },
+              {
+                "id": "rss",
+                "labelKey": "discover.rss",
+                "icon": "rss_feed"
+              }
+            ]
+          }
+        ],
+        "mobile": {
+          "tabs": [
+            "download",
+            "rss"
+          ]
+        }
+      }
     },
     {
       "id": "accounts",

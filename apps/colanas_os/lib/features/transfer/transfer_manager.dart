@@ -352,10 +352,14 @@ class TransferManager {
     unawaited(_pump());
   }
 
-  /// 清掉已结束的旧会话记录（不碰磁盘文件）
-  Future<int> prune() async {
+  /// 清掉已结束的旧会话记录（不碰磁盘文件）。
+  ///
+  /// `days = 0` = 清空全部已结束记录（页面「清除」按钮）；`days > 0` 只删更老的。
+  Future<int> prune({int days = 0}) async {
     try {
-      final res = await ApiSession.instance.client.transferPrune();
+      final res = await ApiSession.instance.client.transferPrune(
+        body: <String, dynamic>{'days': days},
+      );
       await refresh();
       return (res['affected'] as num?)?.toInt() ?? 0;
     } catch (_) {

@@ -436,11 +436,17 @@ export class TransferStore {
    * 清掉已结束的旧记录（默认 90 天）。只删会话行，**不碰磁盘文件**：
    * 面板是观测设施，清理它不该造成任何数据损失。
    */
-  async prune(days = 90): Promise<number> {
-    const before = nowSec() - Math.max(1, days) * 86400;
+  /**
+   * 清理已结束（done / failed / canceled）的会话记录，不碰磁盘文件。
+   *
+   * `days <= 0` = **立刻清空**全部已结束记录（页面上的「清除」按钮就是这个语义）；
+   * `days > 0` = 只删比这个天数更老的（自动清理用）。
+   */
+  async prune(days = 0): Promise<number> {
+    const cutoff = days > 0 ? nowSec() - Math.max(1, days) * 86400 : nowSec() + 1;
     const res: any = await sql`
       delete from transfer_sessions
-      where state in ('done', 'failed', 'canceled') and updated_at < ${before}
+      where state in ('done', 'failed', 'canceled') and updated_at < ${cutoff}
     `.execute(this.db);
     return Number(res.numDeletedRows ?? 0);
   }

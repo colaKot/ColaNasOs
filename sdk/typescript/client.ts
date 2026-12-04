@@ -2002,6 +2002,16 @@ export class ColanasClient {
     return this.request('POST', '/api/v1/transfer/resume', params, 'body');
   }
 
+  /** 传输记录的自动清理策略（0 = 永久保留） */
+  async transferRetentionGet(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/transfer/retention', params, 'query');
+  }
+
+  /** 设置传输记录保留天数（0 = 永久），保存后立即清一次 */
+  async transferRetentionSet(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/transfer/retention', params, 'body');
+  }
+
   /** 单个传输会话 */
   async transferSessionGet(params: Record<string, any> = {}): Promise<any> {
     return this.request('GET', '/api/v1/transfer/sessions/{id}', params, 'query');

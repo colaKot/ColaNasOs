@@ -1,7 +1,7 @@
 # API 参考
 
 > 由 `tool/gen-api-doc.js` 从 `contracts/openapi.json` 生成，**请勿手改**；改契约后执行 `npm run api:doc`。
-> 当前：**461 个路径 / 493 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
+> 当前：**462 个路径 / 495 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
 
 ## 域索引
 
@@ -22,7 +22,7 @@
 - **同步**（`sync`）· 18 个操作 · [跳转](#sync)
 - **系统监控**（`system`）· 29 个操作 · [跳转](#system)
 - **tasks**（`tasks`）· 5 个操作 · [跳转](#tasks)
-- **transfer**（`transfer`）· 8 个操作 · [跳转](#transfer)
+- **transfer**（`transfer`）· 10 个操作 · [跳转](#transfer)
 - **影视**（`video`）· 82 个操作 · [跳转](#video)
 
 ## accounts
@@ -2848,7 +2848,8 @@ HTTPS 证书状态（用户上传证书方案） · `systemTlsInfo`
 
 清理已结束的旧会话记录（不碰磁盘文件） · `transferPrune`
 
-- 响应：200 -
+- 请求体：`days` integer · 可选
+- 响应：200 object
 
 #### `POST /api/v1/transfer/resume`
 
@@ -2856,6 +2857,19 @@ HTTPS 证书状态（用户上传证书方案） · `systemTlsInfo`
 
 - 请求体：（空对象）
 - 响应：200 `TransferOkResponse`
+
+#### `GET /api/v1/transfer/retention`
+
+传输记录的自动清理策略（0 = 永久保留） · `transferRetentionGet`
+
+- 响应：200 object
+
+#### `POST /api/v1/transfer/retention`
+
+设置传输记录保留天数（0 = 永久），保存后立即清一次 · `transferRetentionSet`
+
+- 请求体：`days` integer · **必填**
+- 响应：200 object
 
 #### `GET /api/v1/transfer/sessions`
 

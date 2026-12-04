@@ -154,7 +154,7 @@ class AppRegistry {
       group: AppGroup.service,
       accent: <int>[0xFF22C55E, 0xFF84CC16],
       endpoints: <ClientEndpoint>{ClientEndpoint.desktop, ClientEndpoint.tablet, ClientEndpoint.mobile, ClientEndpoint.web},
-      available: true,
+      available: false,
     ),
     AppDescriptor(
       id: 'transmission',

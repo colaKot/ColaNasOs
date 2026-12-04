@@ -2908,8 +2908,20 @@ class ApiClient {
   }
 
   /// 清理已结束的旧会话记录（不碰磁盘文件）
-  Future<Map<String, dynamic>> transferPrune() async {
-    final res = await transport.send('POST', _uri('/api/v1/transfer/prune'), headers: await _headers());
+  Future<Map<String, dynamic>> transferPrune({required Map<String, dynamic> body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/transfer/prune'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
+    return _asMap(_decode(res));
+  }
+
+  /// 传输记录的自动清理策略（0 = 永久保留）
+  Future<Map<String, dynamic>> transferRetentionGet() async {
+    final res = await transport.send('GET', _uri('/api/v1/transfer/retention'), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// 设置传输记录保留天数（0 = 永久），保存后立即清一次
+  Future<Map<String, dynamic>> transferRetentionSet({required Map<String, dynamic> body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/transfer/retention'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
     return _asMap(_decode(res));
   }
 
