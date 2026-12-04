@@ -297,18 +297,30 @@ class _VideoLibrarySettingsPageState extends State<VideoLibrarySettingsPage> {
               index: _libs.indexWhere((x) => x.id == lib.id),
               child: const Padding(
                 padding: EdgeInsets.only(right: NasTokens.spaceXs),
-                child: Icon(Icons.drag_indicator, size: 18),
+                child: Icon(Icons.drag_indicator, size: 16),
               ),
             ),
-            Icon(_libIcon(lib.libType)),
+            Icon(_libIcon(lib.libType), size: 20),
             const SizedBox(width: NasTokens.spaceSm),
+            // 名称必须单行：手机宽度下右侧按钮一多，标题列会被压到极窄，
+            // 中文就会变成「一列一个字」。这里锁死一行 + 省略号，完整名字走 tooltip。
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    lib.name,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  Tooltip(
+                    message: lib.name,
+                    waitDuration: const Duration(milliseconds: 500),
+                    child: Text(
+                      lib.name,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -338,34 +350,55 @@ class _VideoLibrarySettingsPageState extends State<VideoLibrarySettingsPage> {
               ),
             ),
             if (smbCount > 0)
-              IconButton(
+              _cardAction(
                 tooltip: tr('video.source.probe'),
-                icon: const Icon(Icons.network_check),
+                icon: Icons.network_check,
                 onPressed: _busy ? null : () => _probe(lib),
               ),
-            IconButton(
+            _cardAction(
               tooltip: tr('video.library.flags'),
-              icon: const Icon(Icons.tune),
+              icon: Icons.tune,
               onPressed: _busy ? null : () => _flags(lib),
             ),
-            IconButton(
+            _cardAction(
               tooltip: tr('video.library.edit'),
-              icon: const Icon(Icons.edit_outlined),
+              icon: Icons.edit_outlined,
               onPressed: _busy ? null : () => _edit(lib),
             ),
-            IconButton(
+            _cardAction(
               tooltip: tr('common.scanAll'),
-              icon: const Icon(Icons.sync),
+              icon: Icons.sync,
               onPressed: _busy ? null : () => _scan(lib),
             ),
-            IconButton(
+            _cardAction(
               tooltip: tr('video.library.delete'),
-              icon: const Icon(Icons.delete_outline),
+              icon: Icons.delete_outline,
               onPressed: _busy ? null : () => _remove(lib),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// 行尾操作：统一压到 32×32（默认 IconButton 是 48 起，5 个就要 240 宽，
+  /// 手机上一排下来标题只剩几十像素）。间距靠 Row 自身，不再加 padding。
+  Widget _cardAction({
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      iconSize: 19,
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      icon: Icon(icon),
     );
   }
 
