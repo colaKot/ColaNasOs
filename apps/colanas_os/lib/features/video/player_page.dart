@@ -50,6 +50,23 @@ import 'tv_media3_player.dart';
 /// 杜比 / HDR / HEVC / EAC3：stream-url 会带 `compat.needTranscode`。命中时
 /// 自动建 HLS 转码会话（服务端做 HDR→SDR + yuv420p + BT.709 + AAC），
 /// 用户不用自己去找「转码播放」，也避免把原流原样丢给浏览器导致黑屏发灰。
+/// 进度条缩略图预览卡的宽度（逻辑像素）。
+///
+/// 桌面 168 / 手机 264；**竖屏片源（格子高 > 宽）再减半** —— 9:16 按 264 宽
+/// 算出来高 469，一张预览图几乎糊住整个播放器，看不清反而碍事。
+/// 窄屏最后兜一次底：卡片不能比屏幕还宽。
+@visibleForTesting
+double trickPreviewWidth({
+  required double screenW,
+  required double cellW,
+  required double cellH,
+}) {
+  final base = screenW <= 700 ? 264.0 : 168.0;
+  final width = cellH > cellW ? base * 0.5 : base;
+  final ceiling = screenW - 32;
+  return width > ceiling ? ceiling : width;
+}
+
 class PlayerPage extends StatefulWidget {
   const PlayerPage({
     super.key,
@@ -5588,8 +5605,14 @@ class _PlayerPageState extends State<PlayerPage>
     final cellH = (idx.cellH ?? 180).toDouble();
     // 预览卡片宽度：手机 264 / 桌面 168（上一轮 176 / 112 再放大 50%）。
     // 6 寸屏上 176 依然要「凑近看」，再放大一档才看得清画面内容。
+    // 竖屏片源再砍一半：9:16 的格子按 264 宽算出来有 469 高，一张图把进度条
+    // 和画面全盖住了，反而是负体验。
     final screenW = MediaQuery.sizeOf(context).width;
-    final previewW = screenW <= 700 ? 264.0 : 168.0;
+    final previewW = trickPreviewWidth(
+      screenW: screenW,
+      cellW: cellW,
+      cellH: cellH,
+    );
     final previewH = cellH * (previewW / cellW);
     final sheetW = cellW * cols;
     final sheetH = cellH * rows;
