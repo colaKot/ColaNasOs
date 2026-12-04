@@ -20,6 +20,8 @@ import { resolutionOf, searchSite } from './search';
 import { searchMTeam, genDlToken, fetchTorrentBytes } from './mteam';
 import {
   addTorrent,
+  sessionLimits,
+  setSessionLimits,
   torrentAction,
   torrentGet,
   torrentList,
@@ -90,6 +92,70 @@ async function cachedPtRpc<T>(key: string, fn: () => Promise<T>): Promise<T> {
 }
 const COOKIE_SALT = 'colanas-pt-cookie-v1';
 const now = () => Math.floor(Date.now() / 1000);
+
+/** 限速规则落库的键（全局一份：限速是下载器级别的设置，不分用户） */
+const LIMIT_RULES_KEY = 'pt.limitRules';
+
+interface LimitRule {
+  id: string;
+  /** 系统预设留空，界面按 id 取文案；自定义规则用用户填的名字 */
+  name: string;
+  /** MB/s；0 = 不限速 */
+  downMB: number;
+  upMB: number;
+  preset: boolean;
+}
+
+/** 首次使用时的三套常用场景（可改可删） */
+const PRESET_LIMIT_RULES: LimitRule[] = [
+  { id: 'light', name: '', downMB: 10, upMB: 0, preset: true },
+  { id: 'seed', name: '', downMB: 0, upMB: 1, preset: true },
+  { id: 'reserve', name: '', downMB: 5, upMB: 0.5, preset: true },
+];
+
+/** 一条规则最多 20 条、名字 20 字、速度保留 1 位小数（0.5 MB/s 这种要能填） */
+function normalizeLimitRules(raw: unknown): LimitRule[] {
+  const list = Array.isArray(raw) ? raw : [];
+  const out: LimitRule[] = [];
+  const seen = new Set<string>();
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const v = item as Record<string, unknown>;
+    const id = String(v.id ?? '').trim().slice(0, 32);
+    if (!id || seen.has(id)) continue;
+    const num = (x: unknown): number => {
+      const n = Number(x);
+      if (!Number.isFinite(n) || n <= 0) return 0;
+      return Math.min(100000, Math.round(n * 10) / 10);
+    };
+    const downMB = num(v.downMB);
+    const upMB = num(v.upMB);
+    if (downMB === 0 && upMB === 0) continue; // 两端都不限的规则没有意义
+    seen.add(id);
+    out.push({
+      id,
+      name: String(v.name ?? '').trim().slice(0, 20),
+      downMB,
+      upMB,
+      preset: v.preset === true,
+    });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+function readLimitRules(k: KernelApi): LimitRule[] {
+  const raw = k.config.get<unknown>(LIMIT_RULES_KEY);
+  if (!Array.isArray(raw)) return PRESET_LIMIT_RULES.map((r) => ({ ...r }));
+  return normalizeLimitRules(raw);
+}
+
+/** 限速改动后立刻让缓存失效，否则页面还要等 3 秒才看到新值 */
+function dropPtCache(prefix: string): void {
+  for (const key of [...ptRpcCache.keys()]) {
+    if (key.startsWith(prefix)) ptRpcCache.delete(key);
+  }
+}
 
 const ErrorResponse = Type.Object({ error: Type.String(), message: Type.Optional(Type.String()) });
 const OkResponse = Type.Object({ ok: Type.Boolean() });
@@ -1705,6 +1771,13 @@ export const pt: ServerModule = {
               webTicket: Type.String(),
               /** Web UI 静态包是否就位（没 fetch 时为 false） */
               webReady: Type.Boolean(),
+              /** 全局速度与限速现状（KB/s，0 = 不限） */
+              session: Type.Object({
+                downRate: Type.Integer(),
+                upRate: Type.Integer(),
+                downLimitKB: Type.Integer(),
+                upLimitKB: Type.Integer(),
+              }),
               items: Type.Array(
                 Type.Object({
                   hash: Type.String(),
@@ -1751,6 +1824,7 @@ export const pt: ServerModule = {
             webPath,
             webTicket,
             webReady,
+            session: { downRate: 0, upRate: 0, downLimitKB: 0, upLimitKB: 0 },
             items: [] as any[],
           };
         // 3s 缓存 + 在途合并：多端同时轮询只打一次 RPC，下载器卡住也不叠加
@@ -1768,6 +1842,7 @@ export const pt: ServerModule = {
             webPath,
             webTicket,
             webReady,
+            session: { downRate: 0, upRate: 0, downLimitKB: 0, upLimitKB: 0 },
             items: [] as any[],
           };
         }
@@ -1779,6 +1854,12 @@ export const pt: ServerModule = {
              where d.uid = ${uidOf(req)} and coalesce(d.info_hash, '') <> ''
           `.execute(k.db)
         ).rows;
+        const limits = res.ok
+          ? await cachedPtRpc(`limits:${cfg.url}`, () =>
+              sessionLimits(cfg, { timeoutMs: PT_RPC_TIMEOUT_MS }),
+            )
+          : // 列表都读不到就别再打一次 session-get，白白多等一个超时
+            { ok: false, message: 'skipped', limits: { downLimitKB: 0, upLimitKB: 0 } };
         const byHash = new Map<string, { posterPath: string | null; title: string }>();
         for (const r of ledger) {
           const h = String(r.info_hash || '');
@@ -1800,6 +1881,13 @@ export const pt: ServerModule = {
           webPath,
           webTicket,
           webReady,
+          session: {
+            // 全局速度直接用各任务的速率求和：少打一次 session-stats
+            downRate: res.items.reduce((sum, t) => sum + (t.rateDownload || 0), 0),
+            upRate: res.items.reduce((sum, t) => sum + (t.rateUpload || 0), 0),
+            downLimitKB: limits.limits.downLimitKB,
+            upLimitKB: limits.limits.upLimitKB,
+          },
           items: res.items.map((t) => {
             const extra = byHash.get(t.hashString);
             return {
@@ -1975,6 +2063,7 @@ export const pt: ServerModule = {
               Type.Literal('pause'),
               Type.Literal('resume'),
               Type.Literal('remove'),
+              Type.Literal('verify'),
             ]),
             /** remove 时是否连本地已下载文件一起删（默认 false，只删任务记录） */
             deleteLocalData: Type.Optional(Type.Boolean()),
@@ -2009,7 +2098,14 @@ export const pt: ServerModule = {
             .code(400)
             .send({ error: Err.badRequest, message: 'transmission not configured' });
         }
-        const action = b.action === 'pause' ? 'stop' : b.action === 'resume' ? 'start' : 'remove';
+        const action =
+          b.action === 'pause'
+            ? 'stop'
+            : b.action === 'resume'
+              ? 'start'
+              : b.action === 'verify'
+                ? 'verify'
+                : 'remove';
         // hashString 不能直接用于批量动作（返回 success 但不生效），先换成数字 id。
         const list = await torrentList(cfg, { timeoutMs: PT_RPC_TIMEOUT_MS });
         const idByHash = new Map(list.items.map((t) => [t.hashString, t.id]));
@@ -2028,13 +2124,101 @@ export const pt: ServerModule = {
         }
         // 同步本地台账，避免「下载」列表状态与下载器不一致。
         const nextStatus =
-          b.action === 'pause' ? 'paused' : b.action === 'resume' ? 'added' : 'removed';
+          b.action === 'pause'
+            ? 'paused'
+            : b.action === 'resume'
+              ? 'added'
+              : b.action === 'verify'
+                ? 'added'
+                : 'removed';
         const values = hashes.map((h) => sql`${h}`);
         await sql`
           update pt_downloads set status = ${nextStatus}, message = ${res.message}
            where uid = ${uidOf(req)} and info_hash in (${sql.join(values, sql`, `)})
         `.execute(k.db);
         return { ok: true, succeeded: ids.length, failed: 0, message: res.message };
+      },
+    );
+
+    // ---------------------------------------------------------------- 全局限速
+    const LimitRuleSchema = Type.Object({
+      id: Type.String(),
+      /** 预设规则为空串：界面按 id 取文案，改过之后就变成自定义名字 */
+      name: Type.String(),
+      /** MB/s，0 = 不限速 */
+      downMB: Type.Number(),
+      upMB: Type.Number(),
+      preset: Type.Boolean(),
+    });
+    app.get(
+      '/api/v1/pt/limit-rules',
+      secured('pt:read', {
+        schema: {
+          operationId: 'ptLimitRules',
+          tags: TAG,
+          summary: '限速规则列表（内置三套 + 自定义）',
+          response: { 200: Type.Object({ items: Type.Array(LimitRuleSchema) }) },
+        },
+      }),
+      async () => ({ items: readLimitRules(k) }),
+    );
+    app.post(
+      '/api/v1/pt/limit-rules',
+      secured('pt:write', {
+        schema: {
+          operationId: 'ptLimitRulesSet',
+          tags: TAG,
+          summary: '保存限速规则（整表替换，最多 20 条）',
+          body: Type.Object({ items: Type.Array(LimitRuleSchema, { maxItems: 20 }) }),
+          response: { 200: Type.Object({ items: Type.Array(LimitRuleSchema) }) },
+        },
+      }),
+      async (req: FastifyRequest) => {
+        const b = (req.body || {}) as { items?: unknown };
+        const items = normalizeLimitRules(b.items);
+        await k.config.set(LIMIT_RULES_KEY, items);
+        return { items };
+      },
+    );
+    app.post(
+      '/api/v1/pt/speed-limit',
+      secured('pt:write', {
+        schema: {
+          operationId: 'ptSpeedLimit',
+          tags: TAG,
+          summary: '设置全局限速（MB/s，0 或不传 = 不限速）',
+          body: Type.Object({
+            downMB: Type.Optional(Type.Number({ minimum: 0, maximum: 100000 })),
+            upMB: Type.Optional(Type.Number({ minimum: 0, maximum: 100000 })),
+          }),
+          response: {
+            200: Type.Object({
+              ok: Type.Boolean(),
+              message: Type.String(),
+              downLimitKB: Type.Integer(),
+              upLimitKB: Type.Integer(),
+            }),
+            400: ErrorResponse,
+          },
+        },
+      }),
+      async (req: FastifyRequest, reply: FastifyReply) => {
+        const b = (req.body || {}) as { downMB?: number; upMB?: number };
+        const cfg = await resolveTransmission();
+        if (!cfg) {
+          return reply
+            .code(400)
+            .send({ error: Err.badRequest, message: 'transmission not configured' });
+        }
+        // 界面按 MB/s 输入，RPC 只认 KB/s（1 MB = 1024 KB）
+        const downKB = Math.round(Math.max(0, Number(b.downMB) || 0) * 1024);
+        const upKB = Math.round(Math.max(0, Number(b.upMB) || 0) * 1024);
+        const res = await setSessionLimits(cfg, { downLimitKB: downKB, upLimitKB: upKB });
+        if (!res.ok) {
+          return reply.code(400).send({ error: Err.badRequest, message: res.message });
+        }
+        dropPtCache(`limits:${cfg.url}`);
+        return { ok: true, message: 'ok', downLimitKB: downKB, upLimitKB: upKB };
       },
     );
 

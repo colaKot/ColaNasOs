@@ -2390,6 +2390,24 @@ class ApiClient {
     return _asMap(_decode(res));
   }
 
+  /// 限速规则列表（内置三套 + 自定义）
+  Future<Map<String, dynamic>> ptLimitRules() async {
+    final res = await transport.send('GET', _uri('/api/v1/pt/limit-rules'), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// 保存限速规则（整表替换，最多 20 条）
+  Future<Map<String, dynamic>> ptLimitRulesSet({required Map<String, dynamic> body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/pt/limit-rules'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
+    return _asMap(_decode(res));
+  }
+
+  /// 设置全局限速（MB/s，0 或不传 = 不限速）
+  Future<Map<String, dynamic>> ptSpeedLimit({required Map<String, dynamic> body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/pt/speed-limit'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
+    return _asMap(_decode(res));
+  }
+
   /// 下载目录与筛选设置（发现设置页）
   Future<PtDownloadSettingsResponse> ptDownloadSettingsGet() async {
     final res = await transport.send('GET', _uri('/api/v1/pt/download/settings'), headers: await _headers());

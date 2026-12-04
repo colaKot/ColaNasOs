@@ -1,7 +1,7 @@
 # API 参考
 
 > 由 `tool/gen-api-doc.js` 从 `contracts/openapi.json` 生成，**请勿手改**；改契约后执行 `npm run api:doc`。
-> 当前：**459 个路径 / 490 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
+> 当前：**461 个路径 / 493 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
 
 ## 域索引
 
@@ -17,7 +17,7 @@
 - **其他**（`other`）· 2 个操作 · [跳转](#other)
 - **相册**（`photo`）· 142 个操作 · [跳转](#photo)
 - **player**（`player`）· 2 个操作 · [跳转](#player)
-- **pt**（`pt`）· 26 个操作 · [跳转](#pt)
+- **pt**（`pt`）· 29 个操作 · [跳转](#pt)
 - **RSS 订阅**（`rss`）· 15 个操作 · [跳转](#rss)
 - **同步**（`sync`）· 18 个操作 · [跳转](#sync)
 - **系统监控**（`system`）· 29 个操作 · [跳转](#system)
@@ -2220,6 +2220,19 @@ GPS 视觉候选生成进度 · `photoGeoVisionStatus`
 
 - 响应：200 object
 
+#### `GET /api/v1/pt/limit-rules`
+
+限速规则列表（内置三套 + 自定义） · `ptLimitRules`
+
+- 响应：200 object
+
+#### `POST /api/v1/pt/limit-rules`
+
+保存限速规则（整表替换，最多 20 条） · `ptLimitRulesSet`
+
+- 请求体：`items` array<object> · **必填**
+- 响应：200 object
+
 #### `POST /api/v1/pt/rules/add`
 
 新增择种规则 · `ptRuleAdd`
@@ -2289,6 +2302,13 @@ PT 站点列表（不返回 cookie 明文） · `ptSiteList`
 - 参数：`id` · 路径 · string · **必填**
 - 响应：200 object · 错误 404
 
+#### `POST /api/v1/pt/speed-limit`
+
+设置全局限速（MB/s，0 或不传 = 不限速） · `ptSpeedLimit`
+
+- 请求体：`downMB` number · 可选<br>`upMB` number · 可选
+- 响应：200 object · 错误 400
+
 #### `GET /api/v1/pt/subscriptions`
 
 我的订阅 · `ptSubscriptionList`
@@ -2326,7 +2346,7 @@ Transmission 实时任务（下载中 / 暂停 / 做种） · `ptTorrents`
 
 批量暂停 / 开始 / 移除 Transmission 种子（移除不删本地数据） · `ptTorrentAction`
 
-- 请求体：`hashes` array<string> · **必填**<br>`action` enum(pause, resume, remove) · **必填**<br>`deleteLocalData` boolean · 可选
+- 请求体：`hashes` array<string> · **必填**<br>`action` enum(pause, resume, remove, verify) · **必填**<br>`deleteLocalData` boolean · 可选
 - 响应：200 object · 错误 400
 
 #### `POST /api/v1/pt/transmission/test`

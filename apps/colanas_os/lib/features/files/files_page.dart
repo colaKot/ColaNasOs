@@ -13,6 +13,13 @@ import '../../shell/app_nav_shell.dart';
 class FilesPage extends StatefulWidget {
   const FilesPage({super.key});
 
+  /// 外部「打开某个目录」的入口：写入路径后切到文件页，页面会直接跳过去。
+  ///
+  /// 下载器页的「打开所在目录」用它 —— 那个目录在 NAS 上，客户端本地没有
+  /// 资源管理器能打开，只能落到文件 App 里看。
+  static final ValueNotifier<String?> openRequest =
+      ValueNotifier<String?>(null);
+
   @override
   State<FilesPage> createState() => _FilesPageState();
 }
@@ -43,13 +50,30 @@ class _FilesPageState extends State<FilesPage> {
     super.initState();
     _shortcuts.ensureLoaded();
     _shortcuts.addListener(_onShortcutsChanged);
+    FilesPage.openRequest.addListener(_onOpenRequest);
+    // 页面可能是在 openRequest 写入之后才被拉起来的（开关切页顺序不定）
+    final pending = FilesPage.openRequest.value;
+    if (pending != null) {
+      FilesPage.openRequest.value = null;
+      _path = pending;
+    }
     _load();
   }
 
   @override
   void dispose() {
     _shortcuts.removeListener(_onShortcutsChanged);
+    FilesPage.openRequest.removeListener(_onOpenRequest);
     super.dispose();
+  }
+
+  void _onOpenRequest() {
+    final target = FilesPage.openRequest.value;
+    if (target == null) return;
+    FilesPage.openRequest.value = null;
+    if (!mounted) return;
+    setState(() => _path = target);
+    _load();
   }
 
   void _onShortcutsChanged() {

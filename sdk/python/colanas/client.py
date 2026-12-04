@@ -1235,6 +1235,14 @@ class ColanasClient:
         """扫描待下载收藏并自动提交"""
         return self._request("POST", "/api/v1/pt/favorites/scan", params, "body")
 
+    def pt_limit_rules(self, **params):
+        """限速规则列表（内置三套 + 自定义）"""
+        return self._request("GET", "/api/v1/pt/limit-rules", params, "query")
+
+    def pt_limit_rules_set(self, **params):
+        """保存限速规则（整表替换，最多 20 条）"""
+        return self._request("POST", "/api/v1/pt/limit-rules", params, "body")
+
     def pt_rule_add(self, **params):
         """新增择种规则"""
         return self._request("POST", "/api/v1/pt/rules/add", params, "body")
@@ -1274,6 +1282,10 @@ class ColanasClient:
     def pt_site_upsert(self, **params):
         """新增 / 更新 PT 站点（cookie 密文落库）"""
         return self._request("POST", "/api/v1/pt/sites/upsert", params, "body")
+
+    def pt_speed_limit(self, **params):
+        """设置全局限速（MB/s，0 或不传 = 不限速）"""
+        return self._request("POST", "/api/v1/pt/speed-limit", params, "body")
 
     def pt_subscription_delete(self, **params):
         """删除订阅"""

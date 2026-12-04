@@ -116,7 +116,7 @@ export async function addTorrent(
  */
 export async function torrentAction(
   cfg: TransmissionConfig,
-  action: 'start' | 'stop' | 'remove',
+  action: 'start' | 'stop' | 'remove' | 'verify',
   hash: string | string[],
   opts: {
     timeoutMs?: number;
@@ -133,7 +133,13 @@ export async function torrentAction(
     .map((h) => (/^\d+$/.test(h) ? Number(h) : h));
   if (!ids.length) return { ok: false, message: 'torrent hash required' };
   const method =
-    action === 'start' ? 'torrent-start' : action === 'stop' ? 'torrent-stop' : 'torrent-remove';
+    action === 'start'
+      ? 'torrent-start'
+      : action === 'stop'
+        ? 'torrent-stop'
+        : action === 'verify'
+          ? 'torrent-verify'
+          : 'torrent-remove';
   // 一次 RPC 带多个 ids：批量操作不必逐个往返。
   const args: Record<string, unknown> = { ids };
   if (action === 'remove') args['delete-local-data'] = opts.deleteLocalData === true;
@@ -387,5 +393,86 @@ export async function torrentList(
       message: String((err as Error)?.message || err).slice(0, 160),
       items: [],
     };
+  }
+}
+
+/** 全局限速现状（KB/s；0 = 不限速） */
+export interface SessionLimits {
+  downLimitKB: number;
+  upLimitKB: number;
+}
+
+/**
+ * 读当前全局限速。
+ *
+ * `session-get` 的返回体很大（几十个字段），但 Transmission 不保证所有版本都支持
+ * `fields` 过滤（3.x 会整包返回），所以这里统一整包读、只挑两个字段用。
+ */
+export async function sessionLimits(
+  cfg: TransmissionConfig,
+  opts: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
+): Promise<{ ok: boolean; message: string; limits: SessionLimits }> {
+  const empty: SessionLimits = { downLimitKB: 0, upLimitKB: 0 };
+  if (!cfg.url) return { ok: false, message: 'transmission url not configured', limits: empty };
+  try {
+    const payload = { method: 'session-get' };
+    let res = await rpc(cfg, payload, opts);
+    if (res.status === 409 && res.sessionId) {
+      res = await rpc(cfg, payload, { ...opts, sessionId: res.sessionId });
+    }
+    if (res.status !== 200 || res.json?.result !== 'success') {
+      return { ok: false, message: `transmission http ${res.status}`, limits: empty };
+    }
+    const args = res.json?.arguments ?? {};
+    // 限速开关关掉时数值仍留在配置里，但语义是「不限」——统一折成 0
+    const down = args['speed-limit-down-enabled'] ? Number(args['speed-limit-down'] ?? 0) : 0;
+    const up = args['speed-limit-up-enabled'] ? Number(args['speed-limit-up'] ?? 0) : 0;
+    return {
+      ok: true,
+      message: 'ok',
+      limits: {
+        downLimitKB: Number.isFinite(down) && down > 0 ? Math.round(down) : 0,
+        upLimitKB: Number.isFinite(up) && up > 0 ? Math.round(up) : 0,
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: String((err as Error)?.message || err).slice(0, 160),
+      limits: empty,
+    };
+  }
+}
+
+/** 设置全局限速（KB/s，0 = 解除限速）；改完对正在跑的任务立即生效 */
+export async function setSessionLimits(
+  cfg: TransmissionConfig,
+  limits: SessionLimits,
+  opts: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
+): Promise<TransmissionResult> {
+  if (!cfg.url) return { ok: false, message: 'transmission url not configured' };
+  const down = Math.max(0, Math.round(limits.downLimitKB || 0));
+  const up = Math.max(0, Math.round(limits.upLimitKB || 0));
+  try {
+    const payload = {
+      method: 'session-set',
+      arguments: {
+        'speed-limit-down': down,
+        'speed-limit-down-enabled': down > 0,
+        'speed-limit-up': up,
+        'speed-limit-up-enabled': up > 0,
+      },
+    };
+    let res = await rpc(cfg, payload, opts);
+    if (res.status === 409 && res.sessionId) {
+      res = await rpc(cfg, payload, { ...opts, sessionId: res.sessionId });
+    }
+    if (res.status !== 200) return { ok: false, message: `transmission http ${res.status}` };
+    if (res.json?.result !== 'success') {
+      return { ok: false, message: String(res.json?.result || 'rpc failed') };
+    }
+    return { ok: true, message: 'ok' };
+  } catch (err) {
+    return { ok: false, message: String((err as Error)?.message || err).slice(0, 160) };
   }
 }

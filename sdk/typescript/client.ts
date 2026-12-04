@@ -1532,6 +1532,16 @@ export class ColanasClient {
     return this.request('POST', '/api/v1/pt/favorites/scan', params, 'body');
   }
 
+  /** 限速规则列表（内置三套 + 自定义） */
+  async ptLimitRules(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/pt/limit-rules', params, 'query');
+  }
+
+  /** 保存限速规则（整表替换，最多 20 条） */
+  async ptLimitRulesSet(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/pt/limit-rules', params, 'body');
+  }
+
   /** 新增择种规则 */
   async ptRuleAdd(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/pt/rules/add', params, 'body');
@@ -1580,6 +1590,11 @@ export class ColanasClient {
   /** 新增 / 更新 PT 站点（cookie 密文落库） */
   async ptSiteUpsert(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/pt/sites/upsert', params, 'body');
+  }
+
+  /** 设置全局限速（MB/s，0 或不传 = 不限速） */
+  async ptSpeedLimit(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/pt/speed-limit', params, 'body');
   }
 
   /** 删除订阅 */
