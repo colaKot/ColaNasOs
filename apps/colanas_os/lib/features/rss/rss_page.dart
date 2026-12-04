@@ -382,8 +382,7 @@ class _AddFeedDialogState extends State<_AddFeedDialog> {
   Widget build(BuildContext context) {
     // 宽度定死（窗口放不下时收窄），填链接不会把弹窗撑宽 ——
     // 内容变多只往下长，超高就在弹窗里滚。
-    final maxWidth = MediaQuery.sizeOf(context).width - 96;
-    final width = maxWidth < 700 ? maxWidth : 700.0;
+    final width = (MediaQuery.sizeOf(context).width - 96).clamp(280.0, 700.0);
     return AlertDialog(
       title: Text('discover_rss_add_feed'.tr),
       content: SizedBox(
