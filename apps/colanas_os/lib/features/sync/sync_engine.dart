@@ -465,21 +465,32 @@ class SyncEngine {
           final end =
               i + chunkSize > deleteRemote.length ? deleteRemote.length : i + chunkSize;
           final part = deleteRemote.sublist(i, end);
-          try {
-            final res = await ApiSession.instance.client.syncDeleteRemote(
-              body: <String, dynamic>{
-                'taskId': task.id,
-                'paths': part,
-              },
-            );
-            final removed = (res['removed'] as num?)?.toInt() ?? 0;
-            deleted += removed;
-            for (final rel in part) {
-              applied.add({'path': rel, 'kind': 'deleteRemote', 'ok': true});
+          // 删除是幂等的：服务端可能已经删完，只是响应写回时连接被断
+          // （客户端只看到 Write failed 10053），重试一次就能确认，避免
+          // 「文件其实删掉了，任务卡片却一直挂着出错」。
+          var batchOk = false;
+          Object? lastErr;
+          for (var attempt = 0; attempt < 2 && !batchOk; attempt += 1) {
+            try {
+              final res = await ApiSession.instance.client.syncDeleteRemote(
+                body: <String, dynamic>{
+                  'taskId': task.id,
+                  'paths': part,
+                },
+              );
+              final removed = (res['removed'] as num?)?.toInt() ?? 0;
+              deleted += removed;
+              for (final rel in part) {
+                applied.add({'path': rel, 'kind': 'deleteRemote', 'ok': true});
+              }
+              batchOk = true;
+            } catch (e) {
+              lastErr = e;
             }
-          } catch (e) {
+          }
+          if (!batchOk) {
             failed += part.length;
-            errors.add('deleteRemote: $e');
+            errors.add('deleteRemote: $lastErr');
           }
           doneActions += part.length;
         }
