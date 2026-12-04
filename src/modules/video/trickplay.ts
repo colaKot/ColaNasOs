@@ -95,14 +95,6 @@ function baseNameOf(relPath?: string | null): string {
 }
 
 /**
- * HEVC / AV1 / VP9 软解很重（尤其 10bit HDR），1080p 也建议走 GPU；
- * H.264 1080p 反而 CPU 只解 I 帧最快（约 0.2s），保持 CPU。
- */
-function isHeavyCodec(codec?: string | null): boolean {
-  return /hevc|h\.?265|av1|vp9/.test(String(codec || '').toLowerCase());
-}
-
-/**
  * 缓存 key：**文件名 + 时长（秒）+ 抽帧规格**，不含目录、不含 size/mtime。
  *  - 移动 / 改名目录 → 文件名不变、时长不变 → key 不变，直接命中
  *  - 压缩 / 重编码 → 文件名不变、时长基本不变 → key 不变，同样命中
@@ -420,7 +412,7 @@ export function migrateLegacyCache(
  */
 export async function buildReuseIndex(libRoot: string): Promise<Map<number, ReuseEntry[]>> {
   const index = new Map<number, ReuseEntry[]>();
-  let names: string[] = [];
+  let names: string[];
   try {
     names = await fsp.readdir(libRoot);
   } catch {
@@ -509,8 +501,9 @@ export async function runTrickplayForLibrary(
   const isNetPath = (p?: string | null) => /^[\\/]{2}/.test(String(p || ''));
   rows.sort((a, b) => (isNetPath(a.rel_path) ? 1 : 0) - (isNetPath(b.rel_path) ? 1 : 0));
   const prefixes = await offlineSmbPrefixes(k.db);
-  // 每库读一次：true = 强制 GPU；false / 未设 = 自动（按分辨率，4K/2K 走 GPU）
-  const forceGpu = trickplayConf(k).hwaccel;
+  // 自动硬解：默认开（有可用硬解就优先 GPU，失败回退 CPU）；
+  // 用户手动关闭 = false，透传给 sidecar 强制走 CPU。
+  const hwaccel = trickplayConf(k).hwaccel !== false;
   // 升级平滑：先把历史缓存原地 rename 到新 key（文件名+时长），不重跑
   for (const row of rows) {
     migrateLegacyCache(k, libraryId, row, trickplayKey(row));
@@ -547,15 +540,7 @@ export async function runTrickplayForLibrary(
       }
       if (!reusedOk) {
         try {
-          // 强制 GPU 优先；HEVC/AV1 软解重也直接 GPU；其余按分辨率（宽高未知交给 sidecar 探测）
-          const useGpu = forceGpu
-            ? true
-            : isHeavyCodec(row.video_codec)
-              ? true
-              : row.width && row.height
-                ? row.width >= 2560 || row.height >= 1440
-                : undefined;
-          await generateOne(k, row, libraryId, dir, useGpu);
+          await generateOne(k, row, libraryId, dir, hwaccel);
           generated += 1;
         } catch (err) {
           failed += 1;
@@ -614,7 +599,7 @@ export async function importExternalTrickplay(
   const seen = new Set<string>();
 
   const scanDir = async (dir: string): Promise<void> => {
-    let names: string[] = [];
+    let names: string[];
     try {
       names = await fsp.readdir(dir);
     } catch {
@@ -671,7 +656,7 @@ export async function importExternalTrickplay(
   for (const lib of libs) {
     const rp = String(lib.root_path || '').trim();
     if (!rp) continue;
-    let abs = '';
+    let abs: string;
     try {
       abs = resolveAnyPath(filesRoot(), rp);
     } catch {

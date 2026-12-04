@@ -79,18 +79,33 @@ export interface TrickplayConf {
    */
   cacheDir: string;
   /**
-   * 强制所有抽帧走硬解。默认 false = **自动**：4K/2K 片自动走 GPU（CPU 解不动，
-   * 硬解快约 4 倍），1080p 及以下自动走 CPU（只解 I 帧最快）。
-   * 打开 = 所有片都强制 GPU，只对个别特殊片源有意义，前端需二次确认。
+   * 自动硬解（默认开启）：有可用硬解时抽帧优先走 GPU，单帧失败自动回退 CPU；
+   * 手动关闭 = 强制 CPU（只在个别片源硬解花屏 / 卡顿时才需要）。
    */
   hwaccel: boolean;
+  /**
+   * 内部字段：hwaccel 语义版本。旧版 `false` 表示「自动」，新版 `false` 表示
+   * 「用户手动关闭」；启动时按它做一次性迁移（见 `migrateTrickplayConf`）。
+   */
+  hwMode?: number;
 }
 
-const TRICK_DEFAULTS: TrickplayConf = { enabled: false, cacheDir: '', hwaccel: false };
+const TRICK_DEFAULTS: TrickplayConf = { enabled: false, cacheDir: '', hwaccel: true };
 
 export function trickplayConf(k: KernelApi): TrickplayConf {
   const raw = (k.config.get<Partial<TrickplayConf>>(TRICK_CFG) || {}) as Partial<TrickplayConf>;
   return { ...TRICK_DEFAULTS, ...raw };
+}
+
+/**
+ * 一次性迁移 hwaccel 语义：旧版只有「强制 GPU / 自动」两态，存的 `false` 是
+ * 「自动」（1080p 走 CPU）；新版 `false` 是「用户手动关闭硬解」。
+ * 升级后不迁移的话，老用户会一直停在 CPU 上，抽帧依旧很慢。
+ */
+async function migrateTrickplayConf(k: KernelApi): Promise<void> {
+  const raw = (k.config.get<Partial<TrickplayConf>>(TRICK_CFG) || {}) as Partial<TrickplayConf>;
+  if (raw.hwMode === 2) return;
+  await k.config.set(TRICK_CFG, { ...raw, hwaccel: true, hwMode: 2 });
 }
 
 /** 缩略图缓存的真实根目录：`<cacheDir>/trickplay`，未配置时回落 dataDir */
@@ -201,7 +216,7 @@ const TranscodeFields = {
 const TrickplayFields = {
   enabled: Type.Optional(Type.Boolean({ description: '扫描后批量生成进度条缩略图图集' })),
   hwaccel: Type.Optional(
-    Type.Boolean({ description: '抽帧优先走硬解（默认关；仅独显通常有收益）' }),
+    Type.Boolean({ description: '抽帧优先走硬解（默认开，自动模式；关闭 = 强制 CPU）' }),
   ),
 };
 
@@ -209,6 +224,7 @@ export async function registerVideoSettings(
   app: FastifyInstance,
   k: KernelApi,
 ): Promise<void> {
+  await migrateTrickplayConf(k);
   app.get(
     '/api/v1/video/settings',
     secured('video:read', {
@@ -240,7 +256,7 @@ export async function registerVideoSettings(
             }),
             trickplay: Type.Object({
               enabled: Type.Boolean(),
-              hwaccel: Type.Boolean({ description: '抽帧优先走硬解（默认关）' }),
+              hwaccel: Type.Boolean({ description: '抽帧优先走硬解（默认开，自动模式）' }),
               cacheDir: Type.String({ description: '缓存父目录；空 = dataDir' }),
               effectiveDir: Type.String({ description: '实际生效的缓存根（<cacheDir>/trickplay）' }),
             }),
@@ -335,6 +351,8 @@ export async function registerVideoSettings(
         const b = body.trickplay;
         if (b.enabled !== undefined) next.enabled = b.enabled === true;
         if (b.hwaccel !== undefined) next.hwaccel = b.hwaccel === true;
+        // 打上新语义标记，之后的 false 都是「用户手动关闭」，不再参与迁移
+        next.hwMode = 2;
         await k.config.set(TRICK_CFG, next);
         // 打开开关后立刻给全部库排一次生成（已有缓存的条目在任务里直接跳过）。
         // 逐库入队而不是空 payload 一把全库：任务面板才能按库显示准确的「已生成/该库总数」，

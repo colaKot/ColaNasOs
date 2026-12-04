@@ -11,11 +11,19 @@
   <root>/trickplay_out/<key>/index.json + s000.webp / s001.webp …
   key = sha1(文件名|时长秒|10|320|10x10|v1)[:32]
 
+抽帧方式与主程序（sidecars/media/main.js 的 seekSampleSprite）保持一致：
+  - 一张雪碧图 = 100 格，每格单独 `-ss` 精确 seek，只解该点之前一个关键帧
+    （`-skip_frame nokey`），不再整段解码——4K / 长片快一个数量级；
+  - 有可用硬解时优先硬解（单帧失败自动重试并回退 CPU）；
+  - 抽帧间隔按片长分档（10 / 20 / 25 / 30 秒，见 interval_sec）；
+  - 100 帧抽完一次性拼 10x10，没有 libwebp 时自动改用 jpg。
+
 用法：
   python trickplay-local.py                      # 遍历当前目录
   python trickplay-local.py --root D:\\videos     # 指定根目录
-  python trickplay-local.py --hwaccel d3d11va    # 有显卡时加速（可选）
-  python trickplay-local.py --jobs 2             # 同时处理 2 部
+  python trickplay-local.py --hwaccel d3d11va    # 指定硬解（auto = 自动探测）
+  python trickplay-local.py --jobs 2             # 同时处理 2 部（每部内再 3 路抽帧）
+  python trickplay-local.py --workers 3 --threads 2
 
 依赖：Python 3.8+、ffmpeg / ffprobe 在 PATH（或 --ffmpeg/--ffprobe 指定）。
 """
@@ -25,14 +33,15 @@ import json
 import os
 import shutil
 import subprocess
-import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 CELL_W = 320
 COLS = 10
 ROWS = 10
-INTERVAL = 10
-SPAN = INTERVAL * COLS * ROWS  # 1000
+FRAMES_PER_SPRITE = COLS * ROWS  # 100
+# 只进 key：主程序 trickplayKey 里写死的是 10，实际抽帧间隔按时长分档，别混用
+KEY_INTERVAL = 10
 VERSION = 1
 MIN_DURATION_MS = 60_000
 VIDEO_EXT = {
@@ -41,10 +50,22 @@ VIDEO_EXT = {
 }
 
 
+def interval_sec(duration_ms: int) -> int:
+    """与主程序 trickplayIntervalSec 一致：短片 10s，长片逐步放大到 30s。"""
+    minutes = max(0, int(duration_ms)) / 60_000
+    if minutes > 90:
+        return 30
+    if minutes > 60:
+        return 25
+    if minutes > 30:
+        return 20
+    return KEY_INTERVAL
+
+
 def key_of(name: str, duration_ms: int) -> str:
     """与主程序 trickplayKey 完全一致（JS Math.round = 整数 half-up）。"""
     dur_sec = (int(duration_ms) + 500) // 1000
-    seed = f"{name}|{dur_sec}|{INTERVAL}|{CELL_W}|{COLS}x{ROWS}|v{VERSION}"
+    seed = f"{name}|{dur_sec}|{KEY_INTERVAL}|{CELL_W}|{COLS}x{ROWS}|v{VERSION}"
     return hashlib.sha1(seed.encode('utf-8')).hexdigest()[:32]
 
 
@@ -73,8 +94,8 @@ def image_size(ffprobe_bin: str, file: str):
 
 def detect_hwaccel(ffmpeg_bin: str) -> str:
     """按优先级挑一个**真的能初始化**的硬解器：NVIDIA(cuda) > d3d11va > qsv > amf。
-    5070Ti 这类 N 卡会选 cuda。光看 `-hwaccels` 不行（它只表示编译进了 ffmpeg，
-    没显卡也会列出来），所以这里实际 `-init_hw_device` 试一次，失败就换下一个。"""
+    光看 `-hwaccels` 不行（它只表示编译进了 ffmpeg，没显卡也会列出来），
+    所以这里实际 `-init_hw_device` 试一次，失败就换下一个。"""
     for h in ('cuda', 'd3d11va', 'qsv', 'amf'):
         try:
             r = subprocess.run(
@@ -89,32 +110,118 @@ def detect_hwaccel(ffmpeg_bin: str) -> str:
     return ''
 
 
-def _run_ffmpeg(ffmpeg_bin: str, hwaccel: str, src: str, start: int, out: str):
-    vf = (f"fps=1/{INTERVAL},scale={CELL_W}:-2:flags=bilinear,"
-          f"tile={COLS}x{ROWS}:padding=0:margin=0")
-    cmd = [ffmpeg_bin, '-hide_banner', '-loglevel', 'error', '-y', '-nostdin']
-    if hwaccel:
-        cmd += ['-hwaccel', hwaccel]
-    # -skip_frame nokey 是提速关键（必须放在 -i 前）：fps=1/10 只按时间戳取帧，
-    # 画面不变，但解码器只解关键帧——不加这一条会把 1000 秒窗口内几万帧全解完。
-    cmd += ['-skip_frame', 'nokey']
-    cmd += [
-        '-ss', str(start), '-t', str(SPAN), '-i', src, '-vf', vf,
-        '-frames:v', '1', '-an', '-sn', '-dn', '-threads', '2',
-        '-pix_fmt', 'yuv420p', '-c:v', 'libwebp', '-quality', '75', out,
-    ]
-    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-def gen_tile(ffmpeg_bin: str, hwaccel: str, src: str, start: int, out: str):
-    """硬件解码失败（驱动/编码不被支持）时自动退回 CPU，不让整部片失败。"""
+def can_webp(ffmpeg_bin: str) -> bool:
+    """与主程序一致：没编进 libwebp 就退 mjpeg（.jpg）。"""
     try:
-        _run_ffmpeg(ffmpeg_bin, hwaccel, src, start, out)
+        out = subprocess.check_output(
+            [ffmpeg_bin, '-hide_banner', '-encoders'],
+            stderr=subprocess.STDOUT, timeout=30,
+        )
+        return b'libwebp' in out
     except Exception:  # noqa: BLE001
-        if hwaccel:
-            _run_ffmpeg(ffmpeg_bin, '', src, start, out)
+        return False
+
+
+def encoder_args(ext: str, quality: int):
+    if ext == 'webp':
+        return ['-c:v', 'libwebp', '-quality', str(quality), '-compression_level', '4']
+    return ['-c:v', 'mjpeg', '-q:v', '5']
+
+
+def run_ffmpeg(cmd, timeout: int):
+    r = subprocess.run(
+        cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout,
+    )
+    if r.returncode != 0:
+        raise RuntimeError(f'ffmpeg exit {r.returncode}')
+
+
+def sample_frames(args, src: str, start: int, step: int, count: int, frames_dir: str):
+    """逐帧 seek：每格一个 ffmpeg，只解一个关键帧；3 路并发。返回实际路径列表（已补齐空格）。"""
+    paths = [os.path.join(frames_dir, f'f{i:04d}.png') for i in range(FRAMES_PER_SPRITE)]
+    lock = threading.Lock()
+    state = {'next': 0, 'last_ok': -1}
+    hw = {'broken': not args.hwaccel}
+
+    def grab(t: int, out: str, use_hw: bool) -> bool:
+        cmd = [args.ffmpeg, '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+               '-threads', str(args.threads)]
+        if use_hw:
+            cmd += ['-hwaccel', args.hwaccel]
+        # -skip_frame nokey 必须在 -i 前：只解关键帧，跳过 B/P 帧
+        cmd += ['-skip_frame', 'nokey', '-ss', str(max(0, t)), '-i', src,
+                '-frames:v', '1', '-vf', f'scale={CELL_W}:-2:flags=bilinear',
+                '-an', '-sn', '-dn', out]
+        try:
+            run_ffmpeg(cmd, 60)
+        except Exception:  # noqa: BLE001
+            return False
+        return os.path.exists(out) and os.path.getsize(out) > 0
+
+    def worker():
+        while True:
+            with lock:
+                i = state['next']
+                state['next'] += 1
+            if i >= count:
+                return
+            t = start + i * step
+            ok = grab(t, paths[i], not hw['broken'])
+            if not ok and not hw['broken']:
+                # 偶发硬解失败（设备忙 / 驱动抖动）先重试一次
+                ok = grab(t, paths[i], True)
+            if not ok and not hw['broken']:
+                hw['broken'] = True
+                ok = grab(t, paths[i], False)
+            if ok:
+                with lock:
+                    state['last_ok'] = max(state['last_ok'], i)
+
+    with ThreadPoolExecutor(max_workers=max(1, args.workers)) as ex:
+        list(ex.map(lambda _: worker(), range(max(1, args.workers))))
+    if state['last_ok'] < 0:
+        raise RuntimeError('no frames sampled')
+
+    # 补齐到整张网格：缺的格子拿相邻帧顶替（客户端按 count 取格，多出的不显示）
+    filler = paths[state['last_ok']]
+    for i in range(FRAMES_PER_SPRITE):
+        if not os.path.exists(paths[i]):
+            shutil.copyfile(filler, paths[i])
         else:
+            filler = paths[i]
+
+
+def compose_tile(args, frames_dir: str, out: str, ext: str):
+    run_ffmpeg([
+        args.ffmpeg, '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+        '-i', os.path.join(frames_dir, 'f%04d.png'),
+        '-vf', f'tile={COLS}x{ROWS}:padding=0:margin=0',
+        '-frames:v', '1', '-pix_fmt', 'yuv420p',
+        *encoder_args(ext, args.quality), out,
+    ], 120)
+
+
+def one_pass_tile(args, src: str, start: int, span: int, step: int, out: str, ext: str):
+    """老路径兜底：一趟解码 + fps 采样。逐帧 seek 整张失败时才用。"""
+    vf = (f'fps=1/{step},scale={CELL_W}:-2:flags=bilinear,'
+          f'tile={COLS}x{ROWS}:padding=0:margin=0')
+
+    def once(use_hw: bool):
+        cmd = [args.ffmpeg, '-hide_banner', '-loglevel', 'error', '-nostdin', '-y']
+        if use_hw:
+            cmd += ['-hwaccel', args.hwaccel]
+        cmd += ['-skip_frame', 'nokey', '-ss', str(start), '-t', str(span), '-i', src,
+                '-vf', vf, '-frames:v', '1', '-an', '-sn', '-dn',
+                '-threads', str(args.threads), '-pix_fmt', 'yuv420p',
+                *encoder_args(ext, args.quality), out]
+        run_ffmpeg(cmd, 180)
+
+    try:
+        once(bool(args.hwaccel))
+    except Exception:  # noqa: BLE001
+        if not args.hwaccel:
             raise
+        once(False)
 
 
 def process(args, path: str):
@@ -131,50 +238,63 @@ def process(args, path: str):
     if os.path.exists(os.path.join(dst, 'index.json')):
         return ('exists', path, key)
 
-    dur_sec = dur_ms / 1000.0
-    frames = int(dur_sec // INTERVAL) + 1
-    tiles = max(1, -(-frames // (COLS * ROWS)))  # ceil
+    step = interval_sec(dur_ms)
+    span = step * FRAMES_PER_SPRITE
+    frames = dur_ms // (step * 1000) + 1
+    tiles = max(1, (frames + FRAMES_PER_SPRITE - 1) // FRAMES_PER_SPRITE)
 
     tmp = dst + '.tmp'
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp, exist_ok=True)
 
-    cell_w, cell_h = CELL_W, max(2, int(round(CELL_W * 9 / 16 / 2)) * 2)
-    for n in range(tiles):
-        out = os.path.join(tmp, f's{n:03d}.webp')
-        try:
-            gen_tile(args.ffmpeg, args.hwaccel, path, n * SPAN, out)
-        except Exception as e:  # noqa: BLE001
-            shutil.rmtree(tmp, ignore_errors=True)
-            return ('gen_fail', path, str(e))
-        if not os.path.exists(out) or os.path.getsize(out) == 0:
-            shutil.rmtree(tmp, ignore_errors=True)
-            return ('empty', path, f'tile {n}')
-        if n == 0:
-            tw, th = image_size(args.ffprobe, out)
-            cell_w = max(1, tw // COLS)
-            cell_h = max(1, th // ROWS)
+    ext = 'webp' if args._webp else 'jpg'
+    cell_w, cell_h = CELL_W, int(round(CELL_W * 9 / 16))
+    try:
+        for n in range(tiles):
+            first = n * FRAMES_PER_SPRITE
+            count = max(1, min(FRAMES_PER_SPRITE, frames - first))
+            start = n * span
+            out = os.path.join(tmp, f's{n:03d}.{ext}')
+            frames_dir = os.path.join(tmp, f'_f{n:03d}')
+            shutil.rmtree(frames_dir, ignore_errors=True)
+            os.makedirs(frames_dir, exist_ok=True)
+            try:
+                sample_frames(args, path, start, step, count, frames_dir)
+                compose_tile(args, frames_dir, out, ext)
+            except Exception:  # noqa: BLE001
+                one_pass_tile(args, path, start, span, step, out, ext)
+            finally:
+                shutil.rmtree(frames_dir, ignore_errors=True)
+            if not os.path.exists(out) or os.path.getsize(out) == 0:
+                raise RuntimeError(f'tile {n} empty')
+            if n == 0:
+                tw, th = image_size(args.ffprobe, out)
+                cell_w = max(1, tw // COLS)
+                cell_h = max(1, th // ROWS)
+    except Exception as e:  # noqa: BLE001
+        shutil.rmtree(tmp, ignore_errors=True)
+        return ('gen_fail', path, str(e))
 
     index = {
         'v': VERSION,
         'libraryId': '',  # 主服务导入时补
         'name': name,
-        'intervalMs': INTERVAL * 1000,
+        'intervalMs': step * 1000,
         'cellW': cell_w,
         'cellH': cell_h,
         'cols': COLS,
         'rows': ROWS,
-        'count': min(frames, tiles * COLS * ROWS),
+        'count': min(frames, tiles * FRAMES_PER_SPRITE),
         'sprites': tiles,
-        'ext': 'webp',
+        'ext': ext,
         'durationMs': dur_ms,
     }
     with open(os.path.join(tmp, 'index.json'), 'w', encoding='utf-8') as f:
-        json.dump(index, f, ensure_ascii=False)
+        json.dump(index, f, ensure_ascii=False, separators=(',', ':'))
     if os.path.exists(dst):
         shutil.rmtree(dst, ignore_errors=True)
     os.rename(tmp, dst)
-    return ('ok', path, key)
+    return ('ok', path, f'{key} {tiles}张/{step}s/{ext}')
 
 
 def main():
@@ -183,8 +303,11 @@ def main():
     ap.add_argument('--out', default='', help='输出目录（默认 <root>/trickplay_out）')
     ap.add_argument('--ffmpeg', default='ffmpeg')
     ap.add_argument('--ffprobe', default='ffprobe')
-    ap.add_argument('--hwaccel', default='auto', help='auto / cuda / d3d11va / qsv；cpu = 纯软解')
-    ap.add_argument('--jobs', type=int, default=4, help='并发处理的视频数（默认 4）')
+    ap.add_argument('--hwaccel', default='auto', help='auto / cuda / d3d11va / qsv / amf；cpu = 纯软解')
+    ap.add_argument('--jobs', type=int, default=2, help='同时处理的视频数（默认 2）')
+    ap.add_argument('--workers', type=int, default=3, help='每张图内并发的抽帧进程数（默认 3）')
+    ap.add_argument('--threads', type=int, default=2, help='单个 ffmpeg 的解码线程（默认 2）')
+    ap.add_argument('--quality', type=int, default=75, help='webp 质量（默认 75，与主程序一致）')
     args = ap.parse_args()
 
     if args.hwaccel == 'auto':
@@ -192,6 +315,8 @@ def main():
         print(f'[trickplay] 自动硬解: {args.hwaccel or "CPU"}')
     elif args.hwaccel.lower() in ('cpu', 'none', 'off', '0'):
         args.hwaccel = ''
+    args._webp = can_webp(args.ffmpeg)
+    print(f'[trickplay] 编码: {"webp" if args._webp else "jpg(无 libwebp)"}')
 
     root = os.path.abspath(args.root)
     out_root = os.path.abspath(args.out) if args.out else os.path.join(root, 'trickplay_out')
@@ -215,12 +340,12 @@ def main():
             for i, fu in enumerate(as_completed(futs), 1):
                 r = fu.result()
                 stat[r[0]] = stat.get(r[0], 0) + 1
-                print(f'[{i}/{len(paths)}] {r[0]:10s} {os.path.basename(r[1])}')
+                print(f'[{i}/{len(paths)}] {r[0]:10s} {os.path.basename(r[1])}  {r[2]}')
     else:
         for i, p in enumerate(paths, 1):
             r = process(args, p)
             stat[r[0]] = stat.get(r[0], 0) + 1
-            print(f'[{i}/{len(paths)}] {r[0]:10s} {os.path.basename(r[1])}')
+            print(f'[{i}/{len(paths)}] {r[0]:10s} {os.path.basename(r[1])}  {r[2]}')
 
     print('[trickplay] 完成:', ', '.join(f'{k}={v}' for k, v in stat.items()))
 

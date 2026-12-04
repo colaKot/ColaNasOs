@@ -518,8 +518,16 @@ function hwAccelArgs() {
  *
  * 为什么不用「一趟解码 + fps 滤镜」：那等于把这一段的**所有关键帧**都解一遍。
  * 4K HEVC 网剧 GOP 常常 1~2 秒，一张覆盖 50 分钟的雪碧图就要解 1500+ 个 4K 关键帧，
- * 实测单张 7 分半（还撞 5 分钟超时直接失败）。逐帧 seek 只碰 100 个关键帧，
- * 加上 `-noaccurate_seek -skip_frame nokey` 后实测 106ms/帧（100 帧约 11 秒）。
+ * 实测单张 7 分半（还撞 5 分钟超时直接失败）。逐帧 seek 只碰 100 个关键帧。
+ *
+ * 三条实测结论（2026-12-04，用户真实片源，100 帧/张）：
+ *  - **不要 `-noaccurate_seek`**：H.264 老片加上它会从 0.24s/帧 掉到 3.5s/帧
+ *    （100 帧 2 分钟，正是 1.8.21 变慢的原因）；精确 seek + `-skip_frame nokey`
+ *    只多解到 t 之前一个关键帧，反而快。
+ *  - **逐帧路径只要有硬解就优先硬解**：单帧 process 里软解 I 帧抖动极大
+ *    （冷读时 0.2~2.7s/帧），d3d11va 稳定在 0.25~0.3s/帧；1080p H.264 也一样，
+ *    所以不要沿用「1080p 走 CPU」的自动判断（那是整段单进程时代的结论）。
+ *  - 4K HEVC：22s → 8.7s/张；1080p HEVC：13.9s → 9.1s；1080p H.264：约 10s/张。
  *
  * 适用面：ffmpeg 能解的容器/编码都能用（mkv/mp4/ts/avi/rmvb…），本地盘和 SMB 都行；
  * 个别片子取不到帧时用相邻帧补格，整条路径失败再回落到「一趟解码 + fps」。
@@ -530,7 +538,31 @@ async function seekSampleSprite(o) {
   try {
     let lastOk = -1;
     let next = 0;
+    const hwArgs = Array.isArray(o.hwArgs) ? o.hwArgs : [];
+    // 硬解帧失败（个别 10bit / 杜比视界片）时整条采样切回 CPU，不让它逐帧失败
+    let hwBroken = hwArgs.length === 0;
     const workers = Math.max(1, Math.min(o.frames, o.workers || 3));
+    const frameArgs = (useHw, t, file) => [
+      '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+      '-threads', String(o.threads || 2),
+      ...(useHw ? hwArgs : []),
+      // 只解关键帧（跳过 B/P 帧），不整段解码
+      '-skip_frame', 'nokey',
+      '-ss', String(Math.max(0, t)),
+      '-i', o.src,
+      '-frames:v', '1',
+      '-vf', `scale=${o.thumbW}:-2:flags=bilinear`,
+      '-an', '-sn', '-dn',
+      file,
+    ];
+    const grab = async (t, file, useHw) => {
+      try {
+        await runFfmpeg(frameArgs(useHw, t, file), 60_000);
+      } catch {
+        return false;
+      }
+      return fs.existsSync(file) && fs.statSync(file).size > 0;
+    };
     const worker = async () => {
       for (;;) {
         const i = next++;
@@ -538,27 +570,16 @@ async function seekSampleSprite(o) {
         const t = o.startSec + i * o.stepSec;
         const file = nodePath.join(dir, `f${String(i).padStart(4, '0')}.png`);
         try {
-          await runFfmpeg(
-            [
-              '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
-              '-threads', String(o.threads || 2),
-              // 只解关键帧 + 不做精确定位：每帧只解一个关键帧就出图。
-              // 实测 4K HEVC 从 708ms/帧 降到 106ms/帧（精确 seek 要一直解到 t）。
-              // 代价是画面落在「t 之前最近的关键帧」，偏差 ≤ 一个 GOP（通常 1~2 秒），
-              // 进度条缩略图这个精度完全够用。
-              '-noaccurate_seek', '-skip_frame', 'nokey',
-              '-ss', String(Math.max(0, t)),
-              '-i', o.src,
-              '-frames:v', '1',
-              '-vf', `scale=${o.thumbW}:-2:flags=bilinear`,
-              '-an', '-sn', '-dn',
-              file,
-            ],
-            60_000,
-          );
-          if (fs.existsSync(file) && fs.statSync(file).size > 0) {
-            lastOk = Math.max(lastOk, i);
+          let ok = await grab(t, file, !hwBroken);
+          if (!ok && !hwBroken) {
+            // 偶发的硬解失败（设备忙 / 驱动抖动）先重试一次，别让一帧拖垮整张图
+            ok = await grab(t, file, true);
           }
+          if (!ok && !hwBroken) {
+            hwBroken = true;
+            ok = await grab(t, file, false);
+          }
+          if (ok) lastOk = Math.max(lastOk, i);
         } catch {
           /* 单帧失败先跳过，最后用相邻帧补齐 */
         }
@@ -655,6 +676,29 @@ async function trickplay(params) {
       ? ['-c:v', 'libwebp', '-quality', String(quality), '-compression_level', '4']
       : ['-c:v', 'mjpeg', '-q:v', '5'];
 
+  // 硬解策略：环境变量 > 请求里的强制值 > 自动（按分辨率）。
+  //  - 4K / 2K 片：CPU 解不动（4K 单张十几秒），硬解快 2~3 倍 → 走 GPU
+  //  - 1080p 及以下：CPU 只解关键帧已经很快（0.2~0.4 秒/帧），硬解收益小 → 走 CPU
+  // 请求 `hwaccel=true` 强制 GPU、`false` 强制 CPU；不传则自动判断（分辨率有缓存）。
+  const envPref = String(process.env.COLANAS_TRICKPLAY_HWACCEL || '').trim().toLowerCase();
+  let wantHw;
+  if (envPref) {
+    wantHw = !['0', 'off', 'none', 'cpu', 'false'].includes(envPref);
+  } else if (params && params.hwaccel === true) {
+    wantHw = true;
+  } else if (params && params.hwaccel === false) {
+    wantHw = false;
+  } else {
+    const dim = await probeVideoDim(src);
+    wantHw = dim.w >= 2560 || dim.h >= 1440;
+  }
+  const hwFirst = wantHw;
+  const hwArgs = wantHw ? hwAccelArgs() : [];
+  // 逐帧 seek 路径：自动模式下只要有可用硬解就用（见上面实测）；
+  // 用户手动关闭（params.hwaccel === false）或环境变量指定 CPU 时才强制软解。
+  const hwDisabled = envPref ? !wantHw : params && params.hwaccel === false;
+  const seekHwArgs = hwDisabled ? [] : hwAccelArgs();
+
   const started = process.hrtime.bigint();
 
   // 优先走逐帧 seek：服务端按本张实际要抽几帧传 frames，只解这几个关键帧。
@@ -676,6 +720,7 @@ async function trickplay(params) {
           encoderArgs,
           threads: 2,
           workers: 3,
+          hwArgs: seekHwArgs,
         }),
       );
       if (fs.existsSync(out) && fs.statSync(out).size > 0) {
@@ -699,29 +744,7 @@ async function trickplay(params) {
     }
   }
 
-  // 抽帧顺序：默认先走「CPU + 只解 I 帧」——实测这是最快的一条（1080p H.264 / HEVC
-  // 单段约 130~160ms）。`-hwaccel auto` 反而更慢：每个 ffmpeg 进程都得重新初始化
-  // 硬件解码器，还要把 GPU 帧拷回内存；而这一段只抽 100 帧，初始化和 hwdownload 的
-  // 开销直接盖过解码收益（实测同段硬解 5~6 秒，CPU 只解 I 帧 0.15 秒）。
-  // 硬解策略：环境变量 > 请求里的强制值 > 自动（按分辨率）。
-  //  - 4K / 2K 片：CPU 解不动（4K 单张十几秒），硬解快约 4 倍 → 走 GPU
-  //  - 1080p 及以下：CPU 只解 I 帧最快（0.15 秒），硬解反而慢 → 走 CPU
-  // 请求 `hwaccel=true` 强制 GPU、`false` 强制 CPU；不传则自动判断（分辨率有缓存）。
-  const envPref = String(process.env.COLANAS_TRICKPLAY_HWACCEL || '').trim().toLowerCase();
-  let wantHw;
-  if (envPref) {
-    wantHw = !['0', 'off', 'none', 'cpu', 'false'].includes(envPref);
-  } else if (params && params.hwaccel === true) {
-    wantHw = true;
-  } else if (params && params.hwaccel === false) {
-    wantHw = false;
-  } else {
-    const dim = await probeVideoDim(src);
-    wantHw = dim.w >= 2560 || dim.h >= 1440;
-  }
-  const hwOff = !wantHw;
-  const hwFirst = wantHw;
-  const hwArgs = hwOff ? [] : hwAccelArgs();
+  // 兜底抽帧顺序：默认先走「只解 I 帧」（快一个数量级），硬解可用且提前时先硬解。
   const variants = [];
   const addVariant = (args) => {
     const key = args.join(' ');
