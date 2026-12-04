@@ -2,7 +2,7 @@
 
 > 在一台 Windows 主机上自托管的 NAS OS：相册、影视、音乐、文件、下载、同步与本地 AI 收进同一个服务端；桌面 / 手机 / Web / Android TV / Apple TV / 鸿蒙共用一套 Flutter 界面。数据只留在本机。
 
-**当前版本：[v1.8.0](https://github.com/colaKot/ColaNasOs/releases/tag/v1.8.0)**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.8.0)）　·　[官网](https://cola.gexuan.net/)　·　[源码](https://github.com/colaKot/ColaNasOs)　·　许可 GPL-3.0
+**当前版本：[v1.9.0](https://github.com/colaKot/ColaNasOs/releases/tag/v1.9.0)**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.9.0)）　·　[官网](https://cola.gexuan.net/)　·　[源码](https://github.com/colaKot/ColaNasOs)　·　许可 GPL-3.0
 
 ---
 
@@ -11,27 +11,25 @@
 ColaNasOs 把「一台常开的 Windows 电脑」变成一台 NAS：
 
 - **服务端** = Electron 外壳 + `utilityProcess` 内核 + 一堆 sidecar。Fastify + SQLite 直接读写本机目录，不依赖云账号，也不需要额外的数据库服务或 Docker。
-- **客户端** = 一份 Flutter 代码，编译出 Windows / macOS / Linux / Android / iOS / Web / Android TV / 鸿蒙各端；导航、权限域、页面栈完全一致。
+- **客户端** = 一份 Flutter 代码，覆盖 Windows 桌面 / 手机 / Web / Android TV / Apple TV / 鸿蒙六端（Apple TV 用原生壳承载，鸿蒙保留独立工程骨架）；导航、权限域、页面栈完全一致。
 - **数据不出本机**：人脸、场景、语义检索、OCR、翻译、TTS 全部由 ONNX Runtime / llama.cpp 在本机推理，图片不上传。
 
 ## 快速开始
 
-1. 下载并安装 **服务端**（`ColaNasOs-Server-1.8.0-Setup.exe`）→ 装完右下角只有一个托盘图标。
+1. 下载并安装 **服务端**（`ColaNasOs-Server-1.9.0-Setup.exe`）→ 装完右下角只有一个托盘图标。
 2. 在「设置」里登记**相册库 / 影视库 / 音乐库**（都是「文件」根下的子目录）。
 3. 想在别的电脑上用，装 **客户端**（Windows / Android / Android TV 各一个包），填服务端地址登录。
 
 → 详见 [快速开始](Getting-Started)
 
-## 最新变化（v1.8.0）
+## 最新变化（v1.9.0）
 
-- **播报同事件去重**：新增事件指纹（链接 / 归一化标题 / 中文 2-gram / 英文实词 / 拉丁专名），字符重合过半且共用专名即判同事件；「否认…是假消息」和「要求撤稿」这类同事件不同角度只播一条。放在翻译之后、改写之前统一判重，跨天与并发改写组之间都挡得住；联网补缺改到去重之后按真实缺口搜，补完再判一次重。
-- **跨天去重修复**：`created_at` 存的是秒，旧代码按毫秒算时间窗，去重从 11-26 上线起一直命中 0 行 —— 旧闻连播好几天就是它。
-- **联网搜索改走 DeepSeek 服务端内置工具**：不计次、只算 token；下线阿里百炼插件，老配置里存着 `bailian` 的按自定义处理，地址 / 模型原样保留。
-- **客户端本地日志**：去重后的每条日志同步落 `client.log`（1 MiB 环形，留一代 `.1`），断网 / 服务端没起来 / 界面卡死时也有线索；新增独立 isolate 看门狗写 `hang.log`，超 5 s 没打点就记「UI 卡死 + 最后一条日志」。
-- **单实例自愈**：互斥量被占时先 `WM_NULL` 探活（3 次 × 1.2 s），旧实例卡死就结束再启动，不再静默退出导致「双击没反应」。
-- **相册独立端**：从同一份 `apps/colanas_os` 用 `build-photo.bat` 构建，入口 `lib/main_photo.dart`，登录后**直进相册时间轴**；applicationId `com.colanas.photo`，可与主客户端**并存安装**。安卓包已随 v1.8.0 发版（本版未出鸿蒙包，1.7.0 的鸿蒙包仍可继续使用），更新通道 `apk_photo` 身份（`build=photo` 只回相册包）。
-- **安卓三包身份**：`apk`（主客户端）/ `apk_tv`（电视）/ `apk_photo`（相册独立端）三者身份不同、绝不互通；检查更新时客户端分别带 `build=phone|tv|photo`。
-- **升级说明**：服务端 1.7.2 → 1.8.0 可走增量（约 1.5 MB）；PC / 安卓客户端需重新安装本次产物。
+- **进度条缩略图提速**：默认走自动硬解、只抽关键帧（`-skip_frame nokey`）、逐帧抽样用 `noaccurate_seek`，4K 抽 100 帧在冷盘上从约 50 秒降到 13 秒；长片按长度分档抽帧，单帧宽度 160 → 320。
+- **缩略图任务与播放器**：任务串行执行，进度按「已生成 / 已跳过 ÷ 该库总数」计算；修掉新旧 payload 互相覆盖、空 payload 卡死、互斥没透传；拖进度条时不再自动收起操作栏，分片 404 不再当致命错误。
+- **同步删除大清单**：`deleteRemote` 改为 500 条一批、失败重试一次，请求体上限抬到 64 MB；此前大清单会 413 断连，看起来像「点了删除没反应」。
+- **同步向导与过滤**：向导拆成四步，过滤独立成第三步；基础 / 高级双模式、目录树三态、默认规则与实时预览；规则胶囊跳过注释行，取反规则显示为「+ 保留」。
+- **TTS 与自动更新**：GPU 合成失败自动回退 CPU，并把本进程后续任务固定走 CPU；本地投包目录过期时回落到清单源，不再挡住线上新版本。
+- **升级说明**：服务端本版基线 1.8.18，增量约 1.47 MB；但本次外壳的同步桥接编在 `app.asar` 里，增量包换不掉，要拿这部分修复请装全量包。PC / 安卓客户端需重新安装本次产物。本版未构建相册独立端与鸿蒙包；1.8.0 的相册包、1.7.0 的鸿蒙包仍可用。
 
 ## Wiki 导航
 
@@ -42,7 +40,7 @@ ColaNasOs 把「一台常开的 Windows 电脑」变成一台 NAS：
 | [服务端内核](Server-Kernel) | 模块注册、迁移、任务队列、鉴权、Sidecar |
 | [客户端](Client) | 多端一套代码、目录、播放器要点（含相册独立端） |
 | [契约与 API](Contracts-API) | 单一真源、代码生成链、错误契约、文件传输协议 |
-| [功能模块](Modules) | 14 个注册 / 13 个开放的应用，15 个服务端域分别做什么 |
+| [功能模块](Modules) | 14 个注册 / 13 个开放的应用，16 个服务端域分别做什么 |
 | [本地 AI 与模型](Local-AI) | 人脸、场景、语义检索、OCR、翻译、TTS |
 | [开发指南](Development) | 环境、常用命令、工程红线 |
 | [发版与交付](Release) | 版本号、打包、产物验收 |
@@ -91,7 +89,7 @@ Wiki 是给「想用、想改、想知道为什么」的人看的。仓库 `docs
 | `docs/05-工程与交付.md` | 阶段任务卡、工程红线、CI 门禁 |
 | `docs/06-产品与运维.md` | 部署形态、术语表、第三方许可清单 |
 | `docs/09-任务清单.md` / `docs/10-DoD.md` | 待办与完成定义 |
-| `docs/api/api-reference.md` | 426 条路径 / 454 个操作的完整参考 |
+| `docs/api/api-reference.md` | 458 条路径 / 489 个操作的完整参考 |
 | `docs/user/用户手册.md` / `docs/ops/运维手册.md` | 用户与运维视角的精简版 |
 
 > 本 Wiki 的源文件在仓库 `docs/wiki/` 下，改完用 `node tool/sync-wiki.js` 推送。

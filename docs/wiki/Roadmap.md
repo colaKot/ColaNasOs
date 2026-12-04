@@ -1,15 +1,15 @@
 # 路线图与状态
 
-> 当前公开版本 **v1.8.0**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.8.0)，Android buildCode 96）。施工进度见仓库 `docs/09-任务清单.md`（待办）与 `docs/10-DoD.md`（完成定义）。
+> 当前公开版本 **v1.9.0**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.9.0)，Android buildCode 123）。施工进度见仓库 `docs/09-任务清单.md`（待办）与 `docs/10-DoD.md`（完成定义）。
 
 ## 当前状态
 
 | 项 | 状态 |
 | --- | --- |
 | 客户端应用 | 契约注册 **14 个**，其中 **13 个开放**（相册 / 文件 / 影视 / 发现 / 音乐 / AI 播客 / 监控 / 同步 / 传输 / 下载器 / 用户 / 终端 / 设置）；`ai` 入口保留未开放 |
-| 服务端域 | **15 个**（`auth` `photo` `video` `videoPlayer` `music` `discover` `rss` `pt` `files` `transfer` `sync` `blog` `media` `system` `integrations`） |
-| 端 | 桌面 / 手机 / Web / Android TV 已发布安装包；相册独立端（`com.colanas.photo`）安卓包随 v1.8.0 发版（鸿蒙包停在 1.7.0）；Apple TV（原生壳）需自行构建 |
-| API | 426 条路径、454 个操作 |
+| 服务端域 | **16 个**（`auth` `blog` `discover` `files` `integrations` `media` `music` `offline-download` `photo` `pt` `rss` `sync` `system` `transfer` `video` `videoPlayer`） |
+| 端 | 桌面 / 手机 / Web / Android TV 已发布安装包；v1.9.0 未构建相册独立端与鸿蒙包（1.8.0 相册包、1.7.0 鸿蒙包仍可用）；Apple TV（原生壳）需自行构建 |
+| API | 458 条路径、489 个操作 |
 | 语言 | 13 种登记，启用 `zh-CN` / `en-US` |
 | 冷启动 → `/health` | 约 1.2 s |
 | 质量门禁 | `flutter analyze lib` 0 error；`tsc` / ESLint / 生成物一致性 / 迁移清单 / i18n / 文件监控 / 影视等定向验收通过 |
@@ -23,7 +23,7 @@
 | **SP0 骨架** | 新架构端到端闭环：内核 + `files` 一个域 + OpenAPI 导出 | ✅ |
 | **SP1 契约链路** | TypeBox → OpenAPI → Dart `ApiClient`；i18n 键骨架（13 语言） | ✅ |
 | **SP2 Sidecar 抽取** | `ai-infer` / `media` / `indexer` 独立进程 + 任务队列接管 | ✅ |
-| **SP3 域模块迁移** | 34 个旧 api 模块逐域并入 `src/modules/` | ✅（15 个域） |
+| **SP3 域模块迁移** | 34 个旧 api 模块逐域并入 `src/modules/` | ✅（16 个域） |
 | **SP4 更新器与发布** | 版本目录式更新器、打包、签名校验、防降级 | ✅（防降级默认开启） |
 
 ### 客户端（CL0–CL4）
@@ -36,18 +36,17 @@
 | **CL3 页面实现** | 14 个应用的页面 | ✅ |
 | **CL4 多端适配** | TV / 鸿蒙 / Apple TV 适配与验收 | 🔶 TV 已发布；鸿蒙骨架就位；Apple TV 待方案 |
 
-## v1.8.0 已落地
+## v1.9.0 已落地
 
 | 方向 | 内容 |
 | --- | --- |
-| 播报去重 | 事件指纹五路判据（链接 / 归一化标题 / 中文 2-gram / 英文实词 / 拉丁专名），翻译后、改写前统一判重；跨天与组内组间都生效；联网补缺挪到去重之后并按真实缺口补 |
-| 去重修复 | `created_at` 存秒却按毫秒算时间窗，跨天去重此前一直命中 0 行，本版改为秒 |
-| 联网搜索 | 下线阿里百炼按次计费插件，改走 DeepSeek 服务端内置工具（只算 token）；老 `bailian` 配置按自定义处理 |
-| 客户端日志 | `client.log` 同步落盘（1 MiB 环形）+ 独立 isolate 看门狗写 `hang.log`（超 5 s 记 UI 卡死与最后一条日志） |
-| 单实例 | 互斥量被占时 `WM_NULL` 探活 3 次 × 1.2 s，卡死的旧实例直接结束再启动 |
-| 相册独立端 | 安卓包随本版发版；鸿蒙包本版未构建，1.7.0 的包仍可用 |
+| 进度条缩略图 | 默认自动硬解 + 只抽关键帧 + `noaccurate_seek` 逐帧抽样；4K 100 帧冷盘 50s → 13s；长片抽帧按时长分档，单帧 320 宽 |
+| 缩略图任务 | 串行执行，进度按「已生成 / 已跳过 ÷ 该库总数」；修掉 payload 互相覆盖、空 payload 卡死、互斥没透传 |
+| 播放器 | 拖进度条期间不再自动收起操作栏；分片 404 不再当致命错误；手机端预览框比例修正 |
+| 同步 | 删除远端 500 条分批 + 失败重试一次，服务端 `deleteRemote` bodyLimit 64 MB；向导拆四步，过滤独立成第三步，支持基础 / 高级双模式与实时预览 |
+| TTS / 更新 | GPU 合成失败自动回退 CPU 并固定本进程后续走 CPU；本地投包目录过期时回落到清单源 |
 
-上一版 v1.7.0 的动态照片完整支持、相册后台扫描、视频时长重探、手机备份累计口径等能力均保留。
+上一版 v1.8.0 的播报同事件去重、DeepSeek 内置联网搜索、客户端本地日志与卡死看门狗、单实例自愈等能力均保留。
 
 ## 近期重点
 

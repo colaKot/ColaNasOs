@@ -1,6 +1,6 @@
 # Wiki 源文件
 
-这里是 **GitHub Wiki 的源文件**。Wiki 仓库（`colaKot/ColaNasOs.wiki.git`）是独立仓库，
+这里是 **GitHub / GitCode Wiki 的源文件**。Wiki 仓库（`colaKot/ColaNasOs.wiki.git` / `cocacola23/ColaNasOs.wiki.git`）是独立仓库，
 没有 PR 评审，所以内容留在主仓库里版本化，改完再推。
 
 ## 页面清单
@@ -42,7 +42,7 @@ node tool/sync-wiki.js --dry-run    # 只看会推什么
 
 - **以代码为准**：文档里写的目录、模块名、命令、端口都要跟仓库实际一致；
   设计蓝图（`docs/01-架构总览.md`）里有些是早期规划，别照抄。
-- **版本号写具体值**（公开版如 `1.8.0`、主干如 `1.8.0`），不要写「最新版」。
+- **版本号写具体值**（如 `1.9.0`），不要写「最新版」。
 - **中文正文 + 英文文件名**：文件名即 wiki 页面名（URL 用英文更稳），正文全中文。
 - 跨页链接用相对链接：`[快速开始](Getting-Started)`。
 - 改动大版本号时，首页、下载相关页面的版本号要一起改。

@@ -80,7 +80,7 @@ ColaNasOs/
 │  ├─ updater.ts  watchdog.ts  watchdog-supervisor.ts
 │  ├─ https-proxy.ts  proxy-fetch.ts  secret-box.ts  tls.ts
 │  └─ llm/  tts/  cache-stats.ts  catalog-store.ts  transfer-store.ts …
-├─ src/modules/            # 15 个服务端域模块（目录即模块）
+├─ src/modules/            # 16 个服务端域模块（目录即模块）
 │  └─ <domain>/{routes,services,repo,migrations,i18n,index.ts}
 ├─ sidecars/               # ai-infer / media / indexer / photo-ai / mcp / gpu
 ├─ contracts/              # TypeBox → OpenAPI → 生成产物；locales/errors/apps/i18n 单一真源
