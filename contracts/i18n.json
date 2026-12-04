@@ -2732,6 +2732,9 @@
     "player.inactiveToneMap": {},
     "player.inactiveTranscode": {},
     "player.info": {},
+    "player.lanDirect": {
+      "speed": {}
+    },
     "player.lock": {},
     "player.loop": {},
     "player.loopAll": {},

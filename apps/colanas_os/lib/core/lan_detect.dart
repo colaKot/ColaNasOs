@@ -185,6 +185,40 @@ class LanDetect {
     return received / 1024 / 1024 / (watch.elapsedMilliseconds / 1000);
   }
 
+  /// 用**正在播放的那个直链**量一次实际速度（Range 请求，读够就断）。
+  ///
+  /// 比 `/system/speed` 更可信：走的是真实的取流路径（鉴权、转发、SMB 回源都在里面），
+  /// 也不要求服务端是新版本。判完把结果写进缓存，后续播放不用再量。
+  static Future<double> measureUrl(String url, {int bytes = 4 * 1024 * 1024}) async {
+    if (kIsWeb || !_isMobile || url.isEmpty) return 0;
+    final client = http.Client();
+    final watch = Stopwatch()..start();
+    var received = 0;
+    try {
+      final req = http.Request('GET', Uri.parse(url));
+      req.headers['range'] = 'bytes=0-${bytes - 1}';
+      final res = await client.send(req).timeout(const Duration(seconds: 5));
+      if (res.statusCode != 200 && res.statusCode != 206) return 0;
+      await for (final chunk in res.stream) {
+        received += chunk.length;
+        if (received >= bytes || watch.elapsed >= _speedBudget) break;
+      }
+    } catch (_) {
+      // 断流按已收到的算
+    } finally {
+      watch.stop();
+      client.close();
+    }
+    if (received < 512 * 1024 || watch.elapsedMilliseconds <= 0) return 0;
+    final mbps = received / 1024 / 1024 / (watch.elapsedMilliseconds / 1000);
+    // 量到了就覆盖缓存：这条链路比之前的判断更权威
+    _wifi = true;
+    _mbps = mbps;
+    _known = true;
+    _at = DateTime.now();
+    return mbps;
+  }
+
   /// 服务端自己的局域网地址（老服务端没有这个接口时静默返回空）
   static Future<List<String>> _serverLanIps() async {
     try {

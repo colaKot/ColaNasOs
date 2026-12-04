@@ -713,6 +713,9 @@ class _PlayerPageState extends State<PlayerPage>
   bool get _lanDirectPlay =>
       widget.initialPreset == null && LanDetect.fastLink;
 
+  /// 「已切到局域网直推」的提示只弹一次，别每次开片都糊一条
+  static bool _lanDirectNoticed = false;
+
   List<String> get _reasons =>
       ((widget.compat?['reasons'] as List?) ?? const [])
           .map((e) => '$e')
@@ -980,8 +983,39 @@ class _PlayerPageState extends State<PlayerPage>
     // dependOnInheritedWidgetOfExactType 要求 initState 已经走完，否则
     // _prepareCompatible 的第一行就会抛「called before initState() completed」，
     // 连带转码会话与 open() 全都不执行（黑屏）。统一推到首帧之后再启动。
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      // 进影视菜单时就探过一次；这里兜「没探到」的两种情形：直接深链进片、
+      // 或者从点菜单到点播放还没探完。不补这一次，就会永远按设置转码。
+      if (widget.initialPreset == null && !LanDetect.known) {
+        await LanDetect.probe().timeout(
+          const Duration(seconds: 3),
+          onTimeout: () => false,
+        );
+        if (!mounted) return;
+      }
+      // 还没到 10MB/s（老服务端没有测速接口、或网段判不出来）：拿**这一部片的直链**
+      // 自己量一次。这条路径不需要服务端支持，量的就是真实取流速度。
+      // 只有在「明确判定为蜂窝」时才跳过，免得拿流量去试。
+      final onCellular = LanDetect.known && !LanDetect.onWifi;
+      if (widget.initialPreset == null && !LanDetect.fastLink && !onCellular) {
+        await LanDetect.measureUrl(_url);
+        if (!mounted) return;
+      }
+      if (_lanDirectPlay) {
+        // 直推要让人看得见：否则「到底生效没生效」只能靠猜画面清晰度
+        _codec = 'original';
+        _preset = 'original';
+        if (!_lanDirectNoticed) {
+          _lanDirectNoticed = true;
+          _showNotice(
+            tr('player.lanDirect', {
+              'speed': LanDetect.mbps.toStringAsFixed(1),
+            }),
+            log: '局域网直推 ${LanDetect.mbps.toStringAsFixed(1)}MB/s',
+          );
+        }
+      }
       // 请求转码的原因：源格式不适合直连，或所选策略是 H.265 / AV1。
       // 原码策略保持直连优先；编码策略不能因为用户尚未保存过偏好就被忽略。
       //
