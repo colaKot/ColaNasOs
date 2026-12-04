@@ -110,6 +110,17 @@ class SyncTaskCard extends StatelessWidget {
                     ? scheme.error
                     : context.nasTextSecondary,
               ),
+              // 下载侧规则和上传侧不一样时才提示：一样的话没必要多一行
+              if (task.excludeRemote.isNotEmpty &&
+                  task.excludeRemote.join('\n') != task.exclude.join('\n'))
+                _ruleChip(
+                  context,
+                  tr('sync.summary.remoteRules', {
+                    'count':
+                        '${task.excludeRemote.where((r) => !isRuleComment(r)).length}',
+                  }),
+                  scheme.tertiary,
+                ),
             ],
           ),
           if (rules.isNotEmpty) ...[

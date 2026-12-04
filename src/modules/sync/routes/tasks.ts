@@ -14,7 +14,7 @@ import { filesRoot, resolveInRoot, resolveRemoteDir } from '../../files/fs-root'
 import { buildPlan, inScope, type SyncEntry, type SyncMode } from '../plan';
 import { Err } from '../../../../kernel/errors';
 import type { FastifyRequest } from 'fastify';
-import { TAG, ErrorResponse, OkResponse, TaskUpsertBody, TaskItem, TaskListResponse, TaskIdBody, PlanBody, PlanResponse, ReportBody, ReportResponse, DeleteRemoteBody, MkdirBody, ProbeBody, ProbeResponse, StatusBody, ClaimLegacyBody, ClaimLegacyResponse, SummaryResponse, scanRemote, toTask, parseFilter, parseTaskConfig, DEFAULT_FILTER, SyncTaskRow } from '../util';
+import { TAG, ErrorResponse, OkResponse, TaskUpsertBody, TaskItem, TaskListResponse, TaskIdBody, PlanBody, PlanResponse, ReportBody, ReportResponse, DeleteRemoteBody, MkdirBody, ProbeBody, ProbeResponse, StatusBody, ClaimLegacyBody, ClaimLegacyResponse, SummaryResponse, PreviewBody, PreviewResponse, scanRemote, scanRemotePreview, toTask, parseFilter, parseTaskConfig, remoteRules, DEFAULT_FILTER, SyncTaskRow } from '../util';
 import type { FastifyInstance } from 'fastify';
 import type { KernelApi } from '../../../../kernel/types';
 import type { SyncHelpers } from '../helpers';
@@ -68,6 +68,8 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
           remoteDir?: string;
           include?: string[];
           exclude?: string[];
+          includeRemote?: string[];
+          excludeRemote?: string[];
           filterConfig?: Record<string, unknown>;
           syncConfig?: Record<string, unknown>;
         };
@@ -91,8 +93,9 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
             : 'bidirectional';
         const include = JSON.stringify(body.include ?? []);
         const exclude = JSON.stringify(body.exclude ?? []);
+        const includeRemote = JSON.stringify(body.includeRemote ?? []);
+        const excludeRemote = JSON.stringify(body.excludeRemote ?? []);
         const ts = h.now();
-
         // 路径级 ACL：只读账号不能对受限目录建上传任务
         if (!pathAllowed(req, body.remoteDir, needOfMode(mode))) {
           return reply
@@ -110,11 +113,21 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
             body.filterConfig === undefined ? existing.filter_json : JSON.stringify(body.filterConfig);
           const syncJson =
             body.syncConfig === undefined ? existing.sync_json : JSON.stringify(body.syncConfig);
+          // 远端规则同理：老客户端不传就保留原值，不会被一次编辑清空
+          const includeRemoteJson =
+            body.includeRemote === undefined
+              ? existing.include_remote_json
+              : JSON.stringify(body.includeRemote);
+          const excludeRemoteJson =
+            body.excludeRemote === undefined
+              ? existing.exclude_remote_json
+              : JSON.stringify(body.excludeRemote);
           await sql`
             update sync_tasks
                set name = ${taskName}, device_id = ${body.deviceId}, device_name = ${body.deviceName ?? ''},
                    mode = ${mode}, local_dir = ${body.localDir}, remote_dir = ${body.remoteDir},
                    include_json = ${include}, exclude_json = ${exclude},
+                   include_remote_json = ${includeRemoteJson}, exclude_remote_json = ${excludeRemoteJson},
                    filter_json = ${filterJson}, sync_json = ${syncJson}, updated_at = ${ts}
              where id = ${body.id} and uid = ${h.uidOf(req)}
           `.execute(k.db);
@@ -127,9 +140,11 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
         await sql`
           insert into sync_tasks
             (id, uid, client_id, name, device_id, device_name, mode, status, local_dir, remote_dir,
-             include_json, exclude_json, filter_json, sync_json, created_at, updated_at, last_run_at, last_error)
+             include_json, exclude_json, include_remote_json, exclude_remote_json,
+             filter_json, sync_json, created_at, updated_at, last_run_at, last_error)
           values (${id}, ${h.uidOf(req)}, ${h.clientIdOf(req)}, ${taskName}, ${body.deviceId}, ${body.deviceName ?? ''}, ${mode}, 'idle',
-                  ${body.localDir}, ${body.remoteDir}, ${include}, ${exclude}, ${filterJson}, ${syncJson},
+                  ${body.localDir}, ${body.remoteDir}, ${include}, ${exclude},
+                  ${includeRemote}, ${excludeRemote}, ${filterJson}, ${syncJson},
                   ${ts}, ${ts}, null, null)
         `.execute(k.db);
         // 远端目录不存在时顺手创建（客户端首次同步不该因为「目录没建」失败）
@@ -206,9 +221,9 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
         const task = body.taskId ? await h.loadTask(req, body.taskId) : null;
         if (!task) return reply.code(404).send({ error: Err.notFound, message: 'task not found' });
 
-        const include = JSON.parse(task.include_json || '[]') as string[];
-        const exclude = JSON.parse(task.exclude_json || '[]') as string[];
         const filter = parseFilter(task.filter_json);
+        // 远端（下载侧）规则与上传侧分开：UI 里两棵目录树各管一边
+        const remoteScope = remoteRules(task);
         if (!pathAllowed(req, task.remote_dir, needOfMode(task.mode))) {
           return reply
             .code(403)
@@ -217,7 +232,13 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
 
         let remote: SyncEntry[];
         try {
-          remote = await scanRemote(filesRoot(), task.remote_dir, include, exclude, filter);
+          remote = await scanRemote(
+            filesRoot(),
+            task.remote_dir,
+            remoteScope.include,
+            remoteScope.exclude,
+            filter,
+          );
         } catch {
           return reply.code(400).send({ error: Err.badRequest, message: 'remoteDir escapes root' });
         }
@@ -235,9 +256,27 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
           }));
 
         const cfg = parseTaskConfig(task.sync_json);
+        // 双端规则交叉校验：被另一端排除的路径不去动它（避免「本地排除 dist、
+        // 远端没排除」时把 dist 又当成新文件传上去）
+        const withCache = (fn: (p: string) => boolean) => {
+          const cache = new Map<string, boolean>();
+          return (p: string): boolean => {
+            const hit = cache.get(p);
+            if (hit !== undefined) return hit;
+            const ok = fn(p);
+            cache.set(p, ok);
+            return ok;
+          };
+        };
+        const localInclude = JSON.parse(task.include_json || '[]') as string[];
+        const localExclude = JSON.parse(task.exclude_json || '[]') as string[];
         const plan = buildPlan(body.local ?? [], baseline, remote, task.mode as SyncMode, {
           conflictStrategy: cfg.conflictStrategy,
           deleteExtra: cfg.deleteExtra,
+          inLocalScope: withCache((p) => inScope(p, localInclude, localExclude)),
+          inRemoteScope: withCache((p) =>
+            inScope(p, remoteScope.include, remoteScope.exclude),
+          ),
         });
 
         await sql`
@@ -253,6 +292,49 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
           stats: plan.stats,
           actions: plan.actions,
         };
+      },
+    );
+
+    app.post(
+      '/api/v1/sync/preview',
+      secured('sync:read', {
+        schema: {
+          operationId: 'syncPreview',
+          tags: TAG,
+          summary: '过滤预览：按给定规则统计远端目录会排除多少文件（只读）',
+          body: PreviewBody,
+          response: { 200: PreviewResponse, 400: ErrorResponse, 403: ErrorResponse },
+        },
+      }),
+      async (req: FastifyRequest, reply) => {
+        const body = (req.body || {}) as {
+          remoteDir?: string;
+          include?: string[];
+          exclude?: string[];
+          filterConfig?: Record<string, unknown>;
+        };
+        if (!body.remoteDir) {
+          return reply.code(400).send({ error: Err.badRequest, message: 'remoteDir required' });
+        }
+        if (!pathAllowed(req, body.remoteDir, 'read')) {
+          return reply
+            .code(403)
+            .send({ error: Err.forbidden, message: 'remoteDir requires read permission' });
+        }
+        try {
+          const stats = await scanRemotePreview(
+            filesRoot(),
+            body.remoteDir,
+            body.include ?? [],
+            body.exclude ?? [],
+            parseFilter(JSON.stringify(body.filterConfig ?? {})),
+          );
+          return stats;
+        } catch {
+          return reply
+            .code(400)
+            .send({ error: Err.badRequest, message: 'remoteDir escapes root' });
+        }
       },
     );
 
@@ -279,9 +361,8 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
         const task = body.taskId ? await h.loadTask(req, body.taskId) : null;
         if (!task) return reply.code(404).send({ error: Err.notFound, message: 'task not found' });
 
-        const include = JSON.parse(task.include_json || '[]') as string[];
-        const exclude = JSON.parse(task.exclude_json || '[]') as string[];
         const filter = parseFilter(task.filter_json);
+        const remoteScope = remoteRules(task);
         if (!pathAllowed(req, task.remote_dir, needOfMode(task.mode))) {
           return reply
             .code(403)
@@ -290,7 +371,13 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
 
         let remote: SyncEntry[];
         try {
-          remote = await scanRemote(filesRoot(), task.remote_dir, include, exclude, filter);
+          remote = await scanRemote(
+            filesRoot(),
+            task.remote_dir,
+            remoteScope.include,
+            remoteScope.exclude,
+            filter,
+          );
         } catch {
           return reply.code(400).send({ error: Err.badRequest, message: 'remoteDir escapes root' });
         }

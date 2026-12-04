@@ -2607,6 +2607,12 @@ class ApiClient {
     return _asMap(_decode(res));
   }
 
+  /// 过滤预览：按给定规则统计远端目录会排除多少文件（只读）
+  Future<Map<String, dynamic>> syncPreview({required Map<String, dynamic> body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/sync/preview'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
+    return _asMap(_decode(res));
+  }
+
   /// 上报执行结果：刷新远端基线并落一次运行记录
   Future<Map<String, dynamic>> syncReport({required Map<String, dynamic> body}) async {
     final res = await transport.send('POST', _uri('/api/v1/sync/report'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));

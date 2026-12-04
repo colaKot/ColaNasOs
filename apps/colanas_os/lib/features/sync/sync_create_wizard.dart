@@ -41,6 +41,8 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
   late SyncTaskConfig _config;
   late List<String> _includeRules;
   late List<String> _excludeRules;
+  late List<String> _includeRemoteRules;
+  late List<String> _excludeRemoteRules;
   bool _saving = false;
   String? _error;
 
@@ -70,6 +72,16 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     _excludeRules = (e == null && incomingExclude.isEmpty)
         ? defaultSyncExcludeRules()
         : List<String>.of(incomingExclude);
+    // 下载侧没有单独配过时先跟上传侧一致：用户看到的两棵树是对等的，
+    // 想差异化再单独改右边那棵。
+    _includeRemoteRules = List<String>.of(
+      (e?.includeRemote.isNotEmpty ?? false) ? e!.includeRemote : _includeRules,
+    );
+    _excludeRemoteRules = List<String>.of(
+      (e?.excludeRemote.isNotEmpty ?? false)
+          ? e!.excludeRemote
+          : _excludeRules,
+    );
   }
 
   @override
@@ -155,8 +167,10 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     final name = _name.text.trim();
     final local = _localDir.text.trim();
     final remote = _remotePath(_remoteDir.text);
-    final badRule =
-        validateSyncRules(_includeRules) ?? validateSyncRules(_excludeRules);
+    final badRule = validateSyncRules(_includeRules) ??
+        validateSyncRules(_excludeRules) ??
+        validateSyncRules(_includeRemoteRules) ??
+        validateSyncRules(_excludeRemoteRules);
     if (badRule != null) {
       setState(() {
         _step = 2;
@@ -226,6 +240,8 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
           'remoteDir': remote,
           'include': _includeRules,
           'exclude': _excludeRules,
+          'includeRemote': _includeRemoteRules,
+          'excludeRemote': _excludeRemoteRules,
           'filterConfig': _filter.toJson(),
           'syncConfig': _config.toJson(),
         },
@@ -251,8 +267,8 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     final title = widget.editing == null
         ? tr('sync.createTask')
         : tr('sync.editTask');
-    // 过滤这一步要放目录树 + 双栏规则，比其它步骤宽得多
-    final width = _step == 2 ? 980.0 : 660.0;
+    // 过滤这一步要放两棵目录树 + 双栏规则，比其它步骤宽得多
+    final width = _step == 2 ? 1040.0 : 660.0;
     return AlertDialog(
       title: Text(title),
       content: SizedBox(
@@ -303,7 +319,9 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
               }
               if (_step == 2) {
                 final bad = validateSyncRules(_includeRules) ??
-                    validateSyncRules(_excludeRules);
+                    validateSyncRules(_excludeRules) ??
+                    validateSyncRules(_includeRemoteRules) ??
+                    validateSyncRules(_excludeRemoteRules);
                 if (bad != null) {
                   setState(() => _error = tr(bad));
                   return;
@@ -660,14 +678,15 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 目录树要用本地目录，这一步就能直接选，不用退回上一步
+        // 两棵目录树各自要一个路径：这一步就能把本地和远端都选好，
+        // 不用来回翻步骤（远端目录树全靠它逐层拉目录）
         Row(
           children: [
             Expanded(
               child: TextField(
                 controller: _localDir,
                 decoration: InputDecoration(
-                  labelText: tr('sync.localDir'),
+                  labelText: tr('sync.filter.tree.local'),
                   hintText: tr('sync.wizard.localHint'),
                   isDense: true,
                 ),
@@ -680,11 +699,29 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
               onPressed: _pickLocal,
               icon: const Icon(Icons.folder_open_outlined),
             ),
+            const SizedBox(width: NasTokens.spaceSm),
+            Expanded(
+              child: TextField(
+                controller: _remoteDir,
+                decoration: InputDecoration(
+                  labelText: tr('sync.filter.tree.remote'),
+                  hintText: tr('sync.wizard.remoteHint'),
+                  isDense: true,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const SizedBox(width: NasTokens.spaceXs),
+            IconButton(
+              tooltip: tr('sync.picker.title'),
+              onPressed: _pickRemote,
+              icon: const Icon(Icons.drive_folder_upload_outlined),
+            ),
           ],
         ),
         const SizedBox(height: NasTokens.spaceSm),
         Container(
-          height: 500,
+          height: 540,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             border: Border.all(color: scheme.outlineVariant),
@@ -692,12 +729,17 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
           ),
           child: SyncFilterEditor(
             localDir: _localDir.text.trim(),
+            remoteDir: _remoteDir.text.trim(),
             include: _includeRules,
             exclude: _excludeRules,
+            includeRemote: _includeRemoteRules,
+            excludeRemote: _excludeRemoteRules,
             filter: _filter,
             onChanged: (draft) => setState(() {
               _includeRules = draft.include;
               _excludeRules = draft.exclude;
+              _includeRemoteRules = draft.includeRemote;
+              _excludeRemoteRules = draft.excludeRemote;
               _filter = draft.filter;
             }),
           ),

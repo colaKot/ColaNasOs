@@ -237,6 +237,9 @@ export const TaskUpsertBody = Type.Object({
   remoteDir: Type.String({ minLength: 1, maxLength: 1024 }),
   include: Type.Optional(Type.Array(Type.String({ maxLength: 256 }), { maxItems: 100 })),
   exclude: Type.Optional(Type.Array(Type.String({ maxLength: 256 }), { maxItems: 100 })),
+  /** 下载侧（远端扫描）规则；留空表示沿用上面那份 */
+  includeRemote: Type.Optional(Type.Array(Type.String({ maxLength: 256 }), { maxItems: 100 })),
+  excludeRemote: Type.Optional(Type.Array(Type.String({ maxLength: 256 }), { maxItems: 100 })),
   filterConfig: Type.Optional(SyncFilterConfigSchema),
   syncConfig: Type.Optional(SyncTaskConfigSchema),
 });
@@ -251,12 +254,28 @@ export const TaskItem = Type.Object({
   remoteDir: Type.String(),
   include: Type.Array(Type.String()),
   exclude: Type.Array(Type.String()),
+  includeRemote: Type.Array(Type.String()),
+  excludeRemote: Type.Array(Type.String()),
   filterConfig: SyncFilterConfigSchema,
   syncConfig: SyncTaskConfigSchema,
   createdAt: Type.Integer(),
   updatedAt: Type.Integer(),
   lastRunAt: Type.Union([Type.Integer(), Type.Null()]),
   lastError: Type.Union([Type.String(), Type.Null()]),
+});
+/** 过滤预览：远端目录按给定规则会排除多少文件（同步前先看一眼，不落库） */
+export const PreviewBody = Type.Object({
+  remoteDir: Type.String({ minLength: 1, maxLength: 1024 }),
+  include: Type.Optional(Type.Array(Type.String({ maxLength: 256 }), { maxItems: 100 })),
+  exclude: Type.Optional(Type.Array(Type.String({ maxLength: 256 }), { maxItems: 100 })),
+  filterConfig: Type.Optional(SyncFilterConfigSchema),
+});
+export const PreviewResponse = Type.Object({
+  files: Type.Integer(),
+  bytes: Type.Integer(),
+  totalFiles: Type.Integer(),
+  totalBytes: Type.Integer(),
+  truncated: Type.Boolean(),
 });
 export const TaskListResponse = Type.Object({ items: Type.Array(TaskItem) });
 export const TaskIdBody = Type.Object({ id: Type.String({ minLength: 1 }) });
@@ -430,6 +449,8 @@ export function toTask(r: SyncTaskRow) {
     remoteDir: r.remote_dir,
     include: JSON.parse(r.include_json || '[]') as string[],
     exclude: JSON.parse(r.exclude_json || '[]') as string[],
+    includeRemote: JSON.parse(r.include_remote_json || '[]') as string[],
+    excludeRemote: JSON.parse(r.exclude_remote_json || '[]') as string[],
     filterConfig: parseFilter(r.filter_json),
     syncConfig: parseTaskConfig(r.sync_json),
     createdAt: Number(r.created_at),
@@ -452,12 +473,101 @@ export interface SyncTaskRow {
   remote_dir: string;
   include_json: string;
   exclude_json: string;
+  /** 下载侧规则；空数组 = 沿用 `include_json` / `exclude_json` */
+  include_remote_json: string;
+  exclude_remote_json: string;
   filter_json: string;
   sync_json: string;
   created_at: number;
   updated_at: number;
   last_run_at: number | null;
   last_error: string | null;
+}
+/**
+ * 远端扫描用的规则：任务里写了远端规则就用远端那份，否则沿用本地那份。
+ *
+ * 留空回落而不是「留空 = 全同步」，是为了老任务升级后行为不变 ——
+ * 它们从来没存过远端规则，回落等于原来的行为。
+ */
+export function remoteRules(task: {
+  include_json: string;
+  exclude_json: string;
+  include_remote_json?: string;
+  exclude_remote_json?: string;
+}): { include: string[]; exclude: string[] } {
+  const pick = (raw?: string): string[] => {
+    try {
+      const v = JSON.parse(raw || '[]');
+      return Array.isArray(v) ? (v as string[]) : [];
+    } catch {
+      return [];
+    }
+  };
+  const include = pick(task.include_remote_json);
+  const exclude = pick(task.exclude_remote_json);
+  if (include.length === 0 && exclude.length === 0) {
+    return { include: pick(task.include_json), exclude: pick(task.exclude_json) };
+  }
+  return { include, exclude };
+}
+/** 远端文件数统计上限：SMB 上百万文件会扫到天荒地老，到顶就截断并标记 */
+const PREVIEW_WALK_LIMIT = 200000;
+/**
+ * 单次遍历统计「远端目录里有多少文件会被排除」。
+ *
+ * 不传规则再扫一遍拿总数（那样要读两次盘）：一次遍历里同时累加总数与排除数。
+ */
+export async function scanRemotePreview(
+  root: string,
+  relDir: string,
+  include: string[],
+  exclude: string[],
+  filter: SyncFilterConfig = DEFAULT_FILTER,
+): Promise<{ files: number; bytes: number; totalFiles: number; totalBytes: number; truncated: boolean }> {
+  const abs = isAbsoluteInput(relDir) ? path.resolve(absoluteInput(relDir)) : resolveInRoot(root, relDir);
+  const rootStat = await fs.promises.stat(abs);
+  if (!rootStat.isDirectory()) throw new Error('not a directory');
+  let files = 0;
+  let bytes = 0;
+  let totalFiles = 0;
+  let totalBytes = 0;
+  let truncated = false;
+  const stack: string[] = [''];
+  while (stack.length > 0) {
+    const rel = stack.pop()!;
+    let entries: fs.Dirent[];
+    try {
+      entries = await fs.promises.readdir(path.join(abs, rel), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      const childRel = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        stack.push(childRel);
+        continue;
+      }
+      if (!e.isFile()) continue;
+      let size = 0;
+      try {
+        size = (await fs.promises.stat(path.join(abs, childRel))).size;
+      } catch {
+        continue;
+      }
+      totalFiles += 1;
+      totalBytes += size;
+      if (!inScope(childRel, include, exclude) || filterExcluded(childRel, size, filter)) {
+        files += 1;
+        bytes += size;
+      }
+      if (totalFiles >= PREVIEW_WALK_LIMIT) {
+        truncated = true;
+        stack.length = 0;
+        break;
+      }
+    }
+  }
+  return { files, bytes, totalFiles, totalBytes, truncated };
 }
 export interface JobRow {
   id: string;

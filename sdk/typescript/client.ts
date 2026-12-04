@@ -1747,6 +1747,11 @@ export class ColanasClient {
     return this.request('POST', '/api/v1/sync/plan', params, 'body');
   }
 
+  /** 过滤预览：按给定规则统计远端目录会排除多少文件（只读） */
+  async syncPreview(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/sync/preview', params, 'body');
+  }
+
   /** 探测远端目录（存在 / 可写 / 是否越界） */
   async syncProbe(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/sync/probe', params, 'body');

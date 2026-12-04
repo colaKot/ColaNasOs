@@ -62,6 +62,8 @@ class SyncTask {
     required this.remoteDir,
     required this.include,
     required this.exclude,
+    this.includeRemote = const <String>[],
+    this.excludeRemote = const <String>[],
     this.filterConfig = const SyncFilterConfig(),
     this.syncConfig = const SyncTaskConfig(),
     required this.createdAt,
@@ -81,14 +83,26 @@ class SyncTask {
   final String status;
   final String localDir;
   final String remoteDir;
+
+  /// 上传侧（扫本地）规则
   final List<String> include;
   final List<String> exclude;
+
+  /// 下载侧（扫远端）规则；空表示沿用上传侧那份
+  final List<String> includeRemote;
+  final List<String> excludeRemote;
   final SyncFilterConfig filterConfig;
   final SyncTaskConfig syncConfig;
   final int createdAt;
   final int updatedAt;
   final int? lastRunAt;
   final String? lastError;
+
+  /// 远端扫描实际生效的规则：任务里写了远端规则就用远端那份
+  List<String> get effectiveRemoteExclude =>
+      excludeRemote.isEmpty && includeRemote.isEmpty ? exclude : excludeRemote;
+  List<String> get effectiveRemoteInclude =>
+      excludeRemote.isEmpty && includeRemote.isEmpty ? include : includeRemote;
 
   factory SyncTask.fromJson(Map<String, dynamic> json) => SyncTask(
         id: '${json['id']}',
@@ -103,6 +117,12 @@ class SyncTask {
             .map((e) => '$e')
             .toList(),
         exclude: ((json['exclude'] as List?) ?? const [])
+            .map((e) => '$e')
+            .toList(),
+        includeRemote: ((json['includeRemote'] as List?) ?? const [])
+            .map((e) => '$e')
+            .toList(),
+        excludeRemote: ((json['excludeRemote'] as List?) ?? const [])
             .map((e) => '$e')
             .toList(),
         filterConfig: SyncFilterConfig.fromJson(
@@ -127,6 +147,8 @@ class SyncTask {
         'remoteDir': remoteDir,
         'include': include,
         'exclude': exclude,
+        'includeRemote': includeRemote,
+        'excludeRemote': excludeRemote,
         'filterConfig': filterConfig.toJson(),
         'syncConfig': syncConfig.toJson(),
       };

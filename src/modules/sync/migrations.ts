@@ -128,4 +128,23 @@ export const SYNC_MIGRATIONS: Migration[] = [
         `.execute(db);
       },
     },
+    {
+      id: '196_sync_end_rules',
+      async up(db) {
+        // 上下行分开过滤：`include_json` / `exclude_json` 是上传（本地扫描）用的规则，
+        // 这两列是下载（远端扫描）用的。老任务留空 = 沿用本地那份，行为不变。
+        const cols = await sql<{ name: string }>`pragma table_info(sync_tasks)`.execute(db);
+        const has = (name: string) => cols.rows.some((c) => c.name === name);
+        if (!has('include_remote_json')) {
+          await sql`
+            alter table sync_tasks add column include_remote_json text not null default '[]'
+          `.execute(db);
+        }
+        if (!has('exclude_remote_json')) {
+          await sql`
+            alter table sync_tasks add column exclude_remote_json text not null default '[]'
+          `.execute(db);
+        }
+      },
+    },
 ];

@@ -23,6 +23,16 @@ export interface SyncOptions {
   conflictStrategy?: ConflictStrategy;
   /** 删除传播：仅在双向模式下生效；关闭时一端删除不会删另一端 */
   deleteExtra?: boolean;
+  /**
+   * 本端（本地扫描 / 上传侧）规则是否放行某个相对路径。
+   *
+   * 上传与下载可以各配一份规则：如果某条路径在另一端被排除，
+   * 这边也不该去动它 —— 否则「远端排除 dist」会被本地那份当成
+   * 新文件再传上去，等于排除没生效。
+   */
+  inLocalScope?: (relPath: string) => boolean;
+  /** 远端（NAS 扫描 / 下载侧）规则是否放行 */
+  inRemoteScope?: (relPath: string) => boolean;
 }
 
 export interface SyncEntry {
@@ -137,6 +147,20 @@ export function buildPlan(
   };
 
   const push = (a: SyncAction) => {
+    // 双端规则各管一边：要写远端（上传 / 删远端）的路径得远端放行，
+    // 要写本地（下载 / 删本地）的路径得本地放行；被另一端排除的路径谁都不动。
+    const needRemote = a.kind === 'upload' || a.kind === 'deleteRemote';
+    const needLocal = a.kind === 'download' || a.kind === 'deleteLocal';
+    if (needRemote && options.inRemoteScope && !options.inRemoteScope(a.path)) {
+      actions.push({ kind: 'skip', path: a.path, reason: 'outOfRemoteScope' });
+      stats.skip += 1;
+      return;
+    }
+    if (needLocal && options.inLocalScope && !options.inLocalScope(a.path)) {
+      actions.push({ kind: 'skip', path: a.path, reason: 'outOfLocalScope' });
+      stats.skip += 1;
+      return;
+    }
     actions.push(a);
     stats[a.kind] += 1;
     if (a.kind === 'upload') stats.bytes += a.size ?? 0;

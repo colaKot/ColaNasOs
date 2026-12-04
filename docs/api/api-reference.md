@@ -1,7 +1,7 @@
 # API 参考
 
 > 由 `tool/gen-api-doc.js` 从 `contracts/openapi.json` 生成，**请勿手改**；改契约后执行 `npm run api:doc`。
-> 当前：**458 个路径 / 489 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
+> 当前：**459 个路径 / 490 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
 
 ## 域索引
 
@@ -19,7 +19,7 @@
 - **player**（`player`）· 2 个操作 · [跳转](#player)
 - **pt**（`pt`）· 26 个操作 · [跳转](#pt)
 - **RSS 订阅**（`rss`）· 15 个操作 · [跳转](#rss)
-- **同步**（`sync`）· 17 个操作 · [跳转](#sync)
+- **同步**（`sync`）· 18 个操作 · [跳转](#sync)
 - **系统监控**（`system`）· 29 个操作 · [跳转](#system)
 - **tasks**（`tasks`）· 5 个操作 · [跳转](#tasks)
 - **transfer**（`transfer`）· 8 个操作 · [跳转](#transfer)
@@ -2500,6 +2500,13 @@ RSS 自动下载规则（按账号隔离） · `rssRuleList`
 - 请求体：`taskId` string · **必填**<br>`local` array<object> · **必填**<br>`baseline` array<object> · 可选
 - 响应：200 object · 错误 400 / 404
 
+#### `POST /api/v1/sync/preview`
+
+过滤预览：按给定规则统计远端目录会排除多少文件（只读） · `syncPreview`
+
+- 请求体：`remoteDir` string · **必填**<br>`include` array<string> · 可选<br>`exclude` array<string> · 可选<br>`filterConfig` object · 可选
+- 响应：200 object · 错误 400 / 403
+
 #### `POST /api/v1/sync/probe`
 
 探测远端目录（存在 / 可写 / 是否越界） · `syncProbe`
@@ -2558,7 +2565,7 @@ RSS 自动下载规则（按账号隔离） · `rssRuleList`
 
 创建 / 更新同步任务（目录都在 files 根内） · `syncTaskUpsert`
 
-- 请求体：`id` string · 可选<br>`name` string · 可选<br>`deviceId` string · **必填**<br>`deviceName` string · 可选<br>`mode` enum(bidirectional, download_only, upload_only) · 可选<br>`localDir` string · **必填**<br>`remoteDir` string · **必填**<br>`include` array<string> · 可选<br>`exclude` array<string> · 可选<br>`filterConfig` object · 可选<br>`syncConfig` object · 可选
+- 请求体：`id` string · 可选<br>`name` string · 可选<br>`deviceId` string · **必填**<br>`deviceName` string · 可选<br>`mode` enum(bidirectional, download_only, upload_only) · 可选<br>`localDir` string · **必填**<br>`remoteDir` string · **必填**<br>`include` array<string> · 可选<br>`exclude` array<string> · 可选<br>`includeRemote` array<string> · 可选<br>`excludeRemote` array<string> · 可选<br>`filterConfig` object · 可选<br>`syncConfig` object · 可选
 - 响应：200 object · 错误 400 / 404
 
 ## system

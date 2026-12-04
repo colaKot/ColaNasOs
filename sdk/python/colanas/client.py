@@ -1407,6 +1407,10 @@ class ColanasClient:
         """三向比对：返回本轮要执行的动作（只读，不改文件）"""
         return self._request("POST", "/api/v1/sync/plan", params, "body")
 
+    def sync_preview(self, **params):
+        """过滤预览：按给定规则统计远端目录会排除多少文件（只读）"""
+        return self._request("POST", "/api/v1/sync/preview", params, "body")
+
     def sync_probe(self, **params):
         """探测远端目录（存在 / 可写 / 是否越界）"""
         return self._request("POST", "/api/v1/sync/probe", params, "body")

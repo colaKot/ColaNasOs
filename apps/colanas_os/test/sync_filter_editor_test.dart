@@ -9,9 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
 
-/// 过滤对话框的布局冒烟测试：两种模式在 1280×800 下都不能溢出。
+/// 过滤编辑器的布局冒烟测试：两棵树 + 双端规则在 1280×800 下都不能溢出。
 ///
-/// 这个界面元素密（目录树 + 三态复选框 + 双栏文本规则 + 预览/测试），
+/// 这个界面元素密（两棵目录树 + 三态复选框 + 四块文本规则 + 双端预览/测试），
 /// 单靠 analyze 看不出 RenderFlex 溢出，必须真的铺一次。
 ///
 /// 目录读写走假实现：`testWidgets` 跑在假时钟里，真 `dart:io` 的 Future
@@ -43,6 +43,35 @@ class _FakeSyncFs extends Fake implements SyncFs {
       ];
 }
 
+/// 假的远端目录：只按「父路径 → 子文件夹名」返回，不发请求
+class _FakeRemote extends SyncRemoteAccess {
+  _FakeRemote({this.dirs = const <String, List<String>>{}});
+
+  final Map<String, List<String>> dirs;
+  int previews = 0;
+
+  @override
+  Future<List<String>> listDirs(String absPath) async =>
+      dirs[absPath] ?? const <String>[];
+
+  @override
+  Future<Map<String, dynamic>> preview({
+    required String remoteDir,
+    required List<String> include,
+    required List<String> exclude,
+    required SyncFilterConfig filter,
+  }) async {
+    previews += 1;
+    return <String, dynamic>{
+      'files': 2,
+      'bytes': 2048,
+      'totalFiles': 10,
+      'totalBytes': 10240,
+      'truncated': false,
+    };
+  }
+}
+
 void main() {
   setUpAll(() {
     // 用真实中文文案铺页面：tr() 回退到键名时标签宽度和实际差很多，
@@ -57,9 +86,13 @@ void main() {
   Future<void> pumpDialog(
     WidgetTester tester, {
     required String localDir,
+    String remoteDir = '',
+    List<String> exclude = const <String>[],
+    List<String>? excludeRemote,
     SyncFs? fs,
+    SyncRemoteAccess? remote,
   }) async {
-    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -68,14 +101,17 @@ void main() {
         home: Scaffold(
           body: Center(
             child: SizedBox(
-              width: 980,
-              height: 560,
+              width: 1040,
+              height: 620,
               child: SyncFilterEditor(
                 localDir: localDir,
+                remoteDir: remoteDir,
                 include: const <String>[],
-                exclude: defaultSyncExcludeRules(),
+                exclude: exclude.isEmpty ? defaultSyncExcludeRules() : exclude,
+                excludeRemote: excludeRemote ?? const <String>[],
                 filter: const SyncFilterConfig(),
                 fs: fs,
+                remote: remote,
               ),
             ),
           ),
@@ -90,7 +126,7 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('基础模式：目录树、快捷过滤、预览都能铺开', (tester) async {
+  testWidgets('基础模式：本地/远端两棵树、快捷过滤、双端预览都能铺开', (tester) async {
     final fs = _FakeSyncFs(
       dirs: const <String, List<SyncDirNode>>{
         r'C:\sync': <SyncDirNode>[
@@ -99,27 +135,42 @@ void main() {
         ],
       },
     );
+    final remote = _FakeRemote(dirs: const <String, List<String>>{
+      '/nas': <String>['Photos', 'Music'],
+    });
 
-    await pumpDialog(tester, localDir: r'C:\sync', fs: fs);
+    await pumpDialog(
+      tester,
+      localDir: r'C:\sync',
+      remoteDir: '/nas',
+      fs: fs,
+      remote: remote,
+    );
 
     expect(tester.takeException(), isNull);
-    expect(find.text(tr('sync.filter.tree.title')), findsOneWidget);
+    expect(find.text(tr('sync.filter.tree.local')), findsOneWidget);
+    expect(find.text(tr('sync.filter.tree.remote')), findsOneWidget);
     expect(find.text('docs'), findsOneWidget);
     expect(find.text('项目'), findsOneWidget);
-    // 默认规则里有 *.tmp 与 node_modules/，预览要统计到 2 个文件
+    expect(find.text('Photos'), findsOneWidget);
+    expect(find.text('Music'), findsOneWidget);
+    // 默认规则里有 *.tmp 与 node_modules/，两端的预览都要统计到 2 个文件
     final prefix = tr('sync.filter.preview.result').split('{').first;
-    expect(find.textContaining(prefix), findsOneWidget);
+    expect(find.textContaining(prefix), findsNWidgets(2));
+    expect(remote.previews, greaterThan(0));
   });
 
-  testWidgets('高级模式：双栏规则与语法说明都能铺开', (tester) async {
+  testWidgets('高级模式：双端规则与语法说明都能铺开', (tester) async {
     await pumpDialog(tester, localDir: '');
 
     await tester.tap(find.text(tr('sync.filter.mode.advanced')));
     await tester.pump();
 
     expect(tester.takeException(), isNull);
-    expect(find.text(tr('sync.filter.include.title')), findsOneWidget);
-    expect(find.text(tr('sync.filter.exclude.title')), findsOneWidget);
+    expect(find.text(tr('sync.filter.localRules')), findsOneWidget);
+    expect(find.text(tr('sync.filter.remoteRules')), findsOneWidget);
+    expect(find.text(tr('sync.filter.include.title')), findsNWidgets(2));
+    expect(find.text(tr('sync.filter.exclude.title')), findsNWidgets(2));
     expect(find.text(tr('sync.filter.syntax.priority')), findsOneWidget);
   });
 
@@ -128,10 +179,12 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text(tr('sync.filter.tree.noDirHint')), findsOneWidget);
-    expect(find.text(tr('sync.filter.preview.noDir')), findsOneWidget);
+    expect(find.textContaining(tr('sync.filter.preview.noDir')), findsOneWidget);
+    // 两头都没选目录时，远端那份提示也在
+    expect(find.text(tr('sync.filter.tree.noRemoteHint')), findsOneWidget);
   });
 
-  testWidgets('取消勾选目录后排除规则里出现根锚定路径', (tester) async {
+  testWidgets('取消勾选本地目录后，只有本地排除规则里出现根锚定路径', (tester) async {
     final fs = _FakeSyncFs(
       dirs: const <String, List<SyncDirNode>>{
         r'C:\sync': <SyncDirNode>[SyncDirNode(name: 'docs', path: 'docs')],
@@ -149,7 +202,7 @@ void main() {
     await tester.pump();
 
     expect(tester.takeException(), isNull);
-    // 切到高级模式，排除规则里应该有 /docs/
+    // 切到高级模式，只有本地那份排除规则里有 /docs/
     await tester.tap(find.text(tr('sync.filter.mode.advanced')));
     await tester.pump();
     expect(
@@ -158,5 +211,75 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('取消勾选远端目录只改远端规则', (tester) async {
+    final remote = _FakeRemote(dirs: const <String, List<String>>{
+      '/nas': <String>['Photos'],
+    });
+
+    await pumpDialog(tester, localDir: '', remoteDir: '/nas', remote: remote);
+    expect(tester.takeException(), isNull);
+
+    final row = find.ancestor(
+      of: find.text('Photos'),
+      matching: find.byType(InkWell),
+    );
+    await tester.tap(row.first);
+    await tester.pump();
+
+    await tester.tap(find.text(tr('sync.filter.mode.advanced')));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is EditableText && w.controller.text.contains('/Photos/'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('同步两端规则：本地那份会抄到远端', (tester) async {
+    await pumpDialog(
+      tester,
+      localDir: '',
+      exclude: const <String>['/docs/'],
+      excludeRemote: const <String>['/music/'],
+    );
+
+    await tester.tap(find.text(tr('sync.filter.syncBoth')));
+    await tester.pump();
+
+    await tester.tap(find.text(tr('sync.filter.mode.advanced')));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    // 两份排除规则都变成 /docs/
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is EditableText && w.controller.text.contains('/docs/'),
+      ),
+      findsNWidgets(2),
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is EditableText && w.controller.text.contains('/music/'),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('辅助过滤是独立弹窗，内容不铺在规则框外面', (tester) async {
+    await pumpDialog(tester, localDir: '');
+
+    await tester.tap(find.text(tr('sync.filter.mode.advanced')));
+    await tester.pump();
+
+    await tester.tap(find.text(tr('sync.filter.aux.open')));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text(tr('sync.filter.aux.title')), findsOneWidget);
+    expect(find.text(tr('sync.wizard.filterHidden')), findsOneWidget);
   });
 }

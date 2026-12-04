@@ -249,6 +249,8 @@ export const MIGRATION_ORDER: readonly string[] = Object.freeze([
   '194_video_actor_avatar',
   // 按人名搜过头像的标记（避免每轮启动把没有头像的演员重搜一遍）
   '195_video_actor_thumb_search',
+  // 同步任务：下载侧（远端扫描）单独一份 include/exclude 规则
+  '196_sync_end_rules',
 ]);
 
 export interface OrderCheck {
