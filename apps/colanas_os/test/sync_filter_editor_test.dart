@@ -91,6 +91,7 @@ void main() {
     List<String>? excludeRemote,
     SyncFs? fs,
     SyncRemoteAccess? remote,
+    double height = 620,
   }) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
@@ -102,7 +103,7 @@ void main() {
           body: Center(
             child: SizedBox(
               width: 1040,
-              height: 620,
+              height: height,
               child: SyncFilterEditor(
                 localDir: localDir,
                 remoteDir: remoteDir,
@@ -268,8 +269,31 @@ void main() {
     );
   });
 
-  testWidgets('辅助过滤是独立弹窗，内容不铺在规则框外面', (tester) async {
-    await pumpDialog(tester, localDir: '');
+  testWidgets('向导里的 540 高也放得下：两种模式都不溢出', (tester) async {
+    final fs = _FakeSyncFs(
+      dirs: const <String, List<SyncDirNode>>{
+        r'C:\sync': <SyncDirNode>[SyncDirNode(name: 'docs', path: 'docs')],
+      },
+    );
+    final remote = _FakeRemote(dirs: const <String, List<String>>{
+      '/nas': <String>['Photos'],
+    });
+    await pumpDialog(
+      tester,
+      localDir: r'C:\sync',
+      remoteDir: '/nas',
+      fs: fs,
+      remote: remote,
+      height: 540,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text(tr('sync.filter.mode.advanced')));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('辅助过滤是独立弹窗，内容不铺在规则框外面', (tester) async {    await pumpDialog(tester, localDir: '');
 
     await tester.tap(find.text(tr('sync.filter.mode.advanced')));
     await tester.pump();
