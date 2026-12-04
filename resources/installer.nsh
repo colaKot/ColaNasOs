@@ -39,6 +39,24 @@
   !insertmacro COLANAS_STOP_APP
 !macroend
 
+; 默认安装目录固定成 ASCII：`...\ColaNasOsServer`。
+;
+; productName 是「ColaNasOs 服务端」，electron-builder 拿它拼默认目录时会把中文带进
+; 路径（`C:\Program Files\ColaNasOs 服务端`）。带中文的路径在命令行、脚本、备份工具里
+; 都要额外处理编码，这里统一成 `ColaNasOsServer`。
+;
+; 只在「还是默认目录」时改：注册表里已经记过 InstallLocation 的（老用户原地升级）
+; 保持原路径，避免一次升级装出两份、留下两个卸载项。
+!macro customInit
+  ${If} "$INSTDIR" == "$PROGRAMFILES64\${APP_FILENAME}"
+    StrCpy $INSTDIR "$PROGRAMFILES64\ColaNasOsServer"
+  ${ElseIf} "$INSTDIR" == "$PROGRAMFILES\${APP_FILENAME}"
+    StrCpy $INSTDIR "$PROGRAMFILES\ColaNasOsServer"
+  ${ElseIf} "$INSTDIR" == "$LOCALAPPDATA\Programs\${APP_FILENAME}"
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\ColaNasOsServer"
+  ${EndIf}
+!macroend
+
 ; 手动卸载（非静默）时 electron-builder 不会检测进程，这里补上，
 ; 否则安装目录里的文件被占用，卸载删不干净。
 !macro customUnInit

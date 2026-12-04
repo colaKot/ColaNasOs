@@ -237,6 +237,19 @@ check(
   clientScript.includes("'ColaNasOs 客户端'"),
   '客户端安装包的显示名必须是「ColaNasOs 客户端」',
 );
+// 默认安装目录不能带中文：命令行 / 脚本 / 备份工具处理非 ASCII 路径都要额外转码。
+// 显示名仍保留「服务端 / 客户端」，只有目录名是 ASCII。
+const serverNsh = read('resources/installer.nsh');
+check(
+  'install_dir_ascii_server',
+  serverNsh.includes('!macro customInit') && serverNsh.includes('ColaNasOsServer'),
+  '服务端默认安装目录必须是 ASCII 的 ColaNasOsServer（resources/installer.nsh#customInit）',
+);
+check(
+  'install_dir_ascii_client',
+  clientScript.includes('Programs\\\\ColaNasOsClient'),
+  '客户端默认安装目录必须是 ASCII 的 ColaNasOsClient（tool/build-client-installer.js#InstallDir）',
+);
 const androidScript = fs.existsSync(path.join(root, 'build-android.bat'))
   ? read('build-android.bat')
   : '';

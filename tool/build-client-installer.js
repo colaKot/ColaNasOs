@@ -125,7 +125,7 @@ function writeNsi(makensis) {
 
 Name "\${APP_NAME}"
 OutFile "${escapeNsis(outFile)}"
-InstallDir "$LOCALAPPDATA\\Programs\\ColaNasOs 客户端"
+InstallDir "$LOCALAPPDATA\\Programs\\ColaNasOsClient"
 InstallDirRegKey HKCU "Software\\ColaNasOs\\Client" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
