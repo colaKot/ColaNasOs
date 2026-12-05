@@ -385,7 +385,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final mode = layoutFor(constraints.maxWidth);
+        // 短边判定：手机横屏（800×360）仍算紧凑。按宽度判会切成三栏，
+        // 播放器锁横屏时整棵内容树重建，库 / 目录 / 三级页全丢。
+        final mode = layoutForBox(constraints.maxWidth, constraints.maxHeight);
 
         if (mode == LayoutMode.compact) {
           // 手机端：**根页面是唯一入口**（工作台，或应用 ≤4 个时的第一个应用）。

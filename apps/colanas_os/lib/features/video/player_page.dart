@@ -1431,8 +1431,15 @@ class _PlayerPageState extends State<PlayerPage>
     // 直连解不了就退到「视频 copy + 音频转 AAC」的转码会话。
     // 手机 / 平板现在也走 Media3，所以不再限定 TV 模式 —— 否则手机会直接
     // 弹「播放失败」，而电视上同一个片源却能自动回落。
+    //
+    // 「音频合并」这一路也要算进来：视频仍然是原片直链（`_isTranscode` 被
+    // 音频会话置成了 true，但画面并没有转），MergingMediaSource 把 MKV 视频
+    // 和 HLS 音频拼一起时，部分机型会抛 source error / IllegalArgumentException
+    // （2026-12-05 安卓机播 4K DV + Atmos 实测）。不放行的话就直接错误页了，
+    // 而用户要的是能看 —— 再退一层到真转码。
+    final videoStillDirect = !_isTranscode || _mergedAudioUrl != null;
     if (_nativeTvActive &&
-        !_isTranscode &&
+        videoStillDirect &&
         widget.itemId != null &&
         !_nativeFallbackAttempted &&
         isExplicitDecoderOpenFailure(message)) {
@@ -1492,6 +1499,14 @@ class _PlayerPageState extends State<PlayerPage>
     } catch (e) {
       if (mounted) setState(() => _preparing = false);
       ClientLogger.instance.warn('音频分离失败：$e', route: 'player.audio');
+      // 合并流建不起来 = 这条片现在没声音。退到整片转码（视频 copy + AAC）
+      // 至少能看能听，别把用户留在「只有画面没声音」的状态里。
+      if (mounted && !_nativeFallbackAttempted) {
+        _nativeFallbackAttempted = true;
+        final codec = defaultTranscodeCodec();
+        final preset = _transcodeFallback(codec: codec);
+        await _switchQuality(preset, codec: codec, persist: false, notify: false);
+      }
     }
   }
 
@@ -1861,7 +1876,14 @@ class _PlayerPageState extends State<PlayerPage>
         now.difference(last) < const Duration(milliseconds: 800)) {
       return;
     }
-    if (!mounted || _jumping || _switching || !_wantPlay) return;
+    // 错误页已经摆出来了就别再补播：源本身打不开，只会反复打同一条死流
+    if (!mounted ||
+        _jumping ||
+        _switching ||
+        !_wantPlay ||
+        _error != null) {
+      return;
+    }
     // 还没装过播放地址（首帧之前的初始 playing=false）时没得补
     if (_url.isEmpty) return;
     if (_playbackPlaying || _playbackBuffering || _playbackCompleted) return;
@@ -6734,6 +6756,12 @@ class _PlayerPageState extends State<PlayerPage>
 
   DateTime? _lastTvBackAt;
 
+  /// 全屏里按返回「退出全屏」的节流时刻。
+  ///
+  /// 手机的系统返回（PopScope）偶尔会和按键事件一起到：不拦一下的话，
+  /// 第一下退出全屏把 `canPop` 放成 true，紧接着的第二下就把播放页弹掉了。
+  DateTime? _lastImmersiveExitAt;
+
   /// TV 遥控器的五类键：
   ///
   /// - 没有操作栏时：OK = 暂停 / 继续，左右 = 直接跳时间，下 = 唤出操作栏；
@@ -7352,10 +7380,28 @@ class _PlayerPageState extends State<PlayerPage>
     final tv = TvScope.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 720;
     return PopScope(
-      // TV：返回键直接退出播放页（见 _tvBack）
-      canPop: _allowPop || !tv,
+      // 全屏（沉浸）时先把返回拦下来：手机 / 平板上按返回键应当**先退出全屏**
+      // 留在播放页，而不是直接把播放页弹掉。以前 canPop 恒为 true，横屏全屏中
+      // 一按返回就落回列表（外壳还会因转屏重建，看着像「跳回首页」）。
+      canPop: !_immersive && (_allowPop || !tv),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && tv) _tvBack();
+        if (didPop) return;
+        if (_immersive) {
+          // 同一次按键可能被送两遍（系统返回 + 键事件）：第二下不能顺手
+          // 把播放页也弹掉，否则还是「按一下退两层」。
+          final now = DateTime.now();
+          final last = _lastImmersiveExitAt;
+          if (last != null &&
+              now.difference(last) < const Duration(milliseconds: 400)) {
+            return;
+          }
+          _lastImmersiveExitAt = now;
+          // 与「退出全屏」按钮同一个动作：还原朝向 + 系统栏，画面留在当前进度
+          unawaited(_toggleImmersive());
+          return;
+        }
+        // TV：返回键逐级退出（小窗 → 操作栏 → 播放页，见 _tvBack）
+        if (tv) _tvBack();
       },
       child: Focus(
         autofocus: true,

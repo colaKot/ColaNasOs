@@ -151,7 +151,11 @@ class _AppNavShellState extends State<AppNavShell> {
     super.didChangeDependencies();
     if (_mobileInit) return;
     _mobileInit = true;
-    if (layoutFor(MediaQuery.sizeOf(context).width) != LayoutMode.compact) return;
+    // 短边判档：手机横屏也要走「手机首屏」校正，不能被宽度判成桌面三栏
+    final viewport = MediaQuery.sizeOf(context);
+    if (layoutForBox(viewport.width, viewport.height) != LayoutMode.compact) {
+      return;
+    }
     final tabs = _spec.mobileTabs;
     if (tabs.isEmpty) return;
     // 手机端首屏必须落在某个底部 tab 上。defaultKey（相册是 `home`）不在 tab 列表里时，
@@ -367,7 +371,8 @@ class _AppNavShellState extends State<AppNavShell> {
 
   Widget _buildShell(BuildContext context) {
     // 手机端：顶栏（房子）+ 内容 + 底部二级菜单。桌面端不受影响。
-    if (layoutFor(MediaQuery.sizeOf(context).width) == LayoutMode.compact) {
+    final viewport = MediaQuery.sizeOf(context);
+    if (layoutForBox(viewport.width, viewport.height) == LayoutMode.compact) {
       // 桌面右上角由 AppShell 的 NasTopBar 渲染；手机左上角也读同一个 ShellBack，
       // 这样同一套下钻逻辑在两端都有返回入口。
       return ValueListenableBuilder<int>(
