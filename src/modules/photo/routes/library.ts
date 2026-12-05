@@ -225,6 +225,9 @@ export async function registerPhotoLibrary(app: FastifyInstance, k: KernelApi, h
         `.execute(k.db);
 
         void h.libWatch.refresh();
+        // 新库立刻生成空清单 + 说明目录（扫描后清单才填入照片）。
+        // 不踢的话用户会「加了来源但 .colanas_ai 半天不出现」，以为功能没生效。
+        kickManifestExport(k);
         return { id, name, path: rel, items: 0, createdAt: now, lastScanAt: null, shared: false };
       },
     );
@@ -285,6 +288,9 @@ export async function registerPhotoLibrary(app: FastifyInstance, k: KernelApi, h
         }
         await sql`update photo_libraries set root_path = ${rel} where id = ${lib.id}`.execute(k.db);
         void h.libWatch.refresh();
+        // 换了根目录：旧根的 .colanas_ai 可能残留，新根要立刻有。导出按库当前根重写，
+        // 不会自动删旧根（那是用户数据，不擅自删），但新根一定会有清单与说明。
+        kickManifestExport(k);
         return {
           id: lib.id,
           name: lib.name,
