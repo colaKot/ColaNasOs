@@ -1938,6 +1938,10 @@ class I18nKeys {
   static const photoBackupWaitWifi = 'photo.backup.waitWifi';
   static const photoBackupWaitingWifi = 'photo.backup.waitingWifi';
   static const photoBackupWebHint = 'photo.backup.webHint';
+  static const photoCaptionsImportButton = 'photo.captions.importButton';
+  static const photoCaptionsImportDone = 'photo.captions.importDone';
+  static const photoCaptionsImportFailed = 'photo.captions.importFailed';
+  static const photoCaptionsInboxHint = 'photo.captions.inboxHint';
   static const photoCleanupMd5Hint = 'photo.cleanup.md5Hint';
   static const photoCleanupPhash = 'photo.cleanup.phash';
   static const photoCleanupPhashDone = 'photo.cleanup.phashDone';
@@ -4360,4 +4364,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3888;
+const int i18nKeyCount = 3892;

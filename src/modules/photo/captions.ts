@@ -370,22 +370,81 @@ async function readGuide(): Promise<string> {
 let exporting = false;
 
 /**
- * 扫描完成后调用：把最新清单刷到各源根目录。
- *
- * 不阻塞扫描返回：写 5 万行的清单要几秒，扫描接口不该等它。失败只记日志，
- * 不能因为「某个 SMB 根不可写」把整次扫描判失败。
+ * 导出节流：backfill 每批补完 md5 都会踢一次，不能每 3 秒重写一份 5 万行清单。
+ * 10 秒窗口内最多真正导出一次；窗口结束前最后一次踢不会被吞（timer 收尾）。
  */
-export function kickManifestExport(k: KernelApi): void {
+let lastExportAt = 0;
+let exportTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function runExport(k: KernelApi): Promise<void> {
   if (exporting) return;
   exporting = true;
-  void exportManifests(k)
-    .then((r) => {
-      if (r.rows > 0 || r.failed.length > 0) k.log.info({ ...r }, 'photo.captions manifest exported');
-    })
-    .catch((err) => k.log.warn({ err: String(err) }, 'photo.captions manifest export failed'))
-    .finally(() => {
-      exporting = false;
-    });
+  try {
+    const r = await exportManifests(k);
+    if (r.rows > 0 || r.failed.length > 0) {
+      k.log.info({ ...r }, 'photo.captions manifest exported');
+    }
+  } catch (err) {
+    k.log.warn({ err: String(err) }, 'photo.captions manifest export failed');
+  } finally {
+    exporting = false;
+    lastExportAt = Date.now();
+  }
+}
+
+/**
+ * 把最新清单刷到各源根目录（去抖 + 节流）。
+ *
+ * 触发点：扫描完成、新建库、改根目录、md5 回补每批。写 5 万行的清单要几秒，
+ * 扫描接口不该等它；某个源根不可写只记日志，不能把整次扫描判失败。
+ */
+export function kickManifestExport(k: KernelApi): void {
+  if (exportTimer) return; // 已排程，合并这次
+  const wait = Math.max(0, 10_000 - (Date.now() - lastExportAt));
+  exportTimer = setTimeout(() => {
+    exportTimer = null;
+    void runExport(k);
+  }, wait);
+  exportTimer.unref?.();
+}
+
+/** 读取各源根目录下 captions.jsonl 的存在与行数（给来源页决定是否显示「导入」按钮）。 */
+export interface CaptionInboxItem {
+  libraryId: string;
+  name: string;
+  root: string;
+  /** captions.jsonl 的有效行数；文件不存在为 0 */
+  lines: number;
+  /** 文件是否存在 */
+  exists: boolean;
+}
+
+export async function captionInbox(k: KernelApi): Promise<{ items: CaptionInboxItem[]; totalLines: number }> {
+  const items: CaptionInboxItem[] = [];
+  let totalLines = 0;
+  const libs = (
+    await sql<{ id: string; name: string; root_path: string }>`
+      select id, name, root_path from photo_libraries where root_path <> ''
+    `.execute(k.db)
+  ).rows;
+  for (const lib of libs) {
+    const rootAbs = libraryRootAbs(lib.root_path);
+    if (!rootAbs) continue;
+    const file = path.join(rootAbs, AI_DIR, CAPTIONS_FILE);
+    let lines = 0;
+    let exists = false;
+    try {
+      const raw = await fsp.readFile(file, 'utf8');
+      exists = true;
+      for (const line of raw.split(/\r?\n/)) if (line.trim()) lines += 1;
+    } catch {
+      exists = false;
+    }
+    if (!exists) continue;
+    items.push({ libraryId: lib.id, name: lib.name, root: rootAbs, lines, exists });
+    totalLines += lines;
+  }
+  return { items, totalLines };
 }
 
 /**
@@ -393,8 +452,9 @@ export function kickManifestExport(k: KernelApi): void {
  *
  * - POST /api/v1/photo/captions/export  立即导出清单（扫描后本来也会自动刷，这里给手动补一次）
  * - POST /api/v1/photo/captions/import  读回各源根的 captions.jsonl 导入描述
+ * - GET  /api/v1/photo/captions/inbox   各源根 captions.jsonl 存在与行数（来源页判断是否显示导入按钮）
  *
- * 两个都只做本地文件 + 本地库操作，不碰远程 API；错误信息如实回包，便于在面板 / curl 里对账。
+ * 都只做本地文件 + 本地库操作，不碰远程 API；错误信息如实回包，便于面板 / curl 对账。
  */
 export async function registerPhotoCaptions(app: FastifyInstance, k: KernelApi): Promise<void> {
   app.post(
@@ -406,5 +466,10 @@ export async function registerPhotoCaptions(app: FastifyInstance, k: KernelApi):
     '/api/v1/photo/captions/import',
     secured('photo:write', { schema: { hide: true, tags: ['photo'] } }),
     async () => importCaptions(k),
+  );
+  app.get(
+    '/api/v1/photo/captions/inbox',
+    secured('photo:read', { schema: { hide: true, tags: ['photo'] } }),
+    async () => captionInbox(k),
   );
 }

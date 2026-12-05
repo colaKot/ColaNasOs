@@ -36,11 +36,17 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
   /// 扫描策略（自动监视 / 周期校验 / 跳过隐藏文件）
   PhotoScanPolicy? _policy;
 
+  /// 外部描述待导入：有来源目录下存在 `.colanas_ai/captions.jsonl` 时显示导入按钮。
+  int _captionSources = 0;
+  int _captionLines = 0;
+  bool _importing = false;
+
   @override
   void initState() {
     super.initState();
     _load();
     _loadPolicy();
+    _loadCaptionInbox();
   }
 
   Future<void> _load() async {
@@ -178,6 +184,68 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
     }
   }
 
+  /// 隐藏接口：各来源目录下 captions.jsonl 的存在与行数。
+  /// 有文件才显示「导入描述」按钮——没有文件时不该让用户看到一个点了没用的按钮。
+  Future<void> _loadCaptionInbox() async {
+    try {
+      final client = ApiSession.instance.client;
+      final token = ApiSession.instance.token;
+      final res = await client.transport.send(
+        'GET',
+        Uri.parse('${client.baseUrl}/api/v1/photo/captions/inbox'),
+        headers: <String, String>{
+          'content-type': 'application/json',
+          if (token != null && token.isNotEmpty) 'authorization': 'Bearer $token',
+        },
+      );
+      final data = res.json;
+      if (!mounted || data is! Map) return;
+      final items = data['items'];
+      setState(() {
+        _captionSources = items is List ? items.length : 0;
+        _captionLines = (data['totalLines'] as num?)?.toInt() ?? 0;
+      });
+    } catch (_) {
+      // 读取失败就当作没有待导入描述
+    }
+  }
+
+  Future<void> _importCaptions() async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final client = ApiSession.instance.client;
+      final token = ApiSession.instance.token;
+      final res = await client.transport.send(
+        'POST',
+        Uri.parse('${client.baseUrl}/api/v1/photo/captions/import'),
+        headers: <String, String>{
+          'content-type': 'application/json',
+          if (token != null && token.isNotEmpty) 'authorization': 'Bearer $token',
+        },
+      );
+      final data = res.json;
+      final matched = data is Map ? ((data['matched'] as num?)?.toInt() ?? 0) : 0;
+      final unmatched = data is Map ? ((data['unmatched'] as num?)?.toInt() ?? 0) : 0;
+      if (!mounted) return;
+      NasSnack.showOn(
+        messenger,
+        tr('photo.captions.importDone', {'matched': '$matched', 'unmatched': '$unmatched'}),
+      );
+      await _loadCaptionInbox();
+    } catch (e) {
+      if (!mounted) return;
+      NasSnack.showOn(
+        messenger,
+        tr('photo.captions.importFailed', {'error': '$e'}),
+        error: true,
+      );
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
   Future<void> _savePolicy({
     bool? autoWatch,
     int? verifyHours,
@@ -279,6 +347,51 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
   }
 
 
+  /// 外部描述待导入提示（扫描按钮下方）。没有 captions.jsonl 时整块不渲染。
+  Widget _captionInboxCard() {
+    if (_captionSources == 0 || _captionLines == 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        NasTokens.spaceLg,
+        NasTokens.spaceSm,
+        NasTokens.spaceLg,
+        0,
+      ),
+      child: NasCard(
+        padding: const EdgeInsets.symmetric(
+          horizontal: NasTokens.spaceMd,
+          vertical: NasTokens.spaceXs,
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.subtitles_outlined, size: 18),
+            const SizedBox(width: NasTokens.spaceXs),
+            Expanded(
+              child: Text(
+                tr('photo.captions.inboxHint', {
+                  'sources': '$_captionSources',
+                  'lines': '$_captionLines',
+                }),
+                style: TextStyle(fontSize: NasTokens.fontCaption),
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: _importing ? null : _importCaptions,
+              icon: _importing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.download_outlined, size: 18),
+              label: Text(tr('photo.captions.importButton')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _uploadPhotos() async {
     final lib = _sources.isEmpty ? null : _sources.first;
     if (lib == null) {
@@ -360,6 +473,7 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
             ],
           ),
         ),
+        _captionInboxCard(),
         _policyCard(),
         Expanded(
           child: GridView.builder(

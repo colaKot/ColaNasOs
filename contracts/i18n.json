@@ -1886,6 +1886,18 @@
     "photo.backup.waitWifi": {},
     "photo.backup.waitingWifi": {},
     "photo.backup.webHint": {},
+    "photo.captions.importButton": {},
+    "photo.captions.importDone": {
+      "matched": {},
+      "unmatched": {}
+    },
+    "photo.captions.importFailed": {
+      "error": {}
+    },
+    "photo.captions.inboxHint": {
+      "sources": {},
+      "lines": {}
+    },
     "photo.cleanup.md5Hint": {
       "missing": {},
       "candidates": {}

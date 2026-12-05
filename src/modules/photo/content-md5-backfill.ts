@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import type { KernelApi } from '../../../kernel/types';
 import { contentMd5Of, photoItemAbs } from './content-md5';
+import { kickManifestExport } from './captions';
 
 /**
  * 全库内容指纹回填（后台、限速、可续跑）。
@@ -93,6 +94,10 @@ export function kickContentMd5Backfill(k: KernelApi): void {
       if (r.scanned > 0) {
         k.log.info({ ...r }, 'photo content_md5 backfill');
       }
+      // 新照片入库时 content_md5 是空的，要等本循环补上才有值；清单在扫描完成时
+      // 先导出过一次，那时这批还没码。每补出一批就刷新一次清单（内部有 10s 节流），
+      // 否则新照片要等下一次扫描才进 manifest。
+      if (r.done > 0) kickManifestExport(k);
       if (r.remaining === 0) {
         if (timer) clearInterval(timer);
         timer = null;
