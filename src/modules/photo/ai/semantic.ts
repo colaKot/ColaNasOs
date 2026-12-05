@@ -170,13 +170,20 @@ export async function scoreSemantic(
   // 也能命中，而不只依赖 512 词表的标签。
   const captionRows = await (async () => {
     try {
+      // trigram 全文只认 ≥3 字窗口，中文两字词（婚纱 / 湖边 / 情侣）走 FTS 一定空。
+      // 这些词常常只出现在 tags 里、不在描述原文，所以这里**描述命中 OR 标签命中
+      // OR 活动命中**三路合并：≥3 字用 FTS 匹配描述，短词用 LIKE 兜 tags / activity。
       return (
         await sql<{ id: string }>`
           select c.photo_id as id from photo_captions c
             join photo_items i on i.id = c.photo_id
-           where ${fts
-             ? sql`c.rowid in (select rowid from photo_captions_fts where photo_captions_fts match ${fts})`
-             : sql`c.caption like ${like} escape '\\'`}
+           where (
+                 ${fts
+                   ? sql`c.rowid in (select rowid from photo_captions_fts where photo_captions_fts match ${fts})`
+                   : sql`c.caption like ${like} escape '\\'`}
+                 or c.tags like ${like} escape '\\'
+                 or c.activity like ${like} escape '\\'
+               )
              and ${notTrashed('i.id', opts.uid)} and ${owner}
            limit 3000
         `.execute(k.db)
