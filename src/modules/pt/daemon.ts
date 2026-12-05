@@ -19,6 +19,12 @@ let starting: Promise<string | null> | null = null;
 let restarts = 0;
 let lastError = '';
 let currentPort = 0;
+/** peer 端口（BT 数据连接用；RPC 端口是另一个）。固定值才好做路由器端口转发 */
+const DEFAULT_PEER_PORT = 51413;
+let peerPortValue = DEFAULT_PEER_PORT;
+export function peerPort(): number {
+  return peerPortValue;
+}
 /** 内核重启后复用的那个 daemon 的 pid（不是本进程 spawn 的，但仍是我们拉起来的） */
 let adoptedPid = 0;
 /** `<configDir>/daemon.json`：记录我们拉起的 daemon 的 pid/port，跨内核重启有效 */
@@ -57,7 +63,6 @@ export function daemonRpcUrl(): string {
 export function daemonStatus(): { running: boolean; url: string; error: string } {
   return { running: !!child && !child.killed, url: daemonRpcUrl(), error: lastError };
 }
-
 
 interface DaemonInfo {
   pid: number;
@@ -183,6 +188,50 @@ async function pickPort(preferred: number): Promise<number> {
 }
 
 /**
+ * 会话级「做种优先」配置。
+ *
+ * - `peer-port` 固定 + 关掉随机端口：路由器上只需要转发一个端口就能被外网连进来；
+ * - `port-forwarding-enabled`：让 daemon 尝试 UPnP / NAT-PMP（路由器不支持时静默失败，
+ *   此时仍要手动转发，界面会把「端口未开放」标出来）；
+ * - `seed-queue-enabled` / `idle-seeding-limit-enabled` 关掉：下载完成立刻进入做种，
+ *   不会因为「种子队列」排队或长时间没人来取就自己停掉；
+ * - `start-added-torrents` 打开：加种（含 RSS 批量）后默认开始，不留在 0% 干等。
+ *
+ * 失败只记日志：连不上 RPC 时下载器本身也用不了，配置这一步不该成为第二个故障点。
+ */
+async function applySeedProfile(
+  url: string,
+  opts: { peerPort: number; portMap: boolean },
+): Promise<void> {
+  const args = {
+    'peer-port': opts.peerPort,
+    'peer-port-random-on-start': false,
+    'port-forwarding-enabled': opts.portMap,
+    'seed-queue-enabled': false,
+    'idle-seeding-limit-enabled': false,
+    'start-added-torrents': true,
+  };
+  const ask = async (sessionId?: string): Promise<Response> => {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(sessionId ? { 'x-transmission-session-id': sessionId } : {}),
+      },
+      body: JSON.stringify({ method: 'session-set', arguments: args }),
+    });
+    const sid = res.headers.get('x-transmission-session-id');
+    if (res.status === 409 && sid) return ask(sid);
+    return res;
+  };
+  try {
+    await ask();
+  } catch {
+    /* 配置失败不影响下载/做种本身 */
+  }
+}
+
+/**
  * 确保内置 daemon 在跑；返回 RPC 地址（失败返回 null）。
  * 已经有外部 daemon 占着首选端口时，直接复用那个（不重复启动）。
  */
@@ -190,11 +239,16 @@ export async function ensureDaemon(opts: {
   dataDir: string;
   downloadDir: string;
   port?: number;
+  /** peer 端口：固定值才方便在路由器上做端口转发（默认 51413） */
+  peerPort?: number;
+  /** 是否让 daemon 自己去做 UPnP / NAT-PMP 端口映射（默认开） */
+  portMap?: boolean;
 }): Promise<string | null> {
   if (child && !child.killed && currentPort) return daemonRpcUrl();
   if (starting) return starting;
 
   starting = (async () => {
+    if (opts.peerPort && opts.peerPort > 0) peerPortValue = Math.round(opts.peerPort);
     const bin = daemonBinPath();
     const configDir = path.join(opts.dataDir, 'transmission');
     infoPath = path.join(configDir, 'daemon.json');
@@ -210,6 +264,12 @@ export async function ensureDaemon(opts: {
           // 补写标记：历史内核留下的 daemon 没有 daemon.json，
           // 认回来的这一步顺便把它补上，之后「退出应用」才停得掉。
           if (pid) writeDaemonInfo(pid, port);
+          // 复用自己拉起的实例：把端口/做种配置重新对齐一次
+          // （settings.json 可能被旧版本改回「不映射端口」）
+          await applySeedProfile(`http://127.0.0.1:${port}/transmission/rpc`, {
+            peerPort: peerPort(),
+            portMap: opts.portMap !== false,
+          });
         } else {
           adoptedPid = 0;
         }
@@ -230,13 +290,19 @@ export async function ensureDaemon(opts: {
 
     const args = [
       '-f', // 前台运行，便于守护
-      '-g', configDir,
-      '-w', opts.downloadDir,
-      '-p', String(port),
-      '-r', '127.0.0.1', // RPC 只听本机；外部访问走内核代理
+      '-g',
+      configDir,
+      '-w',
+      opts.downloadDir,
+      '-p',
+      String(port),
+      '-r',
+      '127.0.0.1', // RPC 只听本机；外部访问走内核代理
       '-T', // 不开鉴权（本机回环 + 内核代理已做鉴权）
-      '--no-portmap', // 别去改路由器，避免 Windows 防火墙弹窗
     ];
+    // 端口映射默认交给 daemon 自己试（UPnP / NAT-PMP 不行就当没发生），
+    // 才能真正收到外网 peer 的入站连接。显式关掉时才加 --no-portmap。
+    if (opts.portMap === false) args.push('--no-portmap');
     // 输出落文件：detached 之后没有管道可读，daemon 崩了要能从日志里看原因
     const logFile = path.join(configDir, 'daemon.log');
     let outFd: number | 'ignore';
@@ -294,6 +360,10 @@ export async function ensureDaemon(opts: {
     // 等它把 RPC 端口开起来
     for (let i = 0; i < 40; i += 1) {
       if (await probe(`http://127.0.0.1:${port}/transmission/rpc`, 800)) {
+        await applySeedProfile(`http://127.0.0.1:${port}/transmission/rpc`, {
+          peerPort: peerPort(),
+          portMap: opts.portMap !== false,
+        });
         return `http://127.0.0.1:${port}/transmission/rpc`;
       }
       await new Promise((r) => setTimeout(r, 300));

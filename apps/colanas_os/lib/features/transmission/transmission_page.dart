@@ -80,6 +80,12 @@ class _TransmissionPageState extends State<TransmissionPage> {
   int _downLimitKB = 0;
   int _upLimitKB = 0;
 
+  /// 累计上传 / 端口连通性（隐藏路由 `/pt/torrents/net`）
+  int _upTotal = 0;
+  int _peerPort = 0;
+  bool _portKnown = false;
+  bool _portOpen = false;
+
   /// 限速规则（内置三套 + 自定义）
   List<_LimitRule> _rules = const [];
 
@@ -178,9 +184,11 @@ class _TransmissionPageState extends State<TransmissionPage> {
       final results = await Future.wait<Object?>([
         ApiSession.instance.client.ptTorrents(),
         _fetchPeers(),
+        _fetchNet(),
       ]);
       final res = results[0] as Map<String, dynamic>;
       final peers = results[1] as Map<String, Map<String, dynamic>>?;
+      final net = results[2] as Map<String, dynamic>?;
       if (!mounted) return;
       final list = (res['items'] as List? ?? const [])
           .whereType<Map>()
@@ -195,6 +203,12 @@ class _TransmissionPageState extends State<TransmissionPage> {
       setState(() {
         _items = list;
         _peers = peers ?? const {};
+        if (net != null) {
+          _upTotal = (net['upTotal'] as num?)?.toInt() ?? 0;
+          _peerPort = (net['peerPort'] as num?)?.toInt() ?? 0;
+          _portKnown = net['portKnown'] == true;
+          _portOpen = net['portOpen'] == true;
+        }
         _downRate = (session['downRate'] as num?)?.toInt() ?? 0;
         _upRate = (session['upRate'] as num?)?.toInt() ?? 0;
         _downLimitKB = (session['downLimitKB'] as num?)?.toInt() ?? 0;
@@ -276,6 +290,25 @@ class _TransmissionPageState extends State<TransmissionPage> {
         }
       }
       return out;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 累计上传量 + peer 端口连通性。端口探测在服务端后台跑，这里只取结论。
+  Future<Map<String, dynamic>?> _fetchNet() async {
+    try {
+      final client = ApiSession.instance.client;
+      final token = ApiSession.instance.token;
+      final res = await client.transport.send(
+        'GET',
+        Uri.parse('${client.baseUrl}/api/v1/pt/torrents/net'),
+        headers: <String, String>{
+          if (token != null && token.isNotEmpty) 'authorization': 'Bearer $token',
+        },
+      );
+      final data = res.json;
+      return data is Map ? Map<String, dynamic>.from(data) : null;
     } catch (_) {
       return null;
     }
@@ -723,9 +756,43 @@ class _TransmissionPageState extends State<TransmissionPage> {
       child: Column(
         children: [
           _statusBar(),
+          _portHint(),
           _toolbar(),
           const Divider(height: 1),
           Expanded(child: _list()),
+        ],
+      ),
+    );
+  }
+
+  /// 端口没开放时的提示：外网 peer 连不进本机，做种几乎不会有上传。
+  ///
+  /// 只在「探测过、确实没开」的时候出现 —— 探测本身在服务端后台跑，
+  /// 拿不到结论（首次加载、下载器没起）时不占位置。
+  Widget _portHint() {
+    if (!_portKnown || _portOpen || _peerPort <= 0) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        NasTokens.spaceMd,
+        0,
+        NasTokens.spaceMd,
+        NasTokens.spaceXs,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.wifi_tethering_off, size: 14, color: scheme.tertiary),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              tr('transmission.portClosed', {'port': '$_peerPort'}),
+              style: TextStyle(
+                fontSize: NasTokens.fontMicro,
+                color: context.nasTextSecondary,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -755,6 +822,14 @@ class _TransmissionPageState extends State<TransmissionPage> {
           '↑ ${_speed(_upRate)}',
           style: TextStyle(fontSize: NasTokens.fontMicro, color: scheme.tertiary),
         ),
+        // 累计上传量：分享率就靠它，做种有没有产出看这一个数就够了
+        if (_upTotal > 0) ...[
+          const SizedBox(width: 10),
+          Text(
+            tr('transmission.totalUp', {'size': _size(_upTotal)}),
+            style: TextStyle(fontSize: NasTokens.fontMicro, color: context.nasTextSecondary),
+          ),
+        ],
       ],
     );
     final source = Row(
@@ -819,7 +894,12 @@ class _TransmissionPageState extends State<TransmissionPage> {
                   ],
                 ),
                 const SizedBox(height: 4),
-                speed,
+                // 窄屏时「速度 + 总上传」可能超出屏宽：缩到合适大小，别撑出横向滚动
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: speed,
+                ),
               ],
             ),
     );

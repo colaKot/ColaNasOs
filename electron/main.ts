@@ -484,30 +484,24 @@ function openWeb(): void {
 }
 
 function createTray(): void {
-  // 托盘图标 = 品牌图单独渲染的 16/32 两档，按 DPI 交给系统挑：
-  // 100% 缩放用 16×16 原始像素，150%/200% 用 32×32，不会把大图缩放糊掉。
-  // 以前这里是脚本画的「紫底白圈」，跟安装包图标完全不是一套。
+  // 托盘图标用与安装包同一套品牌图，**直接给 32×32 那一档**。
+  //
+  // Windows 通知区域本体只有 16px，但「显示隐藏的图标」面板会把托盘图标放大到
+  // 32px：喂 16px 的小图进去会被放大，图案糊成一团；给 32px 让系统按场合自己缩，
+  // 两处都还认得出。客户端托盘用的也是这张 32px 图，服务端跟它保持一致。
   const dir = resourcesDir();
   const trayIcon = ((): ReturnType<typeof nativeImage.createEmpty> => {
-    const img = nativeImage.createEmpty();
-    for (const [scaleFactor, name] of [
-      [1, 'tray16.png'],
-      [2, 'tray.png'],
-    ] as const) {
+    for (const name of ['tray.png', 'tray16.png']) {
+      const file = path.join(dir, name);
       try {
-        const file = path.join(dir, name);
-        if (fs.existsSync(file)) {
-          img.addRepresentation({ scaleFactor, buffer: fs.readFileSync(file) });
-        }
+        if (!fs.existsSync(file)) continue;
+        const img = nativeImage.createFromPath(file);
+        if (!img.isEmpty()) return img;
       } catch (err) {
         trace(`tray icon ${name} failed: ${String(err)}`);
       }
     }
-    if (img.isEmpty() || img.getScaleFactors().length === 0) {
-      const fallback = nativeImage.createFromPath(path.join(dir, 'tray.png'));
-      return fallback.isEmpty() ? nativeImage.createEmpty() : fallback;
-    }
-    return img;
+    return nativeImage.createEmpty();
   })();
   tray = new Tray(trayIcon);
   tray.setToolTip(trayTip('启动中'));
@@ -557,7 +551,9 @@ app.whenReady().then(() => {
   trace('app ready');
   // 托盘勾选状态来源是数据目录里的设置；顺带按当前 exe 路径对账系统启动项
   const autostart = syncAutostart();
-  console.log(`[shell] ColaNasOs 服务端 ${app.getVersion()} 启动（开机自启=${autostart ? '开' : '关'}）`);
+  console.log(
+    `[shell] ColaNasOs 服务端 ${app.getVersion()} 启动（开机自启=${autostart ? '开' : '关'}）`,
+  );
 
   /**
    * 拆壳播种 + 自愈判定（只在打包态，或显式 `COLONAS_VERSIONED_KERNEL=1` 时启用）。

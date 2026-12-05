@@ -20,7 +20,9 @@ import { resolutionOf, searchSite } from './search';
 import { searchMTeam, genDlToken, fetchTorrentBytes } from './mteam';
 import {
   addTorrent,
+  portTest,
   sessionLimits,
+  sessionTotals,
   setSessionLimits,
   torrentAction,
   torrentGet,
@@ -34,7 +36,7 @@ import { filesRoot, resolveAnyPath } from '../files/fs-root';
 import { normalizeConfig, tmdbGet } from '../discover/tmdb';
 import { resolveSecret, signToken } from '../../../kernel/auth';
 import { registerTransmissionWebUi, transmissionWebDir } from './webui';
-import { ensureDaemon, stopDaemonGracefully } from './daemon';
+import { ensureDaemon, peerPort, stopDaemonGracefully } from './daemon';
 import {
   DEFAULT_DOWNLOAD,
   DOWNLOAD_KEY,
@@ -71,9 +73,13 @@ const PT_RPC_TIMEOUT_MS = 4_000;
 const ptRpcCache = new Map<string, { at: number; value: unknown }>();
 const ptRpcInflight = new Map<string, Promise<unknown>>();
 
-async function cachedPtRpc<T>(key: string, fn: () => Promise<T>): Promise<T> {
+async function cachedPtRpc<T>(
+  key: string,
+  fn: () => Promise<T>,
+  ttlMs = PT_RPC_TTL_MS,
+): Promise<T> {
   const hit = ptRpcCache.get(key);
-  if (hit && Date.now() - hit.at < PT_RPC_TTL_MS) return hit.value as T;
+  if (hit && Date.now() - hit.at < ttlMs) return hit.value as T;
   const running = ptRpcInflight.get(key);
   if (running) return running as Promise<T>;
   const p = fn()
@@ -89,6 +95,36 @@ async function cachedPtRpc<T>(key: string, fn: () => Promise<T>): Promise<T> {
     .finally(() => ptRpcInflight.delete(key));
   ptRpcInflight.set(key, p);
   return p;
+}
+
+/**
+ * peer 端口连通性：后台探一次、结果留 60 秒。
+ *
+ * `port-test` 要从外网回连自己，单次可能好几秒；放进 5 秒轮询的请求链里会把
+ * 整个页面拖慢。所以这里只**发**探测、不等结果，路由拿上一次的结论即可。
+ */
+const portProbe = new Map<string, { at: number; open: boolean }>();
+const portProbeBusy = new Set<string>();
+
+function portState(cfg: TransmissionConfig): { known: boolean; open: boolean } {
+  const hit = portProbe.get(cfg.url);
+  if (!hit || Date.now() - hit.at > 60_000) {
+    if (!portProbeBusy.has(cfg.url)) {
+      portProbeBusy.add(cfg.url);
+      void (async () => {
+        try {
+          const res = await portTest(cfg, { timeoutMs: 15_000 });
+          portProbe.set(cfg.url, {
+            at: Date.now(),
+            open: res.ok ? res.open : (hit?.open ?? false),
+          });
+        } finally {
+          portProbeBusy.delete(cfg.url);
+        }
+      })();
+    }
+  }
+  return { known: !!hit, open: hit?.open === true };
 }
 const COOKIE_SALT = 'colanas-pt-cookie-v1';
 const now = () => Math.floor(Date.now() / 1000);
@@ -1940,6 +1976,52 @@ export const pt: ServerModule = {
             leechers: p.leechers,
             maxPeers: p.maxPeers,
           })),
+        };
+      },
+    );
+
+    /**
+     * 端口与累计流量（隐藏路由，不进契约）。
+     *
+     * 「下载器」页面要显示「总上传 XX GB」，还要能说清「为什么没有上传」：
+     * - 总上传读 `session-stats` 的累计值（已删掉的任务也算在内）；
+     * - peer 端口开没开由 daemon 从外网回连自己判断 —— 入站连不进来时，
+     *   做种几乎不会有上传，只有自己的出站连接能带一点流量。
+     */
+    app.get(
+      '/api/v1/pt/torrents/net',
+      secured('pt:read', { schema: { hide: true } }),
+      async () => {
+        const cfg = await resolveTransmission();
+        const port = peerPort();
+        if (!cfg) {
+          return {
+            ok: false,
+            peerPort: port,
+            portMap: false,
+            portKnown: false,
+            portOpen: false,
+            upTotal: 0,
+            downTotal: 0,
+          };
+        }
+        const totals = await cachedPtRpc(
+          `totals:${cfg.url}`,
+          () => sessionTotals(cfg, { timeoutMs: PT_RPC_TIMEOUT_MS }),
+          10_000,
+        );
+        const limits = await cachedPtRpc(`limits:${cfg.url}`, () =>
+          sessionLimits(cfg, { timeoutMs: PT_RPC_TIMEOUT_MS }),
+        );
+        const state = portState(cfg);
+        return {
+          ok: totals.ok,
+          peerPort: limits.limits.peerPort || port,
+          portMap: limits.limits.portMap,
+          portKnown: state.known,
+          portOpen: state.open,
+          upTotal: totals.totals.upTotal,
+          downTotal: totals.totals.downTotal,
         };
       },
     );

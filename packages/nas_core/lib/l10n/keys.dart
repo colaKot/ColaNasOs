@@ -3021,6 +3021,7 @@ class I18nKeys {
   static const transmissionPaused = 'transmission.paused';
   static const transmissionPeers = 'transmission.peers';
   static const transmissionPeersOnly = 'transmission.peersOnly';
+  static const transmissionPortClosed = 'transmission.portClosed';
   static const transmissionRatio = 'transmission.ratio';
   static const transmissionRemoveConfirm = 'transmission.removeConfirm';
   static const transmissionRemoveFiles = 'transmission.removeFiles';
@@ -3042,6 +3043,7 @@ class I18nKeys {
   static const transmissionStateSeeding = 'transmission.state.seeding';
   static const transmissionStateVerifying = 'transmission.state.verifying';
   static const transmissionTitle = 'transmission.title';
+  static const transmissionTotalUp = 'transmission.totalUp';
   static const transmissionUploading = 'transmission.uploading';
   static const transmissionUploadingTo = 'transmission.uploadingTo';
   static const transmissionVerifyStarted = 'transmission.verifyStarted';
@@ -4202,4 +4204,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3802;
+const int i18nKeyCount = 3804;

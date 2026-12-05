@@ -400,6 +400,10 @@ export async function torrentList(
 export interface SessionLimits {
   downLimitKB: number;
   upLimitKB: number;
+  /** peer 端口（BT 数据连接端口；外网 peer 要连进来就得在路由器上转发它） */
+  peerPort: number;
+  /** daemon 是否开着 UPnP / NAT-PMP 自动端口映射 */
+  portMap: boolean;
 }
 
 /**
@@ -412,7 +416,7 @@ export async function sessionLimits(
   cfg: TransmissionConfig,
   opts: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
 ): Promise<{ ok: boolean; message: string; limits: SessionLimits }> {
-  const empty: SessionLimits = { downLimitKB: 0, upLimitKB: 0 };
+  const empty: SessionLimits = { downLimitKB: 0, upLimitKB: 0, peerPort: 0, portMap: false };
   if (!cfg.url) return { ok: false, message: 'transmission url not configured', limits: empty };
   try {
     const payload = { method: 'session-get' };
@@ -433,6 +437,8 @@ export async function sessionLimits(
       limits: {
         downLimitKB: Number.isFinite(down) && down > 0 ? Math.round(down) : 0,
         upLimitKB: Number.isFinite(up) && up > 0 ? Math.round(up) : 0,
+        peerPort: Number(args['peer-port'] ?? 0) || 0,
+        portMap: args['port-forwarding-enabled'] === true,
       },
     };
   } catch (err) {
@@ -444,10 +450,85 @@ export async function sessionLimits(
   }
 }
 
+/** 累计流量（会话级统计，跨启动累计，单位字节） */
+export interface SessionTotals {
+  upTotal: number;
+  downTotal: number;
+}
+
+/**
+ * 读累计上下行总量（「下载器」页面顶部的『总上传』用它）。
+ *
+ * 用 `session-stats` 的 cumulative 段：它由 transmission 自己按字节累加，
+ * 比把每个种子的 uploadedEver 相加更准（删掉的种子也还在里面）。
+ */
+export async function sessionTotals(
+  cfg: TransmissionConfig,
+  opts: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
+): Promise<{ ok: boolean; message: string; totals: SessionTotals }> {
+  const empty: SessionTotals = { upTotal: 0, downTotal: 0 };
+  if (!cfg.url) return { ok: false, message: 'transmission url not configured', totals: empty };
+  try {
+    const payload = { method: 'session-stats' };
+    let res = await rpc(cfg, payload, opts);
+    if (res.status === 409 && res.sessionId) {
+      res = await rpc(cfg, payload, { ...opts, sessionId: res.sessionId });
+    }
+    if (res.status !== 200 || res.json?.result !== 'success') {
+      return { ok: false, message: `transmission http ${res.status}`, totals: empty };
+    }
+    const cumulative = (res.json?.arguments?.['cumulative-stats'] ?? {}) as Record<string, unknown>;
+    return {
+      ok: true,
+      message: 'ok',
+      totals: {
+        upTotal: Number(cumulative['uploadedBytes'] ?? 0) || 0,
+        downTotal: Number(cumulative['downloadedBytes'] ?? 0) || 0,
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: String((err as Error)?.message || err).slice(0, 160),
+      totals: empty,
+    };
+  }
+}
+
+/**
+ * 端口连通性自测：daemon 从**外网**视角回连自己的 peer 端口。
+ *
+ * `open=false` 说明入站连接进不来（路由器没转发 / 防火墙拦了），此时做种基本
+ * 没有上传 —— 界面上要明确提示，别让用户以为下载器坏了。
+ */
+export async function portTest(
+  cfg: TransmissionConfig,
+  opts: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
+): Promise<{ ok: boolean; message: string; open: boolean }> {
+  if (!cfg.url) return { ok: false, message: 'transmission url not configured', open: false };
+  try {
+    const payload = { method: 'port-test' };
+    let res = await rpc(cfg, payload, opts);
+    if (res.status === 409 && res.sessionId) {
+      res = await rpc(cfg, payload, { ...opts, sessionId: res.sessionId });
+    }
+    if (res.status !== 200 || res.json?.result !== 'success') {
+      return { ok: false, message: `transmission http ${res.status}`, open: false };
+    }
+    return { ok: true, message: 'ok', open: res.json?.arguments?.['port-is-open'] === true };
+  } catch (err) {
+    return {
+      ok: false,
+      message: String((err as Error)?.message || err).slice(0, 160),
+      open: false,
+    };
+  }
+}
+
 /** 设置全局限速（KB/s，0 = 解除限速）；改完对正在跑的任务立即生效 */
 export async function setSessionLimits(
   cfg: TransmissionConfig,
-  limits: SessionLimits,
+  limits: Pick<SessionLimits, 'downLimitKB' | 'upLimitKB'>,
   opts: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
 ): Promise<TransmissionResult> {
   if (!cfg.url) return { ok: false, message: 'transmission url not configured' };

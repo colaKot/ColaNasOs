@@ -3493,6 +3493,9 @@
     "transmission.peersOnly": {
       "connected": {}
     },
+    "transmission.portClosed": {
+      "port": {}
+    },
     "transmission.ratio": {},
     "transmission.removeConfirm": {},
     "transmission.removeFiles": {},
@@ -3516,6 +3519,9 @@
     "transmission.state.seeding": {},
     "transmission.state.verifying": {},
     "transmission.title": {},
+    "transmission.totalUp": {
+      "size": {}
+    },
     "transmission.uploading": {},
     "transmission.uploadingTo": {
       "count": {}
