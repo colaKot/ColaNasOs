@@ -335,10 +335,11 @@ const Map<String, AppNavSpec> kAppNavSpecs = <String, AppNavSpec>{
         items: <NavItemSpec>[
           NavItemSpec(id: 'download', labelKey: 'transmission.nav.download', icon: 'download'),
           NavItemSpec(id: 'rss', labelKey: 'discover.rss', icon: 'rss_feed'),
+          NavItemSpec(id: 'settings', labelKey: 'transmission.nav.settings', icon: 'tune'),
         ],
       ),
     ],
-    mobileTabs: <String>['download', 'rss'],
+    mobileTabs: <String>['download', 'rss', 'settings'],
   ),
 };
 

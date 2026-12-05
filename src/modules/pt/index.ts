@@ -23,6 +23,7 @@ import {
   portTest,
   sessionLimits,
   sessionTotals,
+  setSessionConnection,
   setSessionLimits,
   torrentAction,
   torrentGet,
@@ -38,6 +39,7 @@ import { resolveSecret, signToken } from '../../../kernel/auth';
 import { registerTransmissionWebUi, transmissionWebDir } from './webui';
 import { ensureDaemon, peerPort, stopDaemonGracefully } from './daemon';
 import {
+  CONNECTION_KEY,
   DEFAULT_DOWNLOAD,
   DOWNLOAD_KEY,
   defaultDownloadDir,
@@ -45,6 +47,7 @@ import {
   libraryOfDir,
   libraryRootDir,
   normalizeDownload,
+  readConnectionSettings,
   resetTransmissionProbe,
   resolveTransmission as resolveTransmissionShared,
 } from './shared';
@@ -2023,6 +2026,83 @@ export const pt: ServerModule = {
           upTotal: totals.totals.upTotal,
           downTotal: totals.totals.downTotal,
         };
+      },
+    );
+
+    /**
+     * 上传连接设置（隐藏路由，下载 App「设置」页用）。
+     *
+     * 端口写进 `pt.connection` 并由内核透传给内置 daemon：改完当场 session-set，
+     * 监听端口立刻重绑，不需要重启下载器。`activePort` 是 daemon 眼下的真实端口，
+     * 和设置值不一致时说明还没生效（下载器没起来 / 被外部实例占着）。
+     */
+    app.get(
+      '/api/v1/pt/connection',
+      secured('pt:read', { schema: { hide: true } }),
+      async () => {
+        const conn = readConnectionSettings(k);
+        const cfg = await resolveTransmission();
+        const port = peerPort();
+        if (!cfg) {
+          return {
+            ok: false,
+            peerPort: conn.peerPort,
+            upnp: conn.upnp,
+            activePort: port,
+            portKnown: false,
+            portOpen: false,
+          };
+        }
+        const limits = await cachedPtRpc(`limits:${cfg.url}`, () =>
+          sessionLimits(cfg, { timeoutMs: PT_RPC_TIMEOUT_MS }),
+        );
+        const state = portState(cfg);
+        return {
+          ok: true,
+          peerPort: conn.peerPort,
+          upnp: conn.upnp,
+          activePort: limits.limits.peerPort || port,
+          portKnown: state.known,
+          portOpen: state.open,
+        };
+      },
+    );
+
+    app.post(
+      '/api/v1/pt/connection',
+      secured('pt:write', { schema: { hide: true } }),
+      async (req: FastifyRequest, reply: FastifyReply) => {
+        const b = (req.body || {}) as { peerPort?: number; upnp?: boolean };
+        const next = readConnectionSettings(k);
+        if (b.peerPort != null) {
+          const p = Math.round(Number(b.peerPort));
+          if (!Number.isFinite(p) || p < 1024 || p > 65535) {
+            return reply
+              .code(400)
+              .send({ error: Err.badRequest, message: 'peer port must be 1024-65535' });
+          }
+          next.peerPort = p;
+        }
+        if (typeof b.upnp === 'boolean') next.upnp = b.upnp;
+        await k.config.set(CONNECTION_KEY, next);
+
+        const cfg = await resolveTransmission();
+        if (cfg) {
+          const res = await setSessionConnection(
+            cfg,
+            { peerPort: next.peerPort, portMap: next.upnp },
+            { timeoutMs: PT_RPC_TIMEOUT_MS },
+          );
+          if (!res.ok) {
+            return reply
+              .code(400)
+              .send({ error: Err.badRequest, message: `apply failed: ${res.message}` });
+          }
+          // 端口/映射变了：缓存与「端口是否开放」的结论都作废，下一次读取重新探
+          dropPtCache(`limits:${cfg.url}`);
+          portProbe.delete(cfg.url);
+        }
+        return { ok: true, peerPort: next.peerPort, upnp: next.upnp };
       },
     );
 

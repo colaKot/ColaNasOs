@@ -3016,6 +3016,7 @@ class I18nKeys {
   static const transmissionMenuOpenDir = 'transmission.menu.openDir';
   static const transmissionNavDownload = 'transmission.nav.download';
   static const transmissionNavGroup = 'transmission.nav.group';
+  static const transmissionNavSettings = 'transmission.nav.settings';
   static const transmissionNoDaemon = 'transmission.noDaemon';
   static const transmissionOpenFailed = 'transmission.openFailed';
   static const transmissionPaused = 'transmission.paused';
@@ -3029,6 +3030,17 @@ class I18nKeys {
   static const transmissionSeeding = 'transmission.seeding';
   static const transmissionSelectAll = 'transmission.selectAll';
   static const transmissionSelectedCount = 'transmission.selectedCount';
+  static const transmissionSettingsConnectionTitle = 'transmission.settings.connectionTitle';
+  static const transmissionSettingsPort = 'transmission.settings.port';
+  static const transmissionSettingsPortClosed = 'transmission.settings.portClosed';
+  static const transmissionSettingsPortHint = 'transmission.settings.portHint';
+  static const transmissionSettingsPortInvalid = 'transmission.settings.portInvalid';
+  static const transmissionSettingsPortOpen = 'transmission.settings.portOpen';
+  static const transmissionSettingsPortUnknown = 'transmission.settings.portUnknown';
+  static const transmissionSettingsSave = 'transmission.settings.save';
+  static const transmissionSettingsSaved = 'transmission.settings.saved';
+  static const transmissionSettingsUpnp = 'transmission.settings.upnp';
+  static const transmissionSettingsUpnpHint = 'transmission.settings.upnpHint';
   static const transmissionSort = 'transmission.sort';
   static const transmissionSortAdded = 'transmission.sort.added';
   static const transmissionSortName = 'transmission.sort.name';
@@ -4204,4 +4216,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3804;
+const int i18nKeyCount = 3816;

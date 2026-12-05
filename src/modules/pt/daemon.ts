@@ -191,8 +191,8 @@ async function pickPort(preferred: number): Promise<number> {
  * 会话级「做种优先」配置。
  *
  * - `peer-port` 固定 + 关掉随机端口：路由器上只需要转发一个端口就能被外网连进来；
- * - `port-forwarding-enabled`：让 daemon 尝试 UPnP / NAT-PMP（路由器不支持时静默失败，
- *   此时仍要手动转发，界面会把「端口未开放」标出来）；
+ * - `port-forwarding-enabled`：是否让 daemon 去做 UPnP / NAT-PMP（设置页可控，默认关；
+ *   关闭时由用户在路由器手动转发，界面会把「端口未开放」标出来）；
  * - `seed-queue-enabled` / `idle-seeding-limit-enabled` 关掉：下载完成立刻进入做种，
  *   不会因为「种子队列」排队或长时间没人来取就自己停掉；
  * - `start-added-torrents` 打开：加种（含 RSS 批量）后默认开始，不留在 0% 干等。
@@ -241,7 +241,7 @@ export async function ensureDaemon(opts: {
   port?: number;
   /** peer 端口：固定值才方便在路由器上做端口转发（默认 51413） */
   peerPort?: number;
-  /** 是否让 daemon 自己去做 UPnP / NAT-PMP 端口映射（默认开） */
+  /** 是否让 daemon 自己去做 UPnP / NAT-PMP 端口映射（默认关，靠路由器手动转发） */
   portMap?: boolean;
 }): Promise<string | null> {
   if (child && !child.killed && currentPort) return daemonRpcUrl();
@@ -268,7 +268,7 @@ export async function ensureDaemon(opts: {
           // （settings.json 可能被旧版本改回「不映射端口」）
           await applySeedProfile(`http://127.0.0.1:${port}/transmission/rpc`, {
             peerPort: peerPort(),
-            portMap: opts.portMap !== false,
+            portMap: opts.portMap === true,
           });
         } else {
           adoptedPid = 0;
@@ -300,9 +300,9 @@ export async function ensureDaemon(opts: {
       '127.0.0.1', // RPC 只听本机；外部访问走内核代理
       '-T', // 不开鉴权（本机回环 + 内核代理已做鉴权）
     ];
-    // 端口映射默认交给 daemon 自己试（UPnP / NAT-PMP 不行就当没发生），
-    // 才能真正收到外网 peer 的入站连接。显式关掉时才加 --no-portmap。
-    if (opts.portMap === false) args.push('--no-portmap');
+    // 端口映射默认不碰路由器：用户自己转发一个固定端口最可控。
+    // 打开「自动映射」开关（UPnP / NAT-PMP）时才允许 daemon 自己开洞。
+    if (opts.portMap !== true) args.push('--no-portmap');
     // 输出落文件：detached 之后没有管道可读，daemon 崩了要能从日志里看原因
     const logFile = path.join(configDir, 'daemon.log');
     let outFd: number | 'ignore';
@@ -362,7 +362,7 @@ export async function ensureDaemon(opts: {
       if (await probe(`http://127.0.0.1:${port}/transmission/rpc`, 800)) {
         await applySeedProfile(`http://127.0.0.1:${port}/transmission/rpc`, {
           peerPort: peerPort(),
-          portMap: opts.portMap !== false,
+          portMap: opts.portMap === true,
         });
         return `http://127.0.0.1:${port}/transmission/rpc`;
       }

@@ -750,6 +750,11 @@
                 "id": "rss",
                 "labelKey": "discover.rss",
                 "icon": "rss_feed"
+              },
+              {
+                "id": "settings",
+                "labelKey": "transmission.nav.settings",
+                "icon": "tune"
               }
             ]
           }
@@ -757,7 +762,8 @@
         "mobile": {
           "tabs": [
             "download",
-            "rss"
+            "rss",
+            "settings"
           ]
         }
       }

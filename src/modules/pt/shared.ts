@@ -15,6 +15,28 @@ import type { TransmissionConfig } from './transmission';
 
 export const DOWNLOAD_KEY = 'pt.download';
 
+/**
+ * 上传连接设置（下载 App「设置」页）：peer 端口 + 是否让 daemon 自动做端口映射。
+ *
+ * 默认端口沿用 transmission 的 51413；UPnP 默认**关**——手动在路由器上转发
+ * 一个固定端口最可控，路由器把映射改掉/重启丢失时也不会静默失效。
+ */
+export const CONNECTION_KEY = 'pt.connection';
+
+export const DEFAULT_CONNECTION = {
+  peerPort: 51413,
+  upnp: false,
+};
+
+export function readConnectionSettings(k: KernelApi): typeof DEFAULT_CONNECTION {
+  const raw = k.config.get<Record<string, unknown>>(CONNECTION_KEY) || {};
+  const port = Math.round(Number(raw.peerPort) || 0);
+  return {
+    peerPort: port >= 1024 && port <= 65535 ? port : DEFAULT_CONNECTION.peerPort,
+    upnp: raw.upnp === true,
+  };
+}
+
 export const DEFAULT_DOWNLOAD = {
   movieLibraryId: '',
   tvLibraryId: '',
@@ -181,7 +203,13 @@ export async function resolveTransmission(k: KernelApi): Promise<TransmissionCon
     return configured;
   }
   const dir = await defaultDownloadDir(k);
-  const embedded = await ensureDaemon({ dataDir: k.paths.dataDir, downloadDir: dir });
+  const conn = readConnectionSettings(k);
+  const embedded = await ensureDaemon({
+    dataDir: k.paths.dataDir,
+    downloadDir: dir,
+    peerPort: conn.peerPort,
+    portMap: conn.upnp,
+  });
   if (embedded) {
     mode = 'embedded';
     return { url: embedded };

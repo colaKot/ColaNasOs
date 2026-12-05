@@ -525,6 +525,49 @@ export async function portTest(
   }
 }
 
+/** 上传连接设置：peer 端口 + 是否自动端口映射 */
+export interface SessionConnection {
+  peerPort: number;
+  portMap: boolean;
+}
+
+/**
+ * 应用 peer 端口与端口映射开关。
+ *
+ * session-set 会立即重绑监听端口并写回 daemon 的 settings.json，
+ * 所以改完不用重启下载器；外网能不能连进来仍取决于路由器转发是否指向这个端口。
+ */
+export async function setSessionConnection(
+  cfg: TransmissionConfig,
+  conn: SessionConnection,
+  opts: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
+): Promise<TransmissionResult> {
+  if (!cfg.url) return { ok: false, message: 'transmission url not configured' };
+  const port = Math.round(conn.peerPort || 0);
+  if (port < 1024 || port > 65535) return { ok: false, message: 'peer port out of range' };
+  try {
+    const payload = {
+      method: 'session-set',
+      arguments: {
+        'peer-port': port,
+        'peer-port-random-on-start': false,
+        'port-forwarding-enabled': conn.portMap === true,
+      },
+    };
+    let res = await rpc(cfg, payload, opts);
+    if (res.status === 409 && res.sessionId) {
+      res = await rpc(cfg, payload, { ...opts, sessionId: res.sessionId });
+    }
+    if (res.status !== 200) return { ok: false, message: `transmission http ${res.status}` };
+    if (res.json?.result !== 'success') {
+      return { ok: false, message: String(res.json?.result || 'rpc failed') };
+    }
+    return { ok: true, message: 'ok' };
+  } catch (err) {
+    return { ok: false, message: String((err as Error)?.message || err).slice(0, 160) };
+  }
+}
+
 /** 设置全局限速（KB/s，0 = 解除限速）；改完对正在跑的任务立即生效 */
 export async function setSessionLimits(
   cfg: TransmissionConfig,

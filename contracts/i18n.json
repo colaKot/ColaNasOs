@@ -3483,6 +3483,7 @@
     "transmission.menu.openDir": {},
     "transmission.nav.download": {},
     "transmission.nav.group": {},
+    "transmission.nav.settings": {},
     "transmission.noDaemon": {},
     "transmission.openFailed": {},
     "transmission.paused": {},
@@ -3503,6 +3504,21 @@
     "transmission.seeding": {},
     "transmission.selectAll": {},
     "transmission.selectedCount": {},
+    "transmission.settings.connectionTitle": {},
+    "transmission.settings.port": {},
+    "transmission.settings.portClosed": {
+      "port": {}
+    },
+    "transmission.settings.portHint": {},
+    "transmission.settings.portInvalid": {},
+    "transmission.settings.portOpen": {
+      "port": {}
+    },
+    "transmission.settings.portUnknown": {},
+    "transmission.settings.save": {},
+    "transmission.settings.saved": {},
+    "transmission.settings.upnp": {},
+    "transmission.settings.upnpHint": {},
     "transmission.sort": {},
     "transmission.sort.added": {},
     "transmission.sort.name": {},

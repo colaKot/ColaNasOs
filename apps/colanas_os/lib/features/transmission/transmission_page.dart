@@ -12,6 +12,7 @@ import '../../shell/app_nav_shell.dart';
 import '../../shell/app_shell.dart';
 import '../files/files_page.dart';
 import '../rss/rss_page.dart';
+import 'transmission_settings_page.dart';
 
 /// 下载器（Transmission）：单一任务列表 + 状态筛选 + 多选批量操作 + 全局限速。
 ///
@@ -744,6 +745,8 @@ class _TransmissionPageState extends State<TransmissionPage> {
     switch (key) {
       case 'rss':
         return const RssPage();
+      case 'settings':
+        return const TransmissionSettingsPage();
       // nav-default: download
       default:
         return _downloadView();
