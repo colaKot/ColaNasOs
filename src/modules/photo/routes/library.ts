@@ -1,5 +1,6 @@
 import { enqueueScanOnce } from '../ai/vision';
 import { kickContentMd5Backfill } from '../content-md5-backfill';
+import { kickManifestExport } from '../captions';
 import fs from 'node:fs';
 import path from 'node:path';
 import { sql } from 'kysely';
@@ -87,6 +88,9 @@ export async function runPhotoScan(k: KernelApi, body: PhotoScanInput, uid: stri
   // 补码循环原来只在启动时跑一次、补完即停，这些新记录会永远没码，备份判重
   // 只能退回「现场读盘」。扫完重新踢一次，幂等，已在跑则直接返回。
   kickContentMd5Backfill(k);
+  // 扫完把最新待描述清单刷到各源根目录（_colanas_ai/manifest.jsonl）。
+  // 后台写、不阻塞扫描返回；某个源根不可写只记日志，不影响扫描结果。
+  kickManifestExport(k);
   // 扫完就把新照片送去识别：开关开着就自动跑，不用人再点一次
   void enqueueScanOnce(k)
     .then((r) => k.log.info({ ...r }, 'photo.ai scan autostart'))

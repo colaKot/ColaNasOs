@@ -251,6 +251,8 @@ export const MIGRATION_ORDER: readonly string[] = Object.freeze([
   '195_video_actor_thumb_search',
   // 同步任务：下载侧（远端扫描）单独一份 include/exclude 规则
   '196_sync_end_rules',
+  // 外部视觉模型生成的照片描述（caption）+ FTS5 trigram 全文索引
+  '197_photo_captions',
 ]);
 
 export interface OrderCheck {

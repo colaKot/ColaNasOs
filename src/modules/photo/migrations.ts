@@ -1106,4 +1106,55 @@ export const PHOTO_MIGRATIONS: Migration[] = [
         `.execute(db);
       },
     },
+    {
+      // 外部视觉模型生成的照片描述（caption）：主力机批量产出，项目侧导入。
+      //
+      // 独立于 photo_scene_tags：那张表在 AI 重新分析时会被清空（vision.ts 的
+      // force 分支 delete from photo_scene_tags），外部标签写进去必丢。这里另开
+      // 一张表存描述 + 标签 + 图中文字，检索走 FTS5 trigram（中文 ≥3 字走 MATCH，
+      // 1-2 字由查询侧回退 LIKE），与 photo_ocr 同一套口径。
+      id: '197_photo_captions',
+      async up(db) {
+        await sql`
+          create table if not exists photo_captions (
+            photo_id text primary key,
+            caption text not null,
+            tags text not null default '[]',
+            activity text not null default '',
+            text_in_image text not null default '',
+            model text not null default '',
+            prompt_ver text not null default '',
+            created_at integer not null,
+            updated_at integer not null
+          )
+        `.execute(db);
+        await sql`
+          create virtual table if not exists photo_captions_fts using fts5(
+            caption,
+            content='photo_captions',
+            content_rowid='rowid',
+            tokenize='trigram'
+          )
+        `.execute(db);
+        await sql`
+          create trigger if not exists photo_captions_fts_ai after insert on photo_captions begin
+            insert into photo_captions_fts(rowid, caption) values (new.rowid, new.caption);
+          end
+        `.execute(db);
+        await sql`
+          create trigger if not exists photo_captions_fts_ad after delete on photo_captions begin
+            insert into photo_captions_fts(photo_captions_fts, rowid, caption)
+            values ('delete', old.rowid, old.caption);
+          end
+        `.execute(db);
+        await sql`
+          create trigger if not exists photo_captions_fts_au after update on photo_captions begin
+            insert into photo_captions_fts(photo_captions_fts, rowid, caption)
+            values ('delete', old.rowid, old.caption);
+            insert into photo_captions_fts(rowid, caption) values (new.rowid, new.caption);
+          end
+        `.execute(db);
+        await sql`insert into photo_captions_fts(photo_captions_fts) values('rebuild')`.execute(db);
+      },
+    },
 ];

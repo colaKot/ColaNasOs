@@ -165,6 +165,27 @@ export async function scoreSemantic(
        limit 3000
     `.execute(k.db)
   ).rows;
+  // 外部视觉模型的描述命中：同一套迟到融合，权重略低于 OCR（OCR 是确定性文字，
+  // 描述是模型概述，噪声更大），让"穿红衣的小孩在海边放风筝"这类组合描述
+  // 也能命中，而不只依赖 512 词表的标签。
+  const captionRows = await (async () => {
+    try {
+      return (
+        await sql<{ id: string }>`
+          select c.photo_id as id from photo_captions c
+            join photo_items i on i.id = c.photo_id
+           where ${fts
+             ? sql`c.rowid in (select rowid from photo_captions_fts where photo_captions_fts match ${fts})`
+             : sql`c.caption like ${like} escape '\\'`}
+             and ${notTrashed('i.id', opts.uid)} and ${owner}
+           limit 3000
+        `.execute(k.db)
+      ).rows;
+    } catch {
+      // 表还没建（迁移未跑到的极端情况）时不能让整条搜索 500：当作没有描述命中
+      return [] as Array<{ id: string }>;
+    }
+  })();
   const pathRows = (
     await sql<{ id: string }>`
       select i.id from photo_items i
@@ -190,6 +211,7 @@ export async function scoreSemantic(
     rec.score *= 1 + 0.35 * Math.max(0, rec.matched.size - 1);
   }
   for (const r of ocrRows) bump(r.id, 0.8, 'ocr');
+  for (const r of captionRows) bump(r.id, 0.6, 'caption');
   for (const r of pathRows) bump(r.id, 0.3, 'path');
 
   // 照片级向量召回（补充粒度：标签没打上、或词表没有的概念也能捞回来）。

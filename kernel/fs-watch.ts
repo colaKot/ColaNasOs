@@ -73,6 +73,9 @@ export const IGNORED_DIR_NAMES = new Set([
   'node_modules',
   // 压制组 / 下载站附带的 sample 目录不是正片内容；图片库会把它当图片索引
   'sample',
+  // 照片描述交接目录（manifest.jsonl / captions.jsonl）：写入这里不该触发媒体重扫，
+  // 否则「导出清单 → 触发扫描 → 再导出」会自己转成死循环。
+  '.colanas_ai',
 ]);
 export const IGNORED_FILE_NAMES = IGNORED_NAMES;
 

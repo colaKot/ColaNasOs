@@ -32,6 +32,7 @@ import { registerPhotoScanPolicy } from './routes/scan-policy';
 import { shouldSkipName, watchPolicyOf } from './scan-policy';
 import { registerPhotoUpload } from './routes/upload';
 import { registerPhotoMapTile } from './routes/map-tile';
+import { registerPhotoCaptions } from './captions';
 
 /**
  * SP3-02 photo：库 / 时间轴 / 搜索 / 相册（一期）。
@@ -108,6 +109,7 @@ export const photo: ServerModule = {
     await registerPhotoScanPolicy(app, k, h, libWatch);
     await registerPhotoUpload(app, k);
     await registerPhotoMapTile(app, k);
+    await registerPhotoCaptions(app, k);
     await registerPhotoDelete(app, k, h);
     await registerPhotoLive(app, k, h);
 
