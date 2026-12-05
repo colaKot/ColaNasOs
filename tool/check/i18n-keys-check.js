@@ -46,6 +46,17 @@ function walk(dir) {
     }
     if (!entry.name.endsWith('.dart')) continue;
     const text = fs.readFileSync(path.join(root, rel), 'utf-8');
+    // `'discover_catalog_today'.tr` 这种写法走的是 getter、不经过 tr()：
+    // 以前不在检查范围内，键漏注册时界面直接显示键名，跑测试也全绿。
+    // 注释里的示例键（`'discover_xxx'.tr`）先去掉注释再扫，避免误报。
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    for (const m of code.matchAll(/'([a-z][a-zA-Z0-9_.]*)'\.tr\b/g)) {
+      const key = m[1];
+      if (key.includes('$')) continue;
+      if (known.has(key)) continue;
+      if (!missing.has(key)) missing.set(key, []);
+      missing.get(key).push(`${rel}:${code.slice(0, m.index).split('\n').length}`);
+    }
     // 按整个 `tr(...)` 调用扫参数：`tr(a ? 'x.y' : 'x.z')` 这种同一行只有第一个键
     // 会被行内正则漏掉，界面上于是又冒出「英文」（其实是第二个键名）。
     for (const call of text.matchAll(/\btr\s*\(/g)) {
@@ -81,7 +92,7 @@ function walk(dir) {
 for (const dir of SCAN_DIRS) walk(dir);
 
 if (missing.size === 0) {
-  console.log(`[i18n.keys] ${known.size} 个键，界面里的 tr() 全部有对应文案`);
+  console.log(`[i18n.keys] ${known.size} 个键，界面里的 tr() / 'key'.tr 全部有对应文案`);
   process.exit(0);
 }
 

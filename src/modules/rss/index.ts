@@ -479,8 +479,9 @@ export const rss: ServerModule = {
       }
       if (!res.ok) return { hash: '', message: res.message };
       const hash = String(res.hash || '');
-      // 顺手在 PT 台账里也记一条：下载完成时心跳会自动归档进影视库，
-      // 发现页「任务」里也能看到这个 RSS 任务的进度。
+      // 顺手在 PT 台账里也记一条：下载完成时心跳会自动归档进影视库。
+      // `rss_entry_id` 必须一起写：发现页「任务」靠它把这些行排除掉
+      // （RSS 自己的任务在「下载 → RSS」里看，两边混在一起会串味）。
       // 幂等键用 rss: 前缀，避免和 PT 手动下载的 ih:<hash> 撞唯一索引。
       try {
         const lib = await libraryOfDir(k, dir);
@@ -494,12 +495,12 @@ export const rss: ServerModule = {
             insert into pt_downloads
               (id, uid, site_id, torrent_id, title, download_url, info_hash, status,
                message, created_at, idempotency_key, media_id, media_type,
-               library_id, save_path)
+               library_id, save_path, rss_entry_id)
             values (${crypto.randomBytes(8).toString('base64url')}, ${String(item.uid)},
                     'rss', ${item.guid}, ${String(item.title || '')}, ${url}, ${hash || null},
                     ${paused ? 'paused' : 'added'}, 'RSS 自动下载', ${now()}, ${idem},
                     null, ${lib ? (lib.type === 'tv' ? 'tv' : 'movie') : null},
-                    ${lib?.id || null}, ${dir || null})
+                    ${lib?.id || null}, ${dir || null}, ${item.guid})
           `.execute(k.db);
         }
       } catch { /* 台账写失败不影响加种 */ }

@@ -435,8 +435,13 @@ class DiscoverController extends GetxController {
       final all = ((res.data!['items'] as List?) ?? []).cast<Map<String, dynamic>>();
       // 发现页只管「发现里订阅/收藏」产生的下载；RSS 源的任务归「下载 → RSS」，
       // 混在一起会让人以为发现了没订阅过的东西。
+      // 两道判据都要：新行带 rssEntryId，历史行只有 siteId='rss'（那时还没写 rss_entry_id）。
       tasks.value = all
-          .where((t) => t['rssEntryId'] == null || '${t['rssEntryId']}'.isEmpty)
+          .where(
+            (t) =>
+                (t['rssEntryId'] == null || '${t['rssEntryId']}'.isEmpty) &&
+                '${t['siteId'] ?? ''}' != 'rss',
+          )
           .toList();
     }
   }

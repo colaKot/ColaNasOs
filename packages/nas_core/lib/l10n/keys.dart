@@ -659,6 +659,10 @@ class I18nKeys {
   static const discoverArchiveTv = 'discover_archive_tv';
   // ---- discover_audio ----
   static const discoverAudio = 'discover_audio';
+  // ---- discover_audio_yue ----
+  static const discoverAudioYue = 'discover_audio_yue';
+  // ---- discover_audio_zh_tw ----
+  static const discoverAudioZhTw = 'discover_audio_zh_tw';
   // ---- discover_auto_download ----
   static const discoverAutoDownload = 'discover_auto_download';
   // ---- discover_back_home ----
@@ -671,6 +675,52 @@ class I18nKeys {
   static const discoverCatalogEmpty = 'discover_catalog_empty';
   // ---- discover_catalog_official ----
   static const discoverCatalogOfficial = 'discover_catalog_official';
+  // ---- discover_catalog_on_air ----
+  static const discoverCatalogOnAir = 'discover_catalog_on_air';
+  // ---- discover_catalog_popular ----
+  static const discoverCatalogPopular = 'discover_catalog_popular';
+  // ---- discover_catalog_today ----
+  static const discoverCatalogToday = 'discover_catalog_today';
+  // ---- discover_catalog_top_rated ----
+  static const discoverCatalogTopRated = 'discover_catalog_top_rated';
+  // ---- discover_catalog_upcoming ----
+  static const discoverCatalogUpcoming = 'discover_catalog_upcoming';
+  // ---- discover_catalog_week ----
+  static const discoverCatalogWeek = 'discover_catalog_week';
+  // ---- discover_country ----
+  static const discoverCountry = 'discover_country';
+  // ---- discover_country_all ----
+  static const discoverCountryAll = 'discover_country_all';
+  // ---- discover_country_cn ----
+  static const discoverCountryCn = 'discover_country_cn';
+  // ---- discover_country_jpkr ----
+  static const discoverCountryJpkr = 'discover_country_jpkr';
+  // ---- discover_country_other ----
+  static const discoverCountryOther = 'discover_country_other';
+  // ---- discover_country_west ----
+  static const discoverCountryWest = 'discover_country_west';
+  // ---- discover_dc_american ----
+  static const discoverDcAmerican = 'discover_dc_american';
+  // ---- discover_dc_documentary ----
+  static const discoverDcDocumentary = 'discover_dc_documentary';
+  // ---- discover_dc_domestic ----
+  static const discoverDcDomestic = 'discover_dc_domestic';
+  // ---- discover_dc_hot ----
+  static const discoverDcHot = 'discover_dc_hot';
+  // ---- discover_dc_japanese ----
+  static const discoverDcJapanese = 'discover_dc_japanese';
+  // ---- discover_dc_korean ----
+  static const discoverDcKorean = 'discover_dc_korean';
+  // ---- discover_dc_showing ----
+  static const discoverDcShowing = 'discover_dc_showing';
+  // ---- discover_dc_top250 ----
+  static const discoverDcTop250 = 'discover_dc_top250';
+  // ---- discover_dc_variety ----
+  static const discoverDcVariety = 'discover_dc_variety';
+  // ---- discover_dc_weekly ----
+  static const discoverDcWeekly = 'discover_dc_weekly';
+  // ---- discover_dc_weekly_global ----
+  static const discoverDcWeeklyGlobal = 'discover_dc_weekly_global';
   // ---- discover_detail_cast ----
   static const discoverDetailCast = 'discover_detail_cast';
   // ---- discover_detail_company ----
@@ -717,8 +767,16 @@ class I18nKeys {
   static const discoverDoubanTestFail = 'discover_douban_test_fail';
   // ---- discover_douban_test_ok ----
   static const discoverDoubanTestOk = 'discover_douban_test_ok';
+  // ---- discover_download_dir ----
+  static const discoverDownloadDir = 'discover_download_dir';
   // ---- discover_download_dir_default ----
   static const discoverDownloadDirDefault = 'discover_download_dir_default';
+  // ---- discover_download_dir_movie ----
+  static const discoverDownloadDirMovie = 'discover_download_dir_movie';
+  // ---- discover_download_dir_tv ----
+  static const discoverDownloadDirTv = 'discover_download_dir_tv';
+  // ---- discover_download_filter ----
+  static const discoverDownloadFilter = 'discover_download_filter';
   // ---- discover_download_time ----
   static const discoverDownloadTime = 'discover_download_time';
   // ---- discover_downloaded ----
@@ -741,12 +799,44 @@ class I18nKeys {
   static const discoverFileName = 'discover_file_name';
   // ---- discover_filter_sites ----
   static const discoverFilterSites = 'discover_filter_sites';
+  // ---- discover_genre ----
+  static const discoverGenre = 'discover_genre';
   // ---- discover_hdr ----
   static const discoverHdr = 'discover_hdr';
   // ---- discover_in_library ----
   static const discoverInLibrary = 'discover_in_library';
   // ---- discover_keyword_hint ----
   static const discoverKeywordHint = 'discover_keyword_hint';
+  // ---- discover_lang_ar ----
+  static const discoverLangAr = 'discover_lang_ar';
+  // ---- discover_lang_de ----
+  static const discoverLangDe = 'discover_lang_de';
+  // ---- discover_lang_en ----
+  static const discoverLangEn = 'discover_lang_en';
+  // ---- discover_lang_es ----
+  static const discoverLangEs = 'discover_lang_es';
+  // ---- discover_lang_fr ----
+  static const discoverLangFr = 'discover_lang_fr';
+  // ---- discover_lang_hi ----
+  static const discoverLangHi = 'discover_lang_hi';
+  // ---- discover_lang_id ----
+  static const discoverLangId = 'discover_lang_id';
+  // ---- discover_lang_it ----
+  static const discoverLangIt = 'discover_lang_it';
+  // ---- discover_lang_ja ----
+  static const discoverLangJa = 'discover_lang_ja';
+  // ---- discover_lang_ko ----
+  static const discoverLangKo = 'discover_lang_ko';
+  // ---- discover_lang_pt ----
+  static const discoverLangPt = 'discover_lang_pt';
+  // ---- discover_lang_ru ----
+  static const discoverLangRu = 'discover_lang_ru';
+  // ---- discover_lang_th ----
+  static const discoverLangTh = 'discover_lang_th';
+  // ---- discover_lang_vi ----
+  static const discoverLangVi = 'discover_lang_vi';
+  // ---- discover_lang_zh ----
+  static const discoverLangZh = 'discover_lang_zh';
   // ---- discover_ledger_clear ----
   static const discoverLedgerClear = 'discover_ledger_clear';
   // ---- discover_ledger_clear_confirm ----
@@ -803,6 +893,8 @@ class I18nKeys {
   static const discoverRatingDouban = 'discover_rating_douban';
   // ---- discover_rating_hint ----
   static const discoverRatingHint = 'discover_rating_hint';
+  // ---- discover_rating_provider ----
+  static const discoverRatingProvider = 'discover_rating_provider';
   // ---- discover_refresh ----
   static const discoverRefresh = 'discover_refresh';
   // ---- discover_release_date ----
@@ -875,6 +967,8 @@ class I18nKeys {
   static const discoverSearchPt = 'discover_search_pt';
   // ---- discover_settings_proxy_now ----
   static const discoverSettingsProxyNow = 'discover_settings_proxy_now';
+  // ---- discover_settings_tmdb ----
+  static const discoverSettingsTmdb2 = 'discover_settings_tmdb';
   // ---- discover_settings_token_set ----
   static const discoverSettingsTokenSet = 'discover_settings_token_set';
   // ---- discover_settings_token_test ----
@@ -919,6 +1013,18 @@ class I18nKeys {
   static const discoverSiteTokenHint = 'discover_site_token_hint';
   // ---- discover_site_ua ----
   static const discoverSiteUa = 'discover_site_ua';
+  // ---- discover_sort_date_asc ----
+  static const discoverSortDateAsc = 'discover_sort_date_asc';
+  // ---- discover_sort_date_desc ----
+  static const discoverSortDateDesc = 'discover_sort_date_desc';
+  // ---- discover_sort_popularity_asc ----
+  static const discoverSortPopularityAsc = 'discover_sort_popularity_asc';
+  // ---- discover_sort_popularity_desc ----
+  static const discoverSortPopularityDesc = 'discover_sort_popularity_desc';
+  // ---- discover_sort_vote_asc ----
+  static const discoverSortVoteAsc = 'discover_sort_vote_asc';
+  // ---- discover_sort_vote_desc ----
+  static const discoverSortVoteDesc = 'discover_sort_vote_desc';
   // ---- discover_status_completed ----
   static const discoverStatusCompleted = 'discover_status_completed';
   // ---- discover_status_downloading ----
@@ -941,6 +1047,14 @@ class I18nKeys {
   static const discoverSubTitle = 'discover_sub_title';
   // ---- discover_subscribe ----
   static const discoverSubscribe = 'discover_subscribe';
+  // ---- discover_tab_discover ----
+  static const discoverTabDiscover = 'discover_tab_discover';
+  // ---- discover_tab_pt ----
+  static const discoverTabPt = 'discover_tab_pt';
+  // ---- discover_tab_settings ----
+  static const discoverTabSettings = 'discover_tab_settings';
+  // ---- discover_tab_tasks ----
+  static const discoverTabTasks = 'discover_tab_tasks';
   // ---- discover_task_action ----
   static const discoverTaskAction = 'discover_task_action';
   // ---- discover_task_delete ----
@@ -969,6 +1083,36 @@ class I18nKeys {
   static const discoverTotal = 'discover_total';
   // ---- discover_tv ----
   static const discoverTv = 'discover_tv';
+  // ---- discover_year ----
+  static const discoverYear = 'discover_year';
+  // ---- discover_year_2000s ----
+  static const discoverYear2000s = 'discover_year_2000s';
+  // ---- discover_year_2010s ----
+  static const discoverYear2010s = 'discover_year_2010s';
+  // ---- discover_year_2020s ----
+  static const discoverYear2020s = 'discover_year_2020s';
+  // ---- discover_year_2021 ----
+  static const discoverYear2021 = 'discover_year_2021';
+  // ---- discover_year_2022 ----
+  static const discoverYear2022 = 'discover_year_2022';
+  // ---- discover_year_2023 ----
+  static const discoverYear2023 = 'discover_year_2023';
+  // ---- discover_year_2024 ----
+  static const discoverYear2024 = 'discover_year_2024';
+  // ---- discover_year_2025 ----
+  static const discoverYear2025 = 'discover_year_2025';
+  // ---- discover_year_2026 ----
+  static const discoverYear2026 = 'discover_year_2026';
+  // ---- discover_year_60s ----
+  static const discoverYear60s = 'discover_year_60s';
+  // ---- discover_year_70s ----
+  static const discoverYear70s = 'discover_year_70s';
+  // ---- discover_year_80s ----
+  static const discoverYear80s = 'discover_year_80s';
+  // ---- discover_year_90s ----
+  static const discoverYear90s = 'discover_year_90s';
+  // ---- discover_year_all ----
+  static const discoverYearAll = 'discover_year_all';
   // ---- download ----
   static const download = 'download';
   // ---- edit ----
@@ -4216,4 +4360,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3816;
+const int i18nKeyCount = 3888;
