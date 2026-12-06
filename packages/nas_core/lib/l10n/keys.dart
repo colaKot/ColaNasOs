@@ -803,6 +803,16 @@ class I18nKeys {
   static const discoverGenre = 'discover_genre';
   // ---- discover_hdr ----
   static const discoverHdr = 'discover_hdr';
+  // ---- discover_hdr_all ----
+  static const discoverHdrAll = 'discover_hdr_all';
+  // ---- discover_hdr_dolby ----
+  static const discoverHdrDolby = 'discover_hdr_dolby';
+  // ---- discover_hdr_hdr ----
+  static const discoverHdrHdr = 'discover_hdr_hdr';
+  // ---- discover_hdr_hdr10 ----
+  static const discoverHdrHdr10 = 'discover_hdr_hdr10';
+  // ---- discover_hdr_hdr10plus ----
+  static const discoverHdrHdr10plus = 'discover_hdr_hdr10plus';
   // ---- discover_in_library ----
   static const discoverInLibrary = 'discover_in_library';
   // ---- discover_keyword_hint ----
@@ -847,6 +857,12 @@ class I18nKeys {
   static const discoverLedgerDelete = 'discover_ledger_delete';
   // ---- discover_ledger_empty ----
   static const discoverLedgerEmpty = 'discover_ledger_empty';
+  // ---- discover_ledger_next ----
+  static const discoverLedgerNext = 'discover_ledger_next';
+  // ---- discover_ledger_page_info ----
+  static const discoverLedgerPageInfo = 'discover_ledger_page_info';
+  // ---- discover_ledger_prev ----
+  static const discoverLedgerPrev = 'discover_ledger_prev';
   // ---- discover_ledger_title ----
   static const discoverLedgerTitle = 'discover_ledger_title';
   // ---- discover_media_search_empty ----
@@ -889,6 +905,14 @@ class I18nKeys {
   static const discoverPtTesting = 'discover_pt_testing';
   // ---- discover_quality ----
   static const discoverQuality = 'discover_quality';
+  // ---- discover_quality_1080p ----
+  static const discoverQuality1080p = 'discover_quality_1080p';
+  // ---- discover_quality_1440p ----
+  static const discoverQuality1440p = 'discover_quality_1440p';
+  // ---- discover_quality_4k ----
+  static const discoverQuality4k = 'discover_quality_4k';
+  // ---- discover_quality_all ----
+  static const discoverQualityAll = 'discover_quality_all';
   // ---- discover_rating_douban ----
   static const discoverRatingDouban = 'discover_rating_douban';
   // ---- discover_rating_hint ----
@@ -3119,6 +3143,7 @@ class I18nKeys {
   static const transmissionDetailRatio = 'transmission.detail.ratio';
   static const transmissionDetailSpeed = 'transmission.detail.speed';
   static const transmissionDetailState = 'transmission.detail.state';
+  static const transmissionDetailUploaded = 'transmission.detail.uploaded';
   static const transmissionDownloading = 'transmission.downloading';
   static const transmissionEmpty = 'transmission.empty';
   static const transmissionEmptyFilter = 'transmission.emptyFilter';
@@ -3189,6 +3214,7 @@ class I18nKeys {
   static const transmissionSettingsSaved = 'transmission.settings.saved';
   static const transmissionSettingsUpnp = 'transmission.settings.upnp';
   static const transmissionSettingsUpnpHint = 'transmission.settings.upnpHint';
+  static const transmissionSize = 'transmission.size';
   static const transmissionSort = 'transmission.sort';
   static const transmissionSortAdded = 'transmission.sort.added';
   static const transmissionSortName = 'transmission.sort.name';
@@ -4364,4 +4390,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3892;
+const int i18nKeyCount = 3906;

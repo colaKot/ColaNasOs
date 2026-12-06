@@ -267,13 +267,17 @@ class DiscoverApiService extends BaseApiService {
   // ===== RSS 下载台账 =====
   Future<ApiResponse<Map<String, dynamic>>> listDownloadedLedger({
     String? keyword,
+    String? feedId,
     int? limit,
+    int? offset,
   }) {
     return apiGet<Map<String, dynamic>>(
       '/api/rss/downloaded',
       queryParams: {
         if (keyword != null && keyword.isNotEmpty) 'keyword': keyword,
+        if (feedId != null && feedId.isNotEmpty) 'feedId': feedId,
         if (limit != null) 'limit': '$limit',
+        if (offset != null && offset > 0) 'offset': '$offset',
       },
       dataParser: (json, code) => json,
       showLoading: false,

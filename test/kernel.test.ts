@@ -21,7 +21,7 @@ import { looksJunkTmdbMatch, pickExactCodeLink } from '../src/modules/video/jp-s
 import type { ServerModule } from '../kernel/types';
 import type { ConfigStore } from '../kernel/config';
 import { cleanVoice, DEFAULT_VOICE } from '../src/modules/blog/settings';
-import { effectiveTempo, TEMPO_CALIBRATION } from '../kernel/tts/engine';
+import { effectiveTempo, splitForFailureRetry, TEMPO_CALIBRATION } from '../kernel/tts/engine';
 import {
   DEFAULT_SYSTEM_SETTINGS,
   SYSTEM_SETTINGS_KEY,
@@ -763,4 +763,24 @@ test('TTS 语速校准：标称 1.0 放慢到 0.8，相对倍速关系不变', (
   // atempo 单滤镜下限 0.5，校准后不能低于它
   assert.equal(effectiveTempo(0.5), 0.5);
   assert.ok(effectiveTempo(1) < 1);
+});
+
+test('TTS 合成失败切分：先按句、再按逗号、最后才硬切', () => {
+  // 多句 → 一句一块（块间本来就是自然停顿，听感损失最小）
+  const bySentence = splitForFailureRetry(
+    '第一，事故已致26人死亡。伤者正在医院救治。隧道已恢复通行。',
+  );
+  assert.deepEqual(bySentence, ['第一，事故已致26人死亡。', '伤者正在医院救治。', '隧道已恢复通行。']);
+
+  // 单句 → 按逗号切，每段不能太碎
+  const byComma = splitForFailureRetry('宁德市应急处置指挥部当天通报，事故已造成26人死亡、10人受伤。');
+  assert.ok(byComma && byComma.length >= 2);
+  assert.equal(byComma!.join(''), '宁德市应急处置指挥部当天通报，事故已造成26人死亡、10人受伤。');
+
+  // 没有任何标点 → 硬切两半
+  const hard = splitForFailureRetry('这是一段没有任何标点的很长很长的测试文本内容');
+  assert.ok(hard && hard.length === 2);
+
+  // 太短就不切（切了也是半句话）
+  assert.equal(splitForFailureRetry('好的'), null);
 });

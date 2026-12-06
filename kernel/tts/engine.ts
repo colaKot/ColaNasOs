@@ -144,6 +144,46 @@ export function hanCount(s: string): number {
 }
 
 /**
+ * 合成失败时的切分（与「顶到帧上限」的 `halveForRetry` 不同）。
+ *
+ * llama-tts 对个别文本会直接失败：`clip_encode: code out of range` /
+ * `step_gen failed at frame 0/71`，退出码 1，一句也念不出来。实测同一段文字
+ * 切开后都能正常合成（2026-12-06：32 字的句子失败，按逗号切成 15 + 16 字都成功）。
+ *
+ * 切法按「听起来自然」优先：
+ *   1. 先按句末标点切句（一句一块，块间本来就是停顿，听感损失最小）；
+ *   2. 只有一句时按逗号 / 顿号切；
+ *   3. 连标点都没有才硬切两半（每半至少 5 字，否则放弃）。
+ * 盲目对半切会得到一堆 5~10 字的碎片，每片前后都垫静音，听起来一顿一顿的。
+ */
+export function splitForFailureRetry(text: string): string[] | null {
+  const clean = String(text || '').trim();
+  if (!clean) return null;
+
+  const sentences = clean.match(/[^。！？!?；;\n]+[。！？!?；;\n]?/g);
+  if (sentences) {
+    const parts = sentences.map((s) => s.trim()).filter((s) => s.length >= 2);
+    if (parts.length >= 2) return parts;
+  }
+
+  if (/[，,、：:]/.test(clean)) {
+    const parts = clean
+      .split(/(?<=[，,、：:])/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 2);
+    if (parts.length >= 2) return parts;
+  }
+
+  const chars = [...clean];
+  if (chars.length < 10) return null;
+  const mid = Math.floor(chars.length / 2);
+  const left = chars.slice(0, mid).join('').trim();
+  const right = chars.slice(mid).join('').trim();
+  if (left.length < 5 || right.length < 5) return null;
+  return [left, right];
+}
+
+/**
  * 切块：按句末标点切，攒到 limit 字；过长的句子再按逗号切，最后硬切。
  * 不切块的后果不是慢，而是**质量差**：一条 2000 字的 prompt 会让模型越读越飘。
  */
@@ -384,6 +424,10 @@ export class TtsEngine {
   /**
    * 合成一块并**验证没被截断**：生成帧数顶到 `-n` 上限，说明后面还有文字没念，
    * 对半切开重来（最多 3 层）。正常情况下零成本，只多读一次 wav 头。
+   *
+   * 另外兜住「这一块根本合不出来」：llama-tts 对个别文字会直接退出码 1
+   * （clip_encode / step_gen failed），同一段切开后每一半都能正常合成。
+   * 所以失败也往下切一刀重试，最多 4 层；切到不能再切才把错误抛给上层。
    */
   private async synthGuarded(
     text: string,
@@ -394,7 +438,39 @@ export class TtsEngine {
   ): Promise<{ files: string[]; bytes: number; split: boolean }> {
     const cap = predictFrames(text);
     const out = path.join(dir, `${tag}.wav`);
-    await this.synthChunk(text, voicePath, out, cap);
+    try {
+      await this.synthChunk(text, voicePath, out, cap);
+    } catch (e) {
+      const pieces = depth < 5 ? splitForFailureRetry(text) : null;
+      if (!pieces) {
+        const raw = String((e as Error)?.message || e);
+        throw new Error(`${raw}（文本：${text.slice(0, 40)}…）`);
+      }
+      fs.rmSync(out, { force: true });
+      this.opts.log?.(
+        'warn',
+        `[tts] ${tag} 合成失败（${text.length} 字），切成 ${pieces.length} 段重试：${String(
+          (e as Error)?.message || e,
+        )
+          .split('\n')
+          .filter(Boolean)
+          .slice(-1)[0]}`,
+      );
+      const files: string[] = [];
+      let bytes = 0;
+      for (let i = 0; i < pieces.length; i += 1) {
+        const one = await this.synthGuarded(
+          pieces[i],
+          voicePath,
+          dir,
+          `${tag}_${i}`,
+          depth + 1,
+        );
+        files.push(...one.files);
+        bytes += one.bytes;
+      }
+      return { files, bytes, split: true };
+    }
     const bytes = wavDataBytes(out);
     const frames = (bytes / 2 / SAMPLE_RATE) * FRAME_RATE;
     if (frames >= cap * 0.97 && depth < 3) {

@@ -34678,6 +34678,7 @@
                           "rateUpload",
                           "sizeBytes",
                           "downloadedBytes",
+                          "uploadedBytes",
                           "uploadRatio",
                           "eta",
                           "addedAt",
@@ -34709,6 +34710,9 @@
                             "type": "integer"
                           },
                           "downloadedBytes": {
+                            "type": "integer"
+                          },
+                          "uploadedBytes": {
                             "type": "integer"
                           },
                           "uploadRatio": {
@@ -36356,12 +36360,30 @@
           },
           {
             "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "feedId",
+            "required": false
+          },
+          {
+            "schema": {
               "minimum": 1,
-              "maximum": 2000,
+              "maximum": 200,
               "type": "integer"
             },
             "in": "query",
             "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "minimum": 0,
+              "maximum": 1000000,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "offset",
             "required": false
           }
         ],
@@ -36378,7 +36400,8 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "items"
+                    "items",
+                    "total"
                   ],
                   "properties": {
                     "items": {
@@ -36426,6 +36449,9 @@
                           }
                         }
                       }
+                    },
+                    "total": {
+                      "type": "integer"
                     }
                   }
                 }

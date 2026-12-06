@@ -2363,7 +2363,7 @@ Transmission 实时任务（下载中 / 暂停 / 做种） · `ptTorrents`
 
 永久下载台账（按账号隔离） · `rssDownloadedList`
 
-- 参数：`keyword` · 查询 · string · 可选<br>`limit` · 查询 · integer · 可选
+- 参数：`keyword` · 查询 · string · 可选<br>`feedId` · 查询 · string · 可选<br>`limit` · 查询 · integer · 可选<br>`offset` · 查询 · integer · 可选
 - 响应：200 object
 
 #### `POST /api/v1/rss/downloaded/clear`

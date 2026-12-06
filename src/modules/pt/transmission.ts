@@ -320,6 +320,8 @@ export interface TorrentInfo {
   rateUpload: number;
   totalSize: number;
   downloadedEver: number;
+  /** 累计上传字节（本任务，从加种起算） */
+  uploadedEver: number;
   uploadRatio: number;
   /** 预计剩余秒数；-1 = 未知，-2 = 不会完成 */
   eta: number;
@@ -348,6 +350,7 @@ export async function torrentList(
         'rateUpload',
         'totalSize',
         'downloadedEver',
+        'uploadedEver',
         'uploadRatio',
         'eta',
         'addedDate',
@@ -379,6 +382,7 @@ export async function torrentList(
         rateUpload: Number(t.rateUpload ?? 0),
         totalSize: Number(t.totalSize ?? 0),
         downloadedEver: Number(t.downloadedEver ?? 0),
+        uploadedEver: Number(t.uploadedEver ?? 0),
         uploadRatio: Number(t.uploadRatio ?? 0),
         eta: Number(t.eta ?? -1),
         addedDate: Number(t.addedDate ?? 0),

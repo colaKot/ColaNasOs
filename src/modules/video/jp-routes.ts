@@ -1091,6 +1091,9 @@ export async function fetchSubtitlesForLibrary(
   const rawRetry = Number(k.config.get('video.subtitleRetryDays'));
   const retryDays = Number.isFinite(rawRetry) ? Math.max(0, Math.min(rawRetry, 365)) : 7;
   const cutoff = retryDays > 0 ? now() - retryDays * 24 * 60 * 60 : 0;
+  // 失败（网络 / 站点异常 / 下载中断）走短冷却：这类问题第二天往往就好了，
+  // 跟着「站内无字幕」一起等 7 天，用户会认为自动补字幕根本不再跑。
+  const failCutoff = cutoff > 0 ? Math.max(cutoff, now() - 24 * 60 * 60) : 0;
   // 离线来源上的文件连读都读不到，别去下字幕（会一路超时/失败）
   const offline = await offlineSmbPrefixes(k.db);
 
@@ -1126,6 +1129,14 @@ export async function fetchSubtitlesForLibrary(
   let processed = 0;
   let stopRound = false;
   /**
+   * 每种结局各多少条。
+   *
+   * 以前只记「处理了几条 / 下到几条」，用户看到 900 条跑完 0 命中完全没法追问是
+   * 「站点确实没有」还是「请求全失败」—— 2026-12-05 那次两种都混在 NOT_FOUND 里，
+   * 排查花了一整天。现在收尾打一行带分类的日志。
+   */
+  const stats = { exists: 0, ok: 0, notfound: 0, nochinese: 0, nocode: 0, failed: 0 };
+  /**
    * 本次任务已尝试过的条目 id。
    * force 模式下失败条目会留在候选池里，所以「候选非空」不等于「还有新活」——
    * 只有当下一轮取到的候选**全是**已试过的，才说明真的穷尽了，可以收工。
@@ -1146,12 +1157,21 @@ export async function fetchSubtitlesForLibrary(
                  ? // 手动强制重抓：忽略 7 天冷却，所有「站点无 / 无中文 / 失败」都算候选。
                    // NO_CODE(2) 仍不重试 —— 文件名提不出番号，重来一次还是提不出。
                    sql`or sub_fetch_state in (${SUB_STATE.NOT_FOUND}, ${SUB_STATE.NO_CHINESE}, ${SUB_STATE.FAILED})`
-                 : cutoff > 0
-                   ? sql`or (
-                       sub_fetch_state in (${SUB_STATE.NOT_FOUND}, ${SUB_STATE.NO_CHINESE}, ${SUB_STATE.FAILED})
-                       and coalesce(sub_fetch_at, 0) <= ${cutoff}
-                     )`
-                   : sql``
+                 : sql`${
+                     cutoff > 0
+                       ? sql`or (
+                           sub_fetch_state in (${SUB_STATE.NOT_FOUND}, ${SUB_STATE.NO_CHINESE})
+                           and coalesce(sub_fetch_at, 0) <= ${cutoff}
+                         )`
+                       : sql``
+                   }${
+                     failCutoff > 0
+                       ? sql` or (
+                           sub_fetch_state = ${SUB_STATE.FAILED}
+                           and coalesce(sub_fetch_at, 0) <= ${failCutoff}
+                         )`
+                       : sql``
+                   }`
              }
            )`;
 
@@ -1222,6 +1242,7 @@ export async function fetchSubtitlesForLibrary(
       }
       if (findSubtitleBeside(abs)) {
         await markSubState(k, item.id, SUB_STATE.OK);
+        stats.exists += 1;
         continue;
       }
 
@@ -1241,6 +1262,7 @@ export async function fetchSubtitlesForLibrary(
             writeSubtitleBeside(abs, result.text, '.srt');
             await markSubState(k, item.id, SUB_STATE.OK);
             done += 1;
+            stats.ok += 1;
             continue;
           }
           // 提不出番号 / 站点没有中字：继续走普通多源兜底
@@ -1259,7 +1281,18 @@ export async function fetchSubtitlesForLibrary(
         normalOpts,
       );
       await markSubState(k, item.id, normal.state);
-      if (normal.state === SUB_STATE.OK) done += 1;
+      if (normal.state === SUB_STATE.OK) {
+        done += 1;
+        stats.ok += 1;
+      } else if (normal.state === SUB_STATE.NOT_FOUND) {
+        stats.notfound += 1;
+      } else if (normal.state === SUB_STATE.NO_CHINESE) {
+        stats.nochinese += 1;
+      } else if (normal.state === SUB_STATE.NO_CODE) {
+        stats.nocode += 1;
+      } else {
+        stats.failed += 1;
+      }
     }
 
     // 撞到站点每日上限：不管连不连续跑都停（再跑也是白跑）
@@ -1278,6 +1311,20 @@ export async function fetchSubtitlesForLibrary(
       k.log.info({ processed, done }, 'avsubtitles 连续抓取被取消');
       break;
     }
+  }
+  // 收尾一行说明：命中多少、站点没有多少、请求失败多少。0 命中时用户/维护者
+  // 能直接从日志判断是「站点没字幕」还是「请求挂了」，不用再猜。
+  k.log.info(
+    { library: libraryId, jp: isJp, processed, downloaded: done, ...stats },
+    'video.subtitle.fetch 本轮结束',
+  );
+  if (processed > 0 && stats.ok === 0 && stats.exists === 0) {
+    k.log.warn(
+      { library: libraryId, ...stats },
+      stats.failed > 0
+        ? '本轮一条也没下到：多数是请求失败（网络 / 站点异常），不是站点没字幕；已按失败态短冷却，明天会重试'
+        : '本轮一条也没下到：站点确实没有这些条目（含无中文），已按「无字幕」冷却',
+    );
   }
   return done;
 }

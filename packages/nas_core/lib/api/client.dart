@@ -2507,10 +2507,12 @@ class ApiClient {
   }
 
   /// 永久下载台账（按账号隔离）
-  Future<Map<String, dynamic>> rssDownloadedList({String? keyword, int? limit}) async {
+  Future<Map<String, dynamic>> rssDownloadedList({String? keyword, String? feedId, int? limit, int? offset}) async {
     final query = <String, String>{
       if (keyword != null) 'keyword': keyword,
+      if (feedId != null) 'feedId': feedId,
       if (limit != null) 'limit': '$limit',
+      if (offset != null) 'offset': '$offset',
     };
     final res = await transport.send('GET', _uri('/api/v1/rss/downloaded', query), headers: await _headers());
     return _asMap(_decode(res));

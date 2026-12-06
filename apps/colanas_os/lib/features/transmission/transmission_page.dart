@@ -1138,50 +1138,70 @@ class _TransmissionPageState extends State<TransmissionPage> {
     final state = _stateOf(t);
     final percent = _percentOf(t);
     final size = (t['sizeBytes'] as num?)?.toInt() ?? 0;
+    final done = (t['downloadedBytes'] as num?)?.toInt() ?? 0;
+    final upTotal = (t['uploadedBytes'] as num?)?.toInt() ?? 0;
     final rateDown = (t['rateDownload'] as num?)?.toInt() ?? 0;
     final rateUp = (t['rateUpload'] as num?)?.toInt() ?? 0;
     final ratio = (t['uploadRatio'] as num?)?.toDouble() ?? 0;
     final rawError = (t['error'] ?? '').toString();
     final peer = _peers[hash];
     final peerText = _peerText(peer);
-    final srcCount = (peer?['sendingToUs'] as num?)?.toInt() ?? 0;
-    final dstCount = (peer?['gettingFromUs'] as num?)?.toInt() ?? 0;
     final selected = _sel.contains(hash);
     final scheme = Theme.of(context).colorScheme;
     final accent = _stateColor(state, scheme);
 
+    // 每个任务的固定字段顺序（用户 2026-12-05 指定）：
+    //   下载中：状态 · 下载速度 · 进度% · 已下载/总量 · 上传速度 · 上传总量 · 分享率 · 连接数
+    //   做种中：状态 · 大小 · 上传速度 · 上传总量 · 分享率 · 连接数
     final parts = <String>[];
+    final pct = '${(percent * 100).toStringAsFixed(1)}%';
+    final downloadedOf = '${_size(done)} / ${_size(size)}';
+    void addTraffic() {
+      parts.add('↑ ${_speed(rateUp)}');
+      parts.add(tr('transmission.totalUp', {'size': _size(upTotal)}));
+      if (_showRatio) {
+        parts.add('${tr('transmission.ratio')} ${ratio.toStringAsFixed(2)}');
+      }
+      // 连接数放最后；peers 路由没回来时这一项自然缺席
+      if (_showPeers && peerText.isNotEmpty) parts.add(peerText);
+    }
+
     switch (state) {
       case _TaskState.error:
         parts.add(_errorText(rawError));
+        addTraffic();
       case _TaskState.downloading:
-        parts.add('${(percent * 100).toStringAsFixed(1)}%');
+        parts.add(tr('transmission.state.downloading'));
         parts.add('↓ ${_speed(rateDown)}');
-        final eta = _etaText(t);
-        if (eta.isNotEmpty) parts.add(eta);
+        parts.add(pct);
+        parts.add(downloadedOf);
+        addTraffic();
       case _TaskState.seeding:
         parts.add(tr('transmission.state.seeding'));
-        parts.add('↑ ${_speed(rateUp)}');
+        if (_showSize) {
+          parts.add(tr('transmission.size', {'size': _size(size)}));
+        }
+        addTraffic();
       case _TaskState.completed:
         parts.add(tr('transmission.completed'));
-        parts.add('↑ ${_speed(rateUp)}');
+        if (_showSize) {
+          parts.add(tr('transmission.size', {'size': _size(size)}));
+        }
+        addTraffic();
       case _TaskState.verifying:
-        parts.add('${tr('transmission.state.verifying')} ${(percent * 100).toStringAsFixed(0)}%');
+        parts.add('${tr('transmission.state.verifying')} $pct');
+        parts.add(downloadedOf);
+        addTraffic();
       case _TaskState.queued:
-        parts.add('${tr('transmission.state.queued')} ${(percent * 100).toStringAsFixed(1)}%');
+        parts.add('${tr('transmission.state.queued')} $pct');
+        parts.add(downloadedOf);
+        addTraffic();
       case _TaskState.paused:
         parts.add(tr('transmission.state.paused'));
-        parts.add('${(percent * 100).toStringAsFixed(1)}%');
+        parts.add(pct);
+        parts.add(downloadedOf);
+        addTraffic();
     }
-    if (state != _TaskState.error && _showRatio) {
-      parts.add('${tr('transmission.ratio')} ${ratio.toStringAsFixed(2)}');
-    }
-    if (_showPeers && peerText.isNotEmpty) parts.add(peerText);
-    if (srcCount > 0) parts.add(tr('transmission.sources', {'count': '$srcCount'}));
-    if (dstCount > 0) {
-      parts.add(tr('transmission.uploadingTo', {'count': '$dstCount'}));
-    }
-    if (_showSize && size > 0) parts.add(_size(size));
     // tracker 警告：状态仍是下载/做种，但把原因带出来，别让人猜
     if (state != _TaskState.error && rawError.isNotEmpty) {
       parts.add(_errorText(rawError));
@@ -1286,22 +1306,14 @@ class _TransmissionPageState extends State<TransmissionPage> {
                         ),
                       ),
                     ),
-                    if (state == _TaskState.downloading ||
-                        state == _TaskState.verifying)
-                      Text(
-                        '${(percent * 100).toStringAsFixed(1)}%',
-                        style: TextStyle(
-                          fontSize: NasTokens.fontMicro,
-                          color: accent,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
                   ],
                 ),
                 const SizedBox(height: 1),
+                // 字段多（状态/速度/进度/总量/分享率/连接数），窄屏允许折成两行，
+                // 别让后面的分享率、连接数被省略号吃掉
                 Text(
                   parts.where((e) => e.isNotEmpty).join(' · '),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: NasTokens.fontMicro,
@@ -1463,16 +1475,6 @@ class _TransmissionPageState extends State<TransmissionPage> {
     final title = (t['title'] ?? '').toString().trim();
     if (title.isNotEmpty) return title;
     return (t['name'] ?? '').toString();
-  }
-
-  String _etaText(Map<String, dynamic> t) {
-    final eta = (t['eta'] as num?)?.toInt() ?? -1;
-    if (eta <= 0) return '';
-    final d = Duration(seconds: eta);
-    final text = d.inHours > 0
-        ? '${d.inHours}h ${d.inMinutes % 60}m'
-        : '${d.inMinutes}m ${d.inSeconds % 60}s';
-    return tr('transmission.eta', {'time': text});
   }
 
   Widget _thumb(Map<String, dynamic> t, _TaskState state) {
@@ -1990,6 +1992,7 @@ class _TaskDetailDialog extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final total = (task['sizeBytes'] as num?)?.toInt() ?? 0;
     final done = (task['downloadedBytes'] as num?)?.toInt() ?? 0;
+    final upTotal = (task['uploadedBytes'] as num?)?.toInt() ?? 0;
     final ratio = (task['uploadRatio'] as num?)?.toDouble() ?? 0;
     final added = (task['addedAt'] as num?)?.toInt() ?? 0;
     final dir = (task['downloadDir'] ?? '').toString();
@@ -2047,6 +2050,8 @@ class _TaskDetailDialog extends StatelessWidget {
                   '${((task['percent'] as num?)?.toDouble() ?? 0) * 100 ~/ 1}%'),
               line(tr('transmission.detail.downloaded'),
                   '${_TransmissionPageState._size(done)} / ${_TransmissionPageState._size(total)}'),
+              line(tr('transmission.detail.uploaded'),
+                  _TransmissionPageState._size(upTotal)),
               line(tr('transmission.detail.ratio'), ratio.toStringAsFixed(2)),
               line(
                 tr('transmission.detail.speed'),

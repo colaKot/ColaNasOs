@@ -537,20 +537,33 @@ class CompatApi {
       });
     }
     if (path == '/api/rss/downloaded' && method == 'GET') {
-      final res = _ensureItems(await _api.rssDownloadedList(
+      final feedId = (q['feedId'] ?? '').trim();
+      final res = await _api.rssDownloadedList(
         keyword: q['keyword'],
+        feedId: feedId.isEmpty ? null : feedId,
         limit: int.tryParse(q['limit'] ?? ''),
-      ));
+        offset: int.tryParse(q['offset'] ?? ''),
+      );
       // 上层把 create_time 当日期字符串用（.replaceAll('T',' ')），
       // 本项目回的是 unix 秒，直接拼会显示成一串数字。
-      final items = (res['items'] as List).map((e) {
-        final m = _asMap(e);
-        return <String, dynamic>{
-          ...m,
-          'create_time': _fmtTime(m['create_time'] ?? m['createTime']),
-        };
+      final items = _itemsOf(res).map((e) {
+        final m = <String, dynamic>{..._snake(_asMap(e)), ..._asMap(e)};
+        final raw = (m['id'] ?? '').toString();
+        if (raw.isNotEmpty) {
+          m['id'] = int.tryParse(raw) ?? _numId(raw);
+          m['_rawId'] = raw;
+        }
+        m['create_time'] = _fmtTime(m['create_time'] ?? m['createTime']);
+        return m;
       }).toList();
-      return <String, dynamic>{...res, 'items': items};
+      final total = (res['total'] as num?)?.toInt() ?? items.length;
+      return <String, dynamic>{
+        'items': items,
+        'total': total,
+        'page': 1,
+        'total_pages': 1,
+        'total_results': total,
+      };
     }
     if (path == '/api/rss/downloaded/delete') {
       return _api.rssDownloadedDelete(

@@ -141,7 +141,11 @@ class _RssBody extends StatelessWidget {
                         right: 8,
                         bottom: 4,
                       ),
-                      child: Column(
+                      // 宽屏两个开关并排（不用各占一行），手机放不下时自动换行
+                      child: Wrap(
+                        spacing: 18,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           _RssSwitchRow(
                             title: 'discover_rss_auto_download'.tr,
@@ -243,6 +247,31 @@ class _RssBody extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        // 台账分类：全部（默认）+ 每个订阅源；每页 50 条、只查当前页
+        Obx(() {
+          final cur = c.ledgerFeedId.value;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              ChoiceChip(
+                label: Text('all'.tr),
+                selected: cur.isEmpty,
+                onSelected: (_) => c.setLedgerFeed(''),
+              ),
+              for (final f in c.feeds)
+                ChoiceChip(
+                  label: Text((f['name'] ?? '').toString()),
+                  selected:
+                      cur == (f['_rawId'] ?? f['id'] ?? '').toString(),
+                  onSelected: (_) => c.setLedgerFeed(
+                    (f['_rawId'] ?? f['id'] ?? '').toString(),
+                  ),
+                ),
+            ],
+          );
+        }),
         Obx(() {
           if (c.ledger.isEmpty) {
             return Padding(
@@ -297,12 +326,51 @@ class _RssBody extends StatelessWidget {
             }).toList(),
           );
         }),
+        // 分页：一页 50 条（只查当前页），少于两页不显示
+        Obx(() {
+          if (c.ledgerTotal.value <= DiscoverController.ledgerPageSize) {
+            return const SizedBox.shrink();
+          }
+          final pages = c.ledgerPages;
+          final page = c.ledgerPage.value;
+          return Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  tooltip: 'discover_ledger_prev'.tr,
+                  onPressed: page > 1 ? () => c.setLedgerPage(page - 1) : null,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    'discover_ledger_page_info'
+                        .tr
+                        .replaceAll('{page}', '$page')
+                        .replaceAll('{pages}', '$pages')
+                        .replaceAll('{total}', '${c.ledgerTotal.value}'),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'discover_ledger_next'.tr,
+                  onPressed:
+                      page < pages ? () => c.setLedgerPage(page + 1) : null,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+          );
+        }),
       ],
     );
   }
 }
 
-/// RSS 源设置的一行：左边说明（定宽 300，窄屏自动收），右边开关。
+/// RSS 源设置的一行：说明 + 开关**紧挨着**（`mainAxisSize.min`，开关不再被
+/// 定宽 300 的占位推到远处）。宽屏两个开关并排一行，窄屏由外层 Wrap 自动换行。
 class _RssSwitchRow extends StatelessWidget {
   const _RssSwitchRow({
     required this.title,
@@ -319,34 +387,38 @@ class _RssSwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Flexible(
-          child: SizedBox(
-            width: 300,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 260),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13),
+              ),
+              Text(
+                hint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).textTheme.bodySmall?.color,
                 ),
-                Text(
-                  hint,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Theme.of(context).textTheme.bodySmall?.color,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
-        Switch(value: value, onChanged: onChanged),
+        const SizedBox(width: 6),
+        Switch(
+          value: value,
+          onChanged: onChanged,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
       ],
     );
   }

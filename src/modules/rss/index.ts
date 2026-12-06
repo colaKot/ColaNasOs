@@ -140,7 +140,11 @@ const EntryActionResponse = Type.Object({
 
 const DownloadedQuery = Type.Object({
   keyword: Type.Optional(Type.String()),
-  limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 2000 })),
+  /** 只看某个订阅源（空 = 全部）；台账页按订阅源分 tab */
+  feedId: Type.Optional(Type.String()),
+  limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200 })),
+  /** 分页偏移；台账只查当前页，不再整表下发 */
+  offset: Type.Optional(Type.Integer({ minimum: 0, maximum: 1000000 })),
 });
 const DownloadedItem = Type.Object({
   id: Type.String(),
@@ -153,7 +157,11 @@ const DownloadedItem = Type.Object({
   downloadTaskId: Type.String(),
   createTime: Type.Integer(),
 });
-const DownloadedListResponse = Type.Object({ items: Type.Array(DownloadedItem) });
+const DownloadedListResponse = Type.Object({
+  items: Type.Array(DownloadedItem),
+  /** 当前筛选条件下的总条数（分页用） */
+  total: Type.Integer(),
+});
 const DownloadedDeleteResponse = Type.Object({ ok: Type.Boolean(), deleted: Type.Boolean() });
 const DownloadedClearResponse = Type.Object({ ok: Type.Boolean(), deleted: Type.Integer() });
 const FeedAutoDownloadBody = Type.Object({
@@ -919,24 +927,42 @@ export const rss: ServerModule = {
       }),
       async (req) => {
         const uid = String(req.user?.sub || '');
-        const q = (req.query || {}) as { keyword?: string; limit?: number };
-        const limit = Math.min(Math.max(q.limit ?? 200, 1), 2000);
+        const q = (req.query || {}) as {
+          keyword?: string;
+          feedId?: string;
+          limit?: number;
+          offset?: number;
+        };
+        // 台账可能上万条：默认 50 条一页，只查当前页（客户端翻页带 offset）
+        const limit = Math.min(Math.max(q.limit ?? 50, 1), 200);
+        const offset = Math.max(Math.floor(q.offset ?? 0), 0);
         const kw = q.keyword ? `%${q.keyword}%` : null;
+        const feedId = (q.feedId ?? '').trim();
+        const conds = [sql`uid = ${uid}`];
+        if (feedId) conds.push(sql`feed_id = ${feedId}`);
+        if (kw) {
+          conds.push(
+            sql`(title like ${kw} or guid like ${kw} or info_hash like ${kw})`,
+          );
+        }
+        const where = sql.join(conds, sql` and `);
+        const total = Number(
+          (
+            await sql<{ c: number }>`
+              select count(*) as c from rss_downloaded where ${where}
+            `.execute(k.db)
+          ).rows[0]?.c ?? 0,
+        );
         const rows = (
-          kw
-            ? await sql<any>`
-                select * from rss_downloaded
-                 where uid = ${uid}
-                   and (title like ${kw} or guid like ${kw} or info_hash like ${kw})
-                 order by created_at desc limit ${limit}
-              `.execute(k.db)
-            : await sql<any>`
-                select * from rss_downloaded
-                 where uid = ${uid}
-                 order by created_at desc limit ${limit}
-              `.execute(k.db)
+          await sql<any>`
+            select * from rss_downloaded
+             where ${where}
+             order by created_at desc
+             limit ${limit} offset ${offset}
+          `.execute(k.db)
         ).rows;
         return {
+          total,
           items: rows.map((r) => ({
             id: String(r.id),
             feedId: String(r.feed_id ?? ''),

@@ -970,20 +970,62 @@ class DiscoverController extends GetxController {
 
   final RxList<Map<String, dynamic>> ledger = <Map<String, dynamic>>[].obs;
 
-  Future<void> loadLedger({String? keyword}) async {
-    final res = await _api.listDownloadedLedger(keyword: keyword);
-    if (res.success && res.data != null) {
-      ledger.value = ((res.data!['items'] as List?) ?? []).cast<Map<String, dynamic>>();
+  /// 台账分页：每页 50 条，只查当前页（台账可能上万条，不能整表下发）
+  static const int ledgerPageSize = 50;
+  final RxInt ledgerTotal = 0.obs;
+
+  /// 当前筛选的订阅源原始 id；空串 = 全部
+  final RxString ledgerFeedId = ''.obs;
+  final RxInt ledgerPage = 1.obs;
+
+  int get ledgerPages =>
+      (ledgerTotal.value / ledgerPageSize).ceil().clamp(1, 99999);
+
+  Future<void> loadLedger({String? keyword, int? page, String? feedId}) async {
+    final target = (page ?? ledgerPage.value).clamp(1, 99999);
+    final fid = (feedId ?? ledgerFeedId.value).trim();
+    final res = await _api.listDownloadedLedger(
+      keyword: keyword,
+      feedId: fid.isEmpty ? null : fid,
+      limit: ledgerPageSize,
+      offset: (target - 1) * ledgerPageSize,
+    );
+    if (!res.success || res.data == null) return;
+    final data = res.data!;
+    ledger.value =
+        ((data['items'] as List?) ?? []).cast<Map<String, dynamic>>();
+    ledgerTotal.value = (data['total'] as num?)?.toInt() ?? ledger.length;
+    ledgerPage.value = target;
+    ledgerFeedId.value = fid;
+  }
+
+  /// 切订阅源 tab：回到第 1 页重新查
+  Future<void> setLedgerFeed(String feedId) async {
+    if (ledgerFeedId.value == feedId && ledgerPage.value == 1) {
+      await loadLedger(page: 1, feedId: feedId);
+      return;
     }
+    await loadLedger(page: 1, feedId: feedId);
+  }
+
+  Future<void> setLedgerPage(int page) async {
+    final p = page.clamp(1, ledgerPages);
+    if (p == ledgerPage.value) return;
+    await loadLedger(page: p);
   }
 
   Future<void> deleteLedgerItem(int id) async {
     await _api.deleteLedgerItem(id);
     await loadLedger();
+    // 删掉本页最后一条又不是第 1 页：退回上一页，别留一页空白
+    if (ledger.isEmpty && ledgerPage.value > 1) {
+      await loadLedger(page: ledgerPage.value - 1);
+    }
   }
 
   Future<void> clearLedger() async {
     await _api.clearLedger();
-    await loadLedger();
+    ledgerPage.value = 1;
+    await loadLedger(page: 1);
   }
 }

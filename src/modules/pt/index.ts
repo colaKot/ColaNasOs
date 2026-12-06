@@ -1827,6 +1827,8 @@ export const pt: ServerModule = {
                   rateUpload: Type.Integer(),
                   sizeBytes: Type.Integer(),
                   downloadedBytes: Type.Integer(),
+                  /** 该任务的累计上传量（字节）；「上传总量」直接显示它 */
+                  uploadedBytes: Type.Integer(),
                   uploadRatio: Type.Number(),
                   eta: Type.Integer(),
                   addedAt: Type.Integer(),
@@ -1938,6 +1940,7 @@ export const pt: ServerModule = {
               rateUpload: t.rateUpload,
               sizeBytes: t.totalSize,
               downloadedBytes: t.downloadedEver,
+              uploadedBytes: t.uploadedEver,
               uploadRatio: t.uploadRatio,
               eta: t.eta,
               addedAt: t.addedDate,

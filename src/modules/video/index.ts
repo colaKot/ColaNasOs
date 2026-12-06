@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import { backfillTablePinyin } from '../pinyin';
-import type { ServerModule } from '../../../kernel/types';
+import type { KernelApi, ServerModule } from '../../../kernel/types';
 import { VIDEO_SCHEMAS } from './schemas';
 import { scanVideoLibrary, type VideoLibraryRow } from './scan';
 import { isVideoFile } from './ffmpeg';
@@ -70,6 +70,24 @@ async function hasPendingScrape(db: any, libraryId: string): Promise<boolean> {
     `.execute(db)
   ).rows;
   return rows.length > 0;
+}
+
+/**
+ * 入库即补字幕。
+ *
+ * 以前只有「启动 / 打开库开关 / 手动立即下载」三处会入队，扫描完什么都不做，
+ * 所以新入库的片子永远停在 PENDING —— 用户看到的是「自动补字幕好像停了」。
+ * 库上显式开了 auto_subtitle 且本轮确有新增才排队（enqueueIfIdle 自带去重）。
+ */
+function kickSubtitleFetch(
+  k: KernelApi,
+  lib: { id: string; auto_subtitle?: number | null },
+  added: number,
+): void {
+  if (Number(lib.auto_subtitle) !== 1 || added <= 0) return;
+  void k.tasks
+    .enqueueIfIdle('video.subtitle.fetch', { libraryId: lib.id }, { maxAttempts: 2 })
+    .catch(() => null);
 }
 import { registerVideoLibrary } from './routes/library';
 import { registerVideoItems } from './routes/items';
@@ -301,6 +319,9 @@ export const video: ServerModule = {
           .enqueueIfIdle('video.trickplay', { libraryId }, { maxAttempts: 2 })
           .catch(() => null);
       }
+      // 扫完补字幕：库开了 auto_subtitle 且本轮有新增才排（以前扫描完全不触发，
+      // 所以新片永远停在 PENDING，看起来像「自动补字幕停了」）
+      kickSubtitleFetch(k, row, r.added);
       return r.added + r.updated;
     });
     // 进度条缩略图预览（Trickplay）：按库批量生成 sprite 图集。
@@ -697,6 +718,8 @@ export const video: ServerModule = {
             .enqueueIfIdle('video.trickplay', { libraryId: lib.id }, { maxAttempts: 2 })
             .catch(() => null);
         }
+        // 新入库的片子补字幕（同一套判据：库开了自动字幕 + 真有新增）
+        kickSubtitleFetch(k, lib, result.added);
         return result;
       },
       // 文件监控：视频 / 图片会入库；`.nfo` 不入库但**会触发增量扫描**，

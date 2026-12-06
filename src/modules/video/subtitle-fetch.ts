@@ -379,7 +379,17 @@ export async function fetchSubtitle(
   }
 
   const movieHref = pickMovieLink(search.text, clean);
-  if (!movieHref) return { state: SUB_STATE.NOT_FOUND, reason: 'movie_not_found' };
+  if (!movieHref) {
+    // 「站内没有」与「这一页根本不正常」必须分开记。
+    // 站点被限流 / 维护 / 返回广告壳页时同样没有 /movie 链接，以前一律记成
+    // NOT_FOUND（= 站内无字幕），随后被 7 天冷却锁死 —— 2026-12-05 那次
+    // 900 条全被判「无字幕」、0 命中就是这么来的。现在只有站点自己明确说了
+    // 「no subtitles match」才记 NOT_FOUND，其余按 FAILED 短冷却重试。
+    const explicitlyNone = /search-warning|no subtitles match/i.test(search.text);
+    return explicitlyNone
+      ? { state: SUB_STATE.NOT_FOUND, reason: 'movie_not_found' }
+      : { state: SUB_STATE.FAILED, reason: 'search_unexpected' };
+  }
 
   const movie = await get(`${base}${movieHref}`, session);
   if (!movie) return { state: SUB_STATE.FAILED, reason: 'movie_page_failed' };
