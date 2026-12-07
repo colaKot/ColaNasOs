@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "updated": "2026-12-07",
+  "video": { "width": 1920, "height": 1080, "fps": 30, "title": "ColaNasOs 演示" },
+  "voice": {
+    "lang": "zh",
+    "speaker": "vendor/voices/default.wav",
+    "alternatives": ["vendor/voices/warm.wav", "vendor/voices/deep.wav"],
+    "note": "旁白稿里不写英文品牌名，念稿用「可乐纳斯」；字幕与画面仍显示 ColaNasOs。"
+  },
+  "segments": [
+    {
+      "id": "nt-01",
+      "scene": "片头",
+      "shot": "card:title",
+      "title": "ColaNasOs",
+      "subtitle": "个人 NAS · 单机 · 全本地",
+      "est": 9,
+      "text": "可乐纳斯，一套装在自己电脑上的个人云。不用另买一台机器，这台电脑就是服务器。"
+    },
+    {
+      "id": "nt-02",
+      "scene": "首页",
+      "shot": "site/assets/shots/home.webp",
+      "title": "首页：这台机器的实时状态",
+      "subtitle": "CPU / 显卡 / 内存 · 每块硬盘 · 全部应用入口",
+      "est": 15,
+      "text": "先看首页。处理器、显卡、内存现在用多少，每块硬盘还剩多少空间，十几个应用入口，一屏全在这儿。这台机器什么状态，不用点进去也看得见。"
+    },
+    {
+      "id": "nt-03",
+      "scene": "AI 相册",
+      "shot": "card:album",
+      "title": "AI 相册：照片不出家门也能被找回来",
+      "subtitle": "人脸 · 场景 · OCR · 语义搜索",
+      "bullets": [
+        "人脸 · 106 点对齐 + EdgeFace 512 维特征聚类",
+        "场景 · 365 类地点识别 + CLIP 语义搜索",
+        "文字 · PP-OCR 认出票面、截图、招牌",
+        "活动 · 按事件把同一批照片串起来"
+      ],
+      "est": 28,
+      "text": "相册不是按日期排一遍就完了。人脸、场景、活动、票面文字，全部在这台机器上识别：认得出照片里有谁，拍的是什么，在哪里拍。找照片不用再翻文件夹，说一句话就能搜到。记忆、年度报告、足迹地图，会把这些照片重新串成一条线。每个账号只看得到自己名下的照片。"
+    },
+    {
+      "id": "nt-04",
+      "scene": "影视库",
+      "shot": "site/assets/shots/video-library.webp",
+      "title": "影视：扫一遍，信息就齐了",
+      "subtitle": "海报墙 · 4K / HDR / 杜比视界 / 全景声标记",
+      "est": 19,
+      "text": "影视库扫一遍，海报、评分、简介、演员、格式标记就都齐了。四K、HDR、杜比视界、全景声，卡片上直接标出来。一百多部片子，按类型、按合集、按年份分开，找片比翻硬盘快得多。",
+      "sub": "影视库扫一遍，海报、评分、简介、演员、格式标记就都齐了。4K、HDR、杜比视界、全景声，卡片上直接标出来。一百多部片子，按类型、按合集、按年份分开，找片比翻硬盘快得多。"
+    },
+    {
+      "id": "nt-05",
+      "scene": "影片详情",
+      "shot": "site/assets/shots/movie-detail.webp",
+      "title": "详情页：看到什么就是什么",
+      "subtitle": "评分 · 类型 · 片长 · 简介 · 演职员",
+      "est": 11,
+      "text": "点开一部片子，详情页该有的都有：评分、类型、片长、剧情简介、演职员表。点播放直接开始，不用等转码。"
+    },
+    {
+      "id": "nt-06",
+      "scene": "剧集",
+      "shot": "site/assets/shots/series.webp",
+      "title": "剧集：季与集自动对齐",
+      "subtitle": "角标显示季数与集数",
+      "est": 9,
+      "text": "剧集会自动分出季和集。一部剧有多少季、每季多少集、看过哪几集，封面角标上就写着。"
+    },
+    {
+      "id": "nt-07",
+      "scene": "音乐",
+      "shot": "site/assets/shots/music.webp",
+      "title": "音乐：从本地文件读",
+      "subtitle": "黑胶界面 · 封面 / 歌单 / 歌词",
+      "est": 10,
+      "text": "音乐是另一套界面：黑胶唱片转起来，封面、歌单、歌词都从本地文件读，进度和控制都在底下。"
+    },
+    {
+      "id": "nt-08",
+      "scene": "文件",
+      "shot": "site/assets/shots/files.webp",
+      "title": "文件：就是你的磁盘",
+      "subtitle": "列表 / 网格 · 局域网直接访问",
+      "est": 9,
+      "text": "文件页就是你的磁盘。列表和网格两种视图，进得去、传得动，局域网里手机也能直接打开。"
+    },
+    {
+      "id": "nt-09",
+      "scene": "服务端设置",
+      "shot": "site/assets/shots/settings.webp",
+      "title": "设置：端口、HTTPS、代理",
+      "subtitle": "改完重启即生效",
+      "est": 11,
+      "text": "服务端的设置都在这里：端口、并发、自定义主机名和欢迎语、HTTPS 入口、全局代理，改完重启就生效。"
+    },
+    {
+      "id": "nt-10",
+      "scene": "多端",
+      "shot": "card:ends",
+      "title": "六端共用一套账号与导航",
+      "subtitle": "桌面 · 手机 / 平板 · Android TV · Apple TV · 网页 · 鸿蒙",
+      "bullets": [
+        "桌面 · 手机 / 平板",
+        "Android TV · Apple TV · 网页 · 鸿蒙",
+        "同一套账号、权限、收藏与播放记录"
+      ],
+      "est": 11,
+      "text": "桌面、手机、平板、电视、网页和鸿蒙，六端共用一套导航和账号。收藏、播放记录、权限，全都互通。"
+    },
+    {
+      "id": "nt-11",
+      "scene": "安装与更新",
+      "shot": "card:install",
+      "title": "装完就能用",
+      "subtitle": "运行时、转码器、视觉模型都在包里 · 增量更新",
+      "bullets": [
+        "安装包内含 Electron、FFmpeg、视觉模型",
+        "托盘常驻，勾选开机自启就跟着登录启动",
+        "增量更新，一次几十兆，不用重装"
+      ],
+      "est": 14,
+      "text": "装完就能用。运行时、转码器、视觉模型，都在安装包里，不用另外配环境，也不用装数据库。开机自启、托盘常驻，升级走增量，改动只有几十兆。"
+    },
+    {
+      "id": "nt-12",
+      "scene": "结尾",
+      "shot": "card:outro",
+      "title": "数据留在你自己的磁盘上",
+      "subtitle": "GPL-3.0 开源",
+      "est": 10,
+      "text": "照片、影片、音乐、文件，数据留在你自己的磁盘上，不经过任何云端。开源，许可证是 GPL 三点零。"
+    }
+  ]
+}
