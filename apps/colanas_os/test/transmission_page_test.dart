@@ -288,4 +288,4 @@ void main() {
 }
 
 // 直接从生成的 l10n 读文案（路径相对 apps/colanas_os）
-_zhFile() => File('../../packages/nas_core/lib/l10n/zh-CN.json');
+File _zhFile() => File('../../packages/nas_core/lib/l10n/zh-CN.json');
