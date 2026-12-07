@@ -4,10 +4,10 @@
 
 ## 版本号
 
-语义化 `MAJOR.MINOR.PATCH`。**patch = 0 是正式版，patch > 0 是预览版**（例如正式 `1.9.0` 之后的预览为 `1.9.1`、`1.9.2`）；GitHub 只接 `X.Y.0`。当前公开版 **v1.9.0**（Android buildCode 123）。
+语义化 `MAJOR.MINOR.PATCH`。**patch = 0 是正式版，patch > 0 是预览版**（例如正式 `1.10.0` 之后的预览为 `1.10.1`、`1.10.2`）；GitHub 只接 `X.Y.0`。当前公开版 **v1.10.0**（Android buildCode 138）。
 
 ```bash
-node tool/version.js --set=1.9.0   # 等价 npm run version:sync -- --set=1.9.0
+node tool/version.js --set=1.10.0   # 等价 npm run version:sync -- --set=1.10.0
 npm run sbom                        # ⚠️ 改完版本号必须跑，否则 sbom.check 会红
 npm run version:check
 ```
@@ -24,7 +24,7 @@ npm run version:check
 | 服务端安装器 | `npm run dist`（electron-builder → NSIS） |
 | PC 客户端 | `node tool/build-client-installer.js`（→ 安装版 + 便携 zip） |
 | 安卓（手机 / 平板） | `flutter build apk --release --target-platform android-arm64` |
-| Android TV | `flutter build apk --release --target-platform android-arm64 --target lib/main_tv.dart --dart-define=COLANAS_TV=1` |
+| Android TV | `flutter build apk --release --target-platform android-arm64 --target lib/main_tv.dart --dart-define=COLANAS_TV=true`（`bool.fromEnvironment` 只认 `true`） |
 | 相册独立端 | `build-photo.bat`（底层 `flutter build apk --release --target lib/main_photo.dart --android-project-arg=nasApp=photo`，applicationId `com.colanas.photo`，与主客户端并存） |
 
 产物统一落在 `dist_installer/`：
@@ -36,7 +36,7 @@ ColaNasOs-Client-<ver>-windows-x64.zip     桌面客户端便携包
 ColaNasOs-Client-<ver>-android-arm64.apk   手机 / 平板
 ColaNasOs-Client-<ver>-android-arm64-tv.apk 电视 / 盒子
 ColaNasOs-Photo-<ver>-android-arm64.apk    相册独立端（安卓）
-ColaNasOs-Photo-<ver>-harmony-arm64.hap    相册独立端（鸿蒙，按需出包；v1.9.0 未构建）
+ColaNasOs-Photo-<ver>-harmony-arm64.hap    相册独立端（鸿蒙，按需出包；v1.10.0 未构建）
 ```
 
 ⚠️ 三份安卓包 `apk` / `apk_tv` / `apk_photo` 身份不同、**绝不互通**：客户端检查更新分别带 `build=phone|tv|photo`，服务端只回对应身份的包（本地调试可用 `COLANAS_LOCAL_PHOTO_APK_DIR` 指向相册包）。它们**体积可能一样**但 AOT 快照/applicationId 不同 —— 校验要用 `libapp.so` 的哈希与 manifest，不是看大小。
@@ -55,7 +55,7 @@ node tool/check/installer.js    # 产物结构：asar / web / contracts / 文件
 | --- | --- | --- |
 | 服务端 | asar 内 `dist/electron/main.js`、`dist/kernel/index.js` | `app.getVersion()` 版本、`trayTip` |
 | PC 客户端 | `data/app.so`（exe 只有 ~196 KB 启动壳，Dart AOT 在这） | `github.com/colaKot/ColaNasOs`、`player.stall/` |
-| APK | `lib/arm64-v8a/libapp.so` | 版本串（如 `1.9.0`）、页面地址；相册包再核对 applicationId `com.colanas.photo` |
+| APK | `lib/arm64-v8a/libapp.so` | 版本串（如 `1.10.0`）、页面地址；相册包再核对 applicationId `com.colanas.photo` |
 | Web | `build/web/main.dart.js` | ASCII 指纹 |
 
 ⚠️ **中文串在 dart2js / AOT 产物里会被转义**，用中文 grep 验证恒为 0 —— 必须用 ASCII 指纹。
@@ -78,13 +78,15 @@ cd dist_installer && sha256sum *<ver>*
 ## GitHub Release
 
 ```bash
-git tag -a v1.9.0 -m "ColaNasOs 1.9.0"
-git push gitcode main v1.9.0   # 默认只推 GitCode；推 GitHub 需用户明确要求
+git tag -a v1.10.0 -m "ColaNasOs 1.10.0"
+git push gitcode main v1.10.0  # 默认只推 GitCode；推 GitHub 需用户明确要求
 ```
 
-release 说明按主题分组（新增 / 播放器 / 影视相册音乐 / 运维 / 升级说明 / 校验），资产挂当前产物（v1.9.0 共 5 个：服务端 + PC 安装版 / 便携包 + 手机 / TV 两份 APK；相册独立端与鸿蒙本版未构建）。更新发布：`client_android.assets` 含 `apk` / `apk_tv`，相册端 `apk_photo` 只在该包真正出版本时挂。正式版清单 `release/update.json` 最后上传（增量资产要先用 `dist_release/upload.json` 传完）。
+**先推 tag 再建 Release**：顺序反了 GitCode 会把 Release 弄丢、GitHub 会降成 draft。双平台发布时再补 `git push origin main v1.10.0`。
 
-> 上传大文件（服务端 550 MB）：GitHub 用 `curl --http1.1` 直连 `uploads.github.com` 可达 3~5 MB/s；本机代理对大 POST 会 SSL 中断，python urllib 只有约 0.2 MB/s。上传后用 `GET /releases/{id}/assets` 核对 `state=uploaded` 与 size，`starter` 状态的假附件要删掉重传（release 对象里的 assets 数组有缓存，不可信）。
+release 说明按主题分组（新增 / 修复 / 升级说明 / 校验），资产挂当前产物（v1.10.0 共 5 个：服务端 + PC 安装版 / 便携包 + 手机 / TV 两份 APK；相册独立端与鸿蒙本版未构建）。更新发布：`client_android.assets` 含 `apk` / `apk_tv`，相册端 `apk_photo` 只在该包真正出版本时挂。正式版清单 `release/update.json` 最后上传（增量资产要先用 `dist_release/upload.json` 传完）。
+
+> 上传大文件（服务端 551 MB）：GitHub 用 `curl --http1.1` 直连 `uploads.github.com` 可达 3~5 MB/s；本机 21578 代理对大 POST 慢且会 SSL 中断，python urllib 走代理只有约 0.2 MB/s。GitCode 直连传 551 MB 约 9 分钟。上传后必须用 `GET /releases/{id}/assets` 核对 `state=uploaded` 与 size —— `starter` 状态的假附件下载会 404，要先 `DELETE /releases/assets/{id}` 再重传；上传脚本只按「名字 + size」判重、不看 `state`，容易误报「已存在」。release 对象里的 assets 数组有缓存，也不可信。
 
 ## 官网
 
@@ -92,7 +94,7 @@ release 说明按主题分组（新增 / 播放器 / 影视相册音乐 / 运维
 
 发版时要同步的内容：
 
-1. 版本号（页面里所有 `1.9.x`）；
+1. 版本号（页面里所有 `1.10.x`）；
 2. 下载表的**文件名、体积、链接**（新增产物就加一行）；
 3. SHA256 清单；
 4. 「已知限制 / 需要自行构建」这类描述（例如 Android TV 从「需自行构建」改成「已发布」）。

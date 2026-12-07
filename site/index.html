@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ColaNasOs - WindowsNas 系统 | Windows NAS · 自托管 · AI 相册 · 影视库 · 多端同步</title>
 <meta name="description" content="ColaNasOs 是一款在单台 Windows 主机上自托管的 WindowsNas 系统（GPL-3.0）：AI 相册、影视库、音乐、文件与下载、多端同步与本地 AI 跑在同一个服务端里；桌面、手机/平板、TV、网页与鸿蒙共用一套界面，数据只留在本机。">
-<meta name="keywords" content="WindowsNas,Windows NAS,Windows NAS 系统,ColaNasOs,Windows 自托管 NAS,自托管 NAS,家庭 NAS,私有云,私有云盘,个人云,NAS 系统,NAS 软件,AI 相册,影视库,目录同步,Flutter NAS,Electron NAS">
+<meta name="keywords" content="WindowsNas,Windows NAS,Windows NAS 系统,ColaNasOs,Windows 自托管 NAS,自托管 NAS,家庭 NAS,私有云,私有云盘,个人云,NAS 系统,NAS 软件,AI 相册,AI NAS,本地 AI,本地 AI NAS,人脸识别,人脸聚类,场景识别,OCR 图片文字识别,CLIP 语义检索,以图搜图,语音合成,TTS,AI 播客,ONNX Runtime,llama.cpp,私有 AI NAS,影视库,目录同步,Flutter NAS,Electron NAS">
 <meta name="author" content="colaKot">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="https://cola.gexuan.net/">
@@ -36,10 +36,10 @@
   "operatingSystem": "Windows 10, Windows 11 (x64)",
   "inLanguage": "zh-CN",
   "description": "ColaNasOs 是一款 WindowsNas 系统：面向单台 Windows 主机的开源自托管 NAS，包含 AI 相册、影视库、音乐、文件与下载、多端同步与本地 AI，一套服务端六端共用。",
-  "softwareVersion": "1.9.0",
+  "softwareVersion": "1.10.0",
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "url": "https://cola.gexuan.net/",
-  "downloadUrl": "https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.9.0",
+  "downloadUrl": "https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.10.0",
   "image": "https://cola.gexuan.net/assets/shots/home.webp",
   "screenshot": "https://cola.gexuan.net/assets/shots/home.webp",
   "featureList": [
@@ -107,7 +107,7 @@
 
 <section class="hero">
   <div class="wrap">
-    <span class="hero__eyebrow"><b></b>v1.9.0 已发布 · Windows x64 · 开源 · GPL-3.0</span>
+    <span class="hero__eyebrow"><b></b>v1.10.0 已发布 · Windows x64 · 开源 · GPL-3.0</span>
     <h1>把一台 Windows 电脑<br>变成你的 NAS</h1>
     <p class="hero__lead">
       ColaNasOs 是一款 <strong>WindowsNas 系统</strong>——在 Windows 主机上自托管，把
@@ -115,7 +115,7 @@
       照片、影片和文件只留在你自己的盘上。
     </p>
     <div class="hero__actions">
-      <a class="btn btn--primary" href="#download">下载 v1.9.0</a>
+      <a class="btn btn--primary" href="#download">下载 v1.10.0</a>
       <a class="btn btn--ghost" href="#capabilities">看看能做什么</a>
       <a class="btn btn--ghost" href="https://github.com/colaKot/ColaNasOs" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
       <a class="btn btn--ghost" href="https://gitcode.com/cocacola23/ColaNasOs" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
@@ -431,7 +431,7 @@
             <div class="spec-row"><span>视觉模型</span><b>人脸 · 场景 · CLIP · OCR · 活动</b></div>
             <div class="spec-row"><span>翻译 / TTS 权重</span><b>约 1.4 GB，按需下载</b></div>
             <div class="spec-row"><span>数据去向</span><b>只在本机，不上传</b></div>
-            <div class="spec-row"><span>当前版本</span><b>v1.9.0</b></div>
+            <div class="spec-row"><span>当前版本</span><b>v1.10.0</b></div>
           </div>
         </div>
       </div>
@@ -455,19 +455,19 @@
           <tbody>
             <tr>
               <td data-label="端">Windows 服务端</td>
-              <td data-label="形态 / 产物"><code>ColaNasOs-Server-1.9.0-Setup.exe</code></td>
+              <td data-label="形态 / 产物"><code>ColaNasOs-Server-1.10.0-Setup.exe</code></td>
               <td data-label="状态"><span class="status status--ok">已发布</span></td>
               <td data-label="说明">Windows 10 / 11 x64，托盘常驻；内置内核、FFmpeg 与视觉模型。</td>
             </tr>
             <tr>
               <td data-label="端">Windows 桌面端</td>
-              <td data-label="形态 / 产物"><code>ColaNasOs-Client-1.9.0-Setup.exe</code><br><code>ColaNasOs-Client-1.9.0-windows-x64.zip</code></td>
+              <td data-label="形态 / 产物"><code>ColaNasOs-Client-1.10.0-Setup.exe</code><br><code>ColaNasOs-Client-1.10.0-windows-x64.zip</code></td>
               <td data-label="状态"><span class="status status--ok">已发布</span></td>
               <td data-label="说明">安装版或解压即用。功能最全，也是目录同步的执行端。</td>
             </tr>
             <tr>
               <td data-label="端">Android 手机 / 平板</td>
-              <td data-label="形态 / 产物"><code>ColaNasOs-Client-1.9.0-android-arm64.apk</code></td>
+              <td data-label="形态 / 产物"><code>ColaNasOs-Client-1.10.0-android-arm64.apk</code></td>
               <td data-label="状态"><span class="status status--ok">已发布</span></td>
               <td data-label="说明">手机与平板共用一个包；本版未构建相册独立端包，1.8.0 的相册包仍可与主客户端并存。</td>
             </tr>
@@ -479,7 +479,7 @@
             </tr>
             <tr>
               <td data-label="端">Android TV</td>
-              <td data-label="形态 / 产物"><code>ColaNasOs-Client-1.9.0-android-arm64-tv.apk</code></td>
+              <td data-label="形态 / 产物"><code>ColaNasOs-Client-1.10.0-android-arm64-tv.apk</code></td>
               <td data-label="状态"><span class="status status--ok">已发布</span></td>
               <td data-label="说明">独立安装包（走 <code>main_tv.dart</code> 入口）：遥控器焦点、大屏布局与播放页单独适配。</td>
             </tr>
@@ -493,7 +493,7 @@
               <td data-label="端">鸿蒙</td>
               <td data-label="形态 / 产物">1.7.0 相册独立端鸿蒙包（<code>ColaNasOs-Photo-1.7.0-harmony-arm64.hap</code>）</td>
               <td data-label="状态"><span class="status">本版未出包</span></td>
-              <td data-label="说明">v1.9.0 未构建鸿蒙包，1.7.0 的鸿蒙包仍可继续使用；更新通道不会串到主客户端。</td>
+              <td data-label="说明">v1.10.0 未构建鸿蒙包，1.7.0 的鸿蒙包仍可继续使用；更新通道不会串到主客户端。</td>
             </tr>
           </tbody>
         </table>
@@ -519,7 +519,7 @@
       <div class="steps">
         <div class="step">
           <h3>装服务端</h3>
-          <p>运行 <code>ColaNasOs-Server-1.9.0-Setup.exe</code>（550.9 MB），装完只在右下角留一个托盘图标。建议右键托盘勾选「开机自动启动」。</p>
+          <p>运行 <code>ColaNasOs-Server-1.10.0-Setup.exe</code>（551.0 MB），装完只在右下角留一个托盘图标。建议右键托盘勾选「开机自动启动」。</p>
         </div>
         <div class="step">
           <h3>创建管理员</h3>
@@ -577,7 +577,7 @@
       </div>
 
       <div class="note">
-        <b style="color:var(--ink-2)">v1.9.0 已知限制</b>：安装包未做代码签名，Windows SmartScreen 可能提示「未知发布者」；
+        <b style="color:var(--ink-2)">v1.10.0 已知限制</b>：安装包未做代码签名，Windows SmartScreen 可能提示「未知发布者」；
         本机构建缺少便携 Python 运行时，装机版的 AI 语音合成不可用，其余功能不受影响；本次外壳的同步桥接有改动，增量包换不掉，要拿这部分修复请装全量包；
         翻译与语音合成两个模型（约 1.4 GB）不随安装包分发，在应用内按需下载。
       </div>
@@ -589,11 +589,11 @@
     <div class="wrap">
       <div class="section__head">
         <span class="section__eyebrow">下载</span>
-        <h2>ColaNasOs v1.9.0</h2>
+        <h2>ColaNasOs v1.10.0</h2>
         <p>五个产物对应四种用法：<b>服务端</b>装在那台常开的电脑上、<b>桌面客户端</b>装在你自己电脑上（安装版或便携包二选一）、<b>安卓客户端</b>装手机平板、<b>Android TV 客户端</b>装电视盒子（和手机包是两个不同的 APK）。Web 端随服务端内置，不需要单独下载。</p>
       </div>
 
-      <!-- 更新说明：与 GitHub / GitCode Release v1.9.0 的正文一致，改版时同步这一块 -->
+      <!-- 更新说明：与 GitHub / GitCode Release v1.10.0 的正文一致，改版时同步这一块 -->
       <details class="changelog">
         <summary>
           <span class="changelog__icon" aria-hidden="true">
@@ -603,37 +603,38 @@
               <path d="M9.5 13h5M9.5 17h3" />
             </svg>
           </span>
-          <span class="changelog__title">v1.9.0 更新说明</span>
-          <span class="changelog__hint">1.8.18 → 1.9.0 变化 · 稳定版 · 点一下展开</span>
+          <span class="changelog__title">v1.10.0 更新说明</span>
+          <span class="changelog__hint">1.9.0 → 1.10.0 变化 · 稳定版 · 点一下展开</span>
         </summary>
         <div class="changelog__body">
-          <p class="changelog__lead"><strong>进度条缩略图快了很多，同步大清单不再断连</strong>：默认自动硬解、只抽关键帧并逐帧精确抽样，4K 抽 100 帧冷盘从约 50 秒降到 13 秒；删除远端改成 500 条一批并把请求体上限抬到 64 MB。</p>
-          <p class="changelog__note">服务端可从 1.8.18 增量升级（约 1.47 MB）；但本次外壳的同步桥接编在 <code>app.asar</code> 里，增量包换不掉，想拿到这部分修复请下载全量包。PC / 安卓客户端需重新安装本次产物。</p>
+          <p class="changelog__lead"><strong>人物入口前移，语音合成不再被静音糊弄</strong>：相册「人物」从 AI 分类提到顶部「照片」分组；Vulkan 后端坏掉时 llama-tts 会写出饱和噪声却仍返回退出码 0，现在默认不给 Vulkan 设备，并对合成出的 wav 做内容校验，坏音频自动降级 CPU 重试。</p>
+          <p class="changelog__note">服务端可从 <strong>1.9.0</strong> 增量升级（变化 31 个文件、约 1.57 MB）；但托盘图标改用 32px 品牌图，改动编在 <code>app.asar</code> 里，增量包换不掉，想拿到它请下载全量包。PC / 安卓客户端需重新安装本次产物。</p>
 
-          <h4>进度条缩略图与播放器</h4>
+          <h4>相册与影视</h4>
           <ul>
-          <li>默认自动硬解、只抽关键帧（<code>-skip_frame nokey</code>）、逐帧抽样用 <code>noaccurate_seek</code>；4K 抽 100 帧冷盘 50s → 13s。</li>
-          <li>长片抽帧间隔按时长分档；单帧宽度 160 → 320，手机端不再 5 倍硬放，预览改双线性缩放。</li>
-          <li>任务串行执行，进度按「已生成 / 已跳过 ÷ 该库总数」；修掉 payload 互相覆盖、空 payload 卡死、互斥没透传。</li>
-          <li>拖进度条期间不再自动收起操作栏；分片 404 不再当致命错误；手机端预览框比例修正。</li>
+          <li>「人物」入口提到顶部「照片」分组，位于足迹地图与收藏之间，不用再进 AI 分类找。</li>
+          <li>手机与 NAS 同局域网时影视自动原码直推（含 HDR / 杜比）；实测到 NAS ≥10 MB/s 才直推，测不到速度退回网段判定，不达标时把实测数字说出来。</li>
+          <li>全屏返回改为逐级退出，横屏不再重建影视外壳；库管理卡片名称强制单行，竖屏进度条预览卡缩到一半。</li>
+          <li>图片说明接入外部 VLM 流水线：经 SMB 交接到主 PC 生成，源页可导入，库创建 / 根目录变更时自动重建清单，支持 md5 回填导出；短中文词检索也能匹配标签与活动。</li>
           </ul>
 
-          <h4>同步</h4>
+          <h4>语音合成</h4>
           <ul>
-          <li>删除远端改为 500 条一批、失败重试一次，服务端请求体上限 64 MB —— 大清单此前会 413 断连，看起来像「点了删除没反应」。</li>
-          <li>向导拆成四步，过滤独立成第三步：基础 / 高级双模式、目录树三态勾选、默认规则与实时预览。</li>
-          <li>任务卡片规则胶囊跳过注释行，取反规则显示为「+ 保留」。</li>
+          <li>新增 wav 内容校验：读 data 块采样，直流偏置超过 0.05 或满幅样本占比超过 20% 判为坏音频，按失败处理并降级 CPU 重试一次。</li>
+          <li>默认不向合成子进程暴露 Vulkan 设备（<code>GGML_VK_VISIBLE_DEVICES</code> 置空）；只把 <code>-ngl</code> 降到 0 并不够，后端仍会加载、state 仍会发散。</li>
+          <li>需要 GPU 合成时显式设置 <code>COLANAS_TTS_VULKAN=1</code>。</li>
           </ul>
 
-          <h4>TTS 与自动更新</h4>
+          <h4>下载器与其它</h4>
           <ul>
-          <li>GPU 合成失败自动回退 CPU，并把本进程后续任务固定走 CPU。</li>
-          <li>本地投包目录过期时回落到清单源，不再挡住线上新版本。</li>
+          <li>下载器新增「设置」二级菜单（上传端口、自动端口映射），页面显示总上传与端口状态，做种配置随启动对齐。</li>
+          <li>播客合成兜底、字幕自动补、事件台账分页、任务字段顺序调整。</li>
+          <li>发现页任务只显示自己发起的下载；补齐 72 条缺失翻译；RSS 添加源弹窗宽度加下限；默认安装目录改用 ASCII。</li>
           </ul>
 
           <h4>升级说明</h4>
           <ul>
-          <li>服务端 1.8.18 → 1.9.0 可增量升级；首次安装、跨版本或想拿到外壳同步桥接的修复，请用全量包。</li>
+          <li>服务端 1.9.0 → 1.10.0 可增量升级；首次安装、跨版本或想拿到托盘图标修复，请用全量包。</li>
           <li>PC 客户端与两份安卓包需重新安装本次产物；本版未构建相册独立端与鸿蒙包，1.8.0 的相册包、1.7.0 的鸿蒙包仍可用。</li>
           <li>安装包未做代码签名，首次运行 SmartScreen 会提示，核对下面的 SHA256 后选「仍要运行」。</li>
           </ul>
@@ -646,47 +647,47 @@
         </div>
         <div class="dl-row">
           <span>Windows 服务端 x64<br><small>托盘 + 内核 + Web，装在常开的电脑上</small></span>
-          <span>ColaNasOs-Server-1.9.0-Setup.exe</span>
-          <span>550.9 MB</span>
+          <span>ColaNasOs-Server-1.10.0-Setup.exe</span>
+          <span>551.0 MB</span>
           <div class="dl-links">
-            <a class="dl-cn" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.9.0/ColaNasOs-Server-1.9.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a href="https://github.com/colaKot/ColaNasOs/releases/download/v1.9.0/ColaNasOs-Server-1.9.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="dl-cn" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.10.0/ColaNasOs-Server-1.10.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a href="https://github.com/colaKot/ColaNasOs/releases/download/v1.10.0/ColaNasOs-Server-1.10.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <span>Windows 客户端 x64<br><small>安装版，连服务端用</small></span>
-          <span>ColaNasOs-Client-1.9.0-Setup.exe</span>
+          <span>ColaNasOs-Client-1.10.0-Setup.exe</span>
           <span>29.4 MB</span>
           <div class="dl-links">
-            <a class="dl-cn" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.9.0/ColaNasOs-Client-1.9.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a href="https://github.com/colaKot/ColaNasOs/releases/download/v1.9.0/ColaNasOs-Client-1.9.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="dl-cn" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.10.0/ColaNasOs-Client-1.10.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a href="https://github.com/colaKot/ColaNasOs/releases/download/v1.10.0/ColaNasOs-Client-1.10.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <span>Windows 客户端 x64<br><small>便携包（免安装），连服务端用</small></span>
-          <span>ColaNasOs-Client-1.9.0-windows-x64.zip</span>
-          <span>38.9 MB</span>
+          <span>ColaNasOs-Client-1.10.0-windows-x64.zip</span>
+          <span>39.0 MB</span>
           <div class="dl-links">
-            <a class="dl-cn" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.9.0/ColaNasOs-Client-1.9.0-windows-x64.zip" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a href="https://github.com/colaKot/ColaNasOs/releases/download/v1.9.0/ColaNasOs-Client-1.9.0-windows-x64.zip" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="dl-cn" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.10.0/ColaNasOs-Client-1.10.0-windows-x64.zip" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a href="https://github.com/colaKot/ColaNasOs/releases/download/v1.10.0/ColaNasOs-Client-1.10.0-windows-x64.zip" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <span>Android 客户端 arm64<br><small>手机 / 平板，连服务端用</small></span>
-          <span>ColaNasOs-Client-1.9.0-android-arm64.apk</span>
-          <span>45.3 MB</span>
+          <span>ColaNasOs-Client-1.10.0-android-arm64.apk</span>
+          <span>45.5 MB</span>
           <div class="dl-links">
-            <a class="dl-cn" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.9.0/ColaNasOs-Client-1.9.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a href="https://github.com/colaKot/ColaNasOs/releases/download/v1.9.0/ColaNasOs-Client-1.9.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="dl-cn" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.10.0/ColaNasOs-Client-1.10.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a href="https://github.com/colaKot/ColaNasOs/releases/download/v1.10.0/ColaNasOs-Client-1.10.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <span>Android TV 客户端 arm64<br><small>电视 / 盒子，遥控器操作</small></span>
-          <span>ColaNasOs-Client-1.9.0-android-arm64-tv.apk</span>
-          <span>45.3 MB</span>
+          <span>ColaNasOs-Client-1.10.0-android-arm64-tv.apk</span>
+          <span>45.4 MB</span>
           <div class="dl-links">
-            <a class="dl-cn" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.9.0/ColaNasOs-Client-1.9.0-android-arm64-tv.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a href="https://github.com/colaKot/ColaNasOs/releases/download/v1.9.0/ColaNasOs-Client-1.9.0-android-arm64-tv.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="dl-cn" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.10.0/ColaNasOs-Client-1.10.0-android-arm64-tv.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a href="https://github.com/colaKot/ColaNasOs/releases/download/v1.10.0/ColaNasOs-Client-1.10.0-android-arm64-tv.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
       </div>
@@ -694,11 +695,11 @@
       <details class="sha">
         <summary>查看 SHA256 校验值</summary>
         <ul>
-          <li><span>ColaNasOs-Server-1.9.0-Setup.exe</span><code>f1cf2435caf683c2618f184d215115b8d122909825f6ef758e4cde231257ea8c</code></li>
-          <li><span>ColaNasOs-Client-1.9.0-Setup.exe</span><code>05ed91b311bcc94c5e95ad960d46759c6ebd31333c54d2e06df7a253020e992c</code></li>
-          <li><span>ColaNasOs-Client-1.9.0-windows-x64.zip</span><code>2a044381430f0fab7bdd4d1f431d16612cec3d2fe1c772b742ff634508e7cb05</code></li>
-          <li><span>ColaNasOs-Client-1.9.0-android-arm64.apk</span><code>e0702afd4c115de5b89ae72636f677494cc52228b4ff07157d199eb8ac3302c4</code></li>
-          <li><span>ColaNasOs-Client-1.9.0-android-arm64-tv.apk</span><code>7219de8c091d15b4981bd338705d3bf01d971556e245554890195692ce28cc4e</code></li>
+          <li><span>ColaNasOs-Server-1.10.0-Setup.exe</span><code>30e0a755a37bcb315be1980ca90a68c8d7e2476119ee656edc2f7d8624152883</code></li>
+          <li><span>ColaNasOs-Client-1.10.0-Setup.exe</span><code>7aa06424fd367ecbf7467306b6207c59bfba119de07c96d8daa83a760b4b3afe</code></li>
+          <li><span>ColaNasOs-Client-1.10.0-windows-x64.zip</span><code>181b413c65472a4106cb94c99c9c528e70587fc8e033adcbee199d4e56e50ce3</code></li>
+          <li><span>ColaNasOs-Client-1.10.0-android-arm64.apk</span><code>9ec29afb7feb7e6e622c2da8fe7711ad0b34faea348748c95f6543cc35547b6e</code></li>
+          <li><span>ColaNasOs-Client-1.10.0-android-arm64-tv.apk</span><code>64b255bb6020cecfc761b6d392d3c0eece04c7b05b3de1eed2489334dc8da0bd</code></li>
         </ul>
       </details>
 
@@ -756,7 +757,7 @@
         </details>
         <details class="faq__item">
           <summary>为什么 Windows 提示「未知发布者」？</summary>
-          <p>v1.9.0 安装包未做代码签名，SmartScreen 会拦截未知发布者。确认文件来自本页或 GitHub Releases、并核对 SHA256 后，选择「更多信息 → 仍要运行」即可。</p>
+          <p>v1.10.0 安装包未做代码签名，SmartScreen 会拦截未知发布者。确认文件来自本页或 GitHub Releases、并核对 SHA256 后，选择「更多信息 → 仍要运行」即可。</p>
         </details>
         <details class="faq__item">
           <summary>可以给家人开账号吗？权限能分开吗？</summary>

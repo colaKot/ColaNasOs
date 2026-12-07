@@ -2,7 +2,7 @@
 
 > **Windows NAS 系统 / WindowsNas** —— 在一台 Windows 主机上，把照片、影视、音乐、文件、下载、同步与本地 AI 收进同一个自托管 NAS OS；桌面 / 手机 / Web / Android TV / Apple TV / 鸿蒙六端共用一套 Flutter 界面。独立实现，代码、界面与数据模型均为自有。
 
-**检索关键词**：Windows NAS · WindowsNas · NAS 系统 · NAS OS · 自托管 NAS · 家庭 NAS · personal NAS · Flutter NAS · Electron NAS
+**检索关键词**：Windows NAS · WindowsNas · NAS 系统 · NAS OS · 自托管 NAS · 家庭 NAS · personal NAS · Flutter NAS · Electron NAS · 本地 AI NAS · AI 相册 · 人脸识别 · 人脸聚类 · 场景识别 · OCR 图片文字识别 · CLIP 语义检索 · 以图搜图 · 语音合成 TTS · AI 播客 · ONNX Runtime · llama.cpp · 私有 AI NAS
 
 ## 项目亮点
 
@@ -19,16 +19,17 @@
 - **可验证的交付**：错误码登记、i18n 缺键检查、权限域清单、迁移顺序对账、行为用例覆盖矩阵，全部纳入本地门禁。
 - **电视端按遥控器设计**：TV 独立入口用顶部 tab + D-pad 逐行焦点；返回键先回当前栏目 tab、在 tab 上连按两次才退出；播放器把操作栏与快进/暂停拆成独立键位。大屏按视口等比缩放，4K 电视也能一屏看到多行海报。
 
-## 最新变化（v1.9.0 正式版）
+## 最新变化（v1.10.0 正式版）
 
-当前公开安装包是 **v1.9.0**，完整更新记录见官网与 Release 页面。本版要点：
+当前公开安装包是 **v1.10.0**，完整更新记录见官网与 Release 页面。本版要点：
 
-- **进度条缩略图大幅提速**：默认走自动硬解、只抽关键帧（`-skip_frame nokey`）、逐帧抽样用 `noaccurate_seek`，4K 抽 100 帧在冷盘上从约 50 秒降到 13 秒；长片按长度分档抽帧，单帧宽度 160 → 320，手机端不再 5 倍硬放。
-- **缩略图任务更稳**：任务串行执行，进度按「已生成 / 已跳过 ÷ 该库总数」计算；修掉新旧 payload 互相覆盖、空 payload 卡死、互斥参数没透传。播放器拖动进度条时不再收起操作栏，分片 404 不再被当成致命错误。
-- **同步删除大清单不再断连**：`deleteRemote` 改为 500 条一批、失败重试一次，服务端请求体上限抬到 64 MB（大清单此前会 413，看起来像「点了删除没反应」）。
-- **同步向导与过滤重做**：向导拆成四步，过滤独立成第三步；基础 / 高级双模式、目录树三态勾选、默认规则与实时预览；任务卡片的规则胶囊跳过注释行，取反规则显示为「+ 保留」。
-- **TTS 与更新**：GPU 合成失败自动回退 CPU，并把本进程后续任务固定走 CPU；本地投包目录过期时回落到清单源，不再挡住线上新版本。
-- **升级说明**：服务端可走增量（本版基线 1.8.18，约 1.47 MB）；本次外壳的同步桥接有改动、编在 `app.asar` 里，增量包换不掉，想拿到这部分修复请装全量包。PC / 安卓客户端需重新安装本次产物。
+- **相册「人物」入口前移**：从 AI 分类提到顶部「照片」分组，位于足迹地图与收藏之间，常用入口不用再往下翻。
+- **语音合成不再被静音糊弄**：Vulkan 后端坏掉时 llama-tts 退出码仍是 0、wav 也照写，内容却是饱和噪声。现在默认不向合成进程暴露 Vulkan 设备，并在合成后校验 wav 的直流偏置与满幅占比；坏音频按失败处理、降级 CPU 重试一次。要恢复 GPU 合成需显式设置 `COLANAS_TTS_VULKAN=1`。
+- **局域网原码直推**：手机与 NAS 同局域网时影视自动原码（含 HDR / 杜比），进影视一级菜单判定一次；实测到 NAS ≥10 MB/s 才直推，测不到速度退回网段判定，不达标时把实测数字说出来。
+- **图片说明流水线**：外部 VLM 说明通过 SMB 交接到主 PC 生成，源页可直接导入，库创建 / 根目录变更时自动重建清单，支持 md5 回填导出；短中文词检索也能匹配标签与活动。
+- **下载器与影视**：下载器新增「设置」二级菜单（上传端口、自动端口映射），显示总上传与端口状态；影视全屏返回逐级退出、横屏不再重建外壳，库管理卡片名称强制单行，竖屏预览卡缩半。
+- **其它**：播客合成兜底、字幕自动补、事件台账分页、发现页任务只显示自己的下载、补齐 72 条缺翻译的键、RSS 添加源弹窗宽度下限、安装目录改 ASCII。
+- **升级说明**：服务端可从 **1.9.0** 增量升级，变化 31 个文件、增量约 1.57 MB；本次托盘图标改用 32px 品牌图，改动编在 `app.asar` 里，增量包换不掉，想拿到它请装一次全量包。PC / 安卓客户端需重新安装本次产物。
 
 ## 功能模块
 
@@ -79,15 +80,15 @@ Wiki 的源文件在 [`docs/wiki/`](docs/wiki)，改完跑 `node tool/sync-wiki.
 
 ## 快速开始
 
-下载安装（当前版本 **1.9.0**）：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.9.0)，GitHub 备份 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v1.9.0)。官网下载页：<https://cola.gexuan.net/#download>。
+下载安装（当前版本 **1.10.0**）：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.10.0)，GitHub 备份 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v1.10.0)。官网下载页：<https://cola.gexuan.net/#download>。
 
 | 平台 | 产物 | 说明 |
 | --- | --- | --- |
-| Windows 服务端 | `ColaNasOs-Server-1.9.0-Setup.exe` | 安装版：托盘 + 内核 + Web 界面 + 本地 AI 运行时 |
-| Windows 客户端 | `ColaNasOs-Client-1.9.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
-| Windows 客户端便携 | `ColaNasOs-Client-1.9.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
-| Android 客户端 | `ColaNasOs-Client-1.9.0-android-arm64.apk` | arm64 手机 / 平板 |
-| Android TV 客户端 | `ColaNasOs-Client-1.9.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
+| Windows 服务端 | `ColaNasOs-Server-1.10.0-Setup.exe` | 安装版：托盘 + 内核 + Web 界面 + 本地 AI 运行时 |
+| Windows 客户端 | `ColaNasOs-Client-1.10.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
+| Windows 客户端便携 | `ColaNasOs-Client-1.10.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
+| Android 客户端 | `ColaNasOs-Client-1.10.0-android-arm64.apk` | arm64 手机 / 平板 |
+| Android TV 客户端 | `ColaNasOs-Client-1.10.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
 
 本版未构建相册独立端与鸿蒙安装包；1.8.0 的相册独立端安卓包、1.7.0 的鸿蒙包仍可继续使用。
 
