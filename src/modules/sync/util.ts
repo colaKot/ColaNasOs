@@ -548,7 +548,7 @@ export async function scanRemotePreview(
         continue;
       }
       if (!e.isFile()) continue;
-      let size = 0;
+      let size: number;
       try {
         size = (await fs.promises.stat(path.join(abs, childRel))).size;
       } catch {

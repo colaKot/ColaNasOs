@@ -432,7 +432,7 @@ export async function captionInbox(k: KernelApi): Promise<{ items: CaptionInboxI
     if (!rootAbs) continue;
     const file = path.join(rootAbs, AI_DIR, CAPTIONS_FILE);
     let lines = 0;
-    let exists = false;
+    let exists: boolean;
     try {
       const raw = await fsp.readFile(file, 'utf8');
       exists = true;
