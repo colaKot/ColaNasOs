@@ -132,7 +132,16 @@ export function halveForRetry(text: string): [string, string] | null {
       if (chars[i] === m && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
     }
     if (best >= 8 && best <= chars.length - 9) {
-      return [chars.slice(0, best + 1).join('').trim(), chars.slice(best + 1).join('').trim()];
+      return [
+        chars
+          .slice(0, best + 1)
+          .join('')
+          .trim(),
+        chars
+          .slice(best + 1)
+          .join('')
+          .trim(),
+      ];
     }
   }
   if (chars.length < 40) return null;
@@ -188,7 +197,10 @@ export function splitForFailureRetry(text: string): string[] | null {
  * 不切块的后果不是慢，而是**质量差**：一条 2000 字的 prompt 会让模型越读越飘。
  */
 export function splitText(text: string, limit = 300): string[] {
-  const clean = text.replace(/[ \t\r\f\v]+/g, ' ').replace(/\s*\n+\s*/g, '\n').trim();
+  const clean = text
+    .replace(/[ \t\r\f\v]+/g, ' ')
+    .replace(/\s*\n+\s*/g, '\n')
+    .trim();
   if (!clean) return [];
 
   const sentences: string[] = [];
@@ -240,7 +252,9 @@ export function splitText(text: string, limit = 300): string[] {
  * 条目分界消失，听感上就是「播到一半断流」。段内仍按句末标点切，不会丢字。
  */
 export function splitParagraphs(text: string, limit = 300): string[][] {
-  const clean = String(text || '').replace(/\r\n?/g, '\n').trim();
+  const clean = String(text || '')
+    .replace(/\r\n?/g, '\n')
+    .trim();
   if (!clean) return [];
   return clean
     .split(/\n{2,}/)
@@ -248,8 +262,8 @@ export function splitParagraphs(text: string, limit = 300): string[][] {
     .filter((chunks) => chunks.length > 0);
 }
 
-/** 读 wav 的 data 块大小：比 ffprobe 快，也不用依赖 ffprobe 是否随包 */
-function wavDataBytes(file: string): number {
+/** 读 wav 的 data 块位置与长度：比 ffprobe 快，也不用依赖 ffprobe 是否随包 */
+function wavDataRange(file: string): { off: number; len: number } {
   const fd = fs.openSync(file, 'r');
   try {
     const head = Buffer.alloc(12);
@@ -262,7 +276,7 @@ function wavDataBytes(file: string): number {
       fs.readSync(fd, hdr, 0, 8, off);
       const id = hdr.toString('ascii', 0, 4);
       const len = hdr.readUInt32LE(4);
-      if (id === 'data') return Math.min(len, size - off - 8);
+      if (id === 'data') return { off: off + 8, len: Math.min(len, size - off - 8) };
       off += 8 + len + (len % 2);
     }
     throw new Error(`wav 里没有 data 块：${file}`);
@@ -271,13 +285,72 @@ function wavDataBytes(file: string): number {
   }
 }
 
+/** 读 wav 的 data 块大小 */
+function wavDataBytes(file: string): number {
+  return wavDataRange(file).len;
+}
+
+/**
+ * 判「这段 wav 里确实有语音」。
+ *
+ * 起因：Vulkan 后端坏掉时，llama-tts **退出码仍是 0、wav 也照样写出来**，
+ * 只是内容是饱和噪声（实测 DC -0.84、flat factor 101、RMS -0.8dB、样本几乎贴满 ±1）。
+ * 上层只看退出码，于是连续三期播客全被静默收下。
+ * 这里只看两个特征——直流偏置、满幅样本占比；正常语音分别是 0.005 和 0。
+ * 抽样上限 8 MB（约 3 分钟 24 kHz 单声道），长块不会整块读进内存。
+ */
+export function wavLooksLikeSpeech(file: string): boolean {
+  let range: { off: number; len: number };
+  try {
+    range = wavDataRange(file);
+  } catch {
+    return false;
+  }
+  const { off, len } = range;
+
+  if (len < 4800) return false; // 不足 0.1s，肯定不是一句完整的话
+  const fd = fs.openSync(file, 'r');
+  try {
+    const want = Math.min(len, 8 * 1024 * 1024);
+    const buf = Buffer.alloc(want - (want % 2));
+    fs.readSync(fd, buf, 0, buf.length, off);
+    const n = buf.length / 2;
+    let sum = 0;
+    let hot = 0;
+    for (let i = 0; i < buf.length; i += 2) {
+      const v = buf.readInt16LE(i) / 32768;
+      sum += v;
+      if (v > 0.98 || v < -0.98) hot += 1;
+    }
+    return Math.abs(sum / n) <= 0.05 && hot / n <= 0.2;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
+ * llama-tts 子进程的环境变量。
+ *
+ * 2026-12-07 实测（780M / 驱动 32.0.32029.2010）确认：**问题不在 `-ngl`**。
+ * `-ngl 0` 之后 Vulkan 后端照样初始化，推理 state 仍会发散 —— 模型不触发 EOS、
+ * 一路生成到 `-n` 上限，声码器把发散隐变量解码成饱和噪声，而退出码是 0。
+ * 唯一干净的修法是**不给它 Vulkan 设备**：`GGML_VK_VISIBLE_DEVICES=` 置空后，
+ * 同一份模型、同一段文本自然 EOS（DC 0.005 / flat 0 / RMS -23dB）。
+ * AMD 修好驱动后可用 `COLANAS_TTS_VULKAN=1` 重新打开 GPU 合成。
+ */
+function ttsEnv(): NodeJS.ProcessEnv {
+  if (process.env.COLANAS_TTS_VULKAN === '1') return process.env;
+  return { ...process.env, GGML_VK_VISIBLE_DEVICES: '' };
+}
+
 function exec(
   cmd: string,
   args: string[],
   onSpawn?: (p: ChildProcessWithoutNullStreams) => void,
+  env?: NodeJS.ProcessEnv,
 ): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { windowsHide: true });
+    const p = spawn(cmd, args, { windowsHide: true, env: env ?? process.env });
     onSpawn?.(p);
     let stdout = '';
     let stderr = '';
@@ -311,9 +384,11 @@ export class TtsEngine {
    * GPU 合成失败后本进程内固定走 CPU。
    *
    * 2026-12-04 实测（780M / 驱动 32.0.32029.2010）：同一份二进制与模型，`-ngl 99`
-   * 在 `clip_encode` 报 `code0 out of range (-1519xx, vocab 3072)` 并直接失败，
-   * `-ngl 0` 正常；换模型、换音色都复现，属于 Vulkan 路径的问题而不是数据问题。
-   * 这里失败后重试一次 CPU 并记住，避免每个分块都白等一次失败；重启服务会重新尝试 GPU。
+   * 在 `clip_encode` 报 `code0 out of range (-1519xx, vocab 3072)` 并直接失败；
+   * 换模型、换音色都复现，属于 Vulkan 路径的问题而不是数据问题。
+   * 2026-12-07 补：只把 `-ngl` 降到 0 **并不能**绕开这个坑 —— Vulkan 后端照样加载，
+   * 推理 state 仍会发散，只是从「退出码 1」变成「退出码 0 + 饱和噪声」。真正的隔离
+   * 见 `ttsEnv()`（默认不给 Vulkan 设备）。这里保留失败后重试一次的兜底。
    */
   private cpuOnly = false;
 
@@ -361,7 +436,13 @@ export class TtsEngine {
     return Number.isFinite(n) ? Math.max(80, Math.min(n, 1200)) : 300;
   }
 
+  /** GPU 合成是否允许（默认关，见 ttsEnv 注释；`COLANAS_TTS_VULKAN=1` 打开） */
+  private get vulkanEnabled(): boolean {
+    return process.env.COLANAS_TTS_VULKAN === '1';
+  }
+
   private get ngl(): number {
+    if (!this.vulkanEnabled) return 0;
     const n = Number(process.env.COLANAS_TTS_NGL ?? this.opts.ngl ?? 99);
     return Number.isFinite(n) ? n : 99;
   }
@@ -400,24 +481,41 @@ export class TtsEngine {
       outWav,
     ];
     const run = async (ngl: number) => {
-      const r = await exec(this.opts.binPath, argsFor(ngl), (p) => {
-        this.child = p;
-      });
+      const r = await exec(
+        this.opts.binPath,
+        argsFor(ngl),
+        (p) => {
+          this.child = p;
+        },
+        ttsEnv(),
+      );
       this.child = null;
       return r;
     };
 
+    /**
+     * 退出码 0 不等于合成成功：Vulkan 后端坏掉时会写出饱和噪声并把 0
+     * 返回给上层，所以这里连输出内容一起验（见 wavLooksLikeSpeech）。
+     */
+    const flaw = (r: { code: number }): string | null => {
+      if (r.code !== 0) return `退出码 ${r.code}`;
+      if (!fs.existsSync(outWav)) return '没有输出文件';
+      return wavLooksLikeSpeech(outWav) ? null : '输出是噪声（直流偏置/满幅异常）';
+    };
+
     let r = await run(this.cpuOnly ? 0 : this.ngl);
-    if ((r.code !== 0 || !fs.existsSync(outWav)) && !this.cpuOnly) {
+    let why = flaw(r);
+    if (why && !this.cpuOnly) {
       const tail = (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-4).join('\n');
       this.cpuOnly = true;
-      this.opts.log?.('warn', `[tts] GPU 合成失败，已切到 CPU（重启服务会重试 GPU）：${tail}`);
+      this.opts.log?.('warn', `[tts] GPU 合成失败（${why}），已切到 CPU：${tail}`);
       fs.rmSync(outWav, { force: true });
       r = await run(0);
+      why = flaw(r);
     }
-    if (r.code !== 0 || !fs.existsSync(outWav)) {
+    if (why) {
       const tail = (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-6).join('\n');
-      throw new Error(`语音合成失败（退出码 ${r.code}）：${tail || '没有输出'}`);
+      throw new Error(`语音合成失败（${why}）：${tail || '没有输出'}`);
     }
   }
 
@@ -444,28 +542,22 @@ export class TtsEngine {
       const pieces = depth < 5 ? splitForFailureRetry(text) : null;
       if (!pieces) {
         const raw = String((e as Error)?.message || e);
-        throw new Error(`${raw}（文本：${text.slice(0, 40)}…）`);
+        throw new Error(`${raw}（文本：${text.slice(0, 40)}…）`, { cause: e });
       }
       fs.rmSync(out, { force: true });
       this.opts.log?.(
         'warn',
-        `[tts] ${tag} 合成失败（${text.length} 字），切成 ${pieces.length} 段重试：${String(
-          (e as Error)?.message || e,
-        )
-          .split('\n')
-          .filter(Boolean)
-          .slice(-1)[0]}`,
+        `[tts] ${tag} 合成失败（${text.length} 字），切成 ${pieces.length} 段重试：${
+          String((e as Error)?.message || e)
+            .split('\n')
+            .filter(Boolean)
+            .slice(-1)[0]
+        }`,
       );
       const files: string[] = [];
       let bytes = 0;
       for (let i = 0; i < pieces.length; i += 1) {
-        const one = await this.synthGuarded(
-          pieces[i],
-          voicePath,
-          dir,
-          `${tag}_${i}`,
-          depth + 1,
-        );
+        const one = await this.synthGuarded(pieces[i], voicePath, dir, `${tag}_${i}`, depth + 1);
         files.push(...one.files);
         bytes += one.bytes;
       }
@@ -477,10 +569,7 @@ export class TtsEngine {
       const half = halveForRetry(text);
       if (half) {
         fs.rmSync(out, { force: true });
-        this.opts.log?.(
-          'warn',
-          `[tts] ${tag} 顶到 ${cap} 帧上限（${text.length} 字），对半重切`,
-        );
+        this.opts.log?.('warn', `[tts] ${tag} 顶到 ${cap} 帧上限（${text.length} 字），对半重切`);
         const left = await this.synthGuarded(half[0], voicePath, dir, `${tag}a`, depth + 1);
         const right = await this.synthGuarded(half[1], voicePath, dir, `${tag}b`, depth + 1);
         return {
