@@ -122,6 +122,7 @@ const Map<String, AppNavSpec> kAppNavSpecs = <String, AppNavSpec>{
           NavItemSpec(id: 'home', labelKey: 'photo.nav.home', icon: 'home_outlined'),
           NavItemSpec(id: 'timeline', labelKey: 'ui.photo.056', icon: 'timeline_outlined'),
           NavItemSpec(id: 'footprint', labelKey: 'ui.photo.021', icon: 'place_outlined'),
+          NavItemSpec(id: 'faces', labelKey: 'ui.photo.038', icon: 'face_retouching_natural_outlined'),
           NavItemSpec(id: 'favorites', labelKey: 'nav.favorites', icon: 'favorite_outline'),
           NavItemSpec(id: 'folders', labelKey: 'nav.filesView', icon: 'folder_outlined'),
         ],
@@ -155,7 +156,6 @@ const Map<String, AppNavSpec> kAppNavSpecs = <String, AppNavSpec>{
         items: <NavItemSpec>[
           NavItemSpec(id: 'photoAiCenter', labelKey: 'photo.nav.aiCenter', icon: 'auto_awesome_outlined'),
           NavItemSpec(id: 'assistant', labelKey: 'photo.nav.assistant', icon: 'help_outline'),
-          NavItemSpec(id: 'faces', labelKey: 'ui.photo.038', icon: 'face_retouching_natural_outlined'),
           NavItemSpec(id: 'relations', labelKey: 'photo.relations.title', icon: 'hub_outlined'),
           NavItemSpec(id: 'scenes', labelKey: 'ui.photo.036', icon: 'landscape_outlined'),
           NavItemSpec(id: 'activities', labelKey: 'photo.nav.activities', icon: 'sports_handball_outlined'),

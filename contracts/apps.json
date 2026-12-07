@@ -52,6 +52,11 @@
                 "icon": "place_outlined"
               },
               {
+                "id": "faces",
+                "labelKey": "ui.photo.038",
+                "icon": "face_retouching_natural_outlined"
+              },
+              {
                 "id": "favorites",
                 "labelKey": "nav.favorites",
                 "icon": "favorite_outline"
@@ -133,12 +138,7 @@
             "icon": "help_outline"
           },
           {
-            "id": "faces",
-                "labelKey": "ui.photo.038",
-                "icon": "face_retouching_natural_outlined"
-              },
-              {
-                "id": "relations",
+            "id": "relations",
                 "labelKey": "photo.relations.title",
                 "icon": "hub_outlined"
               },
