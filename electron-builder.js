@@ -123,6 +123,9 @@ module.exports = {
     '!dist/*.log',
     'package.json',
     '!dist/tool/**',
+    // dist/demo/ 是本地演示视频（单个 34 MB 的 mp4），不是运行时资源。
+    // 它躺在 dist/ 下会被 `dist/**/*` 一起塞进 app.asar，安装包凭空涨 34 MB。
+    '!dist/demo/**',
     '!dist/**/*.map',
     '!dist_installer/**/*',
     '!onnx_models/**',
