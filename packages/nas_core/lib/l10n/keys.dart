@@ -1973,11 +1973,22 @@ class I18nKeys {
   static const photoCaptionsImportFailed = 'photo.captions.importFailed';
   static const photoCaptionsInboxHint = 'photo.captions.inboxHint';
   static const photoCaptionsReportEmpty = 'photo.captions.reportEmpty';
+  static const photoCaptionsReportLabels = 'photo.captions.reportLabels';
+  static const photoCaptionsReportBackup = 'photo.captions.reportBackup';
   static const photoCaptionsReportInvalid = 'photo.captions.reportInvalid';
   static const photoCaptionsReportMatched = 'photo.captions.reportMatched';
   static const photoCaptionsReportSafe = 'photo.captions.reportSafe';
   static const photoCaptionsReportTitle = 'photo.captions.reportTitle';
   static const photoCaptionsReportUnmatched = 'photo.captions.reportUnmatched';
+  static const photoLabelsEmpty = 'photo.labels.empty';
+  static const photoLabelsHint = 'photo.labels.hint';
+  static const photoLabelsBatchLine = 'photo.labels.batchLine';
+  static const photoLabelsRestore = 'photo.labels.restore';
+  static const photoLabelsRestoreConfirm = 'photo.labels.restoreConfirm';
+  static const photoLabelsRestoreFailed = 'photo.labels.restoreFailed';
+  static const photoLabelsRestored = 'photo.labels.restored';
+  static const photoLabelsRestoredAt = 'photo.labels.restoredAt';
+  static const photoLabelsTitle = 'photo.labels.title';
   static const photoCleanupMd5Hint = 'photo.cleanup.md5Hint';
   static const photoCleanupPhash = 'photo.cleanup.phash';
   static const photoCleanupPhashDone = 'photo.cleanup.phashDone';
@@ -4402,4 +4413,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3918;
+const int i18nKeyCount = 3929;

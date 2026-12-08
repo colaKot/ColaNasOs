@@ -1923,6 +1923,15 @@
       "lines": {}
     },
     "photo.captions.reportEmpty": {},
+    "photo.captions.reportLabels": {
+      "photos": {},
+      "scene": {},
+      "tags": {},
+      "activity": {}
+    },
+    "photo.captions.reportBackup": {
+      "batch": {}
+    },
     "photo.captions.reportInvalid": {
       "invalid": {}
     },
@@ -1934,6 +1943,22 @@
     "photo.captions.reportUnmatched": {
       "unmatched": {}
     },
+    "photo.labels.empty": {},
+    "photo.labels.hint": {},
+    "photo.labels.batchLine": {
+      "photos": {},
+      "scene": {},
+      "tags": {},
+      "activity": {}
+    },
+    "photo.labels.restore": {},
+    "photo.labels.restoreConfirm": {},
+    "photo.labels.restoreFailed": {
+      "error": {}
+    },
+    "photo.labels.restored": {},
+    "photo.labels.restoredAt": {},
+    "photo.labels.title": {},
     "photo.cleanup.md5Hint": {
       "missing": {},
       "candidates": {}

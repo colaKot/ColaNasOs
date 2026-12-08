@@ -3,8 +3,17 @@ import path from 'node:path';
 import { sql } from 'kysely';
 import { secured } from '../../../kernel/route';
 import type { KernelApi } from '../../../kernel/types';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { Err } from '../../../kernel/errors';
 import { absoluteInput, filesRoot, isAbsoluteInput, resolveInRoot } from '../files/fs-root';
+import {
+  newLabelBatchId,
+  replaceLabelsFromCaptions,
+  listLabelBackups,
+  restoreLabelBatch,
+  type CaptionLabelItem,
+  type LabelReplaceReport,
+} from './label-backup';
 
 /**
  * 外部视觉模型的照片描述（caption）交接。
@@ -199,6 +208,8 @@ export interface ImportReport {
   missingFile: Array<{ libraryId: string; root: string }>;
   /** 写失败的库 */
   failed: Array<{ libraryId: string; root: string; reason: string }>;
+  /** 场景 / 活动标签替换结果（含旧标签备份批次）；没有可替换内容时为 null */
+  labels: LabelReplaceReport | null;
 }
 
 /**
@@ -219,7 +230,12 @@ export async function importCaptions(k: KernelApi, owner?: string): Promise<Impo
     invalid: 0,
     missingFile: [],
     failed: [],
+    labels: null,
   };
+  // 一次导入 = 一个备份批次：所有库的场景 / 活动旧标签都记在同一个 batch 下，
+  // 回滚时一次还原整批，不会只还原一半。
+  const labelBatchId = newLabelBatchId();
+  const labelItems = new Map<string, CaptionLabelItem>();
   const libs = (
     owner
       ? await sql<{ id: string; root_path: string }>`
@@ -306,7 +322,9 @@ export async function importCaptions(k: KernelApi, owner?: string): Promise<Impo
         report.unmatched += 1;
         continue;
       }
-      const tags = Array.isArray(rec.tags) ? rec.tags.map((t) => String(t)).filter(Boolean) : [];
+      const hasTags = Array.isArray(rec.tags);
+      const tags = hasTags ? (rec.tags as unknown[]).map((t) => String(t)).filter(Boolean) : [];
+      const hasActivity = Object.prototype.hasOwnProperty.call(rec, 'activity');
       const activity = String(rec.activity ?? '').trim();
       const textInImage = String(rec.text ?? rec.text_in_image ?? '').trim();
       const model = String(rec.model ?? '').trim();
@@ -322,6 +340,8 @@ export async function importCaptions(k: KernelApi, owner?: string): Promise<Impo
           model,
           promptVer,
         });
+        // 同一张照片若在文件里出现多次，最后一次的标签为准（与描述 upsert 口径一致）
+        labelItems.set(id, { photoId: id, tags, hasTags, activity, hasActivity });
       }
     }
 
@@ -357,6 +377,26 @@ export async function importCaptions(k: KernelApi, owner?: string): Promise<Impo
           reason: `第 ${i + 1}~${i + chunk.length} 行写入失败：${String(err)}`,
         });
       }
+    }
+  }
+
+  // 描述写完后替换场景 / 活动标签：旧标签先整份备份（labelBatchId），
+  // 再按 captions 的 tags / activity 重写。失败不影响描述本身已入库的结果，
+  // 但要如实写进 failed，界面才能提示「描述进了、标签没替换」。
+  if (labelItems.size > 0) {
+    try {
+      report.labels = await replaceLabelsFromCaptions(
+        k,
+        owner || '',
+        labelBatchId,
+        [...labelItems.values()],
+      );
+    } catch (err) {
+      report.failed.push({
+        libraryId: '*',
+        root: '',
+        reason: `标签替换失败（描述已导入）：${String(err)}`,
+      });
     }
   }
   return report;
@@ -540,5 +580,45 @@ export async function registerPhotoCaptions(app: FastifyInstance, k: KernelApi):
     '/api/v1/photo/captions/inbox',
     secured('photo:read', { schema: { hide: true, tags: ['photo'] } }),
     async (req: FastifyRequest) => captionInbox(k, String((req as any).user?.sub || '')),
+  );
+
+  // 标签备份：导入会替换场景 / 活动，这两个接口负责「看备份 + 按批次回滚」。
+  const isAdminReq = (req: any) => {
+    const scopes = req.user?.scopes;
+    return Array.isArray(scopes) && scopes.includes('*');
+  };
+  app.get(
+    '/api/v1/photo/labels/backups',
+    secured('photo:read', { schema: { hide: true, tags: ['photo'] } }),
+    async (req: FastifyRequest) => {
+      const q = (req.query || {}) as { limit?: number };
+      const limit = Math.max(1, Math.min(Number(q.limit) || 20, 100));
+      const uid = String((req as any).user?.sub || '');
+      return {
+        items: await listLabelBackups(k, uid, isAdminReq(req), limit),
+      };
+    },
+  );
+  app.post(
+    '/api/v1/photo/labels/restore',
+    secured('photo:write', { schema: { hide: true, tags: ['photo'] } }),
+    async (req: FastifyRequest, reply: FastifyReply) => {
+      const body = (req.body || {}) as { batchId?: string };
+      const batchId = String(body.batchId || '').trim();
+      if (!batchId) {
+        return reply.code(400).send({ error: Err.badRequest, message: 'batchId required' });
+      }
+      const uid = String((req as any).user?.sub || '');
+      const result = await restoreLabelBatch(k, uid, isAdminReq(req), batchId);
+      if (!result.ok) {
+        return reply
+          .code(result.reason === 'forbidden' ? 403 : 404)
+          .send({
+            error: result.reason === 'forbidden' ? Err.forbidden : Err.notFound,
+            message: result.reason === 'forbidden' ? 'forbidden' : 'batch not found',
+          });
+      }
+      return result;
+    },
   );
 }

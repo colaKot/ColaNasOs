@@ -253,6 +253,8 @@ export const MIGRATION_ORDER: readonly string[] = Object.freeze([
   '196_sync_end_rules',
   // 外部视觉模型生成的照片描述（caption）+ FTS5 trigram 全文索引
   '197_photo_captions',
+  // 描述导入替换场景/活动前的旧标签备份（按 batch 可回滚）
+  '198_photo_label_backup',
 ]);
 
 export interface OrderCheck {

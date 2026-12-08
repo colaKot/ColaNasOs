@@ -240,6 +240,12 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
       final unmatched = (map['unmatched'] as num?)?.toInt() ?? 0;
       final invalid = (map['invalid'] as num?)?.toInt() ?? 0;
       final libraries = (map['libraries'] as num?)?.toInt() ?? 0;
+      final labels = map['labels'] is Map ? map['labels'] as Map : const {};
+      final labelPhotos = (labels['photos'] as num?)?.toInt() ?? 0;
+      final labelScenes = (labels['scenes'] as num?)?.toInt() ?? 0;
+      final labelTags = (labels['sceneTags'] as num?)?.toInt() ?? 0;
+      final labelActivities = (labels['activities'] as num?)?.toInt() ?? 0;
+      final backupBatch = '${labels['backupBatch'] ?? ''}';
       if (!mounted) return;
       // 导入只写 photo_captions（供搜索用），不会动场景 / 活动 / 人物标签；
       // 结果用对话框列清楚，匹配 0 条时也能看出「为什么没反应」。
@@ -259,6 +265,21 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
                   Text(tr('photo.captions.reportUnmatched', {'unmatched': '$unmatched'})),
                 if (invalid > 0)
                   Text(tr('photo.captions.reportInvalid', {'invalid': '$invalid'})),
+                if (labelPhotos > 0)
+                  Text(tr('photo.captions.reportLabels', {
+                    'photos': '$labelPhotos',
+                    'scene': '$labelScenes',
+                    'tags': '$labelTags',
+                    'activity': '$labelActivities',
+                  })),
+                if (backupBatch.isNotEmpty)
+                  Text(
+                    tr('photo.captions.reportBackup', {'batch': backupBatch}),
+                    style: TextStyle(
+                      fontSize: NasTokens.fontCaption,
+                      color: context.nasTextSecondary,
+                    ),
+                  ),
               ],
               const SizedBox(height: NasTokens.spaceSm),
               Text(

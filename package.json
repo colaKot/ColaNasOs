@@ -65,6 +65,8 @@
     "photo:captions:export": "node tool/photo-captions.js export",
     "photo:captions:import": "node tool/photo-captions.js import",
     "photo:captions:status": "node tool/photo-captions.js status",
+    "photo:captions:backups": "node tool/photo-captions.js backups",
+    "photo:captions:restore": "node tool/photo-captions.js restore",
     "ohos.check": "node tool/check/ohos-project.js",
     "mpv:check": "node tool/check/mpv-capabilities.js",
     "pack": "npm run build && node tool/build-pack.js --dir",

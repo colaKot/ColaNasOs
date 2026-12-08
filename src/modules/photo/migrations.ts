@@ -1157,4 +1157,49 @@ export const PHOTO_MIGRATIONS: Migration[] = [
         await sql`insert into photo_captions_fts(photo_captions_fts) values('rebuild')`.execute(db);
       },
     },
+    {
+      id: '198_photo_label_backup',
+      async up(db) {
+        // 外部描述导入会「替换」场景 / 活动标签，覆盖前必须留一份可回滚的快照。
+        // 一行一个旧标签，batch_id 把同一次导入的备份串起来；restore 时按 batch 回放。
+        await sql`
+          create table if not exists photo_label_backup_batches (
+            id text primary key,
+            owner_id text not null default '',
+            source text not null default 'caption_import',
+            photo_count integer not null default 0,
+            scene_rows integer not null default 0,
+            scene_tag_rows integer not null default 0,
+            activity_rows integer not null default 0,
+            created_at integer not null,
+            restored_at integer
+          )
+        `.execute(db);
+        await sql`
+          create table if not exists photo_label_backup (
+            batch_id text not null,
+            owner_id text not null default '',
+            kind text not null,
+            photo_id text not null,
+            label text not null,
+            score real not null default 0,
+            gate text not null default '',
+            source_table text not null,
+            created_at integer not null
+          )
+        `.execute(db);
+        await sql`
+          create index if not exists idx_photo_label_backup_batch
+            on photo_label_backup(batch_id)
+        `.execute(db);
+        await sql`
+          create index if not exists idx_photo_label_backup_photo
+            on photo_label_backup(photo_id)
+        `.execute(db);
+        await sql`
+          create index if not exists idx_photo_label_backup_batches_owner
+            on photo_label_backup_batches(owner_id, created_at desc)
+        `.execute(db);
+      },
+    },
 ];

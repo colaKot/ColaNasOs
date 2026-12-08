@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -39,6 +40,10 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
 
   Timer? _timer;
   bool _busy = false;
+
+  /// 描述导入前备份的旧场景/活动标签（按批次，可回滚）
+  List<Map<String, dynamic>> _labelBackups = const [];
+  bool _labelsBusy = false;
 
   ApiClient get _client => ApiSession.instance.client;
 
@@ -90,6 +95,7 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
         _loading = false;
       });
       await _loadModelApi();
+      await _loadLabelBackups();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -228,8 +234,153 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
   }
 
   /// 掩码视图：服务端只回 hasKey / 尾 4 位，密钥输入框永远是空的
-  Future<void> _loadModelApi() async {
+  /// 标签备份列表（描述导入会替换场景/活动，覆盖前自动备份）
+  Future<void> _loadLabelBackups() async {
     try {
+      final token = ApiSession.instance.token;
+      final res = await _client.transport.send(
+        'GET',
+        Uri.parse('${_client.baseUrl}/api/v1/photo/labels/backups?limit=10'),
+        headers: <String, String>{
+          'content-type': 'application/json',
+          if (token != null && token.isNotEmpty) 'authorization': 'Bearer $token',
+        },
+      );
+      if (!mounted || !res.isOk) return;
+      final data = res.json;
+      final items = data is Map ? data['items'] : null;
+      setState(() {
+        _labelBackups = items is List
+            ? items
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+            : const [];
+      });
+    } catch (_) {
+      /* 读不到备份列表不影响其它设置项 */
+    }
+  }
+
+  Future<void> _restoreLabelBatch(Map<String, dynamic> batch) async {
+    final id = '${batch['id'] ?? ''}';
+    if (id.isEmpty || _labelsBusy) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await _confirm(
+      tr('photo.labels.restore'),
+      tr('photo.labels.restoreConfirm'),
+    );
+    if (!ok) return;
+    setState(() => _labelsBusy = true);
+    try {
+      final token = ApiSession.instance.token;
+      final res = await _client.transport.send(
+        'POST',
+        Uri.parse('${_client.baseUrl}/api/v1/photo/labels/restore'),
+        headers: <String, String>{
+          'content-type': 'application/json',
+          if (token != null && token.isNotEmpty) 'authorization': 'Bearer $token',
+        },
+        body: utf8.encode(jsonEncode({'batchId': id})),
+      );
+      if (!res.isOk) throw StateError('HTTP ${res.statusCode}: ${res.text}');
+      if (!mounted) return;
+      NasSnack.showOn(messenger, tr('photo.labels.restored'));
+      await _loadLabelBackups();
+    } catch (e) {
+      if (!mounted) return;
+      NasSnack.showOn(
+        messenger,
+        tr('photo.labels.restoreFailed', {'error': '$e'}),
+        error: true,
+      );
+    } finally {
+      if (mounted) setState(() => _labelsBusy = false);
+    }
+  }
+
+  Widget _labelBackupCard() {
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _titleRow(
+            title: tr('photo.labels.title'),
+            subtitle: tr('photo.labels.hint'),
+            trailing: IconButton(
+              tooltip: tr('photo.labels.title'),
+              onPressed: _labelsBusy ? null : _loadLabelBackups,
+              icon: const Icon(Icons.refresh, size: 18),
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (_labelBackups.isEmpty)
+            Text(
+              tr('photo.labels.empty'),
+              style: TextStyle(
+                fontSize: NasTokens.fontCaption,
+                color: context.nasTextSecondary,
+              ),
+            )
+          else
+            for (final b in _labelBackups) _labelBackupRow(b),
+        ],
+      ),
+    );
+  }
+
+  String _two(int n) => n.toString().padLeft(2, '0');
+
+  Widget _labelBackupRow(Map<String, dynamic> b) {
+    final ts = (b['createdAt'] as num?)?.toInt() ?? 0;
+    final dt = DateTime.fromMillisecondsSinceEpoch(ts * 1000);
+    final date =
+        '${dt.year}-${_two(dt.month)}-${_two(dt.day)} ${_two(dt.hour)}:${_two(dt.minute)}';
+    final restored = b['restoredAt'] != null;
+    final photos = (b['photoCount'] as num?)?.toInt() ?? 0;
+    final scene = (b['sceneRows'] as num?)?.toInt() ?? 0;
+    final tags = (b['sceneTagRows'] as num?)?.toInt() ?? 0;
+    final activity = (b['activityRows'] as num?)?.toInt() ?? 0;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(date, style: const TextStyle(fontSize: 13)),
+                Text(
+                  tr('photo.labels.batchLine', {
+                    'photos': '$photos',
+                    'scene': '$scene',
+                    'tags': '$tags',
+                    'activity': '$activity',
+                  }),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: context.nasTextSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (restored)
+            Text(
+              tr('photo.labels.restoredAt'),
+              style: TextStyle(fontSize: 12, color: context.nasTextSecondary),
+            )
+          else
+            TextButton(
+              onPressed: _labelsBusy ? null : () => _restoreLabelBatch(b),
+              child: Text(tr('photo.labels.restore')),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _loadModelApi() async {    try {
       final api = await _client.photoAiModelApi();
       if (!mounted) return;
       setState(() {
@@ -393,6 +544,8 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
         _gpuCard(s),
         const SizedBox(height: 14),
         _modulesCard(s),
+        const SizedBox(height: 14),
+        _labelBackupCard(),
         const SizedBox(height: 14),
         _faceCard(s),
       ],

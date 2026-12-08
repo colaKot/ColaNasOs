@@ -50,6 +50,7 @@ if (!process.versions.electron) {
 const root = path.join(__dirname, '..');
 const { createDb, closeDb } = require(path.join(root, 'dist', 'kernel', 'db'));
 const { exportManifests, importCaptions } = require(path.join(root, 'dist', 'src', 'modules', 'photo', 'captions'));
+const { listLabelBackups, restoreLabelBatch } = require(path.join(root, 'dist', 'src', 'modules', 'photo', 'label-backup'));
 
 function dataDir() {
   const base = process.env.APPDATA || path.join(os.homedir(), '.config');
@@ -86,6 +87,23 @@ async function main() {
       if (r.failed.length) process.exitCode = 1;
       return;
     }
+    if (cmd === 'backups') {
+      const r = await listLabelBackups(k, '', true, 20);
+      console.table(r);
+      return;
+    }
+    if (cmd === 'restore') {
+      const batchId = process.argv[3];
+      if (!batchId) {
+        console.error('用法: node tool/photo-captions.js restore <batchId>');
+        process.exitCode = 2;
+        return;
+      }
+      const r = await restoreLabelBatch(k, '', true, batchId);
+      console.log(JSON.stringify(r, null, 2));
+      if (!r.ok) process.exitCode = 1;
+      return;
+    }
     if (cmd === 'status') {
       const { sql } = require('kysely');
       const total = (
@@ -104,7 +122,7 @@ async function main() {
       console.log(`待生成        : ${Math.max(0, t - c)}`);
       return;
     }
-    console.error(`未知命令: ${cmd}（可用：export / import / status）`);
+    console.error(`未知命令: ${cmd}（可用：export / import / status / backups / restore）`);
     process.exitCode = 2;
   } finally {
     await closeDb(handle);
