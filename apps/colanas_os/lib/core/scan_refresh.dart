@@ -7,11 +7,16 @@ import 'session.dart';
 /// 事件由服务端 `scan.done` 广播，`payload.domain` 区分 photo / video / music / book；
 /// 同一轮大量目录扫描会产生多条事件，这里做 400 ms 合并，避免页面连续重载。
 ///
+/// [match] 用来按事件内容过滤：事件流是**全局**的（所有登录账号都会收到），
+/// 相册这种按 owner 隔离的域必须只对「自己可见的库」作出反应，
+/// 否则别人的库在导入几万张照片时，自己的相册也会跟着一遍遍重载。
+///
 /// 返回的函数用于取消订阅（页面 `dispose` 时调用）。
 void Function() listenScanDone(
   String domain,
   void Function() onDone, {
   Duration throttle = const Duration(milliseconds: 400),
+  bool Function(Map<String, dynamic> data)? match,
 }) {
   final events = ApiSession.instance.events;
   Timer? timer;
@@ -19,6 +24,7 @@ void Function() listenScanDone(
   void handler(String topic, Map<String, dynamic> data) {
     if (topic != 'scan.done') return;
     if ((data['domain'] ?? '') != domain) return;
+    if (match != null && !match(data)) return;
     timer?.cancel();
     timer = Timer(throttle, () {
       timer = null;

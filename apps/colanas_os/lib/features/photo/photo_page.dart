@@ -93,6 +93,13 @@ class _PhotoPageState extends State<PhotoPage> {
   /// 等于又回到「从最新开始」，跳转白做。用户真正往上滚一次后解锁。
   bool _anchorLocked = false;
 
+  /// 自己的库扫描完成但还没取新数据（懒刷新标记）。
+  ///
+  /// 几万张的导入会连续发多轮 `scan.done`，以前每轮都 `_bootstrap()`，
+  /// 网格一直在重建 / 滚动位置被打断。现在只打标记，等用户回到顶部、
+  /// 切页回来或手动刷新时再取一次。
+  bool _scanDirty = false;
+
   List<PhotoItem> _items = const [];
 
   /// 右侧年份刻度选中的年份（null = 全部）
@@ -192,9 +199,7 @@ class _PhotoPageState extends State<PhotoPage> {
     }
     super.initState();
     _selection.addListener(_onSelectionChanged);
-    _unsubScan = listenScanDone('photo', () {
-      if (mounted) _bootstrap();
-    });
+    _unsubScan = listenScanDone('photo', _onPhotoScanDone, match: _scanBelongsToMe);
     _scroll.addListener(_onScroll);
     _bootstrap();
   }
@@ -312,6 +317,11 @@ class _PhotoPageState extends State<PhotoPage> {
     final pos = _scroll.position;
     // 用户往上滚过一次就解锁：之后回到顶部才允许补更新的照片
     if (pos.pixels > 8) _anchorLocked = false;
+    // 回到顶部：把扫描攒下的新照片取一次（正在看中间时不打断）
+    if (_scanDirty && pos.pixels <= 8) {
+      _flushScanDirty();
+      return;
+    }
     if (_prevCursor != null && !_anchorLocked && pos.pixels <= 600) {
       _loadNewer();
       return;
@@ -320,6 +330,33 @@ class _PhotoPageState extends State<PhotoPage> {
     if (pos.pixels >= pos.maxScrollExtent - 2400) {
       _loadTimeline(more: true);
     }
+  }
+
+  /// `scan.done` 是全局广播：只有事件里的库属于当前账号才响应。
+  ///
+  /// 别人的库在导入几万张照片时，事件里带的是**别人的 libraryId**，
+  /// 这边的来源列表里没有它，直接忽略 —— 不该跟着一起重载。
+  bool _scanBelongsToMe(Map<String, dynamic> data) {
+    final id = '${data['libraryId'] ?? ''}';
+    if (id.isEmpty) return false;
+    // 来源列表还没拉回来时先不响应：首屏本来就在取最新数据
+    if (_libraries.isEmpty) return false;
+    return _libraries.any((l) => l.id == id);
+  }
+
+  /// 自己的库扫完了：只打脏标记，不立刻整页重拉。
+  ///
+  /// 几万张的导入会连续发多轮事件，以前每轮 `_bootstrap()` 都会重建网格、
+  /// 打断滚动。现在等用户回到顶部 / 切页回来 / 手动刷新时取一次。
+  void _onPhotoScanDone() {
+    if (!mounted) return;
+    _scanDirty = true;
+  }
+
+  Future<void> _flushScanDirty() async {
+    if (!_scanDirty || !mounted) return;
+    _scanDirty = false;
+    await _bootstrap();
   }
 
   /// 列表项 → 时间轴游标。格式必须与服务端 `encodeCursor` 一致：
@@ -471,6 +508,8 @@ class _PhotoPageState extends State<PhotoPage> {
     setState(() {
       _loading = true;
       _error = null;
+      // 这次就是去取最新数据，攒下的扫描标记可以清了
+      _scanDirty = false;
     });
     try {
       final client = ApiSession.instance.client;
