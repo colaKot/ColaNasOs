@@ -228,125 +228,132 @@ class _AccountsPageState extends State<AccountsPage> {
     }
   }
 
-  /// 删除某条目录授权（立即生效）
-  Future<void> _removePolicyPath(int index) async {
-    if (index < 0 || index >= _policyPaths.length) return;
-    setState(() {
-      _policyPaths = [
-        for (var j = 0; j < _policyPaths.length; j++)
-          if (j != index) _policyPaths[j],
-      ];
-    });
-    await _persistPolicy();
-  }
-
   Future<void> _createUser() async {
     final nameCtrl = TextEditingController();
     final passCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    final remarkCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
     // 默认给最小可用权限：能看文件。用户不想配就至少进得去，不会建出一个空白账号。
     var scopes = <String>[scopeRead('files')];
+    var dirRules = <Map<String, dynamic>>[];
+    var mismatch = false;
+
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('ui.accounts.001')),
-        content: SizedBox(
-          width: 520,
-          // 权限清单本身就要 300px 高，再加四个输入框，小窗口里会顶到外面 ——
-          // 内容必须能滚，否则「创建」按钮被挤出可视区，点了像没反应。
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 520),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      labelText: tr('ui.accounts.002'),
-                    ),
-                  ),
-                  const SizedBox(height: NasTokens.spaceMd),
-                  TextField(
-                    controller: passCtrl,
-                    obscureText: true,
-                    decoration: InputDecoration(
-                      labelText: tr('ui.accounts.003'),
-                    ),
-                  ),
-                  const SizedBox(height: NasTokens.spaceMd),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: phoneCtrl,
-                          decoration: InputDecoration(
-                            labelText: tr('accounts.phone'),
-                          ),
-                        ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(tr('ui.accounts.001')),
+          content: SizedBox(
+            width: 560,
+            // 应用权限清单本身就要 240px 高，再加输入框和目录清单，小窗口里会顶到外面 ——
+            // 内容必须能滚，否则「创建」按钮被挤出可视区，点了像没反应。
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 560),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: nameCtrl,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        labelText: tr('ui.accounts.002'),
                       ),
-                      const SizedBox(width: NasTokens.spaceSm),
-                      Expanded(
-                        flex: 2,
-                        child: TextField(
-                          controller: remarkCtrl,
-                          decoration: InputDecoration(
-                            labelText: tr('accounts.remark'),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: NasTokens.spaceLg),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      tr('accounts.scope.title'),
-                      style: Theme.of(ctx).textTheme.titleSmall,
                     ),
-                  ),
-                  const SizedBox(height: NasTokens.spaceXs),
-                  ScopePicker(value: scopes, onChanged: (v) => scopes = v),
-                ],
+                    const SizedBox(height: NasTokens.spaceMd),
+                    TextField(
+                      controller: passCtrl,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: tr('ui.accounts.003'),
+                      ),
+                    ),
+                    const SizedBox(height: NasTokens.spaceMd),
+                    TextField(
+                      controller: confirmCtrl,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: tr('accounts.passwordConfirm'),
+                        errorText: mismatch
+                            ? tr('accounts.passwordMismatch')
+                            : null,
+                      ),
+                      onChanged: (_) {
+                        if (mismatch) setDialogState(() => mismatch = false);
+                      },
+                    ),
+                    const SizedBox(height: NasTokens.spaceLg),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        tr('accounts.scope.title'),
+                        style: Theme.of(ctx).textTheme.titleSmall,
+                      ),
+                    ),
+                    const SizedBox(height: NasTokens.spaceXs),
+                    ScopePicker(
+                      value: scopes,
+                      onChanged: (v) => scopes = v,
+                      maxHeight: 240,
+                    ),
+                    const SizedBox(height: NasTokens.spaceLg),
+                    DirRulesEditor(
+                      rules: dirRules,
+                      onChanged: (v) => setDialogState(() => dirRules = v),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr('common.cancel')),
+            ),
+            FilledButton(
+              onPressed: () {
+                // 空权限账号登录后什么都看不到，等于建了个死号
+                if (scopes.isEmpty) {
+                  NasSnack.showOn(
+                    ScaffoldMessenger.of(ctx),
+                    tr('accounts.scope.required'),
+                  );
+                  return;
+                }
+                // 初始密码要二次输入：只靠服务端「密码不能为空」不够，
+                // 打错一个字符建出来的账号自己都登不进去，只能删号重建。
+                if (passCtrl.text != confirmCtrl.text) {
+                  setDialogState(() => mismatch = true);
+                  return;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: Text(tr('common.create')),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(tr('common.cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('common.create')),
-          ),
-        ],
       ),
     );
 
-    final username = nameCtrl.text.trim();
     final body = <String, dynamic>{
-      'username': username,
+      'username': nameCtrl.text.trim(),
       'password': passCtrl.text,
       'scopes': scopes,
     };
-    final phone = phoneCtrl.text.trim();
-    final remark = remarkCtrl.text.trim();
-    if (phone.isNotEmpty) body['phone'] = phone;
-    if (remark.isNotEmpty) body['remark'] = remark;
+    final rules = dirRules
+        .where((p) => '${p['path'] ?? ''}'.trim().isNotEmpty)
+        .toList(growable: false);
     nameCtrl.dispose();
     passCtrl.dispose();
-    phoneCtrl.dispose();
-    remarkCtrl.dispose();
+    confirmCtrl.dispose();
 
     if (ok != true) return;
 
+    String uid;
     try {
-      await ApiSession.instance.client.userCreate(body: body);
-      await _loadUsers();
+      final created = await ApiSession.instance.client.userCreate(body: body);
+      uid = '${created['id'] ?? ''}';
     } catch (e) {
       if (!mounted) return;
       // 服务端回的是中文原因（用户名重复 / 用户名密码没填…），别再弹一串 JSON。
@@ -354,7 +361,38 @@ class _AccountsPageState extends State<AccountsPage> {
         context,
         tr('common.createFailed', {'error': '${_hint(e) ?? e}'}),
       );
+      return;
     }
+
+    // 目录授权走 policy 接口（创建接口只负责账号本身）。失败不能混进
+    // 「创建失败」：账号其实已经建好了，说成失败会让用户再建一个重名账号。
+    if (rules.isNotEmpty && uid.isNotEmpty) {
+      try {
+        await ApiSession.instance.client.userPolicySet(
+          body: <String, dynamic>{
+            'uid': uid,
+            'paths': rules
+                .map(
+                  (p) => <String, dynamic>{
+                    'path': '${p['path']}',
+                    'actions': _actionsOfRule(p),
+                  },
+                )
+                .toList(),
+          },
+        );
+      } catch (e) {
+        if (!mounted) return;
+        await _loadUsers();
+        if (!mounted) return;
+        NasSnack.show(
+          context,
+          tr('accounts.createDirsFailed', {'error': '${_hint(e) ?? e}'}),
+        );
+        return;
+      }
+    }
+    await _loadUsers();
   }
 
   Future<void> _toggleDisabled(Map<String, dynamic> user) async {
@@ -379,8 +417,6 @@ class _AccountsPageState extends State<AccountsPage> {
   Future<void> _editUser(Map<String, dynamic> user) async {
     final nameCtrl = TextEditingController(text: '${user['username'] ?? ''}');
     final passCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController(text: '${user['phone'] ?? ''}');
-    final remarkCtrl = TextEditingController(text: '${user['remark'] ?? ''}');
     // 编辑时也要能改权限：以前建号给了个空权限就只能删号重建
     var scopes = normalizeScopes(
       (user['scopes'] as List<dynamic>? ?? const []).map((e) => '$e'),
@@ -406,16 +442,6 @@ class _AccountsPageState extends State<AccountsPage> {
                   decoration: InputDecoration(
                     labelText: tr('accounts.passwordKeep'),
                   ),
-                ),
-                const SizedBox(height: NasTokens.spaceMd),
-                TextField(
-                  controller: phoneCtrl,
-                  decoration: InputDecoration(labelText: tr('accounts.phone')),
-                ),
-                const SizedBox(height: NasTokens.spaceMd),
-                TextField(
-                  controller: remarkCtrl,
-                  decoration: InputDecoration(labelText: tr('accounts.remark')),
                 ),
                 const SizedBox(height: NasTokens.spaceMd),
                 Align(
@@ -456,8 +482,6 @@ class _AccountsPageState extends State<AccountsPage> {
             'id': user['id'],
             'username': nameCtrl.text.trim(),
             if (passCtrl.text.isNotEmpty) 'password': passCtrl.text,
-            'phone': phoneCtrl.text.trim(),
-            'remark': remarkCtrl.text.trim(),
             'scopes': scopes,
           },
         );
@@ -471,8 +495,6 @@ class _AccountsPageState extends State<AccountsPage> {
     } finally {
       nameCtrl.dispose();
       passCtrl.dispose();
-      phoneCtrl.dispose();
-      remarkCtrl.dispose();
     }
   }
 
@@ -613,213 +635,6 @@ class _AccountsPageState extends State<AccountsPage> {
       if (!mounted) return;
       NasSnack.show(context, tr('accounts.disable2faFailed', {'error': '$e'}));
     }
-  }
-
-  /// 添加一条目录授权：**用公共的目录选择器选**，不再让人手打相对路径。
-  ///
-  /// 以前是个 `TextField`，提示写「相对文件根，例：/media/movies」——
-  /// 用户根本不知道文件根在哪、目录叫什么（用户 2026-11-11 反馈「怎么不能选目录」）。
-  /// 现在选绝对路径，再用 `/files/roots` 的 `home` 折算成规则要的相对路径。
-  Future<void> _addPolicyPath() async {
-    // 选中的目录（相对 files 根，形如 /media/movies）
-    String? picked;
-    // 新建规则默认给「看 + 下载」：和旧的 ro 一等价，够用又不会一上来就能删
-    var actions = <String>['view', 'download'];
-    var picking = false;
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(tr('accounts.policy.addPath')),
-          content: SizedBox(
-            width: 460,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(tr('accounts.policy.path')),
-                const SizedBox(height: NasTokens.spaceXs),
-                InkWell(
-                  borderRadius: BorderRadius.circular(NasTokens.radiusMd),
-                  onTap: picking
-                      ? null
-                      : () async {
-                          setDialogState(() => picking = true);
-                          final next = await _pickPolicyDir();
-                          if (!ctx.mounted) return;
-                          setDialogState(() {
-                            picking = false;
-                            if (next != null) picked = next;
-                          });
-                        },
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: NasTokens.spaceMd,
-                      vertical: NasTokens.spaceSm + 2,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(NasTokens.radiusMd),
-                      border: Border.all(color: Theme.of(ctx).dividerColor),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          picked == null
-                              ? Icons.folder_open_outlined
-                              : Icons.folder,
-                          size: 18,
-                          color: picked == null
-                              ? ctx.nasTextSecondary
-                              : Theme.of(ctx).colorScheme.primary,
-                        ),
-                        const SizedBox(width: NasTokens.spaceSm),
-                        Expanded(
-                          child: Text(
-                            picking
-                                ? tr('common.loading')
-                                : (picked ?? tr('accounts.policy.pathEmpty')),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: NasTokens.fontBody,
-                              color: picked == null
-                                  ? ctx.nasTextSecondary
-                                  : null,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          tr('accounts.policy.pickDir'),
-                          style: TextStyle(
-                            fontSize: NasTokens.fontCaption,
-                            color: Theme.of(ctx).colorScheme.primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: NasTokens.spaceXs),
-                Text(
-                  tr('accounts.policy.pathHint'),
-                  style: TextStyle(
-                    fontSize: NasTokens.fontMicro,
-                    color: ctx.nasTextSecondary,
-                  ),
-                ),
-                const SizedBox(height: NasTokens.spaceMd),
-                Text(
-                  tr('accounts.pathAction.title'),
-                  style: Theme.of(ctx).textTheme.titleSmall,
-                ),
-                const SizedBox(height: NasTokens.spaceXs),
-                _actionChips(
-                  actions,
-                  (next) => setDialogState(() => actions = next),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(tr('common.cancel')),
-            ),
-            FilledButton(
-              onPressed: picked == null ? null : () => Navigator.pop(ctx, true),
-              child: Text(tr('common.save')),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok != true || picked == null || !mounted) return;
-    final path = picked!;
-    setState(() {
-      _policyPaths = [
-        ..._policyPaths,
-        {'path': path, 'actions': actions},
-      ];
-    });
-    // 选中即生效：不再等页面底部的保存按钮
-    await _persistPolicy();
-  }
-
-  /// 选一个目录：文件根内折算成相对路径（兼容既有规则），根外的盘符 / UNC
-  /// 目录按绝对路径原样保存 —— 文件页本来就支持绝对路径浏览，服务端
-  /// `normalizePath` 两边都会加成 `/D:/...` 的同一种形式，前缀匹配照样生效。
-  Future<String?> _pickPolicyDir() async {
-    final abs = await showFolderPicker(
-      context,
-      title: tr('accounts.policy.pickDir'),
-    );
-    final picked = abs?.trim();
-    if (picked == null || picked.isEmpty) return null;
-    String home;
-    try {
-      home = (await ApiSession.instance.client.filesRoots()).home;
-    } catch (_) {
-      // 拿不到文件根也别挡着选目录：退回绝对路径，规则照样能生效。
-      return picked;
-    }
-    return filesRelativePath(picked, home) ?? picked;
-  }
-
-  /// 编辑某条路径允许的动作（查看 / 下载 / 改名移动 / 删除 / 上传）
-  Future<void> _editPathActions(int index) async {
-    if (index < 0 || index >= _policyPaths.length) return;
-    final rule = _policyPaths[index];
-    var actions = _actionsOfRule(rule);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text('${rule['path'] ?? ''}', overflow: TextOverflow.ellipsis),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr('accounts.pathAction.title'),
-                  style: Theme.of(ctx).textTheme.titleSmall,
-                ),
-                const SizedBox(height: NasTokens.spaceXs),
-                _actionChips(
-                  actions,
-                  (next) => setDialogState(() => actions = next),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(tr('common.cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(tr('common.save')),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok != true || !mounted) return;
-    if (index >= _policyPaths.length) return;
-    setState(() {
-      _policyPaths = [
-        for (var j = 0; j < _policyPaths.length; j++)
-          j == index
-              ? {..._policyPaths[j], 'actions': actions}
-              : _policyPaths[j],
-      ];
-    });
-    // 动作变更同样立即生效
-    await _persistPolicy();
   }
 
   Widget _userList() {
@@ -997,23 +812,12 @@ class _AccountsPageState extends State<AccountsPage> {
                         ),
                     ],
                   ),
-                  if ((user['phone'] as String? ?? '').isNotEmpty ||
-                      (user['remark'] as String? ?? '').isNotEmpty ||
-                      user['lastLoginAt'] != null) ...[
+                  if (user['lastLoginAt'] != null) ...[
                     const SizedBox(height: NasTokens.spaceXs),
                     Text(
-                      [
-                        if ((user['phone'] as String? ?? '').isNotEmpty)
-                          '${tr('accounts.phone')}: ${user['phone']}',
-                        if ((user['remark'] as String? ?? '').isNotEmpty)
-                          '${tr('accounts.remark')}: ${user['remark']}',
-                        if (user['lastLoginAt'] != null)
-                          tr('accounts.lastLogin', {
-                            'time': _fmtTime(
-                              (user['lastLoginAt'] as num).toInt(),
-                            ),
-                          }),
-                      ].join(' · '),
+                      tr('accounts.lastLogin', {
+                        'time': _fmtTime((user['lastLoginAt'] as num).toInt()),
+                      }),
                       style: TextStyle(
                         fontSize: NasTokens.fontCaption,
                         color: context.nasTextSecondary,
@@ -1115,32 +919,6 @@ class _AccountsPageState extends State<AccountsPage> {
     return ListView(
       padding: const EdgeInsets.all(NasTokens.spaceLg),
       children: [
-        // 应用白名单不在这里配：创建账号时的权限选择已决定可见应用，
-        // 服务端 `/me` 会把已有白名单带回来；本页只管目录授权。
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                tr('accounts.policy.paths'),
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-            ),
-            TextButton.icon(
-              onPressed: _addPolicyPath,
-              icon: const Icon(Icons.add, size: 16),
-              label: Text(tr('accounts.policy.addPath')),
-            ),
-            if (_policySaving)
-              const Padding(
-                padding: EdgeInsets.only(left: NasTokens.spaceXs),
-                child: SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-          ],
-        ),
         if (isFullAccess)
           Padding(
             padding: const EdgeInsets.only(bottom: NasTokens.spaceSm),
@@ -1152,49 +930,16 @@ class _AccountsPageState extends State<AccountsPage> {
               ),
             ),
           ),
-        if (_policyPaths.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: NasTokens.spaceSm),
-            child: Text(
-              tr('accounts.policy.pathHint'),
-              style: TextStyle(
-                fontSize: NasTokens.fontCaption,
-                color: context.nasTextSecondary,
-              ),
-            ),
-          )
-        else
-          for (var i = 0; i < _policyPaths.length; i++)
-            ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.folder_outlined, size: 18),
-              title: Text(
-                '${_policyPaths[i]['path'] ?? ''}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextButton(
-                    onPressed: () => _editPathActions(i),
-                    child: Text(
-                      _actionsOfRule(_policyPaths[i])
-                          .map(_actionLabel)
-                          .join(' · '),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    tooltip: tr('ui.accounts.019'),
-                    // 删除立即生效（含写失败回滚）
-                    onPressed: () => _removePolicyPath(i),
-                  ),
-                ],
-              ),
-            ),
+        // 与「新建子账号 → 目录权限」共用同一个编辑器，操作与展示一致；
+        // 这里的改动立即落库（_persistPolicy 内部串行合并 + 失败回滚）。
+        DirRulesEditor(
+          rules: _policyPaths,
+          saving: _policySaving,
+          onChanged: (next) {
+            setState(() => _policyPaths = next);
+            _persistPolicy();
+          },
+        ),
       ],
     );
   }
@@ -1221,7 +966,7 @@ class _AccountsPageState extends State<AccountsPage> {
         Expanded(
           child: DefaultTabController(
             key: ValueKey('${user['id']}'),
-            length: 5,
+            length: 6,
             child: Column(
               children: [
                 TabBar(
@@ -1232,6 +977,7 @@ class _AccountsPageState extends State<AccountsPage> {
                     Tab(text: tr('accounts.tab.logins')),
                     Tab(text: tr('accounts.tab.logs')),
                     Tab(text: tr('accounts.tab.policy')),
+                    Tab(text: tr('accounts.tab.apps')),
                     Tab(text: tr('accounts.tab.tokens')),
                   ],
                 ),
@@ -1249,6 +995,14 @@ class _AccountsPageState extends State<AccountsPage> {
                         uid: '${user['id']}',
                       ),
                       _policyTab(user),
+                      _AppsTab(
+                        key: ValueKey('apps-${user['id']}-${user['scopes']}'),
+                        uid: '${user['id']}',
+                        scopes: (user['scopes'] as List<dynamic>? ?? const [])
+                            .map((e) => '$e')
+                            .toList(),
+                        onSaved: _loadUsers,
+                      ),
                       _TokensTab(
                         key: ValueKey('tokens-${user['id']}'),
                         uid: '${user['id']}',
@@ -2341,4 +2095,427 @@ String? filesRelativePath(String absolute, String root) {
   if (a == h) return '/';
   if (!a.startsWith('$h/')) return null;
   return '/${abs.substring(home.length + 1)}';
+}
+
+// ---------------------------------------------------------------- 目录权限编辑器
+
+/// 选一个目录：文件根内折算成相对路径（兼容既有规则），根外的盘符 / UNC
+/// 目录按绝对路径原样保存 —— 文件页本来就支持绝对路径浏览，服务端
+/// `normalizePath` 两边都会加成 `/D:/...` 的同一种形式，前缀匹配照样生效。
+Future<String?> pickDirRulePath(BuildContext context) async {
+  final abs = await showFolderPicker(
+    context,
+    title: tr('accounts.policy.pickDir'),
+  );
+  final picked = abs?.trim();
+  if (picked == null || picked.isEmpty) return null;
+  String home;
+  try {
+    home = (await ApiSession.instance.client.filesRoots()).home;
+  } catch (_) {
+    // 拿不到文件根也别挡着选目录：退回绝对路径，规则照样能生效。
+    return picked;
+  }
+  return filesRelativePath(picked, home) ?? picked;
+}
+
+/// 「添加目录」对话框：选目录 + 勾选动作，返回一条 `{path, actions}` 规则。
+///
+/// 新建子账号的目录权限与详情页的目录权限共用它，保证两处操作一模一样。
+Future<Map<String, dynamic>?> showAddDirRuleDialog(
+  BuildContext context,
+) async {
+  // 选中的目录（相对 files 根，形如 /media/movies）
+  String? picked;
+  // 新建规则默认给「看 + 下载」：够用又不会一上来就能删
+  var actions = <String>['view', 'download'];
+  var picking = false;
+
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialogState) => AlertDialog(
+        title: Text(tr('accounts.policy.addPath')),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr('accounts.policy.path')),
+              const SizedBox(height: NasTokens.spaceXs),
+              InkWell(
+                borderRadius: BorderRadius.circular(NasTokens.radiusMd),
+                onTap: picking
+                    ? null
+                    : () async {
+                        setDialogState(() => picking = true);
+                        final next = await pickDirRulePath(ctx);
+                        if (!ctx.mounted) return;
+                        setDialogState(() {
+                          picking = false;
+                          if (next != null) picked = next;
+                        });
+                      },
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: NasTokens.spaceMd,
+                    vertical: NasTokens.spaceSm + 2,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(NasTokens.radiusMd),
+                    border: Border.all(color: Theme.of(ctx).dividerColor),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        picked == null
+                            ? Icons.folder_open_outlined
+                            : Icons.folder,
+                        size: 18,
+                        color: picked == null
+                            ? ctx.nasTextSecondary
+                            : Theme.of(ctx).colorScheme.primary,
+                      ),
+                      const SizedBox(width: NasTokens.spaceSm),
+                      Expanded(
+                        child: Text(
+                          picking
+                              ? tr('common.loading')
+                              : (picked ?? tr('accounts.policy.pathEmpty')),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: NasTokens.fontBody,
+                            color: picked == null
+                                ? ctx.nasTextSecondary
+                                : null,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        tr('accounts.policy.pickDir'),
+                        style: TextStyle(
+                          fontSize: NasTokens.fontCaption,
+                          color: Theme.of(ctx).colorScheme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: NasTokens.spaceXs),
+              Text(
+                tr('accounts.policy.pathHint'),
+                style: TextStyle(
+                  fontSize: NasTokens.fontMicro,
+                  color: ctx.nasTextSecondary,
+                ),
+              ),
+              const SizedBox(height: NasTokens.spaceMd),
+              Text(
+                tr('accounts.pathAction.title'),
+                style: Theme.of(ctx).textTheme.titleSmall,
+              ),
+              const SizedBox(height: NasTokens.spaceXs),
+              _actionChips(
+                actions,
+                (next) => setDialogState(() => actions = next),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('common.cancel')),
+          ),
+          FilledButton(
+            onPressed: picked == null ? null : () => Navigator.pop(ctx, true),
+            child: Text(tr('common.save')),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (ok != true || picked == null) return null;
+  return <String, dynamic>{'path': picked, 'actions': actions};
+}
+
+/// 「编辑动作」对话框：改某条目录允许的动作，返回新动作列表（取消返回 null）。
+Future<List<String>?> showEditDirRuleActions(
+  BuildContext context,
+  String path,
+  List<String> current,
+) async {
+  var actions = List<String>.of(current);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialogState) => AlertDialog(
+        title: Text(path, overflow: TextOverflow.ellipsis),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr('accounts.pathAction.title'),
+                style: Theme.of(ctx).textTheme.titleSmall,
+              ),
+              const SizedBox(height: NasTokens.spaceXs),
+              _actionChips(
+                actions,
+                (next) => setDialogState(() => actions = next),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('common.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('common.save')),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (ok != true) return null;
+  return actions;
+}
+
+/// 目录权限编辑器：标题 + 「添加目录」+ 规则列表。
+///
+/// 新建子账号和详情页「目录权限」页签共用同一份 UI，操作与展示完全一致。
+class DirRulesEditor extends StatelessWidget {
+  const DirRulesEditor({
+    super.key,
+    required this.rules,
+    required this.onChanged,
+    this.saving = false,
+  });
+
+  final List<Map<String, dynamic>> rules;
+  final ValueChanged<List<Map<String, dynamic>>> onChanged;
+  final bool saving;
+
+  Future<void> _add(BuildContext context) async {
+    final rule = await showAddDirRuleDialog(context);
+    if (rule == null || !context.mounted) return;
+    onChanged([...rules, rule]);
+  }
+
+  Future<void> _editActions(BuildContext context, int index) async {
+    final rule = rules[index];
+    final next = await showEditDirRuleActions(
+      context,
+      '${rule['path'] ?? ''}',
+      _actionsOfRule(rule),
+    );
+    if (next == null || !context.mounted) return;
+    onChanged([
+      for (var j = 0; j < rules.length; j++)
+        j == index ? {...rules[j], 'actions': next} : rules[j],
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                tr('accounts.policy.paths'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () => _add(context),
+              icon: const Icon(Icons.add, size: 16),
+              label: Text(tr('accounts.policy.addPath')),
+            ),
+            if (saving)
+              const Padding(
+                padding: EdgeInsets.only(left: NasTokens.spaceXs),
+                child: SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+          ],
+        ),
+        if (rules.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: NasTokens.spaceSm),
+            child: Text(
+              tr('accounts.policy.pathHint'),
+              style: TextStyle(
+                fontSize: NasTokens.fontCaption,
+                color: context.nasTextSecondary,
+              ),
+            ),
+          )
+        else
+          for (var i = 0; i < rules.length; i++)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.folder_outlined, size: 18),
+              title: Text(
+                '${rules[i]['path'] ?? ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton(
+                    onPressed: () => _editActions(context, i),
+                    child: Text(
+                      _actionsOfRule(rules[i]).map(_actionLabel).join(' · '),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    tooltip: tr('ui.accounts.019'),
+                    onPressed: () => onChanged([
+                      for (var j = 0; j < rules.length; j++)
+                        if (j != i) rules[j],
+                    ]),
+                  ),
+                ],
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+/// 详情页「应用权限」页签：与新建子账号同一个 [ScopePicker]，写同一份 scopes。
+class _AppsTab extends StatefulWidget {
+  const _AppsTab({
+    super.key,
+    required this.uid,
+    required this.scopes,
+    required this.onSaved,
+  });
+
+  final String uid;
+  final List<String> scopes;
+  final Future<void> Function() onSaved;
+
+  @override
+  State<_AppsTab> createState() => _AppsTabState();
+}
+
+class _AppsTabState extends State<_AppsTab> {
+  late List<String> _scopes = normalizeScopes(widget.scopes);
+  bool _dirty = false;
+  bool _saving = false;
+
+  @override
+  void didUpdateWidget(covariant _AppsTab old) {
+    super.didUpdateWidget(old);
+    // 外部刷新（保存成功 / 别的页面改了）才回灌；本页自己的勾选不回灌，
+    // 否则 ScopePicker 会把勾选顺序按域重排。
+    if (!identical(old.scopes, widget.scopes) && !_dirty) {
+      _scopes = normalizeScopes(widget.scopes);
+    }
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ApiSession.instance.client.userUpdate(
+        body: <String, dynamic>{'id': widget.uid, 'scopes': _scopes},
+      );
+      if (!mounted) return;
+      setState(() {
+        _dirty = false;
+        _saving = false;
+      });
+      NasSnack.showOn(messenger, tr('accounts.policy.saved'));
+      await widget.onSaved();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      NasSnack.showOn(
+        messenger,
+        tr('common.saveFailed', {'error': errorMessageOf(e)}),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(NasTokens.spaceLg),
+      children: [
+        Text(
+          tr('accounts.apps.hint'),
+          style: TextStyle(
+            fontSize: NasTokens.fontCaption,
+            color: context.nasTextSecondary,
+          ),
+        ),
+        const SizedBox(height: NasTokens.spaceSm),
+        ScopePicker(
+          value: _scopes,
+          onChanged: (v) {
+            setState(() {
+              _scopes = v;
+              _dirty = true;
+            });
+          },
+          maxHeight: 320,
+        ),
+        const SizedBox(height: NasTokens.spaceMd),
+        if (_dirty && _scopes.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: NasTokens.spaceSm),
+            child: Text(
+              // 服务端会 400 拒绝空权限（空权限账号登录后什么都看不到）
+              tr('accounts.scope.required'),
+              style: TextStyle(
+                fontSize: NasTokens.fontCaption,
+                color: context.nasDanger,
+              ),
+            ),
+          ),
+        Row(
+          children: [
+            const Spacer(),
+            if (_saving)
+              const Padding(
+                padding: EdgeInsets.only(right: NasTokens.spaceSm),
+                child: SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            FilledButton(
+              onPressed: _dirty && _scopes.isNotEmpty && !_saving
+                  ? _save
+                  : null,
+              child: Text(tr('common.save')),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }

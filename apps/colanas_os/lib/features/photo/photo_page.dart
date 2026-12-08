@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -83,6 +84,14 @@ class _PhotoPageState extends State<PhotoPage> {
   String? _error;
   String? _nextCursor;
   String _query = '';
+
+  /// 年份刻度定位后的「上游游标」：列表第一张之前还有更新的照片时非空。
+  /// 用户从年份跳进去后往上滚，靠它把更新的照片补回来，而不是卡在那一年。
+  String? _prevCursor;
+  bool _loadingPrev = false;
+  /// 刚跳完年份时锁住顶部回补：否则 jumpTo(0) 会立刻把整段更新的数据拉回来，
+  /// 等于又回到「从最新开始」，跳转白做。用户真正往上滚一次后解锁。
+  bool _anchorLocked = false;
 
   List<PhotoItem> _items = const [];
 
@@ -299,9 +308,134 @@ class _PhotoPageState extends State<PhotoPage> {
 
   void _onScroll() {
     _updateVisibleYear();
-    if (!_scroll.hasClients || _loadingMore || !_hasMore) return;
-    if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 2400) {
+    if (!_scroll.hasClients || _loading || _loadingMore || _loadingPrev) return;
+    final pos = _scroll.position;
+    // 用户往上滚过一次就解锁：之后回到顶部才允许补更新的照片
+    if (pos.pixels > 8) _anchorLocked = false;
+    if (_prevCursor != null && !_anchorLocked && pos.pixels <= 600) {
+      _loadNewer();
+      return;
+    }
+    if (!_hasMore) return;
+    if (pos.pixels >= pos.maxScrollExtent - 2400) {
       _loadTimeline(more: true);
+    }
+  }
+
+  /// 列表项 → 时间轴游标。格式必须与服务端 `encodeCursor` 一致：
+  /// base64url("takenAt|id")，否则服务端按 invalid cursor 直接 400。
+  String _cursorOf(PhotoItem item) =>
+      base64Url.encode(utf8.encode('${item.takenAt}|${item.id}'));
+
+  /// 网格列数（与 build 里 SliverGridDelegateWithFixedCrossAxisCount 同步）。
+  int _gridCols(BuildContext context) {
+    if (isCompactWidth(context)) return 3;
+    return (6 * 160 / _thumbExtent).round().clamp(2, 12);
+  }
+
+  /// 往「更新」的方向补一页：年份定位后向上滚到顶时调用。
+  ///
+  /// asc + 上游游标拿回来的是升序（旧→新），反转后接在头部才与 desc 列表一致。
+  Future<void> _loadNewer() async {
+    final cursor = _prevCursor;
+    if (cursor == null || _loadingPrev) return;
+    setState(() => _loadingPrev = true);
+    try {
+      final res = await ApiSession.instance.client.photoTimeline(
+        limit: _pageSize,
+        cursor: cursor,
+        order: 'asc',
+      );
+      if (!mounted) return;
+      if (res.items.isEmpty) {
+        setState(() {
+          _prevCursor = null;
+          _loadingPrev = false;
+        });
+        return;
+      }
+      final added = res.items.length;
+      final before = _scroll.hasClients ? _scroll.position.pixels : 0.0;
+      setState(() {
+        _items = [...res.items.reversed, ..._items];
+        _prevCursor = added < _pageSize ? null : _cursorOf(res.items.last);
+        _loadingPrev = false;
+      });
+      _compensateScrollAfterPrepend(added, before);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingPrev = false);
+    }
+  }
+
+  /// 头部插入后把滚动位置补回同样的高度，否则画面会整体往下跳。
+  ///
+  /// 只补整数行，且补的行数按实际列数算 —— 网格按 index 填充，插进
+  /// `cols` 的整数倍时每一项的列位置不变，视觉上才是「原地长出来」。
+  void _compensateScrollAfterPrepend(int added, double before) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final cols = _gridCols(context);
+      final rows = (added / cols).ceil();
+      final rowH = _thumbExtent + NasTokens.spaceXs;
+      final target = (before + rows * rowH).clamp(
+        0.0,
+        _scroll.position.maxScrollExtent,
+      );
+      _scroll.jumpTo(target);
+    });
+  }
+
+  /// 右侧年份刻度：**定位**到该年，而不是把时间轴过滤成那一年。
+  ///
+  /// 之前的实现是 `_yearFilter = year`，请求只回那一年的照片，用户点完就
+  /// 卡死在一年里上下都动不了。现在改成用时间轴游标做锚点：从该年年末
+  /// 开始往回加载一页，向下能继续滚到更早年份，向上滚到顶再补更新的。
+  Future<void> _jumpToYear(int year) async {
+    // 该年最后一天 23:59:59 / 该年开始前一秒（本地时区）：倒序从年末往回、
+    // 正序从年初往后，两种排序都能把「这一年」作为第一页的起点。
+    final anchorSec = _asc
+        ? DateTime(year).millisecondsSinceEpoch ~/ 1000 - 1
+        : DateTime(year + 1, 1, 1).millisecondsSinceEpoch ~/ 1000 - 1;
+    // id 用 '!'：比任何 base64url 字符都小，保证边界这一秒的照片不被截掉。
+    final cursor = base64Url.encode(utf8.encode('$anchorSec|!'));
+
+    setState(() {
+      _yearFilter = null;
+      _fromSec = null;
+      _toSec = null;
+      _items = const [];
+      _nextCursor = null;
+      _prevCursor = null;
+      _anchorLocked = true;
+      _visibleYear = year;
+      _loading = true;
+      _error = null;
+    });
+    _resetHybrid();
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    try {
+      final res = await ApiSession.instance.client.photoTimeline(
+        limit: _pageSize,
+        cursor: cursor,
+        order: _asc ? 'asc' : 'desc',
+      );
+      if (!mounted) return;
+      setState(() {
+        _items = res.items;
+        _nextCursor = res.nextCursor;
+        // 正序列表的「上游」是更早的照片，往下滚已经能到，不需要顶部回补
+        _prevCursor = _asc || res.items.isEmpty
+            ? null
+            : _cursorOf(res.items.first);
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
     }
   }
 
@@ -358,6 +492,9 @@ class _PhotoPageState extends State<PhotoPage> {
       setState(() {
         _items = timeline.items;
         _nextCursor = timeline.nextCursor;
+        // 首屏就是最新的一页，前面没有更新的数据
+        _prevCursor = null;
+        _anchorLocked = false;
         _albums = albums.items;
         _stats = stats;
         _libraries = libraries.items;
@@ -445,6 +582,10 @@ class _PhotoPageState extends State<PhotoPage> {
       } else {
         _loading = true;
         _error = null;
+        // 重新开始一屏：年份定位留的上游游标不能再用，否则一滚到顶
+        // 就会把上一份数据（可能是别的筛选条件）拼回来
+        _prevCursor = null;
+        _anchorLocked = false;
       }
     });
     try {
@@ -1124,9 +1265,7 @@ if (ok != true) return;
                     ? 1
                     : (counts[i] / maxCount * 6).ceil().clamp(1, 6),
                 active: _visibleYear == (years[i]['year'] as num).toInt(),
-                onTap: () => _filterYear(
-                  (years[i]['year'] as num).toInt(),
-                ),
+                onTap: () => _jumpToYear((years[i]['year'] as num).toInt()),
               ),
           ],
         ),
@@ -1143,6 +1282,9 @@ if (ok != true) return;
       _toSec = null;
       _items = const [];
       _nextCursor = null;
+      // 「全部」是从最新开始的完整时间轴，不需要再往上补
+      _prevCursor = null;
+      _anchorLocked = false;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
     await _loadTimeline();
@@ -1159,6 +1301,9 @@ if (ok != true) return;
       _toSec = to.millisecondsSinceEpoch ~/ 1000 - 1;
       _items = const [];
       _nextCursor = null;
+      // 闭区间视图本身就是完整区间，不需要从顶部补更新的
+      _prevCursor = null;
+      _anchorLocked = false;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
     await _loadTimeline();

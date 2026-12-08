@@ -3,7 +3,7 @@ import path from 'node:path';
 import { sql } from 'kysely';
 import { secured } from '../../../kernel/route';
 import type { KernelApi } from '../../../kernel/types';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { absoluteInput, filesRoot, isAbsoluteInput, resolveInRoot } from '../files/fs-root';
 
 /**
@@ -206,8 +206,11 @@ export interface ImportReport {
  *
  * 按 md5 匹配库内照片；同一 md5 可能对应多张（重复照片），逐张写。
  * 幂等：已存在的描述被覆盖（`on conflict do update`），重复导入不产生脏数据。
+ *
+ * `owner` 非空时只处理该账号有归属的相册源：描述导入是账号动作，
+ * 不能顺手把别人库里的 captions.jsonl 读进来（也不该让来源页显示别人的待导入行数）。
  */
-export async function importCaptions(k: KernelApi): Promise<ImportReport> {
+export async function importCaptions(k: KernelApi, owner?: string): Promise<ImportReport> {
   const report: ImportReport = {
     libraries: 0,
     lines: 0,
@@ -218,9 +221,15 @@ export async function importCaptions(k: KernelApi): Promise<ImportReport> {
     failed: [],
   };
   const libs = (
-    await sql<{ id: string; root_path: string }>`
-      select id, root_path from photo_libraries where root_path <> ''
-    `.execute(k.db)
+    owner
+      ? await sql<{ id: string; root_path: string }>`
+          select id, root_path from photo_libraries
+           where root_path <> ''
+             and id in (select id from photo_library_scope where owner_id = ${owner})
+        `.execute(k.db)
+      : await sql<{ id: string; root_path: string }>`
+          select id, root_path from photo_libraries where root_path <> ''
+        `.execute(k.db)
   ).rows;
 
   const ts = Math.floor(Date.now() / 1000);
@@ -419,13 +428,28 @@ export interface CaptionInboxItem {
   exists: boolean;
 }
 
-export async function captionInbox(k: KernelApi): Promise<{ items: CaptionInboxItem[]; totalLines: number }> {
+/**
+ * `owner` 非空时只统计该账号有归属的相册源。
+ *
+ * 此前查的是 `photo_libraries` 全表，任何登录用户都会看到别人的库在
+ * 「N 个来源有 M 条描述待导入」，点导入还会真的去读别人目录里的文件。
+ */
+export async function captionInbox(
+  k: KernelApi,
+  owner?: string,
+): Promise<{ items: CaptionInboxItem[]; totalLines: number }> {
   const items: CaptionInboxItem[] = [];
   let totalLines = 0;
   const libs = (
-    await sql<{ id: string; name: string; root_path: string }>`
-      select id, name, root_path from photo_libraries where root_path <> ''
-    `.execute(k.db)
+    owner
+      ? await sql<{ id: string; name: string; root_path: string }>`
+          select id, name, root_path from photo_libraries
+           where root_path <> ''
+             and id in (select id from photo_library_scope where owner_id = ${owner})
+        `.execute(k.db)
+      : await sql<{ id: string; name: string; root_path: string }>`
+          select id, name, root_path from photo_libraries where root_path <> ''
+        `.execute(k.db)
   ).rows;
   for (const lib of libs) {
     const rootAbs = libraryRootAbs(lib.root_path);
@@ -465,11 +489,11 @@ export async function registerPhotoCaptions(app: FastifyInstance, k: KernelApi):
   app.post(
     '/api/v1/photo/captions/import',
     secured('photo:write', { schema: { hide: true, tags: ['photo'] } }),
-    async () => importCaptions(k),
+    async (req: FastifyRequest) => importCaptions(k, String((req as any).user?.sub || '')),
   );
   app.get(
     '/api/v1/photo/captions/inbox',
     secured('photo:read', { schema: { hide: true, tags: ['photo'] } }),
-    async () => captionInbox(k),
+    async (req: FastifyRequest) => captionInbox(k, String((req as any).user?.sub || '')),
   );
 }

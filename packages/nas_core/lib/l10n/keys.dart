@@ -8,6 +8,7 @@ class I18nKeys {
 
   // ---- accounts ----
   static const accountsActive = 'accounts.active';
+  static const accountsAppsHint = 'accounts.apps.hint';
   static const accountsAudit2faDisable = 'accounts.audit.2faDisable';
   static const accountsAudit2faEnable = 'accounts.audit.2faEnable';
   static const accountsAuditPolicyUpdate = 'accounts.audit.policyUpdate';
@@ -15,6 +16,7 @@ class I18nKeys {
   static const accountsAuditUserDelete = 'accounts.audit.userDelete';
   static const accountsAuditUserUpdate = 'accounts.audit.userUpdate';
   static const accountsAuditEmpty = 'accounts.auditEmpty';
+  static const accountsCreateDirsFailed = 'accounts.createDirsFailed';
   static const accountsDeleteConfirm = 'accounts.deleteConfirm';
   static const accountsDeleteTitle = 'accounts.deleteTitle';
   static const accountsDisable2faFailed = 'accounts.disable2faFailed';
@@ -56,7 +58,9 @@ class I18nKeys {
   static const accountsLogsFiles = 'accounts.logs.files';
   static const accountsLogsUnavailable = 'accounts.logs.unavailable';
   static const accountsMobileBack = 'accounts.mobileBack';
+  static const accountsPasswordConfirm = 'accounts.passwordConfirm';
   static const accountsPasswordKeep = 'accounts.passwordKeep';
+  static const accountsPasswordMismatch = 'accounts.passwordMismatch';
   static const accountsPathActionDelete = 'accounts.pathAction.delete';
   static const accountsPathActionDownload = 'accounts.pathAction.download';
   static const accountsPathActionTitle = 'accounts.pathAction.title';
@@ -104,6 +108,7 @@ class I18nKeys {
   static const accountsScopeWrite = 'accounts.scope.write';
   static const accountsSearch = 'accounts.search';
   static const accountsSelectUser = 'accounts.selectUser';
+  static const accountsTabApps = 'accounts.tab.apps';
   static const accountsTabLogins = 'accounts.tab.logins';
   static const accountsTabLogs = 'accounts.tab.logs';
   static const accountsTabPolicy = 'accounts.tab.policy';
@@ -4390,4 +4395,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3906;
+const int i18nKeyCount = 3911;

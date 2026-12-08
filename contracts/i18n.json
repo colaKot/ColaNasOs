@@ -2,6 +2,7 @@
   "version": 1,
   "keys": {
     "accounts.active": {},
+    "accounts.apps.hint": {},
     "accounts.audit.2faDisable": {},
     "accounts.audit.2faEnable": {},
     "accounts.audit.policyUpdate": {},
@@ -9,6 +10,9 @@
     "accounts.audit.userDelete": {},
     "accounts.audit.userUpdate": {},
     "accounts.auditEmpty": {},
+    "accounts.createDirsFailed": {
+      "error": {}
+    },
     "accounts.deleteConfirm": {
       "name": {}
     },
@@ -67,7 +71,9 @@
     "accounts.logs.files": {},
     "accounts.logs.unavailable": {},
     "accounts.mobileBack": {},
+    "accounts.passwordConfirm": {},
     "accounts.passwordKeep": {},
+    "accounts.passwordMismatch": {},
     "accounts.pathAction.delete": {},
     "accounts.pathAction.download": {},
     "accounts.pathAction.title": {},
@@ -119,6 +125,7 @@
     "accounts.scope.write": {},
     "accounts.search": {},
     "accounts.selectUser": {},
+    "accounts.tab.apps": {},
     "accounts.tab.logins": {},
     "accounts.tab.logs": {},
     "accounts.tab.policy": {},
