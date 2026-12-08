@@ -417,64 +417,77 @@ class _AccountsPageState extends State<AccountsPage> {
   Future<void> _editUser(Map<String, dynamic> user) async {
     final nameCtrl = TextEditingController(text: '${user['username'] ?? ''}');
     final passCtrl = TextEditingController();
-    // 编辑时也要能改权限：以前建号给了个空权限就只能删号重建
-    var scopes = normalizeScopes(
-      (user['scopes'] as List<dynamic>? ?? const []).map((e) => '$e'),
-    );
+    final confirmCtrl = TextEditingController();
+    var mismatch = false;
     try {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(tr('accounts.editTitle')),
-          content: SizedBox(
-            width: 460,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  decoration: InputDecoration(labelText: tr('ui.accounts.002')),
-                ),
-                const SizedBox(height: NasTokens.spaceMd),
-                TextField(
-                  controller: passCtrl,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: tr('accounts.passwordKeep'),
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: Text(tr('accounts.editTitle')),
+            content: SizedBox(
+              width: 460,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: InputDecoration(
+                      labelText: tr('ui.accounts.002'),
+                    ),
                   ),
-                ),
-                const SizedBox(height: NasTokens.spaceMd),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    tr('accounts.scope.title'),
-                    style: Theme.of(ctx).textTheme.titleSmall,
+                  const SizedBox(height: NasTokens.spaceMd),
+                  TextField(
+                    controller: passCtrl,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: tr('accounts.passwordKeep'),
+                    ),
+                    onChanged: (_) {
+                      if (mismatch) setDialogState(() => mismatch = false);
+                    },
                   ),
-                ),
-                const SizedBox(height: NasTokens.spaceXs),
-                ScopePicker(value: scopes, onChanged: (v) => scopes = v),
-              ],
+                  const SizedBox(height: NasTokens.spaceMd),
+                  TextField(
+                    controller: confirmCtrl,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: tr('accounts.passwordConfirm'),
+                      errorText: mismatch
+                          ? tr('accounts.passwordMismatch')
+                          : null,
+                    ),
+                    onChanged: (_) {
+                      if (mismatch) setDialogState(() => mismatch = false);
+                    },
+                  ),
+                  // 应用权限不在这里改：详情页有独立的「应用权限」页签，
+                  // 与这里改同一份 scopes，避免两处入口互相覆盖。
+                ],
+              ),
             ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(tr('common.cancel')),
+              ),
+              FilledButton(
+                onPressed: () {
+                  // 两个都为空 = 不改密码；只要填了新密码就必须二次确认一致
+                  if (passCtrl.text != confirmCtrl.text) {
+                    setDialogState(() => mismatch = true);
+                    return;
+                  }
+                  Navigator.pop(ctx, true);
+                },
+                child: Text(tr('common.save')),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(tr('common.cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(tr('common.save')),
-            ),
-          ],
         ),
       );
       if (ok != true) return;
       if (!mounted) return;
-      // 服务端拒绝空权限（会把人锁在外面），这里先拦一次给出可读的提示
-      if (scopes.isEmpty) {
-        NasSnack.show(context, tr('accounts.scope.required'));
-        return;
-      }
       final messenger = ScaffoldMessenger.of(context);
       try {
         await ApiSession.instance.client.userUpdate(
@@ -482,7 +495,7 @@ class _AccountsPageState extends State<AccountsPage> {
             'id': user['id'],
             'username': nameCtrl.text.trim(),
             if (passCtrl.text.isNotEmpty) 'password': passCtrl.text,
-            'scopes': scopes,
+            // 不传 scopes：应用权限由「应用权限」页签单独维护，未传即保持不变
           },
         );
         await _loadUsers();
@@ -495,6 +508,7 @@ class _AccountsPageState extends State<AccountsPage> {
     } finally {
       nameCtrl.dispose();
       passCtrl.dispose();
+      confirmCtrl.dispose();
     }
   }
 
