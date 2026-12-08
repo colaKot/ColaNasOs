@@ -2381,9 +2381,18 @@ class DirRulesEditor extends StatelessWidget {
                 children: [
                   TextButton(
                     onPressed: () => _editActions(context, i),
-                    child: Text(
-                      _actionsOfRule(rules[i]).map(_actionLabel).join(' · '),
-                      style: const TextStyle(fontSize: 12),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32),
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 220),
+                      child: Text(
+                        _actionsOfRule(rules[i]).map(_actionLabel).join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12),
+                      ),
                     ),
                   ),
                   IconButton(
