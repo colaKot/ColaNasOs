@@ -480,10 +480,14 @@ export async function registerPhotoAiSettings(app: FastifyInstance, k: KernelApi
             k.db,
           )
         ).rows[0];
-        await sql`delete from photo_scene_tags where ${owner}`.execute(k.db);
-        await sql`delete from photo_scenes where ${owner}`.execute(k.db);
+        // 外部导入锁定过的照片不参与重置：它们的场景标签是主力机结果，
+        // 重置后 AI 也不会重写（vision 里同样跳过），清了只会变成空白。
+        const unlocked = sql`photo_id not in (select id from photo_items where labels_locked = 1)`;
+        await sql`delete from photo_scene_tags where ${owner} and ${unlocked}`.execute(k.db);
+        await sql`delete from photo_scenes where ${owner} and ${unlocked}`.execute(k.db);
         await sql`
-          update photo_items set ai_done_mask = ai_done_mask & ~${AI_DONE_BASE} where ${itemOwner}
+          update photo_items set ai_done_mask = ai_done_mask & ~${AI_DONE_BASE}
+           where ${itemOwner} and labels_locked = 0
         `.execute(k.db);
         count = Number(before?.n) || 0;
       } else if (kind === 'activity') {
@@ -492,9 +496,13 @@ export async function registerPhotoAiSettings(app: FastifyInstance, k: KernelApi
             n: number;
           }>`select count(*) as n from photo_activities where ${owner}`.execute(k.db)
         ).rows[0];
-        await sql`delete from photo_activities where ${owner}`.execute(k.db);
         await sql`
-          update photo_items set ai_done_mask = ai_done_mask & ~${AI_DONE_ACTIVITY} where ${itemOwner}
+          delete from photo_activities
+           where ${owner} and photo_id not in (select id from photo_items where labels_locked = 1)
+        `.execute(k.db);
+        await sql`
+          update photo_items set ai_done_mask = ai_done_mask & ~${AI_DONE_ACTIVITY}
+           where ${itemOwner} and labels_locked = 0
         `.execute(k.db);
         count = Number(before?.n) || 0;
       }

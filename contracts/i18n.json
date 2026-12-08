@@ -1959,6 +1959,17 @@
     "photo.labels.restored": {},
     "photo.labels.restoredAt": {},
     "photo.labels.title": {},
+    "photo.labels.locked": {
+      "count": {}
+    },
+    "photo.labels.unlock": {},
+    "photo.labels.unlockConfirm": {},
+    "photo.labels.unlocked": {
+      "count": {}
+    },
+    "photo.labels.unlockFailed": {
+      "error": {}
+    },
     "photo.cleanup.md5Hint": {
       "missing": {},
       "candidates": {}

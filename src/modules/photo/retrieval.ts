@@ -632,9 +632,13 @@ export async function registerPhotoRetrieval(app: any, k: KernelApi): Promise<vo
       };
       const photoId = String(body.photoId || '');
       const exists = (
-        await sql<{ id: string }>`select id from photo_items where id = ${photoId}`.execute(k.db)
+        await sql<{ id: string; labels_locked: number | null }>`
+          select id, labels_locked from photo_items where id = ${photoId}
+        `.execute(k.db)
       ).rows[0];
       if (!exists) return reply.code(404).send({ error: Err.notFound, message: 'photo not found' });
+      // 导入标签锁定：场景 / 活动由主力机结果持有，单张重识别时不清、不重写
+      const labelsLocked = Number(exists.labels_locked) === 1;
 
       const want = {
         face: body.face !== false,
@@ -647,22 +651,31 @@ export async function registerPhotoRetrieval(app: any, k: KernelApi): Promise<vo
       }
 
       const reset: string[] = [];
+      const ignored: string[] = ['tags', 'describe'];
       await k.db.transaction().execute(async (trx: any) => {
         if (want.face) {
           await sql`delete from photo_faces where photo_id = ${photoId}`.execute(trx);
           reset.push('face');
         }
         if (want.place) {
-          await sql`delete from photo_scenes where photo_id = ${photoId}`.execute(trx);
-          reset.push('place');
+          if (labelsLocked) {
+            ignored.push('place');
+          } else {
+            await sql`delete from photo_scenes where photo_id = ${photoId}`.execute(trx);
+            reset.push('place');
+          }
         }
         if (want.ocr) {
           await sql`delete from photo_ocr where photo_id = ${photoId}`.execute(trx);
           reset.push('ocr');
         }
         if (want.activity) {
-          await sql`delete from photo_activities where photo_id = ${photoId}`.execute(trx);
-          reset.push('activity');
+          if (labelsLocked) {
+            ignored.push('activity');
+          } else {
+            await sql`delete from photo_activities where photo_id = ${photoId}`.execute(trx);
+            reset.push('activity');
+          }
         }
         // 让这张照片重新进入 analyze 的待处理集合
         await sql`delete from photo_embeddings where photo_id = ${photoId}`.execute(trx);
@@ -672,7 +685,7 @@ export async function registerPhotoRetrieval(app: any, k: KernelApi): Promise<vo
       return {
         photoId,
         reset,
-        ignored: ['tags', 'describe'],
+        ignored,
         queued: true,
       };
     },

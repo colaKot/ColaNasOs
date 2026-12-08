@@ -202,6 +202,13 @@ export async function replaceLabelsFromCaptions(
           values ${rowValues(actRows.slice(p, p + 200))}
         `.execute(trx);
       }
+      // 打过锁之后，AI 重新识别不会再把这三张标签表覆盖回去。
+      const lockedIds = [...new Set([...sceneIds, ...activityIds])];
+      if (lockedIds.length > 0) {
+        await sql`
+          update photo_items set labels_locked = 1 where id in (${idList(lockedIds)})
+        `.execute(trx);
+      }
       photos += new Set(chunk.map((c) => c.photoId)).size;
       scenes += sceneRows.length;
       sceneTags += tagRows.length;
@@ -343,6 +350,10 @@ export async function restoreLabelBatch(
            and photo_id in (${idList(chunk)})
       `.execute(trx);
       activities += Number(c.numAffectedRows || 0);
+      // 回滚后这批照片不再持有外部标签，解除锁定，允许 AI 重新识别覆盖。
+      await sql`
+        update photo_items set labels_locked = 0 where id in (${idList(chunk)})
+      `.execute(trx);
       photos += chunk.length;
     });
   }
@@ -356,4 +367,47 @@ export async function restoreLabelBatch(
 
 export function newLabelBatchId(): string {
   return crypto.randomBytes(9).toString('base64url');
+}
+
+/**
+ * 解除「导入标签锁定」。
+ *
+ * 锁定是「外部标签优先」的开关：解除后，下一次 AI 识别会重新写场景 / 活动。
+ * 只清当前账号相册来源内的照片（超管可清全库）。
+ */
+export async function unlockImportedLabels(
+  k: KernelApi,
+  owner: string,
+  isAdmin: boolean,
+): Promise<number> {
+  const res = isAdmin
+    ? await sql`
+        update photo_items set labels_locked = 0 where labels_locked = 1
+      `.execute(k.db)
+    : await sql`
+        update photo_items set labels_locked = 0
+         where labels_locked = 1
+           and library_id in (select id from photo_library_scope where owner_id = ${owner})
+      `.execute(k.db);
+  return Number(res.numAffectedRows || 0);
+}
+
+/** 当前账号（或超管全库）还有多少张照片处于「导入标签锁定」状态 */
+export async function countLockedLabels(
+  k: KernelApi,
+  owner: string,
+  isAdmin: boolean,
+): Promise<number> {
+  const row = (
+    isAdmin
+      ? await sql<{ n: number }>`
+          select count(*) as n from photo_items where labels_locked = 1
+        `.execute(k.db)
+      : await sql<{ n: number }>`
+          select count(*) as n from photo_items
+           where labels_locked = 1
+             and library_id in (select id from photo_library_scope where owner_id = ${owner})
+        `.execute(k.db)
+  ).rows[0];
+  return Number(row?.n) || 0;
 }

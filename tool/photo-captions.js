@@ -50,7 +50,7 @@ if (!process.versions.electron) {
 const root = path.join(__dirname, '..');
 const { createDb, closeDb } = require(path.join(root, 'dist', 'kernel', 'db'));
 const { exportManifests, importCaptions } = require(path.join(root, 'dist', 'src', 'modules', 'photo', 'captions'));
-const { listLabelBackups, restoreLabelBatch } = require(path.join(root, 'dist', 'src', 'modules', 'photo', 'label-backup'));
+const { listLabelBackups, restoreLabelBatch, countLockedLabels, unlockImportedLabels } = require(path.join(root, 'dist', 'src', 'modules', 'photo', 'label-backup'));
 
 function dataDir() {
   const base = process.env.APPDATA || path.join(os.homedir(), '.config');
@@ -90,6 +90,12 @@ async function main() {
     if (cmd === 'backups') {
       const r = await listLabelBackups(k, '', true, 20);
       console.table(r);
+      console.log('锁定中的照片:', await countLockedLabels(k, '', true));
+      return;
+    }
+    if (cmd === 'unlock') {
+      const n = await unlockImportedLabels(k, '', true);
+      console.log(`已解除锁定: ${n} 张`);
       return;
     }
     if (cmd === 'restore') {
@@ -122,7 +128,7 @@ async function main() {
       console.log(`待生成        : ${Math.max(0, t - c)}`);
       return;
     }
-    console.error(`未知命令: ${cmd}（可用：export / import / status / backups / restore）`);
+    console.error(`未知命令: ${cmd}（可用：export / import / status / backups / restore / unlock）`);
     process.exitCode = 2;
   } finally {
     await closeDb(handle);

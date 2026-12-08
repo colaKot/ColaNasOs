@@ -43,6 +43,7 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
 
   /// 描述导入前备份的旧场景/活动标签（按批次，可回滚）
   List<Map<String, dynamic>> _labelBackups = const [];
+  int _labelsLocked = 0;
   bool _labelsBusy = false;
 
   ApiClient get _client => ApiSession.instance.client;
@@ -249,7 +250,9 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
       if (!mounted || !res.isOk) return;
       final data = res.json;
       final items = data is Map ? data['items'] : null;
+      final locked = data is Map ? (data['locked'] as num?)?.toInt() ?? 0 : 0;
       setState(() {
+        _labelsLocked = locked;
         _labelBackups = items is List
             ? items
                 .whereType<Map>()
@@ -299,6 +302,44 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
     }
   }
 
+  Future<void> _unlockLabels() async {
+    if (_labelsBusy) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await _confirm(
+      tr('photo.labels.unlock'),
+      tr('photo.labels.unlockConfirm'),
+    );
+    if (!ok) return;
+    setState(() => _labelsBusy = true);
+    try {
+      final token = ApiSession.instance.token;
+      final res = await _client.transport.send(
+        'POST',
+        Uri.parse('${_client.baseUrl}/api/v1/photo/labels/unlock'),
+        headers: <String, String>{
+          'content-type': 'application/json',
+          if (token != null && token.isNotEmpty) 'authorization': 'Bearer $token',
+        },
+        body: utf8.encode('{}'),
+      );
+      if (!res.isOk) throw StateError('HTTP ${res.statusCode}: ${res.text}');
+      final data = res.json;
+      final count = data is Map ? (data['count'] as num?)?.toInt() ?? 0 : 0;
+      if (!mounted) return;
+      NasSnack.showOn(messenger, tr('photo.labels.unlocked', {'count': '$count'}));
+      await _loadLabelBackups();
+    } catch (e) {
+      if (!mounted) return;
+      NasSnack.showOn(
+        messenger,
+        tr('photo.labels.unlockFailed', {'error': '$e'}),
+        error: true,
+      );
+    } finally {
+      if (mounted) setState(() => _labelsBusy = false);
+    }
+  }
+
   Widget _labelBackupCard() {
     return _card(
       child: Column(
@@ -314,6 +355,24 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
             ),
           ),
           const SizedBox(height: 8),
+          if (_labelsLocked > 0)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr('photo.labels.locked', {'count': '$_labelsLocked'}),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: context.nasTextSecondary,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _labelsBusy ? null : _unlockLabels,
+                  child: Text(tr('photo.labels.unlock')),
+                ),
+              ],
+            ),
           if (_labelBackups.isEmpty)
             Text(
               tr('photo.labels.empty'),

@@ -255,6 +255,10 @@ export const MIGRATION_ORDER: readonly string[] = Object.freeze([
   '197_photo_captions',
   // 描述导入替换场景/活动前的旧标签备份（按 batch 可回滚）
   '198_photo_label_backup',
+  // 外部导入标签锁定：AI 重跑不覆盖场景/活动
+  '199_photo_labels_locked',
+  // 补齐：只写了新标签、没有旧标签的照片同样锁定
+  '200_photo_labels_locked_backfill',
 ]);
 
 export interface OrderCheck {

@@ -63,6 +63,8 @@ interface PendingRow {
 /** 分析一批时需要的媒体信息（视频要抽帧、动态照片要切尾部视频） */
 interface AnalyzeRow extends PendingRow {
   ai_done_mask: number;
+  /** 1 = 场景/活动标签由外部导入锁定，AI 重跑不得覆盖 */
+  labels_locked: number | null;
   media_kind: string | null;
   live_kind: string | null;
   live_size: number | null;
@@ -168,7 +170,7 @@ export async function runAnalyzeBatch(
   const rows = (
     opts.libraryId
       ? await sql<AnalyzeRow>`
-          select i.id, i.rel_path, i.ai_done_mask, i.media_kind, i.live_kind, i.live_size,
+          select i.id, i.rel_path, i.ai_done_mask, i.labels_locked, i.media_kind, i.live_kind, i.live_size,
                  i.duration_ms
           from photo_items i
           where i.library_id = ${opts.libraryId} and i.in_trash = 0
@@ -176,7 +178,7 @@ export async function runAnalyzeBatch(
           order by i.taken_at desc limit ${limit}
         `.execute(k.db)
       : await sql<AnalyzeRow>`
-          select i.id, i.rel_path, i.ai_done_mask, i.media_kind, i.live_kind, i.live_size,
+          select i.id, i.rel_path, i.ai_done_mask, i.labels_locked, i.media_kind, i.live_kind, i.live_size,
                  i.duration_ms
           from photo_items i
           where i.in_trash = 0
@@ -208,6 +210,9 @@ export async function runAnalyzeBatch(
     const needBase = force || (doneMask & AI_DONE_BASE) === 0;
     const doOcr = wantOcr && (force || (doneMask & AI_DONE_OCR) === 0);
     const doActivity = wantActivity && (force || (doneMask & AI_DONE_ACTIVITY) === 0);
+    // 场景 / 活动标签由外部描述导入替换过（labels_locked=1）：AI 重跑只补人脸、
+    // 向量、OCR，不碰这三张标签表 —— 否则「重新识别」会把主力机更准的结果覆盖回去。
+    const labelsLocked = Number(row.labels_locked) === 1;
     const isVideo = row.media_kind === 'video';
     const liveSize = Number(row.live_size) || 0;
     const isMotion = row.live_kind === 'motion' && liveSize > 0;
@@ -289,7 +294,7 @@ export async function runAnalyzeBatch(
           if (res) faceCount += 1;
         }
       }
-      if (needBase && cfg.placeEnabled && out.scenes.length > 0) {
+      if (needBase && cfg.placeEnabled && !labelsLocked && out.scenes.length > 0) {
         await sql`
           insert into photo_scenes (photo_id, label, score, updated_at)
           values (${row.id}, ${out.scenes[0].label}, ${out.scenes[0].score}, ${now()})
@@ -299,7 +304,7 @@ export async function runAnalyzeBatch(
         sceneCount += 1;
       }
       // v2：保留多标签与门控出口（top-1 仍在 photo_scenes，兼容既有查询）
-      if (needBase && out.sceneGate) {
+      if (needBase && out.sceneGate && !labelsLocked) {
         const exit = out.sceneGate.exit;
         await sql`delete from photo_scene_tags where photo_id = ${row.id}`.execute(k.db);
         for (const s of out.scenes) {
@@ -338,7 +343,7 @@ export async function runAnalyzeBatch(
         }
       }
 
-      if (doActivity && out.activity) {
+      if (doActivity && out.activity && !labelsLocked) {
         if (force) {
           await sql`delete from photo_activities where photo_id = ${row.id}`.execute(k.db);
         }

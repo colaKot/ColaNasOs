@@ -11,6 +11,8 @@ import {
   replaceLabelsFromCaptions,
   listLabelBackups,
   restoreLabelBatch,
+  unlockImportedLabels,
+  countLockedLabels,
   type CaptionLabelItem,
   type LabelReplaceReport,
 } from './label-backup';
@@ -596,6 +598,7 @@ export async function registerPhotoCaptions(app: FastifyInstance, k: KernelApi):
       const uid = String((req as any).user?.sub || '');
       return {
         items: await listLabelBackups(k, uid, isAdminReq(req), limit),
+        locked: await countLockedLabels(k, uid, isAdminReq(req)),
       };
     },
   );
@@ -619,6 +622,15 @@ export async function registerPhotoCaptions(app: FastifyInstance, k: KernelApi):
           });
       }
       return result;
+    },
+  );
+  app.post(
+    '/api/v1/photo/labels/unlock',
+    secured('photo:write', { schema: { hide: true, tags: ['photo'] } }),
+    async (req: FastifyRequest) => {
+      const uid = String((req as any).user?.sub || '');
+      const count = await unlockImportedLabels(k, uid, isAdminReq(req));
+      return { ok: true, count };
     },
   );
 }

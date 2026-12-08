@@ -1202,4 +1202,45 @@ export const PHOTO_MIGRATIONS: Migration[] = [
         `.execute(db);
       },
     },
+    {
+      id: '199_photo_labels_locked',
+      async up(db) {
+        // 外部描述导入替换过的照片打锁：AI 重新识别只补人脸 / 向量 / OCR，
+        // 不再覆盖场景与活动标签。用户解除锁定或回滚批次时才清掉。
+        const cols = (
+          await sql<{ name: string }>`pragma table_info(photo_items)`.execute(db)
+        ).rows.map((c) => String(c.name));
+        if (!cols.includes('labels_locked')) {
+          await sql`
+            alter table photo_items add column labels_locked integer not null default 0
+          `.execute(db);
+        }
+        await sql`
+          create index if not exists idx_photo_items_labels_locked
+            on photo_items(labels_locked) where labels_locked = 1
+        `.execute(db);
+        // 已经导入过的照片（有标签备份）直接补锁，避免升级后第一次 AI 重跑就把结果覆盖。
+        await sql`
+          update photo_items set labels_locked = 1
+           where id in (select distinct photo_id from photo_label_backup)
+        `.execute(db);
+      },
+    },
+    {
+      id: '200_photo_labels_locked_backfill',
+      async up(db) {
+        // 备份表只记录「有旧标签」的照片；导入时旧标签为空、只写了新标签的照片不在里面。
+        // 这里用「外部描述带 tags / activity」补齐：photo_captions 只由导入写入，
+        // 有标签就说明这批标签来自主力机，应同样锁定。
+        await sql`
+          update photo_items set labels_locked = 1
+           where labels_locked = 0
+             and id in (
+               select photo_id from photo_captions
+                where (tags is not null and tags not in ('', '[]'))
+                   or activity <> ''
+             )
+        `.execute(db);
+      },
+    },
 ];

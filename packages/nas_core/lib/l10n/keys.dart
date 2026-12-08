@@ -1989,6 +1989,11 @@ class I18nKeys {
   static const photoLabelsRestored = 'photo.labels.restored';
   static const photoLabelsRestoredAt = 'photo.labels.restoredAt';
   static const photoLabelsTitle = 'photo.labels.title';
+  static const photoLabelsLocked = 'photo.labels.locked';
+  static const photoLabelsUnlock = 'photo.labels.unlock';
+  static const photoLabelsUnlockConfirm = 'photo.labels.unlockConfirm';
+  static const photoLabelsUnlocked = 'photo.labels.unlocked';
+  static const photoLabelsUnlockFailed = 'photo.labels.unlockFailed';
   static const photoCleanupMd5Hint = 'photo.cleanup.md5Hint';
   static const photoCleanupPhash = 'photo.cleanup.phash';
   static const photoCleanupPhashDone = 'photo.cleanup.phashDone';
@@ -4413,4 +4418,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3929;
+const int i18nKeyCount = 3934;
