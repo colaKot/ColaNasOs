@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import '../../core/photo_upload.dart';
 import '../../core/session.dart';
 import '../../core/task_poll.dart';
 import 'folder_picker.dart';
+import 'photo_preview_settings_page.dart';
 
 /// 相册来源：一个用户一个相册库，但**可以有多个来源目录**。
 ///
@@ -217,6 +219,9 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
     try {
       final client = ApiSession.instance.client;
       final token = ApiSession.instance.token;
+      // 必须带一个空 JSON 体：服务端按 content-type: application/json 解析，
+      // 只给头不给体时 Fastify 直接 400（「Body cannot be empty…」），
+      // 客户端看到的就只有「点了没反应」。
       final res = await client.transport.send(
         'POST',
         Uri.parse('${client.baseUrl}/api/v1/photo/captions/import'),
@@ -224,14 +229,54 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
           'content-type': 'application/json',
           if (token != null && token.isNotEmpty) 'authorization': 'Bearer $token',
         },
+        body: utf8.encode('{}'),
       );
+      if (!res.isOk) {
+        throw StateError('HTTP ${res.statusCode}: ${res.text}');
+      }
       final data = res.json;
-      final matched = data is Map ? ((data['matched'] as num?)?.toInt() ?? 0) : 0;
-      final unmatched = data is Map ? ((data['unmatched'] as num?)?.toInt() ?? 0) : 0;
+      final map = data is Map ? data : const <String, dynamic>{};
+      final matched = (map['matched'] as num?)?.toInt() ?? 0;
+      final unmatched = (map['unmatched'] as num?)?.toInt() ?? 0;
+      final invalid = (map['invalid'] as num?)?.toInt() ?? 0;
+      final libraries = (map['libraries'] as num?)?.toInt() ?? 0;
       if (!mounted) return;
-      NasSnack.showOn(
-        messenger,
-        tr('photo.captions.importDone', {'matched': '$matched', 'unmatched': '$unmatched'}),
+      // 导入只写 photo_captions（供搜索用），不会动场景 / 活动 / 人物标签；
+      // 结果用对话框列清楚，匹配 0 条时也能看出「为什么没反应」。
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('photo.captions.reportTitle')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (libraries == 0) ...[
+                Text(tr('photo.captions.reportEmpty')),
+              ] else ...[
+                Text(tr('photo.captions.reportMatched', {'matched': '$matched'})),
+                if (unmatched > 0)
+                  Text(tr('photo.captions.reportUnmatched', {'unmatched': '$unmatched'})),
+                if (invalid > 0)
+                  Text(tr('photo.captions.reportInvalid', {'invalid': '$invalid'})),
+              ],
+              const SizedBox(height: NasTokens.spaceSm),
+              Text(
+                tr('photo.captions.reportSafe'),
+                style: TextStyle(
+                  fontSize: NasTokens.fontCaption,
+                  color: context.nasTextSecondary,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(tr('common.ok')),
+            ),
+          ],
+        ),
       );
       await _loadCaptionInbox();
     } catch (e) {
@@ -434,7 +479,9 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
   Widget build(BuildContext context) {
     if (_loading) return const NasLoading();
     if (_error != null) return NasErrorState(message: _error!, onRetry: _load);
-    return Column(
+    // 来源列表 + 底部预览设置：整页可滚动，预览设置就在来源下面，
+    // 不再单独占一个侧栏菜单项。
+    return ListView(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(
@@ -475,9 +522,10 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
         ),
         _captionInboxCard(),
         _policyCard(),
-        Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.all(NasTokens.spaceLg),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(NasTokens.spaceLg),
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 420,
               mainAxisExtent: 132,
@@ -580,7 +628,15 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
                 ),
               );
             },
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            NasTokens.spaceLg,
+            0,
+            NasTokens.spaceLg,
+            NasTokens.spaceXl,
           ),
+          child: const PhotoPreviewSettingsSection(),
         ),
       ],
     );

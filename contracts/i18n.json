@@ -1681,6 +1681,7 @@
     "photo.ai.sub.place": {},
     "photo.ai.sub.similar": {},
     "photo.ai.taskProgress": {},
+    "photo.ai.progressHint": {},
     "photo.ai.threads": {},
     "photo.ai.threadsHint": {},
     "photo.album.activity": {},
@@ -1920,6 +1921,18 @@
     "photo.captions.inboxHint": {
       "sources": {},
       "lines": {}
+    },
+    "photo.captions.reportEmpty": {},
+    "photo.captions.reportInvalid": {
+      "invalid": {}
+    },
+    "photo.captions.reportMatched": {
+      "matched": {}
+    },
+    "photo.captions.reportSafe": {},
+    "photo.captions.reportTitle": {},
+    "photo.captions.reportUnmatched": {
+      "unmatched": {}
     },
     "photo.cleanup.md5Hint": {
       "missing": {},

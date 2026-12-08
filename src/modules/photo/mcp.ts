@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import type { KernelApi } from '../../../kernel/types';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { fromBuffer } from './ai/face';
+import { ownedClusterViews } from './ai/cluster-scope';
 import { favoriteOf, notTrashed } from './state';
 
 /**
@@ -209,15 +210,49 @@ export async function registerPhotoMcp(app: FastifyInstance, k: KernelApi): Prom
       return { items: rows };
     }
     if (name === 'photo_faces') {
-      const rows = (
-        await sql<Record<string, unknown>>`
-          select c.id, c.name, c.size,
-                 (select i.rel_path from photo_items i where i.id = c.cover_photo_id) as cover_path
-            from photo_face_clusters c
-           order by c.size desc limit ${limit}
+      // MCP 的数据范围是「令牌挂载用户」，张数与封面同样只算这个账号能看到的照片；
+      // 直接读 c.size / c.cover_photo_id 会把同源目录里其他账号的照片与路径暴露出去。
+      const views = await ownedClusterViews(k, uid);
+      const meta = (
+        await sql<{ id: string; name: string | null; cover_photo_id: string | null }>`
+          select id, name, cover_photo_id from photo_face_clusters where hidden = 0
         `.execute(k.db)
-      ).rows;
-      return { items: rows };
+      ).rows
+        .map((c) => {
+          const view = views.get(String(c.id));
+          return {
+            id: c.id,
+            name: c.name,
+            size: view?.size ?? 0,
+            cover_photo_id: view?.coverPhotoId ?? c.cover_photo_id,
+          };
+        })
+        .filter((c) => c.size > 0)
+        .sort((a, b) => b.size - a.size)
+        .slice(0, limit);
+      const coverIds = meta
+        .map((c) => c.cover_photo_id)
+        .filter((id): id is string => Boolean(id));
+      const paths = new Map(
+        (
+          await sql<{ id: string; rel_path: string }>`
+            select id, rel_path from photo_items i
+             where i.id in (${sql.join(
+               coverIds.map((id) => sql`${id}`),
+               sql`, `,
+             )})
+               and ${notTrashed('i.id', uid)} and ${ownerFilter(uid)}
+          `.execute(k.db)
+        ).rows.map((r) => [String(r.id), String(r.rel_path)]),
+      );
+      return {
+        items: meta.map((c) => ({
+          id: c.id,
+          name: c.name,
+          size: c.size,
+          cover_path: c.cover_photo_id ? paths.get(String(c.cover_photo_id)) ?? null : null,
+        })),
+      };
     }
     if (name === 'photo_stats') {
       const agg = (

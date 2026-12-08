@@ -1819,6 +1819,7 @@ class I18nKeys {
   static const photoAiSubPlace = 'photo.ai.sub.place';
   static const photoAiSubSimilar = 'photo.ai.sub.similar';
   static const photoAiTaskProgress = 'photo.ai.taskProgress';
+  static const photoAiProgressHint = 'photo.ai.progressHint';
   static const photoAiThreads = 'photo.ai.threads';
   static const photoAiThreadsHint = 'photo.ai.threadsHint';
   static const photoAlbumActivity = 'photo.album.activity';
@@ -1971,6 +1972,12 @@ class I18nKeys {
   static const photoCaptionsImportDone = 'photo.captions.importDone';
   static const photoCaptionsImportFailed = 'photo.captions.importFailed';
   static const photoCaptionsInboxHint = 'photo.captions.inboxHint';
+  static const photoCaptionsReportEmpty = 'photo.captions.reportEmpty';
+  static const photoCaptionsReportInvalid = 'photo.captions.reportInvalid';
+  static const photoCaptionsReportMatched = 'photo.captions.reportMatched';
+  static const photoCaptionsReportSafe = 'photo.captions.reportSafe';
+  static const photoCaptionsReportTitle = 'photo.captions.reportTitle';
+  static const photoCaptionsReportUnmatched = 'photo.captions.reportUnmatched';
   static const photoCleanupMd5Hint = 'photo.cleanup.md5Hint';
   static const photoCleanupPhash = 'photo.cleanup.phash';
   static const photoCleanupPhashDone = 'photo.cleanup.phashDone';
@@ -4395,4 +4402,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3911;
+const int i18nKeyCount = 3918;

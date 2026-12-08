@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import { ftsPhrase } from '../files/fts';
 import { secured } from '../../../kernel/route';
 import { deletedAtOf, notTrashed, trashedOf, trashItems } from './state';
+import { ownedClusterViews } from './ai/cluster-scope';
 import type { KernelApi } from '../../../kernel/types';
 import { Err } from '../../../kernel/errors';
 import type { FastifyRequest, FastifyReply } from 'fastify';
@@ -45,13 +46,19 @@ export async function hotSuggestions(
   limit: number,
 ): Promise<SuggestItem[]> {
   const items: SuggestItem[] = [];
+  // 人物张数按当前账号可见照片重算：簇上的 size 是全库口径，会把别的账号的照片算进来
+  const clusterViews = await ownedClusterViews(k, owner);
   const persons = (
-    await sql<{ name: string; size: number }>`
-      select name, size from photo_face_clusters
-       where name is not null and name <> '' order by size desc limit ${limit}
+    await sql<{ id: string; name: string }>`
+      select id, name from photo_face_clusters
+       where name is not null and name <> ''
     `.execute(k.db)
-  ).rows;
-  for (const p of persons) items.push({ kind: 'person', value: p.name, count: Number(p.size) });
+  ).rows
+    .map((p) => ({ name: p.name, size: clusterViews.get(String(p.id))?.size ?? 0 }))
+    .filter((p) => p.size > 0)
+    .sort((a, b) => b.size - a.size)
+    .slice(0, limit);
+  for (const p of persons) items.push({ kind: 'person', value: p.name, count: p.size });
 
   const scenes = (
     await sql<{ label: string; n: number }>`
@@ -231,13 +238,18 @@ export async function registerPhotoRetrieval(app: any, k: KernelApi): Promise<vo
         return { items: await hotSuggestions(k, owner, limit) };
       }
 
+      const personViews = await ownedClusterViews(k, owner);
       const persons = (
-        await sql<{ name: string; size: number }>`
-          select name, size from photo_face_clusters
-           where name like ${like} escape '\\' order by size desc limit ${limit}
+        await sql<{ id: string; name: string }>`
+          select id, name from photo_face_clusters
+           where name like ${like} escape '\\'
         `.execute(k.db)
-      ).rows;
-      for (const p of persons) items.push({ kind: 'person', value: p.name, count: Number(p.size) });
+      ).rows
+        .map((p) => ({ name: p.name, size: personViews.get(String(p.id))?.size ?? 0 }))
+        .filter((p) => p.size > 0)
+        .sort((a, b) => b.size - a.size)
+        .slice(0, limit);
+      for (const p of persons) items.push({ kind: 'person', value: p.name, count: p.size });
 
       const scenes = (
         await sql<{ label: string; n: number }>`
@@ -355,18 +367,23 @@ export async function registerPhotoRetrieval(app: any, k: KernelApi): Promise<vo
         ids.add(e.b);
       }
       const idList = [...ids];
+      const relationViews = await ownedClusterViews(k, owner);
       const nodes =
         idList.length === 0
           ? []
           : (
-              await sql<{ id: string; name: string | null; size: number }>`
-                  select id, name, size from photo_face_clusters
+              await sql<{ id: string; name: string | null }>`
+                  select id, name from photo_face_clusters
                    where id in (${sql.join(
                      idList.map((x) => sql`${x}`),
                      sql`, `,
                    )})
                 `.execute(k.db)
-            ).rows;
+            ).rows.map((n) => ({
+              id: n.id,
+              name: n.name,
+              size: relationViews.get(String(n.id))?.size ?? 0,
+            }));
 
       return {
         nodes: nodes.map((n) => ({

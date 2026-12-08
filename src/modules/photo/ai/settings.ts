@@ -177,13 +177,14 @@ export async function registerPhotoAiSettings(app: FastifyInstance, k: KernelApi
         `.execute(k.db)
       ).rows[0];
       const queueActive = Number(active?.n) > 0;
-      // 相似照片：扫描中读内存里的实时进度，空闲时读磁盘上的指纹覆盖率
-      // （取真实覆盖率，不写死 0，否则扫完了面板还显示 0%）。
+      // 相似照片的进度只认「当前账号已指纹 / 总数」：
+      // phashScanState 是整库共享的实时计数，直接把 done/total 拿过来会把别的账号
+      // 的扫描量算进当前账号；而指纹是逐行写库的，本账号的覆盖率自己会往上走。
       const phashState = phashScanState();
-      const phashPct =
-        phashState.running && phashState.total > 0
-          ? Math.round((phashState.done / phashState.total) * 100)
-          : pct(Number(row?.phash) || 0);
+      const phashCovered = Number(row?.phash) || 0;
+      const phashPct = pct(phashCovered);
+      const phashPending = Math.max(0, total - phashCovered);
+      const phashRunning = phashState.running && phashPending > 0;
       const progress = {
         face: pct(doneOf.face),
         place: pct(doneOf.place),
@@ -192,7 +193,7 @@ export async function registerPhotoAiSettings(app: FastifyInstance, k: KernelApi
         clip: pct(doneOf.clip),
         similarScan: phashPct,
         // 比对是扫描完一次性跑的短阶段，只有「跑完了 / 没跑完」两态，没有中间百分比
-        similarCompare: phashState.running ? 0 : 100,
+        similarCompare: phashRunning ? 0 : 100,
       };
       // 一项 `analyze` 会同时产出人脸 / 场景 / 向量，所以这三行的「已完成」天然相同
       // （4771 / 19076 一模一样不是没联动，是同一批产物）。为了不让人误判成假数据，
@@ -215,12 +216,12 @@ export async function registerPhotoAiSettings(app: FastifyInstance, k: KernelApi
         status: !enabled
           ? 'disabled'
           : key === 'similar'
-            ? phashState.running
+            ? phashRunning
               ? 'running'
               : 'idle'
             : key === 'faceRebuild' && rebuildRunning
               ? 'running'
-              : queueActive || aiJobRunning(key)
+              : (queueActive || aiJobRunning(key)) && totalCount > done
                 ? 'running'
                 : 'idle',
         pending: Math.max(0, totalCount - done),

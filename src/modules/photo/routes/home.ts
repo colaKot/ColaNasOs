@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { KernelApi } from '../../../../kernel/types';
 import type { PhotoHelpers } from '../helpers';
 import { aiConfig } from '../ai/config';
+import { ownedClusterViews, visiblePathsOf } from '../ai/cluster-scope';
 import { coverRanker } from '../cover';
 import { phashSimilarity } from '../phash';
 import { TAG, toItem, type PhotoItemRow } from '../util';
@@ -82,25 +83,36 @@ export async function registerPhotoHome(
 
       // 首页人物同样跟随「AI 设置 → 人脸显示下限」：1~2 张的碎片组不占卡片位。
       // 写死兜底 10，用户把下限设成 0/3 时首页与列表口径不一致。
+      //
+      // 张数 / 封面 / 待命名数都必须按**当前账号可见的照片**重算：
+      // `photo_face_clusters.size` 是全库口径，直接把多个账号的照片加在一起，
+      // 首页就会显示「这个人 3841 张」而点进去只有几百张。
       const minShowCount = Math.max(1, aiConfig(k).faceMinShowCount);
-      const people = await sql<{
-        id: string;
-        name: string | null;
-        size: number;
-        cover_photo_id: string | null;
-        cover_path: string | null;
-      }>`
-        select c.id, c.name, c.size, c.cover_photo_id,
-               (select i.rel_path from photo_items i where i.id = c.cover_photo_id) as cover_path
-          from photo_face_clusters c
-         where c.size >= ${minShowCount}
-           or (c.name is not null and c.name <> '')
-         order by c.size desc limit 8
-      `.execute(k.db);
-
-      const pending = await sql<{ n: number }>`
-        select count(*) as n from photo_face_clusters where name is null or name = ''
-      `.execute(k.db);
+      const clusterViews = await ownedClusterViews(k, uid);
+      const clusterMeta = (
+        await sql<{
+          id: string;
+          name: string | null;
+          cover_photo_id: string | null;
+        }>`
+          select id, name, cover_photo_id
+            from photo_face_clusters
+           where hidden = 0
+        `.execute(k.db)
+      ).rows;
+      const named = (name: string | null) => name != null && name !== '';
+      const ownClusters = clusterMeta
+        .map((c) => ({ ...c, view: clusterViews.get(String(c.id)) }))
+        .filter((c) => (c.view?.size ?? 0) > 0);
+      const peopleRows = ownClusters
+        .filter((c) => (c.view?.size ?? 0) >= minShowCount || named(c.name))
+        .sort((a, b) => (b.view?.size ?? 0) - (a.view?.size ?? 0))
+        .slice(0, 8);
+      const coverIds = peopleRows
+        .map((c) => c.view?.coverPhotoId ?? c.cover_photo_id)
+        .filter((id): id is string => Boolean(id));
+      const coverPaths = await visiblePathsOf(k, uid, coverIds);
+      const pending = ownClusters.filter((c) => !named(c.name)).length;
 
       // 那年今日：最近 3 年同月同日，每年最多 3 张（照片级返回，用于卡片缩略图）
       //
@@ -169,13 +181,16 @@ export async function registerPhotoHome(
           days: Number(footprint.rows[0]?.days) || 0,
         },
         people: {
-          items: people.rows.map((r) => ({
-            id: r.id,
-            name: r.name,
-            size: Number(r.size) || 0,
-            coverPath: r.cover_path,
-          })),
-          pending: Number(pending.rows[0]?.n) || 0,
+          items: peopleRows.map((r) => {
+            const coverId = r.view?.coverPhotoId ?? r.cover_photo_id ?? null;
+            return {
+              id: r.id,
+              name: r.name,
+              size: r.view?.size ?? 0,
+              coverPath: coverId ? coverPaths.get(String(coverId)) ?? null : null,
+            };
+          }),
+          pending,
         },
         onThisDay: [...byYear.entries()]
           .sort((a, b) => b[0] - a[0])

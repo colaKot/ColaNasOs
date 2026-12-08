@@ -12,6 +12,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { KernelApi } from '../../../../kernel/types';
 import type { PhotoHelpers } from '../helpers';
 import { scoreSemantic } from '../ai/semantic';
+import { ownedClusterViews } from '../ai/cluster-scope';
 
 /** 时间轴 / 搜索 */
 export async function registerPhotoTimeline(app: FastifyInstance, k: KernelApi, h: PhotoHelpers): Promise<void> {
@@ -518,6 +519,21 @@ export async function registerPhotoTimeline(app: FastifyInstance, k: KernelApi, 
                else 0 end
         )`;
 
+        // 「常出现的 5 个人」也要按当前账号的可见照片排：簇行上的 size 是全库口径，
+        // 别的账号拍得多的人可能挤进这里，反而让本账号的年份卡挑不出自己人。
+        const topViews = await ownedClusterViews(k, uid);
+        const topIds = [...topViews.entries()]
+          .filter(([, v]) => v.size > 0)
+          .sort((a, b) => b[1].size - a[1].size)
+          .slice(0, 5)
+          .map(([id]) => id);
+        const topClusterFilter = topIds.length
+          ? sql`and f.cluster_id in (${sql.join(
+              topIds.map((id) => sql`${id}`),
+              sql`, `,
+            )})`
+          : sql`and 0`;
+
         const topPeople = await sql<{ year: number; path: string }>`
           select y as year, path from (
             select cast(strftime('%Y', p.taken_at, 'unixepoch', 'localtime') as integer) as y,
@@ -534,9 +550,7 @@ export async function registerPhotoTimeline(app: FastifyInstance, k: KernelApi, 
                  where ${notTrashed('ph.id', uid)}
                    and ph.library_id in (select id from photo_library_scope where owner_id = ${uid})
                    and lower(ph.rel_path) not like '%screenshot%'
-                   and f.cluster_id in (
-                     select id from photo_face_clusters where size > 0 order by size desc limit 5
-                   )
+                   ${topClusterFilter}
                    and (f.img_width is null or f.img_width = 0
                         or (f.box_width * f.box_height) * 100 >= f.img_width * f.img_height)
                  group by ph.id

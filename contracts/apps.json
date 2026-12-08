@@ -133,6 +133,11 @@
             "icon": "auto_awesome_outlined"
           },
           {
+            "id": "taskProgress",
+            "labelKey": "photo.ai.taskProgress",
+            "icon": "donut_large_outlined"
+          },
+          {
             "id": "assistant",
             "labelKey": "photo.nav.assistant",
             "icon": "help_outline"
@@ -178,11 +183,6 @@
                 "id": "source",
                 "labelKey": "photo.nav.source",
                 "icon": "folder_special_outlined"
-              },
-              {
-                "id": "preview",
-                "labelKey": "photo.nav.preview",
-                "icon": "photo_size_select_large_outlined"
               },
                        {
             "id": "aiSettings",

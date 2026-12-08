@@ -1,5 +1,6 @@
 import { sql } from 'kysely';
 import { favoriteOf, notTrashed } from './state';
+import { ownedClusterViews } from './ai/cluster-scope';
 import type { KernelApi } from '../../../kernel/types';
 import { chinaPlacePath } from './geo/china';
 import { haversineKm } from './geo/geohash';
@@ -876,28 +877,43 @@ export async function ensureBuilt(
 }
 
 export async function listPersons(k: KernelApi, owner: string, limit: number) {
-  const rows = (
-    await sql<{
-      id: string;
-      name: string | null;
-      size: number;
-      cover_face_id: string | null;
-      last_at: number | null;
-      stage_count: number;
-    }>`
-      select c.id, c.name, c.size, c.cover_face_id,
-             (select max(i.taken_at) from photo_faces f
-                join photo_items i on i.id = f.photo_id
-               where f.cluster_id = c.id) as last_at,
-             (select count(*) from photo_growth_stages s
-               where s.person_id = c.id and s.owner_id = ${owner}
-                 and s.granularity = 'auto') as stage_count
-        from photo_face_clusters c
-       where c.size >= 3 or (c.name is not null and c.name <> '')
-       order by case when c.name is not null and c.name <> '' then 0 else 1 end, c.size desc
-       limit ${limit}
+  // 张数 / 最新拍摄时间都按当前账号可见照片重算：簇行上的 size 是全库口径，
+  // 同源目录共享时会把别的账号也拍到的这个人一起算进来（页面显示 800 张、
+  // 点进去只有 300 张）。这里与「人物」列表、首页看板用同一份统计。
+  const views = await ownedClusterViews(k, owner);
+  const meta = (
+    await sql<{ id: string; name: string | null; cover_face_id: string | null }>`
+      select id, name, cover_face_id from photo_face_clusters where hidden = 0
     `.execute(k.db)
   ).rows;
+  const stageRows = (
+    await sql<{ person_id: string; n: number }>`
+      select person_id, count(*) as n from photo_growth_stages
+       where owner_id = ${owner} and granularity = 'auto'
+       group by person_id
+    `.execute(k.db)
+  ).rows;
+  const stages = new Map(stageRows.map((r) => [String(r.person_id), num(r.n)]));
+  const named = (name: string | null) => name != null && name !== '';
+  const rows = meta
+    .map((c) => {
+      const view = views.get(String(c.id));
+      return {
+        id: c.id,
+        name: c.name,
+        cover_face_id: c.cover_face_id,
+        size: view?.size ?? 0,
+        last_at: view?.lastAt ?? null,
+        stage_count: stages.get(String(c.id)) ?? 0,
+      };
+    })
+    .filter((c) => c.size >= 3 || named(c.name))
+    .sort((a, b) => {
+      const an = named(a.name) ? 0 : 1;
+      const bn = named(b.name) ? 0 : 1;
+      return an - bn || b.size - a.size;
+    })
+    .slice(0, limit);
   return rows.map((r) => ({
     id: r.id,
     name: r.name ?? null,

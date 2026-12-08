@@ -12,6 +12,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ref } from './schemas';
 import { hotSuggestions } from '../retrieval';
 import { notTrashed } from '../state';
+import { ownedClusterViews } from './cluster-scope';
 
 /**
  * 相册 AI 助手 + 模型 API：单轮问答与掩码配置项。
@@ -92,12 +93,19 @@ async function askContext(k: KernelApi, uid: string): Promise<AskContext> {
     `.execute(k.db)
   ).rows.map((r) => ({ label: String(r.label), n: num(r.n) }));
 
+  // 人物张数按当前账号可见照片重算：簇行的 size 是全库口径，会把别的账号的照片算进来，
+  // 助手回答「某某有多少张」时就会比实际看到的多。
+  const peopleViews = await ownedClusterViews(k, uid);
   const people = (
-    await sql<{ label: string; n: number }>`
-      select name as label, size as n from photo_face_clusters
-       where name is not null and name <> '' order by size desc limit 8
+    await sql<{ id: string; label: string }>`
+      select id, name as label from photo_face_clusters
+       where name is not null and name <> ''
     `.execute(k.db)
-  ).rows.map((r) => ({ label: String(r.label), n: num(r.n) }));
+  ).rows
+    .map((r) => ({ label: String(r.label), n: peopleViews.get(String(r.id))?.size ?? 0 }))
+    .filter((r) => r.n > 0)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 8);
 
   const places = (
     await sql<{ label: string; n: number }>`

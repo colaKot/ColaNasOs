@@ -155,6 +155,7 @@ const Map<String, AppNavSpec> kAppNavSpecs = <String, AppNavSpec>{
         icon: 'auto_awesome_outlined',
         items: <NavItemSpec>[
           NavItemSpec(id: 'photoAiCenter', labelKey: 'photo.nav.aiCenter', icon: 'auto_awesome_outlined'),
+          NavItemSpec(id: 'taskProgress', labelKey: 'photo.ai.taskProgress', icon: 'donut_large_outlined'),
           NavItemSpec(id: 'assistant', labelKey: 'photo.nav.assistant', icon: 'help_outline'),
           NavItemSpec(id: 'relations', labelKey: 'photo.relations.title', icon: 'hub_outlined'),
           NavItemSpec(id: 'scenes', labelKey: 'ui.photo.036', icon: 'landscape_outlined'),
@@ -170,7 +171,6 @@ const Map<String, AppNavSpec> kAppNavSpecs = <String, AppNavSpec>{
         icon: 'settings_outlined',
         items: <NavItemSpec>[
           NavItemSpec(id: 'source', labelKey: 'photo.nav.source', icon: 'folder_special_outlined'),
-          NavItemSpec(id: 'preview', labelKey: 'photo.nav.preview', icon: 'photo_size_select_large_outlined'),
           NavItemSpec(id: 'aiSettings', labelKey: 'photo.nav.aiSettings', icon: 'tag_faces_outlined', when: 'superAdmin'),
           NavItemSpec(id: 'trash', labelKey: 'photo.nav.trash', icon: 'delete_sweep_outlined'),
           NavItemSpec(id: 'backup', labelKey: 'photo.nav.backup', icon: 'cloud_upload_outlined', when: 'mobileApp'),

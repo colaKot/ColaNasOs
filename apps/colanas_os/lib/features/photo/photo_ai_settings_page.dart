@@ -1,5 +1,4 @@
 import 'dart:async';
-import '../../shell/app_widgets.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -40,9 +39,6 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
 
   Timer? _timer;
   bool _busy = false;
-
-  /// 连续批处理的实时进度（`已处理 / 总量`）；null = 没在跑
-  String? _progressText;
 
   ApiClient get _client => ApiSession.instance.client;
 
@@ -390,8 +386,6 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
           ),
         ),
         const SizedBox(height: 14),
-        _queueCard(s),
-        const SizedBox(height: 14),
         _modelApiCard(),
         const SizedBox(height: 14),
         _mcpCard(),
@@ -447,150 +441,6 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
         ),
         if (trailing != null) ...[const SizedBox(width: 10), trailing],
       ],
-    );
-  }
-
-  Widget _queueCard(PhotoAiSettings s) {
-    final queue = s.queue;
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 连续批处理时显示实时进度：几万张里 20 张的百分比会被四舍五入成 0%，
-          // 只有「已处理 / 总量」才能让人看出在动。
-          if (_progressText != null) ...[
-            Row(
-              children: [
-                const SizedBox(
-                  width: 13,
-                  height: 13,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _progressText!,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-          ],          Row(
-            children: [
-              const Icon(Icons.donut_large_outlined, size: 18),
-              const SizedBox(width: 8),
-              Text(tr('photo.ai.taskProgress'), style: const TextStyle(fontWeight: FontWeight.w600)),
-              const Spacer(),
-              if (queue.jobs.every((j) => j.pending == 0))
-                Text(
-                  tr('photo.ai.allDone'),
-                  style: TextStyle(fontSize: 12, color: context.nasTextSecondary),
-                ),
-              TextButton(
-                onPressed: () => _run(
-                  queue.paused ? tr('photo.ai.resume') : tr('photo.ai.pause'),
-                  () => _client.photoAiQueuePause(
-                    body: PhotoAiQueuePauseBody(paused: !queue.paused),
-                  ),
-                ),
-                child: Text(queue.paused ? tr('photo.ai.resume') : tr('photo.ai.pause')),
-              ),
-              NasRefreshButton(onPressed: _refresh),
-            ],
-          ),
-          if (queue.paused)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                tr('photo.ai.paused'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12),
-              ),
-            ),
-          // 「已分析张数一模一样」是正常的（一次分析同时产出人脸 / 场景 / 向量），
-          // 这里先说清楚，免得用户当成前端没联动。
-          Padding(
-            padding: const EdgeInsets.only(top: 2, bottom: 2),
-            child: Text(
-              tr('photo.ai.queueHint'),
-              style: TextStyle(fontSize: 11, height: 1.35, color: context.nasTextSecondary),
-            ),
-          ),
-          for (final job in queue.jobs) _queueRow(job),
-        ],
-      ),
-    );
-  }
-
-  Widget _queueRow(PhotoAiQueueJob job) {
-    final running = job.status == 'running';
-    final disabled = job.status == 'disabled';
-    final percent = disabled ? 0 : job.percent;
-    final status = disabled
-        ? tr('photo.ai.status.disabled')
-        : running
-            ? tr('photo.ai.status.running')
-            : tr('photo.ai.status.idle');
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: disabled
-                      ? Theme.of(context).colorScheme.outline
-                      : running
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).colorScheme.tertiary,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(job.label, style: const TextStyle(fontSize: 13)),
-              const SizedBox(width: 8),
-              Text(
-                status,
-                style: TextStyle(fontSize: 11, color: context.nasTextSecondary),
-              ),
-              const Spacer(),
-              Text(
-                // 显示条数而不是百分比：1.9 万张里跑 100 多张，百分比四舍五入永远 0%，
-                // 用户就以为「完全没动」（2026-11-04）。有总数时给 done/total。
-                job.total > 0 ? '${job.done} / ${job.total}' : '$percent%',
-                style: TextStyle(fontSize: 12, color: context.nasTextSecondary),
-              ),
-            ],
-          ),
-          if (job.detail.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            // 人脸 / 场景 / 向量由同一次分析产出，左侧「已分析张数」必然相同；
-            // 这一行给的是**各模块自己的产出数**，用来证明不是同一个数字复制三遍。
-            Padding(
-              padding: const EdgeInsets.only(left: 12),
-              child: Text(
-                job.detail,
-                style: TextStyle(fontSize: 11, color: context.nasTextSecondary),
-              ),
-            ),
-          ],
-          const SizedBox(height: 5),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              // 用真实比例而不是整数百分比：0.6% 的整数版本是 0，条会一直是空的
-              value: job.total > 0
-                  ? (job.done / job.total).clamp(0.0, 1.0)
-                  : percent / 100,
-              minHeight: 4,
-              backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-            ),
-          ),
-        ],
-      ),
     );
   }
 

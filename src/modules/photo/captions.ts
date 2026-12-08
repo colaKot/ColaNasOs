@@ -246,8 +246,11 @@ export async function importCaptions(k: KernelApi, owner?: string): Promise<Impo
     }
     report.libraries += 1;
 
-    // md5 → 该库内的 photo_id 列表（一次查全，避免每行一次查询）
+    // md5 → 该库内的 photo_id 列表（一次查全，避免每行一次查询）；
+    // id → photo_id 作为兜底匹配键：主力机若把 md5 抄错 / 大小写不一致 / 照片重编码过，
+    // 清单里的 id 仍然能精确对上，不至于整批被算成「找不到照片」。
     const byMd5 = new Map<string, string[]>();
+    const byId = new Map<string, string>();
     const photos = (
       await sql<{ id: string; md5: string; media_kind: string; rel_path: string }>`
         select id, lower(content_md5) as md5, media_kind, rel_path
@@ -256,12 +259,26 @@ export async function importCaptions(k: KernelApi, owner?: string): Promise<Impo
       `.execute(k.db)
     ).rows;
     for (const p of photos) {
+      byId.set(String(p.id), String(p.id));
       const key = String(p.md5 || '').trim().toLowerCase();
       if (!MD5_RE.test(key)) continue;
       const list = byMd5.get(key);
       if (list) list.push(p.id);
       else byMd5.set(key, [p.id]);
     }
+
+    // 收集本库要写的行，最后按批提交：逐行 insert 在 2 万条时要把请求拖到超时，
+    // 客户端看到的就是「点了没反应」。
+    type PendingRow = {
+      id: string;
+      caption: string;
+      tags: string;
+      activity: string;
+      textInImage: string;
+      model: string;
+      promptVer: string;
+    };
+    const pending: PendingRow[] = [];
 
     for (const line of raw.split(/\r?\n/)) {
       const text = line.trim();
@@ -275,12 +292,16 @@ export async function importCaptions(k: KernelApi, owner?: string): Promise<Impo
       }
       const md5 = String(rec.md5 ?? '').trim().toLowerCase();
       const caption = String(rec.caption ?? '').trim();
-      if (!MD5_RE.test(md5) || !caption) {
+      if (!caption) {
         report.invalid += 1;
         continue;
       }
       report.lines += 1;
-      const ids = byMd5.get(md5);
+      let ids = MD5_RE.test(md5) ? byMd5.get(md5) : undefined;
+      if ((!ids || ids.length === 0) && rec.id) {
+        const fallback = byId.get(String(rec.id));
+        if (fallback) ids = [fallback];
+      }
       if (!ids || ids.length === 0) {
         report.unmatched += 1;
         continue;
@@ -291,26 +312,50 @@ export async function importCaptions(k: KernelApi, owner?: string): Promise<Impo
       const model = String(rec.model ?? '').trim();
       const promptVer = String(rec.promptVer ?? rec.prompt_ver ?? '').trim();
       const tagsJson = JSON.stringify(tags);
+      for (const id of ids) {
+        pending.push({
+          id,
+          caption,
+          tags: tagsJson,
+          activity,
+          textInImage,
+          model,
+          promptVer,
+        });
+      }
+    }
+
+    // 每 500 行一个事务：既有批量提交的速度，也不会让一次异常回滚整库。
+    const CHUNK = 500;
+    for (let i = 0; i < pending.length; i += CHUNK) {
+      const chunk = pending.slice(i, i + CHUNK);
       try {
-        for (const id of ids) {
-          await sql`
-            insert into photo_captions
-              (photo_id, caption, tags, activity, text_in_image, model, prompt_ver, created_at, updated_at)
-            values
-              (${id}, ${caption}, ${tagsJson}, ${activity}, ${textInImage}, ${model}, ${promptVer}, ${ts}, ${ts})
-            on conflict(photo_id) do update set
-              caption = excluded.caption,
-              tags = excluded.tags,
-              activity = excluded.activity,
-              text_in_image = excluded.text_in_image,
-              model = excluded.model,
-              prompt_ver = excluded.prompt_ver,
-              updated_at = excluded.updated_at
-          `.execute(k.db);
-          report.matched += 1;
-        }
+        await k.db.transaction().execute(async (trx: any) => {
+          for (const row of chunk) {
+            await sql`
+              insert into photo_captions
+                (photo_id, caption, tags, activity, text_in_image, model, prompt_ver, created_at, updated_at)
+              values
+                (${row.id}, ${row.caption}, ${row.tags}, ${row.activity}, ${row.textInImage},
+                 ${row.model}, ${row.promptVer}, ${ts}, ${ts})
+              on conflict(photo_id) do update set
+                caption = excluded.caption,
+                tags = excluded.tags,
+                activity = excluded.activity,
+                text_in_image = excluded.text_in_image,
+                model = excluded.model,
+                prompt_ver = excluded.prompt_ver,
+                updated_at = excluded.updated_at
+            `.execute(trx);
+          }
+        });
+        report.matched += chunk.length;
       } catch (err) {
-        report.failed.push({ libraryId: lib.id, root: rootAbs, reason: String(err) });
+        report.failed.push({
+          libraryId: lib.id,
+          root: rootAbs,
+          reason: `第 ${i + 1}~${i + chunk.length} 行写入失败：${String(err)}`,
+        });
       }
     }
   }

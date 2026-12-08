@@ -21,9 +21,9 @@ import 'photo_folders_page.dart';
 import 'photo_home_page.dart';
 import 'photo_face_relations_page.dart';
 import 'photo_models_page.dart';
-import 'photo_preview_settings_page.dart';
 import 'photo_geo_page.dart';
 import 'photo_growth_page.dart';
+import 'photo_task_progress_page.dart';
 
 import 'photo_about_page.dart';
 import 'photo_source_page.dart';
@@ -58,8 +58,10 @@ class _PhotoShellPageState extends State<PhotoShellPage> {
     //     指向同一个合并页，避免历史入口 / 脚本 / 收藏落到空白页；
     //   · models —— 「模型目录」对所有角色隐藏入口，页面与能力保留
     //     （直接访问时仍能打开，只是界面上不再提供入口）。
+    //   · preview —— 「预览设置」已并入「相册来源」，旧标识保留为跳转别名，
+    //     避免历史入口 / 收藏的菜单项落到空白页。
     // 用 nav-orphan 登记，避免被当成死代码删掉（`app-nav.check` 的白名单）。
-    // nav-orphan: onThisDay, smartRules, duplicateInsight, models
+    // nav-orphan: onThisDay, smartRules, duplicateInsight, models, preview
     switch (key) {
       case 'home':
         return PhotoHomePage(embedded: true, onNavigate: _selection.select);
@@ -71,6 +73,9 @@ class _PhotoShellPageState extends State<PhotoShellPage> {
         return const PhotoOnThisDayPage(embedded: true);
       case 'photoAiCenter':
         return PhotoAiCenterPage(onNavigate: _selection.select);
+      case 'taskProgress':
+        // 任务进度对所有账号开放：进度数字由服务端按当前账号的相册来源统计
+        return const PhotoTaskProgressPage();
       case 'assistant':
         return const PhotoAssistantPage();
       case 'favorites':
@@ -125,7 +130,9 @@ class _PhotoShellPageState extends State<PhotoShellPage> {
       case 'folders':
         return const PhotoFoldersPage();
       case 'preview':
-        return const PhotoPreviewSettingsPage();
+        // 旧菜单项别名：「预览设置」模块已经放在「相册来源」页底部，
+        // 这里直接落到来源页，不再单独渲染一个半屏的设置列表。
+        return const PhotoSourcePage();
       case 'aiSettings':
         // 菜单侧已按 superAdmin 过滤；这里再挡一层，防止程序化跳转 /
         // 旧收藏的标识绕过菜单直接把设置页渲染出来。
