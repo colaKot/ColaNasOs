@@ -14,14 +14,16 @@ import {
   resolveAnyPath,
 } from './fs-root';
 import { matchesEtag } from './download';
+import { readThumbsSettings, scheduleEvict } from './thumbs-cache';
 import { Err } from '../../../kernel/errors';
 
 /**
  * GET /api/v1/files/thumb：图片缩略图（JPEG）。
  *
  * - 走 media sidecar（ffmpeg `scale=size:-2:lanczos`，一次只出首帧）
- * - 文件缓存：`<dataDir>/thumbs/<sha1(rel|size|fileSize|mtimeMs)>.jpg`，源文件一变 key 就变
- * - 并发闸门 4：缩略图不比转码重要，避免一次滚动把 CPU 打满
+ * - 文件缓存：`<缩略图目录>/<sha1(rel|size|fileSize|mtimeMs)>.jpg`，源文件一变 key 就变
+ * - 缓存目录 / 并发 / 配额都可在「相册来源 → 预览设置」里改（见 thumbs-cache.ts）
+ * - 生成失败负缓存 5 分钟：坏图不该让网格每次滚动都重新起 ffmpeg
  * - 未就绪（缺 ffmpeg / sidecar）返回 503，客户端按占位图处理
  */
 
@@ -72,14 +74,28 @@ const DEFAULT_SIZE = 256;
 const MIN_SIZE = 32;
 const MAX_SIZE = 2048;
 
+/** 生成失败负缓存：坏文件不该让网格每次滚动都重新起一次 ffmpeg（默认 5 分钟）。 */
+const FAIL_TTL_MS = 5 * 60_000;
+const failed = new Map<string, number>();
+
+/** 并发闸门：条数可配（预览设置里改），改了立刻重建 limiter。 */
+let limiter = createLimiter(8);
+let limiterLimit = 8;
+
+function throttle<T>(fn: () => Promise<T>, want: number): Promise<T> {
+  if (want !== limiterLimit) {
+    limiter = createLimiter(want);
+    limiterLimit = want;
+  }
+  return limiter(fn);
+}
+
 export interface ThumbQuery {
   path?: string;
   size?: number;
   /** 视频抽帧位置（秒）；缺省 0.5 */
   at?: number;
 }
-
-const limit = createLimiter(4);
 
 /** target 是否在 base 目录内（含 base 本身） */
 function isInsideDir(base: string, target: string): boolean {
@@ -102,6 +118,7 @@ async function generate(
   out: string,
   size: number,
   atSec: number,
+  concurrency: number,
 ): Promise<void> {
   const existing = inflight.get(out);
   if (existing) return existing;
@@ -109,7 +126,7 @@ async function generate(
   const job = (async () => {
     const tmp = `${out}.${process.pid}-${Date.now()}.tmp.jpg`;
     try {
-      await limit(() => k.media.thumb(src, tmp, size, atSec));
+      await throttle(() => k.media.thumb(src, tmp, size, atSec), concurrency);
       await fsp.rename(tmp, out);
     } catch (err) {
       await fsp.rm(tmp, { force: true }).catch(() => undefined);
@@ -189,7 +206,8 @@ export async function thumbHandler(
     .createHash('sha1')
     .update(`${rel}|${size}|${st.size}|${Math.floor(st.mtimeMs)}|${atSec}`)
     .digest('hex');
-  const dir = path.join(k.paths.dataDir, 'thumbs');
+  const settings = readThumbsSettings(k);
+  const dir = settings.dir;
   const out = path.join(dir, `${key}.jpg`);
   const etag = `"${key}"`;
 
@@ -203,6 +221,12 @@ export async function thumbHandler(
     return reply.code(304).send();
   }
 
+  if (cached) {
+    // 命中就当「最近用过」：配额淘汰按 mtime 挑最旧的删，不刷新会把常看的那批删掉
+    const now = new Date();
+    void fsp.utimes(out, now, now).catch(() => undefined);
+  }
+
   if (!cached) {
     if (!k.media.available()) {
       return reply.code(503).send({
@@ -210,11 +234,20 @@ export async function thumbHandler(
         message: '缩略图不可用：未找到 ffmpeg 或 media sidecar（npm run ffmpeg:fetch）',
       });
     }
-    await fsp.mkdir(dir, { recursive: true });
+    const failUntil = failed.get(key);
+    if (failUntil && failUntil > Date.now()) {
+      return reply.code(503).send({ error: Err.unavailable, message: '缩略图生成失败（已缓存失败结果）' });
+    }
     try {
-      await generate(k, abs, out, size, atSec);
+      await fsp.mkdir(dir, { recursive: true });
+      await generate(k, abs, out, size, atSec, settings.concurrency);
+      failed.delete(key);
+      scheduleEvict(k, settings);
     } catch (err) {
       const message = String((err as Error).message || err);
+      // 负缓存：刷新一次就是几十个同样的坏文件，不拦就会一直重起 ffmpeg
+      if (failed.size > 5000) failed.clear();
+      failed.set(key, Date.now() + FAIL_TTL_MS);
       k.log.warn({ err: message, path: rel, size }, 'thumbnail generation failed');
       return reply.code(503).send({ error: Err.unavailable, message: `缩略图生成失败：${message}` });
     }

@@ -3,11 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after, describe } from 'node:test';
+import zlib from 'node:zlib';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { registerWebUi } from '../kernel/static-web';
 
 const BUILD = 'abc123def456';
 const KIT = 'aabbccdd';
+const MAIN_JS = 'console.log(1);';
 
 /** 造一份最小 Web 产物 + 构建戳，直接用 inject 打请求，不开端口。 */
 function fixture(): { dir: string; app: FastifyInstance } {
@@ -18,7 +20,10 @@ function fixture(): { dir: string; app: FastifyInstance } {
     fs.writeFileSync(p, body);
   };
   write('index.html', '<html>index</html>');
-  write('main.dart.js', 'console.log(1);');
+  write('main.dart.js', MAIN_JS);
+  // 预压缩产物（`tool/stamp-web.js` 构建后生成）：内核只做「查文件 + 选编码」
+  fs.writeFileSync(path.join(dir, 'main.dart.js.br'), zlib.brotliCompressSync(Buffer.from(MAIN_JS)));
+  fs.writeFileSync(path.join(dir, 'main.dart.js.gz'), zlib.gzipSync(Buffer.from(MAIN_JS)));
   write('canvaskit/canvaskit.js', 'kit');
   write('assets/app.json', '{}');
   write('build-stamp.json', JSON.stringify({ buildId: BUILD, canvaskit: KIT }));
@@ -128,5 +133,43 @@ describe('static-web · 缓存策略', () => {
     const r = await get('/api/not-exist');
     assert.equal(r.statusCode, 404);
     assert.equal(JSON.parse(r.body).statusCode, 404);
+  });
+
+  test('带 br 的请求发预压体：content-encoding / vary / content-length 都对', async () => {
+    const raw = Buffer.byteLength(MAIN_JS);
+    const r = await get('/main.dart.js', { 'accept-encoding': 'gzip, deflate, br' });
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.headers['content-encoding'], 'br');
+    assert.equal(r.headers.vary, 'accept-encoding');
+    assert.notEqual(Number(r.headers['content-length']), raw);
+    // Fastify inject 不解压，body 是压缩字节
+    assert.equal(zlib.brotliDecompressSync(r.rawPayload).toString(), MAIN_JS);
+  });
+
+  test('只接受 gzip 时发 .gz；br 被 q=0 拒绝也退回 gzip', async () => {
+    const a = await get('/main.dart.js', { 'accept-encoding': 'gzip' });
+    assert.equal(a.headers['content-encoding'], 'gzip');
+    assert.equal(zlib.gunzipSync(a.rawPayload).toString(), MAIN_JS);
+
+    const b = await get('/main.dart.js', { 'accept-encoding': 'br;q=0, gzip' });
+    assert.equal(b.headers['content-encoding'], 'gzip');
+  });
+
+  test('没有预压文件时退回原文（旧产物不报错）', async () => {
+    const r = await get('/canvaskit/canvaskit.js', { 'accept-encoding': 'br' });
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.headers['content-encoding'], undefined);
+    assert.equal(r.body, 'kit');
+  });
+
+  test('压缩编码的 ETag 与原文不同，各自 304 命中', async () => {
+    const plain = await get('/main.dart.js');
+    const br = await get('/main.dart.js', { 'accept-encoding': 'br' });
+    assert.notEqual(plain.headers.etag, br.headers.etag);
+    const r = await get('/main.dart.js', {
+      'accept-encoding': 'br',
+      'if-none-match': String(br.headers.etag),
+    });
+    assert.equal(r.statusCode, 304);
   });
 });

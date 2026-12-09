@@ -4126,6 +4126,94 @@ class PhotoScanPolicyUpdateBody {
       };
 }
 
+class PhotoThumbsCache {
+  final String dir;
+  final String customDir;
+  final String defaultDir;
+  final int concurrency;
+  final int maxBytes;
+  final int files;
+  final int bytes;
+
+  const PhotoThumbsCache({
+    required this.dir,
+    required this.customDir,
+    required this.defaultDir,
+    required this.concurrency,
+    required this.maxBytes,
+    required this.files,
+    required this.bytes,
+  });
+
+  factory PhotoThumbsCache.fromJson(Map<String, dynamic> json) => PhotoThumbsCache(
+        dir: json['dir'] as String,
+        customDir: json['customDir'] as String,
+        defaultDir: json['defaultDir'] as String,
+        concurrency: json['concurrency'] as int,
+        maxBytes: json['maxBytes'] as int,
+        files: json['files'] as int,
+        bytes: json['bytes'] as int,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'dir': dir,
+        'customDir': customDir,
+        'defaultDir': defaultDir,
+        'concurrency': concurrency,
+        'maxBytes': maxBytes,
+        'files': files,
+        'bytes': bytes,
+      };
+}
+
+class PhotoThumbsCacheUpdateBody {
+  final String? dir;
+  final int? concurrency;
+  final int? maxBytes;
+
+  const PhotoThumbsCacheUpdateBody({
+    this.dir,
+    this.concurrency,
+    this.maxBytes,
+  });
+
+  factory PhotoThumbsCacheUpdateBody.fromJson(Map<String, dynamic> json) => PhotoThumbsCacheUpdateBody(
+        dir: json['dir'] == null ? null : json['dir'] as String,
+        concurrency: json['concurrency'] == null ? null : json['concurrency'] as int,
+        maxBytes: json['maxBytes'] == null ? null : json['maxBytes'] as int,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        if (dir != null) 'dir': dir!,
+        if (concurrency != null) 'concurrency': concurrency!,
+        if (maxBytes != null) 'maxBytes': maxBytes!,
+      };
+}
+
+class PhotoThumbsCacheClearResult {
+  final bool ok;
+  final int files;
+  final int freedBytes;
+
+  const PhotoThumbsCacheClearResult({
+    required this.ok,
+    required this.files,
+    required this.freedBytes,
+  });
+
+  factory PhotoThumbsCacheClearResult.fromJson(Map<String, dynamic> json) => PhotoThumbsCacheClearResult(
+        ok: json['ok'] as bool,
+        files: json['files'] as int,
+        freedBytes: json['freedBytes'] as int,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'ok': ok,
+        'files': files,
+        'freedBytes': freedBytes,
+      };
+}
+
 class PhotoSmartRulePlace {
   final double latitude;
   final double longitude;

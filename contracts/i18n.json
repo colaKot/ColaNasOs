@@ -2606,6 +2606,23 @@
     "photo.preview.pageSize": {},
     "photo.preview.save": {},
     "photo.preview.saved": {},
+    "photo.thumbs.title": {},
+    "photo.thumbs.hint": {},
+    "photo.thumbs.dir": {},
+    "photo.thumbs.dirWebHint": {},
+    "photo.thumbs.pick": {},
+    "photo.thumbs.reset": {},
+    "photo.thumbs.usage": {},
+    "photo.thumbs.clear": {},
+    "photo.thumbs.cleared": {
+      "files": {},
+      "size": {}
+    },
+    "photo.thumbs.concurrency": {},
+    "photo.thumbs.quota": {},
+    "photo.thumbs.unlimited": {},
+    "photo.thumbs.save": {},
+    "photo.thumbs.saved": {},
     "photo.pruneConfirm": {
       "count": {}
     },

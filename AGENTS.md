@@ -70,6 +70,10 @@ curl -s -X POST "http://127.0.0.1:5174/hot-reload?token=colanas-dev-ctl"    # �
 - 脚本跑完会调 `tool/stamp-web.js`（`npm run web:stamp`）写构建号：`main.dart.js?v=<buildId>`、
   `canvaskit/<hash>/` 这些 URL 是内核给 `immutable` 长缓存的前提，手敲 `flutter build web` 会漏掉，
   结果就是每次打开都全量重下并重新编译约 12MB（`docs/进度与下一步.md` §161）。
+- 同一个脚本还给 29 个可压资源生成 `.br` / `.gz`（brotli q9，幂等）：内核只按
+  `Accept-Encoding` 选预压件并加 `vary`，运行期不压。手敲构建会丢掉这些东西 ——
+  `main.dart.js` 会从 1.5MB 退回 6.1MB（§162）。新增可压扩展名要同步改
+  `kernel/static-web.ts` 的 `COMPRESSIBLE` 与 `tool/stamp-web.js` 的同名集合。
 - Flutter 3.47 默认会在 dart2js 之后额外跑一遍 dart2wasm 演练编译，本仓库不发 wasm，实测白花 25~30s（37s → 9s）。
 - 实测基线与说明见 `docs/进度与下一步.md` §66。
 

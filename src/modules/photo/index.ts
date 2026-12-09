@@ -29,6 +29,7 @@ import { registerPhotoHome } from './routes/home';
 import { registerPhotoMcp } from './mcp';
 import { registerPhotoPhash } from './phash';
 import { registerPhotoScanPolicy } from './routes/scan-policy';
+import { registerPhotoThumbsCache } from './routes/thumbs-cache';
 import { shouldSkipName, watchPolicyOf } from './scan-policy';
 import { registerPhotoUpload } from './routes/upload';
 import { registerPhotoMapTile } from './routes/map-tile';
@@ -107,6 +108,7 @@ export const photo: ServerModule = {
     await registerPhotoMcp(app, k);
     await registerPhotoPhash(app, k);
     await registerPhotoScanPolicy(app, k, h, libWatch);
+    await registerPhotoThumbsCache(app, k, h);
     await registerPhotoUpload(app, k);
     await registerPhotoMapTile(app, k);
     await registerPhotoCaptions(app, k);

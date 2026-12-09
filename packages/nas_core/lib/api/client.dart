@@ -2250,6 +2250,24 @@ class ApiClient {
     return PhotoScanPolicy.fromJson(_asMap(_decode(res)));
   }
 
+  /// 缩略图缓存设置与占用（目录 / 并发 / 配额 / 文件数 / 字节数）
+  Future<PhotoThumbsCache> photoThumbsCache() async {
+    final res = await transport.send('GET', _uri('/api/v1/photo/thumbs/cache'), headers: await _headers());
+    return PhotoThumbsCache.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 更新缩略图缓存设置（目录 / 并发 / 配额，立即生效）
+  Future<PhotoThumbsCache> photoThumbsCacheSet({required PhotoThumbsCacheUpdateBody body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/photo/thumbs/cache'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body.toJson())));
+    return PhotoThumbsCache.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 清空缩略图缓存（只删缓存文件，不动照片与索引）
+  Future<PhotoThumbsCacheClearResult> photoThumbsCacheClear() async {
+    final res = await transport.send('POST', _uri('/api/v1/photo/thumbs/cache/clear'), headers: await _headers());
+    return PhotoThumbsCacheClearResult.fromJson(_asMap(_decode(res)));
+  }
+
   /// 上传照片到相册来源（application/x-colanas-upload 原始流）
   Future<Map<String, dynamic>> photoUpload({required String libraryId, String? dir, required String fileName, required Map<String, dynamic> body}) async {
     final query = <String, String>{

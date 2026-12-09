@@ -10,6 +10,10 @@ import { phashSimilarity } from '../phash';
 import { TAG, toItem, type PhotoItemRow } from '../util';
 import { favoriteOf, notTrashed } from '../state';
 
+/** 相册首页看板缓存：30 秒内重复进首页直接复用，不再把 6 条聚合重跑一遍。 */
+const SUMMARY_TTL_MS = 30_000;
+const summaryCache = new Map<string, { at: number; value: unknown }>();
+
 /** 相册首页看板：把统计 / 足迹 / 人物 / 那年今日聚合成一次请求 */
 export async function registerPhotoHome(
   app: FastifyInstance,
@@ -28,6 +32,9 @@ export async function registerPhotoHome(
     }),
     async (req: FastifyRequest) => {
       const uid = String((req as any).user?.sub || '');
+      // 看板数据不需要秒级新鲜：进首页 → 退出去 → 再进来，30 秒内没必要重算
+      const hit = summaryCache.get(uid);
+      if (hit && Date.now() - hit.at < SUMMARY_TTL_MS) return hit.value;
       const owner = sql`${notTrashed('photo_items.id', uid)}
         and library_id in (select id from photo_library_scope where owner_id = ${uid})`;
 
@@ -155,7 +162,7 @@ export async function registerPhotoHome(
       }
 
       const row = agg.rows[0];
-      return {
+      const out = {
         library: {
           photos: Number(row?.n) || 0,
           videos: Number(row?.videos) || 0,
@@ -204,6 +211,10 @@ export async function registerPhotoHome(
               .map(toItem),
           })),
       };
+      // 只缓存成功结果：查询抛错时下次进来要能重试
+      if (summaryCache.size > 50) summaryCache.clear();
+      summaryCache.set(uid, { at: Date.now(), value: out });
+      return out;
     },
   );
 

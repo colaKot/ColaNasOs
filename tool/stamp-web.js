@@ -20,6 +20,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const zlib = require('node:zlib');
 
 // tool/ 在仓库根下一层
 const root = path.join(__dirname, '..');
@@ -46,6 +47,63 @@ function fail(msg) {
 
 function sha256(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+/**
+ * 预压缩：给静态资源留一份 `.br` / `.gz`，内核按 `Accept-Encoding` 直接发。
+ *
+ * 内核完全不做运行期压缩 —— 打包时付一次 CPU，换每次冷启动 11.3MB → 3.3MB
+ * （实测 main.dart.js 6.13MB→1.52MB、canvaskit.wasm 5.18MB→1.77MB）。
+ * 小于 1KB 的不压：头开销比省下的多。
+ */
+const COMPRESSIBLE = new Set([
+  '.js', '.mjs', '.css', '.json', '.map', '.svg', '.txt', '.wasm', '.ttf', '.otf', '.symbols',
+]);
+
+function walk(dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const abs = path.join(dir, e.name);
+    if (e.isDirectory()) walk(abs, out);
+    else if (e.isFile()) out.push(abs);
+  }
+  return out;
+}
+
+function precompress() {
+  const files = walk(web).filter((f) => {
+    const ext = path.extname(f).toLowerCase();
+    if (!COMPRESSIBLE.has(ext) || f.endsWith('.br') || f.endsWith('.gz')) return false;
+    return fs.statSync(f).size >= 1024;
+  });
+  let saved = 0;
+  let made = 0;
+  for (const f of files) {
+    const st = fs.statSync(f);
+    for (const [suffix, encode] of [
+      ['.br', (b) => zlib.brotliCompressSync(b, {
+        params: {
+          [zlib.constants.BROTLI_PARAM_QUALITY]: 9,
+          [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length,
+        },
+      })],
+      ['.gz', (b) => zlib.gzipSync(b, { level: 9 })],
+    ]) {
+      const out = f + suffix;
+      // 幂等：产物比源新就不重复压（一次全量压约 5s）
+      try {
+        if (fs.statSync(out).mtimeMs >= st.mtimeMs) continue;
+      } catch {
+        /* 没有就压 */
+      }
+      const raw = fs.readFileSync(f);
+      const packed = encode(raw);
+      if (packed.length >= raw.length) continue;
+      fs.writeFileSync(out, packed);
+      made += 1;
+      if (suffix === '.br') saved += raw.length - packed.length;
+    }
+  }
+  return { files: files.length, made, savedMB: +(saved / 1048576).toFixed(2) };
 }
 
 function main() {
@@ -87,8 +145,14 @@ function main() {
   };
   fs.writeFileSync(path.join(web, STAMP), `${JSON.stringify(stamp, null, 2)}\n`, 'utf-8');
 
+  // 构建号写进 bootstrap 之后再压：引导脚本本身也要跟着版本化 URL 一起走压缩
+  const zip = precompress();
+
   console.log(
     `[ok] web build ${buildId}（canvaskit ${canvaskit || 'n/a'}，${inputs} 个输入，main.dart.js ${(stamp.mainJsBytes / 1048576).toFixed(1)}MB）`,
+  );
+  console.log(
+    `[ok] 预压缩 ${zip.files} 个资源，新生成 ${zip.made} 份，brotli 省下 ${zip.savedMB}MB`,
   );
 }
 

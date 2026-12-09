@@ -2399,6 +2399,20 @@ class I18nKeys {
   static const photoPreviewPageSize = 'photo.preview.pageSize';
   static const photoPreviewSave = 'photo.preview.save';
   static const photoPreviewSaved = 'photo.preview.saved';
+  static const photoThumbsTitle = 'photo.thumbs.title';
+  static const photoThumbsHint = 'photo.thumbs.hint';
+  static const photoThumbsDir = 'photo.thumbs.dir';
+  static const photoThumbsDirWebHint = 'photo.thumbs.dirWebHint';
+  static const photoThumbsPick = 'photo.thumbs.pick';
+  static const photoThumbsReset = 'photo.thumbs.reset';
+  static const photoThumbsUsage = 'photo.thumbs.usage';
+  static const photoThumbsClear = 'photo.thumbs.clear';
+  static const photoThumbsCleared = 'photo.thumbs.cleared';
+  static const photoThumbsConcurrency = 'photo.thumbs.concurrency';
+  static const photoThumbsQuota = 'photo.thumbs.quota';
+  static const photoThumbsUnlimited = 'photo.thumbs.unlimited';
+  static const photoThumbsSave = 'photo.thumbs.save';
+  static const photoThumbsSaved = 'photo.thumbs.saved';
   static const photoPruneConfirm = 'photo.pruneConfirm';
   static const photoPruneConfirmNoCount = 'photo.pruneConfirmNoCount';
   static const photoRelationsEmpty = 'photo.relations.empty';
@@ -4418,4 +4432,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3934;
+const int i18nKeyCount = 3948;

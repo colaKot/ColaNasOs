@@ -55,13 +55,22 @@ Map<String, String> get _imageHeaders {
       _error = null;
     });
     try {
-      final summary = await ApiSession.instance.client.photoHomeSummary();
-      final recent = await ApiSession.instance.client.photoTimeline(limit: 8);
+      // 三段一起发：以前 summary → timeline → 章节书 串行等，最重的 summary
+      // （服务端 6 条全表聚合）排在第一个，首屏等于三段耗时相加。
+      // 必须用 Future.wait 收齐：只 await 第一个的话，其余 future 出错会变成
+      // 「未处理的异步异常」（widget 测试里直接判失败，真机上是一条红屏日志）。
       final year = DateTime.now().year;
-      final books = await Future.wait([
-        ApiSession.instance.client.photoChapterBook(year: year, locale: 'zh-CN'),
-        ApiSession.instance.client.photoChapterBook(year: year - 1, locale: 'zh-CN'),
+      final results = await Future.wait<Object?>([
+        ApiSession.instance.client.photoHomeSummary(),
+        ApiSession.instance.client.photoTimeline(limit: 8),
+        Future.wait([
+          ApiSession.instance.client.photoChapterBook(year: year, locale: 'zh-CN'),
+          ApiSession.instance.client.photoChapterBook(year: year - 1, locale: 'zh-CN'),
+        ]),
       ]);
+      final summary = results[0] as PhotoHomeSummary;
+      final recent = results[1] as PhotoTimelineResponse;
+      final books = results[2] as List<PhotoChapterBook>;
       // 先收齐符合要求的日子；服务端按日期升序返回，以前提前截 3 条＝常年同样三张。
       // 现在按封面质量分档，优先「横屏 + 前 5 人脸」，同档内每次打开随机轮换。
       final candidates = <PhotoChapterPage>[];

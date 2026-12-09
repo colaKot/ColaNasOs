@@ -25,8 +25,30 @@ const MIME: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-/** 构建戳：由 `tool/build/stamp-web.js` 在每次 Web 构建后写入产物目录。 */
+/** 构建戳：由 `tool/stamp-web.js` 在每次 Web 构建后写入产物目录。 */
 const STAMP_FILE = 'build-stamp.json';
+
+/**
+ * 值得压缩的静态类型。
+ *
+ * Web 产物两块大头 `main.dart.js`(6.1MB) 与 `canvaskit.wasm`(5.2MB) 都是文本类，
+ * 实测 brotli 分别只剩 25% / 34% —— 一次冷启动从 11.3MB 降到 3.3MB。
+ * 预压文件由 `tool/stamp-web.js` 在构建后生成（`<file>.br` / `<file>.gz`），
+ * 请求时只做「查文件 + 选编码」，不在请求路径上压。
+ */
+const COMPRESSIBLE = new Set([
+  '.js',
+  '.mjs',
+  '.css',
+  '.json',
+  '.map',
+  '.svg',
+  '.txt',
+  '.wasm',
+  '.ttf',
+  '.otf',
+  '.symbols',
+]);
 
 /** 内容寻址 URL 的缓存策略：URL 变了才换内容，浏览器可以一年不回来问。 */
 const IMMUTABLE = 'public, max-age=31536000, immutable';
@@ -188,8 +210,23 @@ export function registerWebUi(app: FastifyInstance, dir: string | null): boolean
   return true;
 }
 
-function weakEtag(size: number, mtimeMs: number): string {
-  return `W/"${size.toString(16)}-${Math.floor(mtimeMs).toString(16)}"`;
+function weakEtag(size: number, mtimeMs: number, enc: 'br' | 'gzip' | 'identity'): string {
+  const tag = enc === 'identity' ? '' : `-${enc}`;
+  return `W/"${size.toString(16)}${tag}-${Math.floor(mtimeMs).toString(16)}"`;
+}
+
+/** 客户端能接哪个压缩编码（`q=0` 视为明确拒绝）。 */
+function pickEncoding(
+  header: string | string[] | undefined,
+  ext: string,
+): 'br' | 'gzip' | 'identity' {
+  if (!COMPRESSIBLE.has(ext)) return 'identity';
+  const ae = (Array.isArray(header) ? header.join(',') : String(header || '')).toLowerCase();
+  if (!ae) return 'identity';
+  const rejects = (name: string): boolean => new RegExp(`(^|[,;\\s])${name}\\s*;\\s*q=0`).test(ae);
+  if (ae.includes('br') && !rejects('br')) return 'br';
+  if (ae.includes('gzip') && !rejects('gzip')) return 'gzip';
+  return 'identity';
 }
 
 /** `If-None-Match` 宽松匹配：允许列表、`*`、以及强弱标签混用（浏览器会原样回送我们给的 W/ 值）。 */
@@ -210,14 +247,38 @@ function sendFile(
   stat: fs.Stats,
   immutable: boolean,
 ): FastifyReply {
-  const etag = weakEtag(stat.size, stat.mtimeMs);
-  reply.header(
-    'content-type',
-    MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-  );
+  const ext = path.extname(file).toLowerCase();
+  let enc = pickEncoding(req.headers['accept-encoding'], ext);
+  // 预压文件缺失就退回下一个可用的：老的构建产物里没有 .br，不该因此报错
+  let body = file;
+  let bodySize = stat.size;
+  let bodyStat = stat;
+  if (enc !== 'identity') {
+    // 编码名与文件后缀不是一一对应：gzip 的预压件叫 `.gz`
+    const candidate = `${file}${enc === 'br' ? '.br' : '.gz'}`;
+    try {
+      const s = fs.statSync(candidate);
+      if (s.isFile() && s.size > 0) {
+        body = candidate;
+        bodyStat = s;
+        bodySize = s.size;
+      } else {
+        enc = 'identity';
+      }
+    } catch {
+      enc = 'identity';
+    }
+  }
+
+  const etag = weakEtag(stat.size, stat.mtimeMs, enc);
+  reply.header('content-type', MIME[ext] || 'application/octet-stream');
   reply.header('cache-control', immutable ? IMMUTABLE : REVALIDATE);
   reply.header('etag', etag);
   reply.header('last-modified', new Date(stat.mtimeMs).toUTCString());
+  // 同一 URL 会因 Accept-Encoding 返回不同字节：不声明 Vary，中间缓存会把
+  // 压缩体和原文串味，表现为「某些浏览器拿到乱码」。
+  if (COMPRESSIBLE.has(ext)) reply.header('vary', 'accept-encoding');
+  if (enc !== 'identity') reply.header('content-encoding', enc);
 
   const inm = req.headers['if-none-match'];
   const ims = req.headers['if-modified-since'];
@@ -225,13 +286,13 @@ function sendFile(
   if (!fresh && !inm && typeof ims === 'string') {
     const since = Date.parse(ims);
     // HTTP 时间只有秒精度，mtime 向下取整再比
-    if (Number.isFinite(since) && Math.floor(stat.mtimeMs / 1000) * 1000 <= since) fresh = true;
+    if (Number.isFinite(since) && Math.floor(bodyStat.mtimeMs / 1000) * 1000 <= since) fresh = true;
   }
   if (fresh) return reply.code(304).send();
 
-  reply.header('content-length', String(stat.size));
+  reply.header('content-length', String(bodySize));
   if (req.method === 'HEAD') return reply.code(200).send();
-  return reply.send(fs.createReadStream(file));
+  return reply.send(fs.createReadStream(body));
 }
 
 /**

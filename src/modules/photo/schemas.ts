@@ -926,6 +926,52 @@ export const PhotoScanPolicyUpdateBody = Type.Object(
   { $id: 'PhotoScanPolicyUpdateBody' },
 );
 
+/**
+ * 缩略图缓存（相册来源 → 预览设置里的「缩略图缓存」模块）。
+ *
+ * 服务端在 `<dataDir>/thumbs` 里存生成好的 JPEG；这里让用户能换盘、限制配额、
+ * 手动清空。所有端（Web / PC / Android）读同一份设置，因为它们取的是同一个服务端。
+ */
+export const PhotoThumbsCache = Type.Object(
+  {
+    dir: Type.String({ description: '实际生效的缓存目录（绝对路径）' }),
+    customDir: Type.String({ description: '用户设置的自定义目录；空字符串表示用默认目录' }),
+    defaultDir: Type.String({ description: '默认目录（数据目录下的 thumbs）' }),
+    concurrency: Type.Integer({
+      minimum: 1,
+      maximum: 16,
+      description: '同时生成缩略图的并发数（越大首屏越快、CPU 越吃紧）',
+    }),
+    maxBytes: Type.Integer({
+      minimum: 0,
+      description: '缓存配额（字节）；超出后按最近使用时间淘汰，0 = 不限制',
+    }),
+    files: Type.Integer({ description: '当前缓存文件数' }),
+    bytes: Type.Integer({ description: '当前缓存占用（字节）' }),
+  },
+  { $id: 'PhotoThumbsCache' },
+);
+
+export const PhotoThumbsCacheUpdateBody = Type.Object(
+  {
+    dir: Type.Optional(
+      Type.String({ maxLength: 512, description: '缓存目录（绝对路径）；空字符串表示恢复默认' }),
+    ),
+    concurrency: Type.Optional(Type.Integer({ minimum: 1, maximum: 16 })),
+    maxBytes: Type.Optional(Type.Integer({ minimum: 0 })),
+  },
+  { $id: 'PhotoThumbsCacheUpdateBody' },
+);
+
+export const PhotoThumbsCacheClearResult = Type.Object(
+  {
+    ok: Type.Boolean(),
+    files: Type.Integer({ description: '删掉的文件数' }),
+    freedBytes: Type.Integer({ description: '释放的字节数' }),
+  },
+  { $id: 'PhotoThumbsCacheClearResult' },
+);
+
 /** 智能相册规则：用户自定义条件组合（场景 / 人物 / 地点 / 时间 / 收藏） */
 export const SmartRulePlace = Type.Object(
   {
@@ -1353,6 +1399,9 @@ export const PHOTO_SCHEMAS = [
   YearCoversResponse,
   PhotoScanPolicySchema,
   PhotoScanPolicyUpdateBody,
+  PhotoThumbsCache,
+  PhotoThumbsCacheUpdateBody,
+  PhotoThumbsCacheClearResult,
   SmartRulePlace,
   SmartRuleConditions,
   SmartRule,

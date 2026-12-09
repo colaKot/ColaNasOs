@@ -4686,6 +4686,91 @@
           }
         }
       },
+      "PhotoThumbsCache": {
+        "type": "object",
+        "required": [
+          "dir",
+          "customDir",
+          "defaultDir",
+          "concurrency",
+          "maxBytes",
+          "files",
+          "bytes"
+        ],
+        "properties": {
+          "dir": {
+            "description": "实际生效的缓存目录（绝对路径）",
+            "type": "string"
+          },
+          "customDir": {
+            "description": "用户设置的自定义目录；空字符串表示用默认目录",
+            "type": "string"
+          },
+          "defaultDir": {
+            "description": "默认目录（数据目录下的 thumbs）",
+            "type": "string"
+          },
+          "concurrency": {
+            "minimum": 1,
+            "maximum": 16,
+            "description": "同时生成缩略图的并发数（越大首屏越快、CPU 越吃紧）",
+            "type": "integer"
+          },
+          "maxBytes": {
+            "minimum": 0,
+            "description": "缓存配额（字节）；超出后按最近使用时间淘汰，0 = 不限制",
+            "type": "integer"
+          },
+          "files": {
+            "description": "当前缓存文件数",
+            "type": "integer"
+          },
+          "bytes": {
+            "description": "当前缓存占用（字节）",
+            "type": "integer"
+          }
+        }
+      },
+      "PhotoThumbsCacheUpdateBody": {
+        "type": "object",
+        "properties": {
+          "dir": {
+            "maxLength": 512,
+            "description": "缓存目录（绝对路径）；空字符串表示恢复默认",
+            "type": "string"
+          },
+          "concurrency": {
+            "minimum": 1,
+            "maximum": 16,
+            "type": "integer"
+          },
+          "maxBytes": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        }
+      },
+      "PhotoThumbsCacheClearResult": {
+        "type": "object",
+        "required": [
+          "ok",
+          "files",
+          "freedBytes"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "files": {
+            "description": "删掉的文件数",
+            "type": "integer"
+          },
+          "freedBytes": {
+            "description": "释放的字节数",
+            "type": "integer"
+          }
+        }
+      },
       "PhotoSmartRulePlace": {
         "type": "object",
         "required": [
@@ -33100,6 +33185,102 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PhotoScanPolicy"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/thumbs/cache": {
+      "get": {
+        "operationId": "photoThumbsCache",
+        "summary": "缩略图缓存设置与占用（目录 / 并发 / 配额 / 文件数 / 字节数）",
+        "tags": [
+          "photo"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoThumbsCache"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "photoThumbsCacheSet",
+        "summary": "更新缩略图缓存设置（目录 / 并发 / 配额，立即生效）",
+        "tags": [
+          "photo"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoThumbsCacheUpdateBody"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoThumbsCache"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/thumbs/cache/clear": {
+      "post": {
+        "operationId": "photoThumbsCacheClear",
+        "summary": "清空缩略图缓存（只删缓存文件，不动照片与索引）",
+        "tags": [
+          "photo"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoThumbsCacheClearResult"
                 }
               }
             }
