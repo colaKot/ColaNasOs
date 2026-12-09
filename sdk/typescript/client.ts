@@ -1417,6 +1417,21 @@ export class ColanasClient {
     return this.request('GET', '/api/v1/photo/stats', params, 'query');
   }
 
+  /** 缩略图缓存设置与占用（目录 / 并发 / 配额 / 文件数 / 字节数） */
+  async photoThumbsCache(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/photo/thumbs/cache', params, 'query');
+  }
+
+  /** 清空缩略图缓存（只删缓存文件，不动照片与索引） */
+  async photoThumbsCacheClear(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/photo/thumbs/cache/clear', params, 'body');
+  }
+
+  /** 更新缩略图缓存设置（目录 / 并发 / 配额，立即生效） */
+  async photoThumbsCacheSet(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/photo/thumbs/cache', params, 'body');
+  }
+
   /** 票夹：识别火车票 / 机票 / 门票，按行程归组 */
   async photoTickets(params: Record<string, any> = {}): Promise<any> {
     return this.request('GET', '/api/v1/photo/memories/tickets', params, 'query');

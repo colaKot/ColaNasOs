@@ -1238,6 +1238,28 @@ export type PhotoScanPolicyUpdateBody = {
   "skipHidden"?: boolean;
 };
 
+export type PhotoThumbsCache = {
+  "dir": string;
+  "customDir": string;
+  "defaultDir": string;
+  "concurrency": number;
+  "maxBytes": number;
+  "files": number;
+  "bytes": number;
+};
+
+export type PhotoThumbsCacheUpdateBody = {
+  "dir"?: string;
+  "concurrency"?: number;
+  "maxBytes"?: number;
+};
+
+export type PhotoThumbsCacheClearResult = {
+  "ok": boolean;
+  "files": number;
+  "freedBytes": number;
+};
+
 export type PhotoSmartRulePlace = {
   "latitude": number;
   "longitude": number;

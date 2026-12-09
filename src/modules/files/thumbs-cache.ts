@@ -86,7 +86,7 @@ export function assertUsableDir(dir: string): string {
     fs.writeFileSync(probe, 'ok');
     fs.rmSync(probe, { force: true });
   } catch (err) {
-    throw new Error(`目录不可写：${String((err as Error)?.message || err)}`);
+    throw new Error(`目录不可写：${String((err as Error)?.message || err)}`, { cause: err });
   }
   return abs;
 }
@@ -146,7 +146,7 @@ export function writeThumbsSettings(k: KernelApi, patch: ThumbsPatch): ThumbsSet
       try {
         cfg.dir = assertUsableDir(raw);
       } catch (err) {
-        throw new Error(String((err as Error)?.message || err));
+        throw new Error(String((err as Error)?.message || err), { cause: err });
       }
     }
   }

@@ -1,7 +1,7 @@
 # API 参考
 
 > 由 `tool/gen-api-doc.js` 从 `contracts/openapi.json` 生成，**请勿手改**；改契约后执行 `npm run api:doc`。
-> 当前：**463 个路径 / 496 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
+> 当前：**465 个路径 / 499 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
 
 ## 域索引
 
@@ -15,7 +15,7 @@
 - **音乐**（`music`）· 36 个操作 · [跳转](#music)
 - **offline**（`offline`）· 11 个操作 · [跳转](#offline)
 - **其他**（`other`）· 2 个操作 · [跳转](#other)
-- **相册**（`photo`）· 142 个操作 · [跳转](#photo)
+- **相册**（`photo`）· 145 个操作 · [跳转](#photo)
 - **player**（`player`）· 2 个操作 · [跳转](#player)
 - **pt**（`pt`）· 29 个操作 · [跳转](#pt)
 - **RSS 订阅**（`rss`）· 15 个操作 · [跳转](#rss)
@@ -2069,6 +2069,25 @@ GPS 视觉候选生成进度 · `photoGeoVisionStatus`
 总量与时间跨度 · `photoStats`
 
 - 响应：200 `PhotoStatsResponse`
+
+#### `GET /api/v1/photo/thumbs/cache`
+
+缩略图缓存设置与占用（目录 / 并发 / 配额 / 文件数 / 字节数） · `photoThumbsCache`
+
+- 响应：200 `PhotoThumbsCache`
+
+#### `POST /api/v1/photo/thumbs/cache`
+
+更新缩略图缓存设置（目录 / 并发 / 配额，立即生效） · `photoThumbsCacheSet`
+
+- 请求体：（空对象）
+- 响应：200 `PhotoThumbsCache` · 错误 400
+
+#### `POST /api/v1/photo/thumbs/cache/clear`
+
+清空缩略图缓存（只删缓存文件，不动照片与索引） · `photoThumbsCacheClear`
+
+- 响应：200 `PhotoThumbsCacheClearResult`
 
 #### `GET /api/v1/photo/time-contrast`
 
