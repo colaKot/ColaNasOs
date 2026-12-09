@@ -1321,11 +1321,12 @@ class ApiClient {
   }
 
   /// 某个人脸簇下的照片（分页，按拍摄时间倒序）
-  Future<PhotoFaceList> photoFaces({required String id, int? limit, int? cursor}) async {
+  Future<PhotoFaceList> photoFaces({required String id, int? limit, int? cursor, String? togetherWith}) async {
     final query = <String, String>{
       'id': id,
       if (limit != null) 'limit': '$limit',
       if (cursor != null) 'cursor': '$cursor',
+      if (togetherWith != null) 'togetherWith': togetherWith,
     };
     final res = await transport.send('GET', _uri('/api/v1/photo/faces', query), headers: await _headers());
     return PhotoFaceList.fromJson(_asMap(_decode(res)));
@@ -2203,7 +2204,7 @@ class ApiClient {
     return PhotoOnThisDayResponse.fromJson(_asMap(_decode(res)));
   }
 
-  /// 时光对照：同一天最早的年份 vs 最近的年份（优先锁定同一人物）
+  /// 时光对照：这一天出现最多的人脸（前五）各自最早 vs 最晚年份
   Future<PhotoTimeContrastResponse> photoTimeContrast({int? month, int? day, int? perYear}) async {
     final query = <String, String>{
       if (month != null) 'month': '$month',

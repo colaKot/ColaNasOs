@@ -157,7 +157,6 @@ const Map<String, AppNavSpec> kAppNavSpecs = <String, AppNavSpec>{
           NavItemSpec(id: 'photoAiCenter', labelKey: 'photo.nav.aiCenter', icon: 'auto_awesome_outlined'),
           NavItemSpec(id: 'taskProgress', labelKey: 'photo.ai.taskProgress', icon: 'donut_large_outlined'),
           NavItemSpec(id: 'assistant', labelKey: 'photo.nav.assistant', icon: 'help_outline'),
-          NavItemSpec(id: 'relations', labelKey: 'photo.relations.title', icon: 'hub_outlined'),
           NavItemSpec(id: 'scenes', labelKey: 'ui.photo.036', icon: 'landscape_outlined'),
           NavItemSpec(id: 'activities', labelKey: 'photo.nav.activities', icon: 'sports_handball_outlined'),
           NavItemSpec(id: 'search', labelKey: 'common.search', icon: 'search'),

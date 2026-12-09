@@ -10,6 +10,7 @@ import 'package:nas_ui/nas_ui.dart';
 
 import '../../core/session.dart';
 import 'photo_download.dart';
+import 'photo_locate.dart';
 import 'photo_similar_page.dart';
 import 'photo_video_page.dart';
 
@@ -614,6 +615,15 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
             icon: const Icon(Icons.info_outline),
             onPressed: () => _showInfo(item),
           ),
+          // 看大图时也能「回到它在时间轴里的位置」（定位后高亮那一张）
+          if (item.takenAt > 0)
+            IconButton(
+              tooltip: tr('photo.locate.action'),
+              icon: const Icon(Icons.my_location),
+              onPressed: () => unawaited(
+                locatePhotoInTimeline(context, id: item.id, takenAt: item.takenAt),
+              ),
+            ),
           // 查看器里也要能下载：长按菜单那条入口在浏览大图时够不着
           if (PhotoDownload.supported)
             IconButton(

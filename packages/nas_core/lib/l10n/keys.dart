@@ -2292,6 +2292,8 @@ class I18nKeys {
   static const photoLongPressDelete = 'photo.longPress.delete';
   static const photoLongPressFavorite = 'photo.longPress.favorite';
   static const photoLongPressLinkCopied = 'photo.longPress.linkCopied';
+  static const photoLocateAction = 'photo.locate.action';
+  static const photoLocateFailed = 'photo.locate.failed';
   static const photoLongPressOpen = 'photo.longPress.open';
   static const photoLongPressSave = 'photo.longPress.save';
   static const photoLongPressSaveFailed = 'photo.longPress.saveFailed';
@@ -2422,6 +2424,11 @@ class I18nKeys {
   static const photoRelationsNoEdges = 'photo.relations.noEdges';
   static const photoRelationsNoPhotos = 'photo.relations.noPhotos';
   static const photoRelationsPhotos = 'photo.relations.photos';
+  static const photoRelationsPairTitle = 'photo.relations.pairTitle';
+  static const photoRelationsPairOpen = 'photo.relations.pairOpen';
+  static const photoRelationsPairEmpty = 'photo.relations.pairEmpty';
+  static const photoRelationsShowAll = 'photo.relations.showAll';
+  static const photoRelationsShowLess = 'photo.relations.showLess';
   static const photoRelationsTitle = 'photo.relations.title';
   static const photoRelationsUnnamed = 'photo.relations.unnamed';
   static const photoRemoveFailed = 'photo.removeFailed';
@@ -2526,6 +2533,8 @@ class I18nKeys {
   static const photoTimeContrastOpen = 'photo.timeContrast.open';
   static const photoTimeContrastPickDate = 'photo.timeContrast.pickDate';
   static const photoTimeContrastSamePerson = 'photo.timeContrast.samePerson';
+  static const photoTimeContrastNoFacePair = 'photo.timeContrast.noFacePair';
+  static const photoTimeContrastPersonDay = 'photo.timeContrast.personDay';
   static const photoTimeContrastSpan = 'photo.timeContrast.span';
   static const photoTimeContrastTarget = 'photo.timeContrast.target';
   static const photoTimeContrastTitle = 'photo.timeContrast.title';
@@ -4433,4 +4442,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3949;
+const int i18nKeyCount = 3958;

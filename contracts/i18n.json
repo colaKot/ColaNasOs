@@ -2440,6 +2440,8 @@
     "photo.longPress.delete": {},
     "photo.longPress.favorite": {},
     "photo.longPress.linkCopied": {},
+    "photo.locate.action": {},
+    "photo.locate.failed": {},
     "photo.longPress.open": {},
     "photo.longPress.save": {},
     "photo.longPress.saveFailed": {
@@ -2639,6 +2641,16 @@
     "photo.relations.photos": {
       "count": {}
     },
+    "photo.relations.pairTitle": {
+      "a": {},
+      "b": {}
+    },
+    "photo.relations.pairOpen": {},
+    "photo.relations.pairEmpty": {},
+    "photo.relations.showAll": {
+      "count": {}
+    },
+    "photo.relations.showLess": {},
     "photo.relations.title": {},
     "photo.relations.unnamed": {},
     "photo.removeFailed": {
@@ -2781,6 +2793,10 @@
     "photo.timeContrast.open": {},
     "photo.timeContrast.pickDate": {},
     "photo.timeContrast.samePerson": {},
+    "photo.timeContrast.noFacePair": {},
+    "photo.timeContrast.personDay": {
+      "count": {}
+    },
     "photo.timeContrast.span": {
       "count": {}
     },

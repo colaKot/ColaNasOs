@@ -3905,6 +3905,7 @@ class PhotoTimeContrastResponse {
   final int gapYears;
   final dynamic left;
   final dynamic right;
+  final List<PhotoTimeContrastPair> pairs;
 
   const PhotoTimeContrastResponse({
     required this.month,
@@ -3917,6 +3918,7 @@ class PhotoTimeContrastResponse {
     required this.gapYears,
     required this.left,
     required this.right,
+    required this.pairs,
   });
 
   factory PhotoTimeContrastResponse.fromJson(Map<String, dynamic> json) => PhotoTimeContrastResponse(
@@ -3930,6 +3932,7 @@ class PhotoTimeContrastResponse {
         gapYears: json['gapYears'] as int,
         left: (json['left'] as dynamic),
         right: (json['right'] as dynamic),
+        pairs: (json['pairs'] as List<dynamic>).map((e) => PhotoTimeContrastPair.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -3943,6 +3946,7 @@ class PhotoTimeContrastResponse {
         'gapYears': gapYears,
         'left': left,
         'right': right,
+        'pairs': pairs.map((e) => e.toJson()).toList(),
       };
 }
 
@@ -4215,6 +4219,42 @@ class PhotoThumbsCacheClearResult {
         'ok': ok,
         'files': files,
         'freedBytes': freedBytes,
+      };
+}
+
+class PhotoTimeContrastPair {
+  final PhotoTimeContrastPerson person;
+  final int photos;
+  final List<int> years;
+  final int gapYears;
+  final PhotoTimeContrastSide left;
+  final PhotoTimeContrastSide right;
+
+  const PhotoTimeContrastPair({
+    required this.person,
+    required this.photos,
+    required this.years,
+    required this.gapYears,
+    required this.left,
+    required this.right,
+  });
+
+  factory PhotoTimeContrastPair.fromJson(Map<String, dynamic> json) => PhotoTimeContrastPair(
+        person: PhotoTimeContrastPerson.fromJson(json['person'] as Map<String, dynamic>),
+        photos: json['photos'] as int,
+        years: (json['years'] as List<dynamic>).cast<int>(),
+        gapYears: json['gapYears'] as int,
+        left: PhotoTimeContrastSide.fromJson(json['left'] as Map<String, dynamic>),
+        right: PhotoTimeContrastSide.fromJson(json['right'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'person': person.toJson(),
+        'photos': photos,
+        'years': years,
+        'gapYears': gapYears,
+        'left': left.toJson(),
+        'right': right.toJson(),
       };
 }
 

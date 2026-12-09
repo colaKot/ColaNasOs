@@ -16,6 +16,7 @@ import 'photo_ai_settings_page.dart';
 import 'photo_ai_center_page.dart';
 import 'photo_assistant_page.dart';
 import 'photo_journey_page.dart';
+import 'photo_locate.dart';
 import 'photo_time_contrast_page.dart';
 import 'photo_folders_page.dart';
 import 'photo_home_page.dart';
@@ -49,6 +50,24 @@ class _PhotoShellPageState extends State<PhotoShellPage> {
     currentLaunchMode == AppLaunchMode.photo ? 'timeline' : 'home',
   );
 
+  @override
+  void initState() {
+    super.initState();
+    PhotoLocator.target.addListener(_onLocateRequest);
+  }
+
+  @override
+  void dispose() {
+    PhotoLocator.target.removeListener(_onLocateRequest);
+    super.dispose();
+  }
+
+  /// 别处点了「定位图片」：先把相册切到时间轴，位置由 PhotoPage 自己锚定。
+  void _onLocateRequest() {
+    if (!mounted) return;
+    _selection.select('timeline');
+  }
+
   Widget _content(String key) {
     // 契约里没有、但页面已实现的入口：
     //   · onThisDay —— 往年今日，是否恢复成菜单项待定；
@@ -60,8 +79,10 @@ class _PhotoShellPageState extends State<PhotoShellPage> {
     //     （直接访问时仍能打开，只是界面上不再提供入口）。
     //   · preview —— 「预览设置」已并入「相册来源」，旧标识保留为跳转别名，
     //     避免历史入口 / 收藏的菜单项落到空白页。
+    //   · relations —— 「人物关系」已并入「人物」页（人脸墙正下方），
+    //     独立页只留作直达 / 旧入口兜底，菜单里不再出现。
     // 用 nav-orphan 登记，避免被当成死代码删掉（`app-nav.check` 的白名单）。
-    // nav-orphan: onThisDay, smartRules, duplicateInsight, models, preview
+    // nav-orphan: onThisDay, smartRules, duplicateInsight, models, preview, relations
     switch (key) {
       case 'home':
         return PhotoHomePage(embedded: true, onNavigate: _selection.select);

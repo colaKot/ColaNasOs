@@ -18,6 +18,7 @@ import 'photo_download.dart';
 import 'photo_media.dart';
 import 'photo_place_picker.dart';
 import 'photo_similar_page.dart';
+import 'photo_locate.dart';
 import 'photo_viewer_page.dart';
 import 'photo_year_view_page.dart';
 
@@ -154,6 +155,9 @@ class _PhotoPageState extends State<PhotoPage> {
   /// 缩略图尺寸（缩放 ±）
   double _thumbExtent = 160;
 
+  /// 「定位图片」目标：从别处右键跳过来时高亮这一张，几秒后自动收回
+  String? _focusId;
+  Timer? _focusTimer;
   /// 多选
   /// 多选：全站统一由 `NasSelectionController` 承载（口径见 nas_ui/selection.dart）
   final NasSelectionController _selection = NasSelectionController();
@@ -201,7 +205,17 @@ class _PhotoPageState extends State<PhotoPage> {
     _selection.addListener(_onSelectionChanged);
     _unsubScan = listenScanDone('photo', _onPhotoScanDone, match: _scanBelongsToMe);
     _scroll.addListener(_onScroll);
-    _bootstrap();
+    PhotoLocator.target.addListener(_onLocateRequest);
+    // 首帧就可能已经有请求（从别处点「定位图片」切过来的）：
+    // 这时别再拉最新一屏 —— 两次请求会抢同一个列表，锚定结果又被覆盖掉。
+    final locateFirst = PhotoLocator.pending &&
+        !widget.favoriteOnly &&
+        !widget.todayOnly;
+    if (locateFirst) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onLocateRequest());
+    } else {
+      _bootstrap();
+    }
   }
 
   @override
@@ -212,6 +226,8 @@ class _PhotoPageState extends State<PhotoPage> {
       ..removeListener(_onSelectionChanged)
       ..dispose();
     _unsubScan();
+    PhotoLocator.target.removeListener(_onLocateRequest);
+    _focusTimer?.cancel();
     _scroll.dispose();
     _searchCtrl.dispose();
     super.dispose();
@@ -474,6 +490,121 @@ class _PhotoPageState extends State<PhotoPage> {
         _loading = false;
       });
     }
+  }
+
+  /// 别处点了「定位图片」：外壳已经切到时间轴，这里负责把这张照片摆到眼前。
+  void _onLocateRequest() {
+    final t = PhotoLocator.target.value;
+    if (t == null) return;
+    // 收藏 / 今天这两个 tab 各自是一个 PhotoPage：目标可能不在这份列表里，
+    // 让给真正的时间轴 tab 处理，不消费这条请求。
+    if (widget.favoriteOnly || widget.todayOnly) return;
+    if (t.seq <= PhotoLocator.handledSeq) return;
+    PhotoLocator.handledSeq = t.seq;
+    unawaited(_locatePhoto(t));
+  }
+
+  /// 清掉所有会把目标过滤掉的条件，再锚定到这张照片的那一秒。
+  ///
+  /// 用「takenAt + 1 秒」当游标（id 用 `!`，比任何 id 都小）：
+  /// 倒序游标语义是「取比它更旧的照片」，这样目标本身一定在第一批里。
+  Future<void> _locatePhoto(PhotoLocateTarget t) async {
+    if (!mounted) return;
+    final existing = _visibleItems.indexWhere((e) => e.id == t.id);
+    if (existing >= 0) {
+      _focusAt(existing);
+      return;
+    }
+    _resetHybrid();
+    setState(() {
+      _query = '';
+      _searchCtrl.clear();
+      _yearFilter = null;
+      _fromSec = null;
+      _toSec = null;
+      _filter = null;
+      _filterSummary = const [];
+      _filterTotal = null;
+      _items = const [];
+      _nextCursor = null;
+      _prevCursor = null;
+      _anchorLocked = true;
+      _loading = true;
+      _error = null;
+      _focusId = t.id;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    final cursor = base64Url.encode(utf8.encode('${t.takenAt + 1}|!'));
+    try {
+      final res = await ApiSession.instance.client.photoTimeline(
+        limit: _pageSize,
+        cursor: cursor,
+        order: 'desc',
+      );
+      if (!mounted) return;
+      setState(() {
+        _items = res.items;
+        _nextCursor = res.nextCursor;
+        _prevCursor = res.items.isEmpty ? null : _cursorOf(res.items.first);
+        _loading = false;
+      });
+      var idx = _visibleItems.indexWhere((e) => e.id == t.id);
+      // 同一秒连拍几十张时目标可能落在后面几页：有界地补几页，别无限翻
+      var pages = 0;
+      while (idx < 0 && _nextCursor != null && pages < 3 && mounted) {
+        pages += 1;
+        await _loadTimeline(more: true);
+        if (!mounted) return;
+        idx = _visibleItems.indexWhere((e) => e.id == t.id);
+      }
+      if (idx < 0) {
+        // 找不到（被删 / 时间不可见）：保留锚点位置，只弹一条提示
+        if (mounted) {
+          NasSnack.show(context, tr('photo.locate.failed'));
+        }
+        return;
+      }
+      _focusAt(idx);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  /// 滚到第 [index] 张并高亮 4 秒（网格是等宽方格，按行列算偏移即可，
+  /// 不依赖目标是否已被 GridView 构建出来）。
+  void _focusAt(int index) {
+    if (!mounted || index < 0) return;
+    final items = _visibleItems;
+    if (index >= items.length) return;
+    setState(() => _focusId = items[index].id);
+    if (_scroll.hasClients) {
+      final width =
+          MediaQuery.sizeOf(context).width -
+          _railWidth(context) -
+          NasTokens.spaceSm * 2;
+      final cell = _thumbExtent + NasTokens.spaceXs;
+      final cols = (width / cell).floor().clamp(1, 50);
+      final row = index ~/ cols;
+      final target = (row * cell).clamp(
+        0.0,
+        _scroll.position.maxScrollExtent,
+      );
+      unawaited(
+        _scroll.animateTo(
+          target,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+    _focusTimer?.cancel();
+    _focusTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _focusId = null);
+    });
   }
 
   /// 右侧年份刻度的宽度。手机端不显示（入口改成「照片」tab 的浮动胶囊「年份」），
@@ -1479,6 +1610,12 @@ if (ok != true) return;
               title: Text(tr('photo.longPress.open')),
               onTap: () => Navigator.pop(ctx, 'open'),
             ),
+            // 定位到时间轴：移动端也留一条，和右键菜单同一个动作
+            ListTile(
+              leading: const Icon(Icons.my_location),
+              title: Text(tr('photo.locate.action')),
+              onTap: () => Navigator.pop(ctx, 'locate'),
+            ),
             ListTile(
               leading: const Icon(Icons.travel_explore),
               title: Text(tr('photo.similar.title')),
@@ -1531,6 +1668,8 @@ if (ok != true) return;
         icon: Icons.open_in_full,
         onSelected: () => _photoAction('open', item, index),
       ),
+      // 定位图片：不管这张照片出现在哪个列表里，都能回到时间轴上它的位置
+      photoLocateMenuEntry(context, item),
       NasMenuEntry(
         label: tr('photo.similar.title'),
         icon: Icons.travel_explore,
@@ -1595,6 +1734,15 @@ if (ok != true) return;
         await Clipboard.setData(ClipboardData(text: _media.file(item.path)));
         if (!mounted) return;
         NasSnack.show(context, tr('photo.longPress.linkCopied'));
+      case 'locate':
+        if (!mounted) return;
+        unawaited(
+          locatePhotoInTimeline(
+            context,
+            id: item.id,
+            takenAt: item.takenAt,
+          ),
+        );
       case 'select':
         _selection.enter(initialId: item.id);
       case 'delete':
@@ -1805,6 +1953,7 @@ if (ok != true) return;
                               favorite: _isFavorite(item),
                               onToggleFavorite: () => _toggleFavorite(item),
                               showFavorite: false,
+                              focused: item.id == _focusId,
                               onTap: () => _openViewer(i),
                               onLongPress: () => _longPressPhoto(i),
                             ),
@@ -2042,6 +2191,7 @@ class _PhotoTile extends StatelessWidget {
     required this.onTap,
     this.onLongPress,
     this.showFavorite = true,
+    this.focused = false,
   });
 
   final PhotoItem item;
@@ -2057,9 +2207,12 @@ class _PhotoTile extends StatelessWidget {
   /// 时间轴不显示收藏角标（收藏在左栏独立页 + 多选操作）
   final bool showFavorite;
 
+  /// 「定位图片」刚跳过来的那一张：画一圈高亮描边，几秒后自动收掉
+  final bool focused;
+
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    final tile = InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
       child: ClipRRect(
@@ -2164,6 +2317,22 @@ class _PhotoTile extends StatelessWidget {
         ),
       ),
     );
+    if (!focused) return tile;
+    // 定位过来的那一张：亮一圈描边 + 外发光，让视线立刻落上去
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(NasTokens.radiusSm + 2),
+        border: Border.all(color: scheme.primary, width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: scheme.primary.withValues(alpha: 0.35),
+            blurRadius: 12,
+          ),
+        ],
+      ),
+      child: tile,
+    );
   }
 }
 
@@ -2240,6 +2409,11 @@ class _AlbumDetailPageState extends State<_AlbumDetailPage> {
               onTap: () => Navigator.pop(ctx, 'fav'),
             ),
             ListTile(
+              leading: const Icon(Icons.my_location),
+              title: Text(tr('photo.locate.action')),
+              onTap: () => Navigator.pop(ctx, 'locate'),
+            ),
+            ListTile(
               leading: const Icon(Icons.remove_circle_outline),
               title: Text(tr('photo.album.removePhoto')),
               onTap: () => Navigator.pop(ctx, 'remove'),
@@ -2254,6 +2428,8 @@ class _AlbumDetailPageState extends State<_AlbumDetailPage> {
         await _setCover(item);
       case 'fav':
         await _toggleFav(item);
+      case 'locate':
+        locatePhotoInTimeline(context, id: item.id, takenAt: item.takenAt);
       case 'remove':
         await _remove(item);
     }
@@ -2369,42 +2545,70 @@ class _AlbumDetailPageState extends State<_AlbumDetailPage> {
                   itemCount: _items.length,
                   itemBuilder: (context, i) {
                     final item = _items[i];
-                    return GestureDetector(
-                      onLongPress: () => _photoMenu(item),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          _PhotoTile(
-                            item: item,
-                            url: widget.imageUrl(item.path),
-                            headers: widget.headers,
-                            favorite: _isFav(item),
-                            onToggleFavorite: () => _toggleFav(item),
-                            onTap: () => _openViewer(i),
+                    return NasContextMenuRegion(
+                      entries: [
+                        NasMenuEntry(
+                          label: tr('photo.longPress.open'),
+                          icon: Icons.open_in_full,
+                          onSelected: () => _openViewer(i),
+                        ),
+                        photoLocateMenuEntry(context, item),
+                        NasMenuEntry(
+                          label: tr(
+                            _isFav(item)
+                                ? 'photo.longPress.unfavorite'
+                                : 'photo.longPress.favorite',
                           ),
-                          if (_coverId == item.id)
-                            Positioned(
-                              left: 4,
-                              top: 4,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.primary,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  tr('photo.album.coverBadge'),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
+                          icon: _isFav(item)
+                              ? Icons.favorite
+                              : Icons.favorite_border,
+                          onSelected: () => _toggleFav(item),
+                        ),
+                        const NasMenuEntry.divider(),
+                        NasMenuEntry(
+                          label: tr('photo.album.removePhoto'),
+                          icon: Icons.remove_circle_outline,
+                          danger: true,
+                          onSelected: () => _remove(item),
+                        ),
+                      ],
+                      child: GestureDetector(
+                        onLongPress: () => _photoMenu(item),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            _PhotoTile(
+                              item: item,
+                              url: widget.imageUrl(item.path),
+                              headers: widget.headers,
+                              favorite: _isFav(item),
+                              onToggleFavorite: () => _toggleFav(item),
+                              onTap: () => _openViewer(i),
+                            ),
+                            if (_coverId == item.id)
+                              Positioned(
+                                left: 4,
+                                top: 4,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context).colorScheme.primary,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    tr('photo.album.coverBadge'),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     );
                   },

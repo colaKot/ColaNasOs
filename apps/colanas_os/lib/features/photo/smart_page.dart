@@ -6,6 +6,8 @@ import 'package:nas_ui/nas_ui.dart';
 import '../../core/session.dart';
 import '../../core/settings_store.dart';
 import '../../shell/shell_back.dart';
+import 'photo_face_relations_section.dart';
+import 'photo_locate.dart';
 import 'photo_viewer_page.dart';
 
 /// 智能相册：场景 / 活动 / 人脸 / 语义搜索。
@@ -30,7 +32,7 @@ class PhotoSmartPage extends StatefulWidget {
 }
 
 class _PhotoRef {
-  const _PhotoRef(this.id, this.path, {this.faceId});
+  const _PhotoRef(this.id, this.path, {this.faceId, this.takenAt = 0});
 
   final String id;
   final String path;
@@ -38,6 +40,9 @@ class _PhotoRef {
   /// 人脸簇详情里才有：这张照片在该簇中对应的 faceId，
   /// 「移出 / 移动到其他人脸」要按它调 /faces/move。
   final String? faceId;
+
+  /// 拍摄时间（秒）：右键「定位图片」要拿它去时间轴锚定
+  final int takenAt;
 }
 
 class _PhotoSmartPageState extends State<PhotoSmartPage> {
@@ -163,7 +168,7 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
       );
       if (!mounted) return;
       setState(() {
-        _photos = res.items.map((i) => _PhotoRef(i.id, i.path)).toList();
+        _photos = res.items.map((i) => _PhotoRef(i.id, i.path, takenAt: i.takenAt)).toList();
         _sceneGateOf = {for (final i in res.items) i.id: (i.gate ?? '')};
       });
     } catch (e) {
@@ -181,7 +186,9 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
       );
       if (!mounted) return;
       setState(
-        () => _photos = res.items.map((i) => _PhotoRef(i.id, i.path)).toList(),
+        () => _photos = res.items
+            .map((i) => _PhotoRef(i.id, i.path, takenAt: i.takenAt))
+            .toList(),
       );
     } catch (e) {
       if (!mounted) return;
@@ -204,7 +211,7 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
       if (!mounted) return;
       setState(
         () => _photos = faces
-            .map((i) => _PhotoRef(i.photoId, i.path, faceId: i.id))
+            .map((i) => _PhotoRef(i.photoId, i.path, faceId: i.id, takenAt: i.takenAt))
             .toList(),
       );
     } catch (e) {
@@ -233,7 +240,9 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
       );
       if (!mounted) return;
       setState(
-        () => _photos = res.items.map((i) => _PhotoRef(i.id, i.path)).toList(),
+        () => _photos = res.items
+            .map((i) => _PhotoRef(i.id, i.path, takenAt: i.takenAt))
+            .toList(),
       );
     } catch (e) {
       if (!mounted) return;
@@ -832,7 +841,7 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                   ? tr('ui.photo.hfe6c48')
                   : tr('photo.searchRecognized', {'labels': res.tags.map((t) => t.label).join(' + ')}))
             : tr('photo.searchRecognizedUnmatched', {'labels': res.tags.map((t) => t.label).join(' + '), 'unmatched': unmatched.join(tr('photo.searchUnmatchedSeparator'))});
-        _photos = res.items.map((i) => _PhotoRef(i.id, i.path)).toList();
+        _photos = res.items.map((i) => _PhotoRef(i.id, i.path, takenAt: i.takenAt)).toList();
       });
     } catch (e) {
       if (!mounted) return;
@@ -965,27 +974,6 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
   /// 早期形态是一个 ListTile 列表：通用人脸图标 + "未命名 · ab12cd" + 张数。
   /// 面对一屏这样的条目，用户根本没法认人 —— 必须点开照片墙去猜。
   /// 头像来自 `/photo/face/image`（服务端按 bbox 裁出来的正方形人脸图）。
-  Widget _faceGrid() {
-    if (_clusters.isEmpty) {
-      return Center(
-        child: Text(
-          tr('ui.photo.hfadc6b'),
-          style: TextStyle(color: context.nasTextSecondary),
-        ),
-      );
-    }
-    return GridView.builder(
-      padding: const EdgeInsets.all(NasTokens.spaceSm),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 132,
-        mainAxisSpacing: NasTokens.spaceSm,
-        crossAxisSpacing: NasTokens.spaceSm,
-        childAspectRatio: 0.82,
-      ),
-      itemCount: _clusters.length,
-      itemBuilder: (context, i) => _faceTile(_clusters[i]),
-    );
-  }
 
   Widget _faceTile(PhotoFaceClusterItem c) {
     final scheme = Theme.of(context).colorScheme;
@@ -1530,6 +1518,15 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
     PhotoFaceClusterItem cluster,
     _PhotoRef ref,
   ) => [
+    NasMenuEntry(
+      label: tr('photo.locate.action'),
+      icon: Icons.my_location,
+      onSelected: () => locatePhotoInTimeline(
+        context,
+        id: ref.id,
+        takenAt: ref.takenAt,
+      ),
+    ),
     NasMenuEntry(
       label: tr('photo.face.batchSelect'),
       icon: Icons.checklist,
@@ -2285,7 +2282,23 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                     ? NasSelectionCover(selected: picked, child: cover)
                     : cover,
               );
-              if (!canMenu) return tile;
+              if (!canMenu) {
+                // 场景 / 活动 / 规则 / 搜索结果：没有簇级动作，但「定位到时间轴」通用
+                return NasContextMenuRegion(
+                  entries: [
+                    NasMenuEntry(
+                      label: tr('photo.locate.action'),
+                      icon: Icons.my_location,
+                      onSelected: () => locatePhotoInTimeline(
+                        context,
+                        id: ref.id,
+                        takenAt: ref.takenAt,
+                      ),
+                    ),
+                  ],
+                  child: tile,
+                );
+              }
               // Web / PC 右键；移动端由上面的 onLongPress 出底部弹窗。
               return NasContextMenuRegion(
                 entries: _clusterPhotoMenuEntries(cluster, ref),
@@ -2429,7 +2442,44 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                   child: Column(
                     children: [
                       if (_clusters.isNotEmpty) _faceToolbar(),
-                      Expanded(child: _faceGrid()),
+                      // 人脸墙 + 人物关系放在同一个滚动里：关系模块就在人脸列表下方，
+                      // 不用再单独占一个二级菜单（2026-12-09 用户要求）。
+                      Expanded(
+                        child: _clusters.isEmpty
+                            ? Center(
+                                child: Text(
+                                  tr('ui.photo.hfadc6b'),
+                                  style: TextStyle(color: context.nasTextSecondary),
+                                ),
+                              )
+                            : CustomScrollView(
+                                slivers: [
+                                  SliverPadding(
+                                    padding: const EdgeInsets.all(NasTokens.spaceSm),
+                                    sliver: SliverGrid(
+                                      gridDelegate:
+                                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                                        maxCrossAxisExtent: 132,
+                                        mainAxisSpacing: NasTokens.spaceSm,
+                                        crossAxisSpacing: NasTokens.spaceSm,
+                                        childAspectRatio: 0.82,
+                                      ),
+                                      delegate: SliverChildBuilderDelegate(
+                                        (context, i) => _faceTile(_clusters[i]),
+                                        childCount: _clusters.length,
+                                      ),
+                                    ),
+                                  ),
+                                  SliverToBoxAdapter(
+                                    child: PhotoFaceRelationsSection(
+                                      clusters: {
+                                        for (final c in _clusters) c.id: c,
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
                     ],
                   ),
                 ),

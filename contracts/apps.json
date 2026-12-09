@@ -142,11 +142,6 @@
             "labelKey": "photo.nav.assistant",
             "icon": "help_outline"
           },
-          {
-            "id": "relations",
-                "labelKey": "photo.relations.title",
-                "icon": "hub_outlined"
-              },
               {
                 "id": "scenes",
                 "labelKey": "ui.photo.036",

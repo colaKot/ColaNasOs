@@ -12,6 +12,7 @@ import '../../core/gcj02.dart';
 import '../../core/map_tiles.dart';
 
 import '../../core/session.dart';
+import 'photo_locate.dart';
 import 'photo_viewer_page.dart';
 
 /// 足迹地图。
@@ -260,17 +261,27 @@ class _FootprintMapPageState extends State<FootprintMapPage> {
       // 地名缺失不影响看图
     }
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    // 2026-12-09 用户要求：图集面板铺开到「窗口宽 - 200」，左右各留 100。
+    // 以前是贴底 bottomSheet，宽度跟着整屏走，但网格是 120 的小格子 ——
+    // 宽屏上左右一大片空着、能看的照片却很少。现在改成居中面板，
+    // 同时把格子调大一点、首屏多给几张，同样的宽度能看到更多。
+    await showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _ClusterSheet(
-        keys: cluster.cells,
-        precision: cluster.precision,
-        total: cluster.photoCount,
-        place: place,
-        thumbUrl: _thumbUrl,
-        headers: ApiSession.instance.authHeaders,
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 100, vertical: 48),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: math.max(320, MediaQuery.sizeOf(ctx).width - 200),
+          ),
+          child: _ClusterSheet(
+            keys: cluster.cells,
+            precision: cluster.precision,
+            total: cluster.photoCount,
+            place: place,
+            thumbUrl: _thumbUrl,
+            headers: ApiSession.instance.authHeaders,
+          ),
+        ),
       ),
     );
   }
@@ -755,7 +766,7 @@ class _ClusterSheetState extends State<_ClusterSheet> {
       final res = await ApiSession.instance.client.photoMapCells(
         keys: widget.keys.join(','),
         precision: widget.precision,
-        limit: 120,
+        limit: 200,
         cursor: more ? _cursor : null,
       );
       if (!mounted) return;
@@ -827,7 +838,7 @@ class _ClusterSheetState extends State<_ClusterSheet> {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.72,
+      height: MediaQuery.of(context).size.height * 0.78,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: NasTokens.spaceMd),
         child: Column(
@@ -865,6 +876,12 @@ class _ClusterSheetState extends State<_ClusterSheet> {
                       ),
                   ],
                 ),
+                // 改成居中面板后没有下拉手势可关了，得给一个明确的关闭入口
+                IconButton(
+                  tooltip: tr('common.close'),
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
               ],
             ),
             const SizedBox(height: NasTokens.spaceSm),
@@ -876,14 +893,14 @@ class _ClusterSheetState extends State<_ClusterSheet> {
                   : GridView.builder(
                       gridDelegate:
                           const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 120,
+                            maxCrossAxisExtent: 150,
                             crossAxisSpacing: NasTokens.spaceXs,
                             mainAxisSpacing: NasTokens.spaceXs,
                           ),
                       itemCount: _items.length,
                       itemBuilder: (context, i) {
                         final item = _items[i];
-                        return InkWell(
+                        final tile = InkWell(
                           borderRadius: BorderRadius.circular(NasTokens.radiusSm),
                           onTap: () => _openViewer(i),
                           child: Stack(
@@ -925,6 +942,21 @@ class _ClusterSheetState extends State<_ClusterSheet> {
                               ),
                             ],
                           ),
+                        );
+                        // 图集里的照片也要能「定位到时间轴」
+                        return NasContextMenuRegion(
+                          entries: [
+                            NasMenuEntry(
+                              label: tr('photo.locate.action'),
+                              icon: Icons.my_location,
+                              onSelected: () => locatePhotoInTimeline(
+                                context,
+                                id: item.id,
+                                takenAt: item.takenAt,
+                              ),
+                            ),
+                          ],
+                          child: tile,
                         );
                       },
                     ),

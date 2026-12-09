@@ -8,10 +8,13 @@ import 'photo_viewer_page.dart';
 
 /// 时光对照：同一个「月-日」在不同年份的照片并排看。
 ///
-/// 年份列表复用 `/photo/on-this-day`；「为什么是这两张」由
-/// `/photo/time-contrast` 负责：优先锁定同一个人脸簇（同一个人），找不到时
-/// 明确降级到同一相册 / 画面相似度 / 纯时间跨度，并把原因显示在卡片上。
-/// 每一侧还会展示照片里识别到的人脸头像（最多前三张，按面积 × 清晰度）。
+/// 年份列表复用 `/photo/on-this-day`；「同一个人」的对照来自
+/// `/photo/time-contrast`：它按这一天出现的人脸数量取**前五个人**，
+/// 每人给最早 / 最晚一年里最清晰的一张。
+///
+/// 只认人脸：没有同一个人跨年份的照片时不做任何降级配对
+/// （2026-12-09 用户要求：宁可只列年份，也别把两张毫无关系、连脸都没有的照片
+/// 并排放成「对照」）。
 class PhotoTimeContrastPage extends StatefulWidget {
   const PhotoTimeContrastPage({super.key});
 
@@ -33,14 +36,6 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
 
   PhotoTimeContrastSide? _side(dynamic v) => v is Map
       ? PhotoTimeContrastSide.fromJson(Map<String, dynamic>.from(v))
-      : null;
-
-  PhotoTimeContrastPerson? _person(dynamic v) => v is Map
-      ? PhotoTimeContrastPerson.fromJson(Map<String, dynamic>.from(v))
-      : null;
-
-  PhotoTimeContrastAlbum? _album(dynamic v) => v is Map
-      ? PhotoTimeContrastAlbum.fromJson(Map<String, dynamic>.from(v))
       : null;
 
   /// 人物展示名：优先人工命名，其次把人脸簇 id 缩短后作为「人物 xxxx」。
@@ -67,21 +62,22 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
     return '$names · ${tr('photo.timeContrast.moreFaces', {'count': '$extra'})}';
   }
 
-  String _fallbackReason(
-    PhotoTimeContrastResponse c,
-    PhotoTimeContrastAlbum? album,
-  ) {
-    switch (c.reason) {
-      case 'same_album':
-        if (album != null) {
-          return tr('photo.timeContrast.fallbackAlbum', {'album': album.name});
-        }
-        return tr('photo.timeContrast.fallbackTime');
-      case 'similar':
-        return tr('photo.timeContrast.fallbackSimilar');
-      default:
-        return tr('photo.timeContrast.fallbackTime');
+  /// 这一天里「人物对照」的卡片列表。
+  ///
+  /// 服务端只回人脸前五的人（每人最早 vs 最晚一年）；一条都没有时给一句说明，
+  /// 下面的年份列表照常显示 —— 宁可不显示对照，也不摆两张无关的照片。
+  List<Widget> _pairCards() {
+    final c = _contrast;
+    final pairs = c?.pairs ?? const <PhotoTimeContrastPair>[];
+    if (c == null || pairs.isEmpty) {
+      return [_pairHint(tr('photo.timeContrast.noFacePair'))];
     }
+    return [
+      for (final p in pairs) ...[
+        _personCard(p),
+        const SizedBox(height: NasTokens.spaceMd),
+      ],
+    ];
   }
 
   @override
@@ -160,7 +156,7 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
             icon: Icons.history,
           )
         else ...[
-          _contrastCard(),
+          ..._pairCards(),
           const SizedBox(height: NasTokens.spaceLg),
           Text(
             tr('photo.timeContrast.span', {'count': '${_years.length}'}),
@@ -235,90 +231,108 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
     );
   }
 
-  Widget _contrastCard() {
-    final c = _contrast;
-    final left = c == null ? null : _side(c.left);
-    final right = c == null ? null : _side(c.right);
-    if (c == null || left == null || right == null) {
-      return _pairHint(tr('photo.timeContrast.noPair'));
+  /// 一个人一张卡：头像 + 名字 + 「这一天几张 · 相隔几年」+ 最早 / 最晚两年并排。
+  Widget _personCard(PhotoTimeContrastPair p) {
+    final left = _side(p.left);
+    final right = _side(p.right);
+    if (left == null || right == null) return const SizedBox.shrink();
+    final label = _personLabel(p.person);
+    // 头像优先取「就是这个人」的那张脸，实在没有再用照片里最清晰的一张三
+    PhotoTimeContrastFace? avatar;
+    for (final f in [...left.faces, ...right.faces]) {
+      if (f.clusterId != null && f.clusterId == p.person.id) {
+        avatar = f;
+        break;
+      }
     }
-
-    final person = _person(c.person);
-    final album = _album(c.album);
-    final isPerson = c.mode == 'person';
-    final target = isPerson
-        ? _personLabel(person)
-        : tr('photo.timeContrast.unknownTarget');
-    final reason = isPerson
-        ? tr('photo.timeContrast.samePerson')
-        : _fallbackReason(c, album);
+    avatar ??= left.faces.isNotEmpty
+        ? left.faces.first
+        : (right.faces.isNotEmpty ? right.faces.first : null);
 
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        // 对照卡：面板材质 + 风格描边
         color: context.nasStyle.panelColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: context.nasStyle.panelBorderColor,
-        ),
+        border: Border.all(color: context.nasStyle.panelBorderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(
-                isPerson ? Icons.person_search_outlined : Icons.info_outline,
-                size: 18,
-                color: isPerson ? Theme.of(context).colorScheme.primary : context.nasTextSecondary,
-              ),
-              const SizedBox(width: 6),
+              _avatar(avatar, 34),
+              const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  '${tr('photo.timeContrast.target')}：$target',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${tr('photo.timeContrast.samePerson')} · '
+                      '${tr('photo.timeContrast.personDay', {'count': '${p.photos}'})}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.nasTextSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
               Text(
-                tr('photo.timeContrast.gap', {'count': '${c.gapYears}'}),
+                tr('photo.timeContrast.gap', {'count': '${p.gapYears}'}),
                 style: TextStyle(fontSize: 12, color: context.nasTextSecondary),
               ),
             ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            reason,
-            style: TextStyle(
-              fontSize: 12,
-              color: isPerson
-                  ? Theme.of(context).colorScheme.primary
-                  : context.nasTextSecondary,
-            ),
           ),
           const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
-                child: _contrastTile(
-                  left,
-                  tr('photo.timeContrast.earliest'),
-                ),
+                child: _contrastTile(left, tr('photo.timeContrast.earliest')),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _contrastTile(
-                  right,
-                  tr('photo.timeContrast.latest'),
-                ),
+                child: _contrastTile(right, tr('photo.timeContrast.latest')),
               ),
             ],
           ),
         ],
       ),
+    );
+  }
+
+  Widget _avatar(PhotoTimeContrastFace? face, double size) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.55), width: 1.6),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: face == null
+          ? Icon(Icons.person_outline, size: size * 0.6, color: context.nasTextSecondary)
+          : Image.network(
+              _faceUrl(face.id, size: (size * 2).round()),
+              headers: ApiSession.instance.authHeaders,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Icon(
+                Icons.person_outline,
+                size: size * 0.6,
+                color: context.nasTextSecondary,
+              ),
+            ),
     );
   }
 
