@@ -23,7 +23,8 @@ class NasSkeleton extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: const Color(NasTokens.colorSurfaceAlt),
+        // 用主题的容器色：tokens 的 colorSurfaceAlt 是暗色取值，浅色下会变成黑块
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(radius),
       ),
     );

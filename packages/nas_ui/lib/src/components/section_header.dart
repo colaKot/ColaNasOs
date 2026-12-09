@@ -17,6 +17,9 @@ class NasSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 颜色一律走主题语义色：tokens 里的 colorText* 是**暗色主题**取值，
+    // 直接拿来画浅色背景上的标题会变成「白字看不见」（E2E 2026-12-09 §3.12）。
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: NasTokens.spaceMd,
@@ -30,18 +33,18 @@ class NasSectionHeader extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: NasTokens.fontSubtitle,
                     fontWeight: FontWeight.w600,
-                    color: Color(NasTokens.colorTextPrimary),
+                    color: scheme.onSurface,
                   ),
                 ),
                 if (subtitle != null)
                   Text(
                     subtitle!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: NasTokens.fontCaption,
-                      color: Color(NasTokens.colorTextSecondary),
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
               ],

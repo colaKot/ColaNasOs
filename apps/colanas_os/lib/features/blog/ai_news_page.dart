@@ -720,6 +720,17 @@ class _AiNewsPageState extends State<AiNewsPage> {
                     NasEmptyState(
                       title: tr('blog.episodes.empty'),
                       icon: Icons.podcasts_outlined,
+                      // 空态文案说了「点『立即生成一期』」，按钮就得真在这儿。
+                      // 之前只有文档底部「生成设置」里那一颗，要滚动 800px 才看得到，
+                      // 等于文案指着不存在的东西（E2E 2026-12-09 §3.7）。
+                      action: OutlinedButton.icon(
+                        onPressed: (_generatingId != null ||
+                                _settings?.ttsAvailable == false)
+                            ? null
+                            : _generateNow,
+                        icon: const Icon(Icons.auto_awesome),
+                        label: Text(tr('blog.generate.now')),
+                      ),
                     )
                   else ...[
                     _episodeGrid(visible, cols),

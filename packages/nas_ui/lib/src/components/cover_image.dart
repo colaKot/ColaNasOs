@@ -62,7 +62,7 @@ class _NasCoverImageState extends State<NasCoverImage> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(widget.borderRadius),
       child: src == null || src.isEmpty
-          ? _placeholder()
+          ? _placeholder(context)
           : Image.network(
               src,
               // 换地址后不能让 Image 复用上一个 URL 的解码结果
@@ -78,15 +78,17 @@ class _NasCoverImageState extends State<NasCoverImage> {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (mounted) setState(() => _fellBack = true);
                   });
-                  return const ColoredBox(color: Color(NasTokens.colorSurfaceAlt));
+                  return ColoredBox(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  );
                 }
-                return _placeholder();
+                return _placeholder(context);
               },
               loadingBuilder: (context, child, progress) {
                 if (progress == null) return child;
-                return const ColoredBox(
-                  color: Color(NasTokens.colorSurfaceAlt),
-                  child: Center(
+                return ColoredBox(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  child: const Center(
                     child: SizedBox(
                       width: 18,
                       height: 18,
@@ -99,23 +101,25 @@ class _NasCoverImageState extends State<NasCoverImage> {
     );
   }
 
-  Widget _placeholder() {
+  Widget _placeholder(BuildContext context) {
+    // 占位底色/文字都取主题色：tokens 的 colorSurfaceAlt 是暗色取值，浅色下是黑块
+    final scheme = Theme.of(context).colorScheme;
     final text = widget.fallbackText?.trim();
     return ColoredBox(
-      color: const Color(NasTokens.colorSurfaceAlt),
+      color: scheme.surfaceContainerHighest,
       child: Center(
         child: text != null && text.isNotEmpty
             ? Text(
                 text.substring(0, 1),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: NasTokens.fontHeadline,
-                  color: Color(NasTokens.colorTextSecondary),
+                  color: scheme.onSurfaceVariant,
                 ),
               )
             : Icon(
                 widget.icon,
                 size: 36,
-                color: const Color(NasTokens.colorTextSecondary),
+                color: scheme.onSurfaceVariant,
               ),
       ),
     );

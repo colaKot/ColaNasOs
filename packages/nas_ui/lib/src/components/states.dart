@@ -19,21 +19,22 @@ class NasEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 取主题语义色，不要用 tokens 的 colorText*（那是暗色主题取值，浅色下几乎看不见）
+    final scheme = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(NasTokens.spaceLg),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon,
-                size: 48, color: const Color(NasTokens.colorTextSecondary)),
+            Icon(icon, size: 48, color: scheme.onSurfaceVariant),
             const SizedBox(height: NasTokens.spaceMd),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: NasTokens.fontTitle,
-                color: Color(NasTokens.colorTextPrimary),
+                color: scheme.onSurface,
               ),
             ),
             if (message != null) ...[
@@ -41,9 +42,9 @@ class NasEmptyState extends StatelessWidget {
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: NasTokens.fontCaption,
-                  color: Color(NasTokens.colorTextSecondary),
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -73,19 +74,19 @@ class NasErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(NasTokens.spaceLg),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline,
-                size: 40, color: Color(NasTokens.colorDanger)),
+            Icon(Icons.error_outline, size: 40, color: scheme.error),
             const SizedBox(height: NasTokens.spaceSm),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Color(NasTokens.colorDanger)),
+              style: TextStyle(color: scheme.error),
             ),
             const SizedBox(height: NasTokens.spaceMd),
             FilledButton(onPressed: onRetry, child: Text(retryText)),
@@ -113,9 +114,9 @@ class NasLoading extends StatelessWidget {
             const SizedBox(height: NasTokens.spaceMd),
             Text(
               message!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: NasTokens.fontCaption,
-                color: Color(NasTokens.colorTextSecondary),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ],
