@@ -67,6 +67,9 @@ curl -s -X POST "http://127.0.0.1:5174/hot-reload?token=colanas-dev-ctl"    # �
 `flutter build web --release --no-wasm-dry-run`（`build-web.bat` 已内置，出正式包就跑脚本，别手敲 `flutter build web`）。
 
 - 手敲容易漏 `--no-wasm-dry-run`，白花 25~30s；脚本还负责定位 flutter 可执行文件与失败时报错。
+- 脚本跑完会调 `tool/stamp-web.js`（`npm run web:stamp`）写构建号：`main.dart.js?v=<buildId>`、
+  `canvaskit/<hash>/` 这些 URL 是内核给 `immutable` 长缓存的前提，手敲 `flutter build web` 会漏掉，
+  结果就是每次打开都全量重下并重新编译约 12MB（`docs/进度与下一步.md` §161）。
 - Flutter 3.47 默认会在 dart2js 之后额外跑一遍 dart2wasm 演练编译，本仓库不发 wasm，实测白花 25~30s（37s → 9s）。
 - 实测基线与说明见 `docs/进度与下一步.md` §66。
 

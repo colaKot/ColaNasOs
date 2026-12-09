@@ -53,22 +53,28 @@
     `_flutter.loader`，劫持后真正的 loader 永远不会被创建，页面同样白屏。
   -->
   <!--
-    早期版本用默认 bootstrap 注册过 service worker，它会把过期产物缓存下来，
-    导致内核重启后浏览器仍拿到过期页面（同样是白屏）。现在明确不再注册 SW，
-    顺手把历史注册与缓存清掉。
+    缓存的正确做法不是「禁用 service worker」，而是让 URL 跟着构建走：
+    入口脚本与引擎带构建号 / 内容哈希（见 flutter_bootstrap.js），内核对这些 URL
+    回 immutable 长缓存，其余 no-cache + ETag。这里保留一次性的历史清理：
+    早期版本用默认 bootstrap 注册过 SW，它会把过期产物永久缓存下来，
+    新版本部署后仍拿到旧页面（白屏），老浏览器上的那份注册必须先摘掉。
   -->
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(function (regs) {
         regs.forEach(function (reg) {
-          reg.unregister();
+          // 只摘 Flutter 自己注册的那个；别的 SW（以后有的话）不动。
+          if (reg.active && /flutter_service_worker\.js(\?|$)/.test(reg.active.scriptURL)) {
+            reg.unregister();
+          }
         });
       });
     }
     if (window.caches) {
       caches.keys().then(function (keys) {
         keys.forEach(function (key) {
-          caches.delete(key);
+          // Flutter 默认 SW 的缓存名形如 `flutter-app-<hash>` / `flutter-temp-*`。
+          if (/^flutter-/.test(key)) caches.delete(key);
         });
       });
     }

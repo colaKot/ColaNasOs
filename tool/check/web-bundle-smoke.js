@@ -9,7 +9,10 @@
  *   2. `flutter_bootstrap.js` 把 `canvasKitBaseUrl` 指到本地 `canvaskit/`
  *      （默认会去 gstatic CDN，取不到引擎 → 白屏）；
  *   3. `fontFallbackBaseUrl` 指到本地 `fonts_fallback/s/`（汉字不出方块）；
- *   4. canvaskit / 字体镜像 / 入口脚本确实在产物里，且体积非零。
+ *   4. canvaskit / 字体镜像 / 入口脚本确实在产物里，且体积非零；
+ *   5. 产物带构建戳（`build-stamp.json` 与 `flutter_bootstrap.js` 里的构建号一致），
+ *      内核据此给 `main.dart.js?v=…` / `canvaskit/<hash>/…` 长缓存 ——
+ *      缺了它只是退回 no-cache（每次打开全量重下 ≈14MB），页面仍能开，但要报出来。
  */
 'use strict';
 
@@ -54,9 +57,13 @@ function main() {
     !/Object\.defineProperty\(\s*window\s*,\s*['"]_flutter['"]/.test(index),
     '不要在 index.html 里改写 window._flutter',
   );
+  // 只看我们自己的引导逻辑（`{{flutter_build_config}}` 之后），
+  // 前面内联的 flutter.js 运行时本身就含 gstatic / serviceWorkerSettings 字样。
+  const appPart = boot.slice(Math.max(0, boot.indexOf('_flutter.buildConfig')));
+
   check(
     'bootstrap_local_canvaskit',
-    /canvasKitBaseUrl\s*:\s*['"]canvaskit\/['"]/.test(boot),
+    /canvasKitBaseUrl/.test(appPart) && /'canvaskit\/'/.test(appPart),
     'canvasKitBaseUrl 必须指到本地 canvaskit/',
   );
   check(
@@ -64,7 +71,40 @@ function main() {
     /fontFallbackBaseUrl\s*:\s*['"]fonts_fallback\/s\/['"]/.test(boot),
     'fontFallbackBaseUrl 必须指到本地 fonts_fallback/s/',
   );
+  check(
+    'bootstrap_no_service_worker',
+    !/serviceWorkerSettings/.test(appPart),
+    '入口不再靠 service worker 缓存，旧产物由构建号 URL 淘汰',
+  );
   check('bootstrap_placeholders_filled', !boot.includes('{{'), '仍存在未替换的模板占位符');
+
+  // 构建戳：`main.dart.js?v=<buildId>` 与 `canvaskit/<hash>/` 是缓存命中/升级不读旧产物的前提。
+  const parseStamp = (raw) => {
+    if (raw === null) return null;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  };
+  const stamp = parseStamp(readText('build-stamp.json'));
+  const buildInBoot = /var COLANAS_WEB_BUILD = '([0-9a-f]+)'/.exec(boot);
+  check(
+    'build_stamp_present',
+    !!stamp &&
+      /^[0-9a-f]{8,32}$/.test(String(stamp.buildId)) &&
+      /^[0-9a-f]{8,16}$/.test(String(stamp.canvaskit)),
+    stamp
+      ? 'build-stamp.json 字段不合法'
+      : '缺 build-stamp.json：先跑 build-web.bat（内部会跑 web:stamp）',
+  );
+  check(
+    'bootstrap_build_id',
+    !!stamp && !!buildInBoot && buildInBoot[1] === stamp.buildId,
+    buildInBoot
+      ? `bootstrap=${buildInBoot[1]} stamp=${stamp && stamp.buildId}`
+      : '引导脚本里没有构建号',
+  );
 
   check('main_dart_js', fileSize('main.dart.js') > 100_000, `${fileSize('main.dart.js')} bytes`);
   check(

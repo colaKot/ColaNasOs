@@ -20,6 +20,15 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+
+REM 构建号：入口/引擎换成带版本号的 URL（main.dart.js?v=<buildId>、canvaskit/<hash>/），
+REM 内核据此给 immutable 长缓存 —— 打开命中缓存不重新下载/编译，升级后 URL 变了也不会读到旧产物。
+node "%~dp0tool\stamp-web.js"
+if errorlevel 1 (
+  echo [x] 生成构建号失败（内核会退回 no-cache，页面仍可用，但每次打开都会全量重下）
+  pause
+  exit /b 1
+)
 echo.
 echo [ok] 产物已更新：内核重启后即可在 http://127.0.0.1:7788 访问
 endlocal
