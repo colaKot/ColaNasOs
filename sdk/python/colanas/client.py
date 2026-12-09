@@ -1160,7 +1160,7 @@ class ColanasClient:
         return self._request("GET", "/api/v1/photo/memories/tickets", params, "query")
 
     def photo_time_contrast(self, **params):
-        """时光对照：这一天出现最多的人脸（前五）各自最早 vs 最晚年份"""
+        """那年今日：这一天人脸前五的人物各自逐年（最多 8 年）的对照照片"""
         return self._request("GET", "/api/v1/photo/time-contrast", params, "query")
 
     def photo_timeline(self, **params):

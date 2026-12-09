@@ -3831,12 +3831,14 @@ class PhotoTimeContrastSide {
   final PhotoItem item;
   final List<PhotoTimeContrastFace> faces;
   final int faceCount;
+  final String? avatarFaceId;
 
   const PhotoTimeContrastSide({
     required this.year,
     required this.item,
     required this.faces,
     required this.faceCount,
+    required this.avatarFaceId,
   });
 
   factory PhotoTimeContrastSide.fromJson(Map<String, dynamic> json) => PhotoTimeContrastSide(
@@ -3844,6 +3846,7 @@ class PhotoTimeContrastSide {
         item: PhotoItem.fromJson(json['item'] as Map<String, dynamic>),
         faces: (json['faces'] as List<dynamic>).map((e) => PhotoTimeContrastFace.fromJson(e as Map<String, dynamic>)).toList(),
         faceCount: json['faceCount'] as int,
+        avatarFaceId: json['avatarFaceId'] as String?,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -3851,26 +3854,31 @@ class PhotoTimeContrastSide {
         'item': item.toJson(),
         'faces': faces.map((e) => e.toJson()).toList(),
         'faceCount': faceCount,
+        'avatarFaceId': avatarFaceId,
       };
 }
 
 class PhotoTimeContrastPerson {
   final String id;
   final String? name;
+  final String? coverFaceId;
 
   const PhotoTimeContrastPerson({
     required this.id,
     required this.name,
+    required this.coverFaceId,
   });
 
   factory PhotoTimeContrastPerson.fromJson(Map<String, dynamic> json) => PhotoTimeContrastPerson(
         id: json['id'] as String,
         name: json['name'] as String?,
+        coverFaceId: json['coverFaceId'] as String?,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
         'name': name,
+        'coverFaceId': coverFaceId,
       };
 }
 
@@ -4227,16 +4235,20 @@ class PhotoTimeContrastPair {
   final int photos;
   final List<int> years;
   final int gapYears;
+  final List<PhotoTimeContrastSide>? sides;
   final PhotoTimeContrastSide left;
   final PhotoTimeContrastSide right;
+  final int? moreYears;
 
   const PhotoTimeContrastPair({
     required this.person,
     required this.photos,
     required this.years,
     required this.gapYears,
+    this.sides,
     required this.left,
     required this.right,
+    this.moreYears,
   });
 
   factory PhotoTimeContrastPair.fromJson(Map<String, dynamic> json) => PhotoTimeContrastPair(
@@ -4244,8 +4256,10 @@ class PhotoTimeContrastPair {
         photos: json['photos'] as int,
         years: (json['years'] as List<dynamic>).cast<int>(),
         gapYears: json['gapYears'] as int,
+        sides: json['sides'] == null ? null : (json['sides'] as List<dynamic>).map((e) => PhotoTimeContrastSide.fromJson(e as Map<String, dynamic>)).toList(),
         left: PhotoTimeContrastSide.fromJson(json['left'] as Map<String, dynamic>),
         right: PhotoTimeContrastSide.fromJson(json['right'] as Map<String, dynamic>),
+        moreYears: json['moreYears'] == null ? null : json['moreYears'] as int,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -4253,8 +4267,10 @@ class PhotoTimeContrastPair {
         'photos': photos,
         'years': years,
         'gapYears': gapYears,
+        if (sides != null) 'sides': sides!.map((e) => e.toJson()).toList(),
         'left': left.toJson(),
         'right': right.toJson(),
+        if (moreYears != null) 'moreYears': moreYears!,
       };
 }
 

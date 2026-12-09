@@ -2091,7 +2091,7 @@ GPS 视觉候选生成进度 · `photoGeoVisionStatus`
 
 #### `GET /api/v1/photo/time-contrast`
 
-时光对照：这一天出现最多的人脸（前五）各自最早 vs 最晚年份 · `photoTimeContrast`
+那年今日：这一天人脸前五的人物各自逐年（最多 8 年）的对照照片 · `photoTimeContrast`
 
 - 参数：`month` · 查询 · integer · 可选<br>`day` · 查询 · integer · 可选<br>`perYear` · 查询 · integer · 可选
 - 响应：200 `PhotoTimeContrastResponse`

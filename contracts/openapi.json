@@ -4363,7 +4363,8 @@
           "year",
           "item",
           "faces",
-          "faceCount"
+          "faceCount",
+          "avatarFaceId"
         ],
         "properties": {
           "year": {
@@ -4382,6 +4383,11 @@
           "faceCount": {
             "description": "这张照片识别到的人脸总数",
             "type": "integer"
+          },
+          "avatarFaceId": {
+            "description": "「这个人」在这张照片里的那张脸 id；拼 /photo/face/image 就是这个人的近照",
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -4389,7 +4395,8 @@
         "type": "object",
         "required": [
           "id",
-          "name"
+          "name",
+          "coverFaceId"
         ],
         "properties": {
           "id": {
@@ -4398,6 +4405,11 @@
           },
           "name": {
             "description": "用户命名；未命名时为空",
+            "type": "string",
+            "nullable": true
+          },
+          "coverFaceId": {
+            "description": "这个人跨年份最清晰的一张脸（卡片圆头像）；没有可用人脸时为空",
             "type": "string",
             "nullable": true
           }
@@ -4513,7 +4525,7 @@
             ]
           },
           "pairs": {
-            "description": "人脸数量前五的人物对照（每人最早 vs 最晚年份），无人物时为空数组",
+            "description": "人脸前五的人物的逐年对照（每人最多 8 年，命名的人优先）；无人物时为空数组",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PhotoTimeContrastPair"
@@ -4799,11 +4811,11 @@
             "$ref": "#/components/schemas/PhotoTimeContrastPerson"
           },
           "photos": {
-            "description": "这一天里这个人出现的照片数 —— 「人脸数量前五」的排名依据",
+            "description": "这一天里这个人出现的照片数 —— 「人脸数量前五」的排名依据之一",
             "type": "integer"
           },
           "years": {
-            "description": "这个人在这一天出现过的年份（升序）",
+            "description": "这个人在这一天出现过的全部年份（升序）；sides 超过 8 年时这里仍是完整列表",
             "type": "array",
             "items": {
               "type": "integer"
@@ -4812,11 +4824,22 @@
           "gapYears": {
             "type": "integer"
           },
+          "sides": {
+            "description": "逐年代表照片（升序，每年一张，最多 8 年）；界面按它横着排",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoTimeContrastSide"
+            }
+          },
           "left": {
             "$ref": "#/components/schemas/PhotoTimeContrastSide"
           },
           "right": {
             "$ref": "#/components/schemas/PhotoTimeContrastSide"
+          },
+          "moreYears": {
+            "description": "因超过 8 年上限而没放进 sides 的年份数（0 = 全给了）",
+            "type": "integer"
           }
         }
       },
@@ -33074,7 +33097,7 @@
     "/api/v1/photo/time-contrast": {
       "get": {
         "operationId": "photoTimeContrast",
-        "summary": "时光对照：这一天出现最多的人脸（前五）各自最早 vs 最晚年份",
+        "summary": "那年今日：这一天人脸前五的人物各自逐年（最多 8 年）的对照照片",
         "tags": [
           "photo"
         ],

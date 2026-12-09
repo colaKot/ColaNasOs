@@ -2775,11 +2775,6 @@
     "photo.timeContrast.earliest": {},
     "photo.timeContrast.empty": {},
     "photo.timeContrast.emptyHint": {},
-    "photo.timeContrast.fallbackAlbum": {
-      "album": {}
-    },
-    "photo.timeContrast.fallbackSimilar": {},
-    "photo.timeContrast.fallbackTime": {},
     "photo.timeContrast.gap": {
       "count": {}
     },
@@ -2801,6 +2796,12 @@
       "count": {}
     },
     "photo.timeContrast.target": {},
+    "photo.timeContrast.yearCount": {
+      "count": {}
+    },
+    "photo.timeContrast.moreYears": {
+      "count": {}
+    },
     "photo.timeContrast.title": {},
     "photo.timeContrast.unknownTarget": {},
     "photo.timeContrast.unnamed": {},

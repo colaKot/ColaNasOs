@@ -1164,11 +1164,13 @@ export type PhotoTimeContrastSide = {
   "item": PhotoItem;
   "faces": PhotoTimeContrastFace[];
   "faceCount": number;
+  "avatarFaceId": string;
 };
 
 export type PhotoTimeContrastPerson = {
   "id": string;
   "name": string;
+  "coverFaceId": string;
 };
 
 export type PhotoTimeContrastAlbum = {
@@ -1267,8 +1269,10 @@ export type PhotoTimeContrastPair = {
   "photos": number;
   "years": number[];
   "gapYears": number;
+  "sides"?: PhotoTimeContrastSide[];
   "left": PhotoTimeContrastSide;
   "right": PhotoTimeContrastSide;
+  "moreYears"?: number;
 };
 
 export type PhotoSmartRulePlace = {

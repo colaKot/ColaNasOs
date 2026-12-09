@@ -2521,9 +2521,6 @@ class I18nKeys {
   static const photoTimeContrastEarliest = 'photo.timeContrast.earliest';
   static const photoTimeContrastEmpty = 'photo.timeContrast.empty';
   static const photoTimeContrastEmptyHint = 'photo.timeContrast.emptyHint';
-  static const photoTimeContrastFallbackAlbum = 'photo.timeContrast.fallbackAlbum';
-  static const photoTimeContrastFallbackSimilar = 'photo.timeContrast.fallbackSimilar';
-  static const photoTimeContrastFallbackTime = 'photo.timeContrast.fallbackTime';
   static const photoTimeContrastGap = 'photo.timeContrast.gap';
   static const photoTimeContrastHint = 'photo.timeContrast.hint';
   static const photoTimeContrastLatest = 'photo.timeContrast.latest';
@@ -2537,6 +2534,8 @@ class I18nKeys {
   static const photoTimeContrastPersonDay = 'photo.timeContrast.personDay';
   static const photoTimeContrastSpan = 'photo.timeContrast.span';
   static const photoTimeContrastTarget = 'photo.timeContrast.target';
+  static const photoTimeContrastYearCount = 'photo.timeContrast.yearCount';
+  static const photoTimeContrastMoreYears = 'photo.timeContrast.moreYears';
   static const photoTimeContrastTitle = 'photo.timeContrast.title';
   static const photoTimeContrastUnknownTarget = 'photo.timeContrast.unknownTarget';
   static const photoTimeContrastUnnamed = 'photo.timeContrast.unnamed';
@@ -4442,4 +4441,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3958;
+const int i18nKeyCount = 3957;

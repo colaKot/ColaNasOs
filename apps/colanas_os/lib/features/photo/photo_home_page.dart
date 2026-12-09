@@ -190,7 +190,7 @@ Map<String, String> get _imageHeaders {
             _sectionHeader(
               tr('photo.home.onThisDay'),
               tr('photo.home.onThisDaySub'),
-              onMore: () => widget.onNavigate('onThisDay'),
+              onMore: () => widget.onNavigate('timeContrast'),
             ),
             const SizedBox(height: 10),
             _onThisDay(s.onThisDay),
@@ -394,7 +394,7 @@ Map<String, String> get _imageHeaders {
             'count': '${d.photoCount}',
           }),
           subtitle: d.date,
-          onTap: () => widget.onNavigate('onThisDay'),
+          onTap: () => widget.onNavigate('timeContrast'),
         ),
     ]);
   }

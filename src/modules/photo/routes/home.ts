@@ -282,12 +282,15 @@ export async function registerPhotoHome(
   );
 
   /**
-   * 时光对照：同一天里「人脸数量前五」的人物，各自最早 / 最晚一年的照片并排看。
+   * 那年今日（原「时光对照」）：同一天里「人脸数量前五」的人物，各自**逐年**一张照片。
    *
    * 2026-12-09 用户反馈：以前没有同人可配时会降级到「同相册 / phash 相似 / 纯时间跨度」，
-   * 结果第一行经常是两张毫无关系、连脸都没有的照片。现在只认人脸 ——
-   * 这个人必须在≥2个年份都出现才有对照，凑不出就返回空 pairs，
-   * 界面只列年份（宁可不显示，也不要假对照）。
+   * 结果第一行经常是两张毫无关系、连脸都没有的照片。只认人脸之后又要求
+   * 「有几个人物就对比几个人物、每个人把其他年份这一天的照片都摆出来」，
+   * 所以现在每人给 `sides`（升序、每年一张、最多 8 年），并带 `coverFaceId` 当卡片头像；
+   * 凑不出跨年对照就返回空 pairs（宁可不显示，也不要假对照）。
+   *
+   * 排序：有名字的人优先，其次这一天的照片数，再其次清晰度权重。
    */
   app.get(
     '/api/v1/photo/time-contrast',
@@ -295,7 +298,7 @@ export async function registerPhotoHome(
       schema: {
         operationId: 'photoTimeContrast',
         tags: TAG,
-        summary: '时光对照：这一天出现最多的人脸（前五）各自最早 vs 最晚年份',
+        summary: '那年今日：这一天人脸前五的人物各自逐年（最多 8 年）的对照照片',
         querystring: h.ref('PhotoOnThisDayQuery'),
         response: { 200: h.ref('PhotoTimeContrastResponse') },
       },
@@ -394,7 +397,7 @@ export async function registerPhotoHome(
             area: Number(f.area.toFixed(4)),
           }));
 
-      const sideOf = (photoId: string) => {
+      const sideOf = (photoId: string, avatarFaceId: string | null) => {
         const info = photoById.get(photoId)!;
         const faces = facesByPhoto.get(photoId) ?? [];
         return {
@@ -402,17 +405,19 @@ export async function registerPhotoHome(
           item: toItem(info.row),
           faces: topFaces(photoId),
           faceCount: faces.length,
+          avatarFaceId,
         };
       };
 
       // 按 cluster 聚合：这一天出现多少张照片（排名依据）、哪些年份、
-      // 每个年份里这张脸最清晰的是哪张。
+      // 每个年份里这张脸最清晰的是哪张（连「是哪一张脸」一起记下来，
+      // 界面才能拿它当逐年小头像）。
       const clusters = new Map<
         string,
         {
           name: string | null;
           photos: Set<string>;
-          years: Map<number, { photoId: string; weight: number }[]>;
+          years: Map<number, { photoId: string; faceId: string; weight: number }[]>;
           weight: number;
         }
       >();
@@ -430,42 +435,71 @@ export async function registerPhotoHome(
           c.photos.add(photoId);
           c.weight += f.weight;
           const list = c.years.get(info.year) ?? [];
-          list.push({ photoId, weight: f.weight });
+          list.push({ photoId, faceId: f.id, weight: f.weight });
           c.years.set(info.year, list);
         }
       }
 
-      // 排序：照片数（= 人脸数量）优先，其次总权重。同一年只出现一次的人没法对照，
-      // 直接跳过继续往后取，直到凑满 5 个 —— 所以结果里每个都是「真的同一个人」。
+      // 排序口径（2026-12-09 用户定）：**有名字的人优先**，其次这一天的照片数，
+      // 再其次清晰度总权重。
       const ranked = [...clusters.entries()]
         .map(([id, c]) => ({ id, ...c }))
-        .sort((a, b) => b.photos.size - a.photos.size || b.weight - a.weight);
+        .sort(
+          (a, b) =>
+            Number(Boolean(b.name)) - Number(Boolean(a.name)) ||
+            b.photos.size - a.photos.size ||
+            b.weight - a.weight,
+        );
+
+      // 每人最多逐年摆 8 张，超出部分只报个数，不无限横滑
+      const MAX_SIDES = 8;
 
       const pairs: Array<{
-        person: { id: string; name: string | null };
+        person: { id: string; name: string | null; coverFaceId: string | null };
         photos: number;
         years: number[];
         gapYears: number;
+        sides: ReturnType<typeof sideOf>[];
         left: ReturnType<typeof sideOf>;
         right: ReturnType<typeof sideOf>;
+        moreYears: number;
       }> = [];
       for (const c of ranked) {
         const years = [...c.years.keys()].sort((a, b) => a - b);
+        // 同一年只出现一次的人没法对照，跳过继续往后取
         if (years.length < 2) continue;
-        const firstYear = years[0];
-        const lastYear = years[years.length - 1];
-        const pick = (year: number) =>
-          [...(c.years.get(year) ?? [])].sort((a, b) => b.weight - a.weight)[0];
-        const left = pick(firstYear);
-        const right = pick(lastYear);
-        if (!left || !right) continue;
+        const shown = years.slice(0, MAX_SIDES);
+        const sides = [];
+        for (const year of shown) {
+          const pick = [...(c.years.get(year) ?? [])].sort(
+            (a, b) => b.weight - a.weight,
+          )[0];
+          if (!pick) continue;
+          sides.push(sideOf(pick.photoId, pick.faceId));
+        }
+        if (sides.length < 2) continue;
+        // 卡片头像：这些年份里框最大、最清晰的那一张脸
+        let coverFaceId: string | null = null;
+        let bestWeight = -1;
+        for (const year of shown) {
+          for (const e of c.years.get(year) ?? []) {
+            if (e.weight > bestWeight) {
+              bestWeight = e.weight;
+              coverFaceId = e.faceId;
+            }
+          }
+        }
+        const left = sides[0];
+        const right = sides[sides.length - 1];
         pairs.push({
-          person: { id: c.id, name: c.name },
+          person: { id: c.id, name: c.name, coverFaceId },
           photos: c.photos.size,
           years,
-          gapYears: lastYear - firstYear,
-          left: sideOf(left.photoId),
-          right: sideOf(right.photoId),
+          gapYears: years[years.length - 1] - years[0],
+          sides,
+          left,
+          right,
+          moreYears: years.length - sides.length,
         });
         if (pairs.length >= 5) break;
       }

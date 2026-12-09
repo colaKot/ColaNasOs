@@ -11,7 +11,6 @@ import 'cleanup_page.dart';
 import 'footprint_map_page.dart';
 import 'memory_page.dart';
 import 'photo_page.dart';
-import 'photo_on_this_day_page.dart';
 import 'photo_ai_settings_page.dart';
 import 'photo_ai_center_page.dart';
 import 'photo_assistant_page.dart';
@@ -70,7 +69,7 @@ class _PhotoShellPageState extends State<PhotoShellPage> {
 
   Widget _content(String key) {
     // 契约里没有、但页面已实现的入口：
-    //   · onThisDay —— 往年今日，是否恢复成菜单项待定；
+    //   · onThisDay —— 「那年今日」的旧标识，现在与 timeContrast 指向同一页（保留给历史深链）；
     //   · smartRules —— 「自定义规则」栏目已按需求下线，规则能力与页面保留，
     //     只是不再提供入口（以后要恢复只需在 apps.json 里加回菜单项）；
     //   · duplicateInsight —— 「重复洞察」已并入「相似清理」，旧标识保留为兼容别名，
@@ -82,7 +81,7 @@ class _PhotoShellPageState extends State<PhotoShellPage> {
     //   · relations —— 「人物关系」已并入「人物」页（人脸墙正下方），
     //     独立页只留作直达 / 旧入口兜底，菜单里不再出现。
     // 用 nav-orphan 登记，避免被当成死代码删掉（`app-nav.check` 的白名单）。
-    // nav-orphan: onThisDay, smartRules, duplicateInsight, models, preview, relations
+    // nav-orphan: smartRules, duplicateInsight, models, preview, relations, onThisDay
     switch (key) {
       case 'home':
         return PhotoHomePage(embedded: true, onNavigate: _selection.select);
@@ -91,7 +90,9 @@ class _PhotoShellPageState extends State<PhotoShellPage> {
         // 桌面端 PhotoTimelineTab 会直接退回 PhotoPage，形态不变。
         return const PhotoTimelineTab();
       case 'onThisDay':
-        return const PhotoOnThisDayPage(embedded: true);
+      case 'timeContrast':
+        // 同一个页面：「那年今日」= 按人逐年对照 + 这一天所有年份
+        return const PhotoTimeContrastPage();
       case 'photoAiCenter':
         return PhotoAiCenterPage(onNavigate: _selection.select);
       case 'taskProgress':
@@ -113,8 +114,6 @@ class _PhotoShellPageState extends State<PhotoShellPage> {
         return const PhotoTicketsPage(embedded: true);
       case 'year':
         return const PhotoAnnualPage(embedded: true);
-      case 'timeContrast':
-        return const PhotoTimeContrastPage();
       case 'journey':
         return const PhotoJourneyPage();
       case 'growth':

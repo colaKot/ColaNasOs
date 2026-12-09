@@ -2204,7 +2204,7 @@ class ApiClient {
     return PhotoOnThisDayResponse.fromJson(_asMap(_decode(res)));
   }
 
-  /// 时光对照：这一天出现最多的人脸（前五）各自最早 vs 最晚年份
+  /// 那年今日：这一天人脸前五的人物各自逐年（最多 8 年）的对照照片
   Future<PhotoTimeContrastResponse> photoTimeContrast({int? month, int? day, int? perYear}) async {
     final query = <String, String>{
       if (month != null) 'month': '$month',

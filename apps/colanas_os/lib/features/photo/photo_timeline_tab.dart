@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 import '../../shell/mobile_frame.dart';
-import 'photo_on_this_day_page.dart';
+import 'photo_time_contrast_page.dart';
 import 'photo_page.dart';
 import 'photo_year_view_page.dart';
 
@@ -38,7 +38,7 @@ class _PhotoTimelineTabState extends State<PhotoTimelineTab> {
       case _TimelineMode.today:
         // 「今天」不是「只看今天」—— 用户要的是**往年的今天**（那年今日），
         // 只看今天通常只有几张甚至零张，信息量为零。
-        return const PhotoOnThisDayPage(embedded: true);
+        return const PhotoTimeContrastPage();
       case _TimelineMode.favorite:
         return const PhotoPage(favoriteOnly: true);
     }

@@ -1106,7 +1106,7 @@ export const OnThisDayResponse = Type.Object(
   { $id: 'PhotoOnThisDayResponse' },
 );
 
-/** 时光对照：一侧照片里识别到的人脸（最多返回前三张，按面积 × 清晰度排序） */
+/** 时光对照（那年今日）：一侧照片里识别到的人脸（最多返回前三张，按面积 × 清晰度排序） */
 export const TimeContrastFace = Type.Object(
   {
     id: Type.String({ description: '人脸 id，头像拼 /photo/face/image?id=' }),
@@ -1125,6 +1125,9 @@ export const TimeContrastSide = Type.Object(
     item: Type.Ref(Item),
     faces: Type.Array(Type.Ref(TimeContrastFace), { description: '最多 3 张，面积 × 清晰度倒序' }),
     faceCount: Type.Integer({ description: '这张照片识别到的人脸总数' }),
+    avatarFaceId: Type.Union([Type.String(), Type.Null()], {
+      description: '「这个人」在这张照片里的那张脸 id；拼 /photo/face/image 就是这个人的近照',
+    }),
   },
   { $id: 'PhotoTimeContrastSide' },
 );
@@ -1133,6 +1136,9 @@ export const TimeContrastPerson = Type.Object(
   {
     id: Type.String({ description: '人脸聚类 id' }),
     name: Type.Union([Type.String(), Type.Null()], { description: '用户命名；未命名时为空' }),
+    coverFaceId: Type.Union([Type.String(), Type.Null()], {
+      description: '这个人跨年份最清晰的一张脸（卡片圆头像）；没有可用人脸时为空',
+    }),
   },
   { $id: 'PhotoTimeContrastPerson' },
 );
@@ -1145,17 +1151,29 @@ export const TimeContrastAlbum = Type.Object(
   { $id: 'PhotoTimeContrastAlbum' },
 );
 
-/** 时光对照：一个人的跨年份对照（两个人脸来自同一个 cluster） */
+/** 时光对照（那年今日）：一个人的跨年份对照（每年一张，来自同一个 cluster） */
 export const TimeContrastPair = Type.Object(
   {
     person: Type.Ref(TimeContrastPerson),
     photos: Type.Integer({
-      description: '这一天里这个人出现的照片数 —— 「人脸数量前五」的排名依据',
+      description: '这一天里这个人出现的照片数 —— 「人脸数量前五」的排名依据之一',
     }),
-    years: Type.Array(Type.Integer(), { description: '这个人在这一天出现过的年份（升序）' }),
+    years: Type.Array(Type.Integer(), {
+      description: '这个人在这一天出现过的全部年份（升序）；sides 超过 8 年时这里仍是完整列表',
+    }),
     gapYears: Type.Integer(),
+    sides: Type.Optional(
+      Type.Array(Type.Ref(TimeContrastSide), {
+        description: '逐年代表照片（升序，每年一张，最多 8 年）；界面按它横着排',
+      }),
+    ),
     left: Type.Ref(TimeContrastSide),
     right: Type.Ref(TimeContrastSide),
+    moreYears: Type.Optional(
+      Type.Integer({
+        description: '因超过 8 年上限而没放进 sides 的年份数（0 = 全给了）',
+      }),
+    ),
   },
   { $id: 'PhotoTimeContrastPair' },
 );
@@ -1178,7 +1196,8 @@ export const TimeContrastResponse = Type.Object(
     left: Type.Union([Type.Ref(TimeContrastSide), Type.Null()]),
     right: Type.Union([Type.Ref(TimeContrastSide), Type.Null()]),
     pairs: Type.Array(Type.Ref(TimeContrastPair), {
-      description: '人脸数量前五的人物对照（每人最早 vs 最晚年份），无人物时为空数组',
+      description:
+        '人脸前五的人物的逐年对照（每人最多 8 年，命名的人优先）；无人物时为空数组',
     }),
   },
   { $id: 'PhotoTimeContrastResponse' },

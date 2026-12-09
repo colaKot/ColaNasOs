@@ -4,17 +4,19 @@ import 'package:nas_ui/nas_ui.dart';
 
 import '../../core/session.dart';
 import 'photo_adaptive_image.dart';
+import 'photo_locate.dart';
 import 'photo_viewer_page.dart';
 
-/// 时光对照：同一个「月-日」在不同年份的照片并排看。
+/// 那年今日（原「时光对照」）：同一个「月-日」，看人这些年的样子。
 ///
-/// 年份列表复用 `/photo/on-this-day`；「同一个人」的对照来自
-/// `/photo/time-contrast`：它按这一天出现的人脸数量取**前五个人**，
-/// 每人给最早 / 最晚一年里最清晰的一张。
+/// 两块内容：
+///   1. **人物逐年对照** —— `/photo/time-contrast` 按人脸人数取前五的人，
+///      每人一张卡，卡里把这个人在每一年这一天的代表照片横着排一排；
+///   2. **这一天的所有年份**（`/photo/on-this-day`）—— 按年列缩略图。
 ///
-/// 只认人脸：没有同一个人跨年份的照片时不做任何降级配对
-/// （2026-12-09 用户要求：宁可只列年份，也别把两张毫无关系、连脸都没有的照片
-/// 并排放成「对照」）。
+/// 只认人脸：没有同一个人跨年份的照片时不做任何降级配对，只留一句说明。
+/// 2026-12-09 用户定稿：改名「那年今日」，有几个人物就对比几个人物（前五、命名优先），
+/// 每人逐年摆整张照片；首页看板与时间轴「今天」tab 都进这一页。
 class PhotoTimeContrastPage extends StatefulWidget {
   const PhotoTimeContrastPage({super.key});
 
@@ -34,10 +36,6 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
       '${ApiSession.instance.baseUrl}/api/v1/photo/face/image'
       '?id=${Uri.encodeComponent(id)}&size=$size';
 
-  PhotoTimeContrastSide? _side(dynamic v) => v is Map
-      ? PhotoTimeContrastSide.fromJson(Map<String, dynamic>.from(v))
-      : null;
-
   /// 人物展示名：优先人工命名，其次把人脸簇 id 缩短后作为「人物 xxxx」。
   String _personLabel(PhotoTimeContrastPerson? p) {
     final name = p?.name?.trim();
@@ -47,25 +45,7 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
     return tr('photo.timeContrast.unnamedPerson', {'id': id});
   }
 
-  String _faceName(PhotoTimeContrastFace f) {
-    final name = f.name?.trim();
-    return name != null && name.isNotEmpty
-        ? name
-        : tr('photo.timeContrast.unnamed');
-  }
-
-  String _faceNames(PhotoTimeContrastSide side) {
-    if (side.faces.isEmpty) return tr('photo.timeContrast.noFace');
-    final names = side.faces.map(_faceName).join(' · ');
-    final extra = side.faceCount - side.faces.length;
-    if (extra <= 0) return names;
-    return '$names · ${tr('photo.timeContrast.moreFaces', {'count': '$extra'})}';
-  }
-
-  /// 这一天里「人物对照」的卡片列表。
-  ///
-  /// 服务端只回人脸前五的人（每人最早 vs 最晚一年）；一条都没有时给一句说明，
-  /// 下面的年份列表照常显示 —— 宁可不显示对照，也不摆两张无关的照片。
+  /// 这一天里「人物对照」的卡片列表：每人一张，逐年横着排。
   List<Widget> _pairCards() {
     final c = _contrast;
     final pairs = c?.pairs ?? const <PhotoTimeContrastPair>[];
@@ -96,11 +76,10 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
     });
     try {
       final client = ApiSession.instance.client;
-      // 年份列表与配对信息互不依赖，一起发；配对接口失败也不该让整页空掉
-      final pairFuture = client.photoTimeContrast(
-        month: _month,
-        day: _day,
-      ).then<PhotoTimeContrastResponse?>((v) => v, onError: (_) => null);
+      // 年份列表与人物对照互不依赖，一起发；对照接口失败也不该让整页空掉
+      final pairFuture = client
+          .photoTimeContrast(month: _month, day: _day)
+          .then<PhotoTimeContrastResponse?>((v) => v, onError: (_) => null);
       final res = await client.photoOnThisDay(
         month: _month,
         day: _day,
@@ -126,11 +105,8 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
     if (items.isEmpty) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PhotoViewerPage(
-          items: items,
-          initialIndex: index,
-          title: title,
-        ),
+        builder: (_) =>
+            PhotoViewerPage(items: items, initialIndex: index, title: title),
       ),
     );
   }
@@ -192,7 +168,10 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
           const SizedBox(height: 4),
           Text(
             tr('photo.timeContrast.hint'),
-            style: TextStyle(fontSize: NasTokens.fontCaption, color: context.nasTextSecondary),
+            style: TextStyle(
+              fontSize: NasTokens.fontCaption,
+              color: context.nasTextSecondary,
+            ),
           ),
           const SizedBox(height: 12),
           Wrap(
@@ -231,23 +210,21 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
     );
   }
 
-  /// 一个人一张卡：头像 + 名字 + 「这一天几张 · 相隔几年」+ 最早 / 最晚两年并排。
+  /// 一个人一张卡：头像 + 名字 + 「这一天几张 · 共几年」+ 逐年横排的整张照片。
   Widget _personCard(PhotoTimeContrastPair p) {
-    final left = _side(p.left);
-    final right = _side(p.right);
-    if (left == null || right == null) return const SizedBox.shrink();
+    // 老服务端没有 sides：退回「最早 vs 最晚」两张
+    final raw = p.sides;
+    final sides = <PhotoTimeContrastSide>[
+      ...(raw != null && raw.isNotEmpty ? raw : <PhotoTimeContrastSide>[
+        p.left,
+        p.right,
+      ]),
+    ].where((s) => s.year > 0).toList();
+    if (sides.isEmpty) return const SizedBox.shrink();
     final label = _personLabel(p.person);
-    // 头像优先取「就是这个人」的那张脸，实在没有再用照片里最清晰的一张三
-    PhotoTimeContrastFace? avatar;
-    for (final f in [...left.faces, ...right.faces]) {
-      if (f.clusterId != null && f.clusterId == p.person.id) {
-        avatar = f;
-        break;
-      }
-    }
-    avatar ??= left.faces.isNotEmpty
-        ? left.faces.first
-        : (right.faces.isNotEmpty ? right.faces.first : null);
+    final moreYears = p.moreYears ?? 0;
+    // 卡片头像由服务端挑好（跨年份框最大最清晰的那张）；老服务端没有就用左图里的脸兜底
+    final coverFaceId = p.person.coverFaceId ?? sides.first.avatarFaceId;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -261,8 +238,8 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
         children: [
           Row(
             children: [
-              _avatar(avatar, 34),
-              const SizedBox(width: 8),
+              _avatar(coverFaceId, 38),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -271,12 +248,16 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '${tr('photo.timeContrast.samePerson')} · '
-                      '${tr('photo.timeContrast.personDay', {'count': '${p.photos}'})}',
+                      '${tr('photo.timeContrast.personDay', {'count': '${p.photos}'})} · '
+                      '${tr('photo.timeContrast.yearCount', {'count': '${p.years.length}'})}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -295,36 +276,107 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
             ],
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _contrastTile(left, tr('photo.timeContrast.earliest')),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _contrastTile(right, tr('photo.timeContrast.latest')),
-              ),
-            ],
+          SizedBox(
+            height: 172,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: sides.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (_, i) => _yearTile(sides[i]),
+            ),
           ),
+          if (moreYears > 0) ...[
+            const SizedBox(height: 6),
+            Text(
+              tr('photo.timeContrast.moreYears', {'count': '$moreYears'}),
+              style: TextStyle(
+                fontSize: NasTokens.fontCaption,
+                color: context.nasTextSecondary,
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _avatar(PhotoTimeContrastFace? face, double size) {
+  /// 逐年一格：年份角标 + 这一年这一天的整张照片（按原始比例，不裁切）。
+  Widget _yearTile(PhotoTimeContrastSide side) {
+    return NasContextMenuRegion(
+      longPressSheet: true,
+      entries: [
+        NasMenuEntry(
+          label: tr('photo.timeContrast.open'),
+          icon: Icons.open_in_full,
+          onSelected: () => _openSide(side),
+        ),
+        photoLocateMenuEntryFor(
+          context,
+          id: side.item.id,
+          takenAt: side.item.takenAt,
+        ),
+      ],
+      child: GestureDetector(
+        onTap: () => _openSide(side),
+        child: Stack(
+          children: [
+            PhotoAdaptiveImage(
+              path: side.item.path,
+              width: side.item.width?.toDouble(),
+              height: side.item.height?.toDouble(),
+              minHeight: 172,
+              maxHeight: 172,
+              thumbSize: 640,
+              borderRadius: NasTokens.radiusSm,
+            ),
+            Positioned(
+              left: 6,
+              top: 6,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '${side.year}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _avatar(String? faceId, double size) {
     final scheme = Theme.of(context).colorScheme;
+    final empty = faceId == null || faceId.isEmpty;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: scheme.primary.withValues(alpha: 0.55), width: 1.6),
+        color: scheme.primary.withValues(alpha: 0.14),
+        border: Border.all(
+          color: scheme.primary.withValues(alpha: 0.55),
+          width: 1.6,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
-      child: face == null
-          ? Icon(Icons.person_outline, size: size * 0.6, color: context.nasTextSecondary)
+      child: empty
+          ? Icon(
+              Icons.person_outline,
+              size: size * 0.6,
+              color: context.nasTextSecondary,
+            )
           : Image.network(
-              _faceUrl(face.id, size: (size * 2).round()),
+              _faceUrl(faceId, size: (size * 2.5).round()),
               headers: ApiSession.instance.authHeaders,
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => Icon(
@@ -343,9 +395,7 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
         // 无对照提示卡：同上，面板材质
         color: context.nasStyle.panelColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: context.nasStyle.panelBorderColor,
-        ),
+        border: Border.all(color: context.nasStyle.panelBorderColor),
       ),
       child: Row(
         children: [
@@ -357,96 +407,6 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
               style: TextStyle(fontSize: 12, color: context.nasTextSecondary),
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _contrastTile(PhotoTimeContrastSide side, String label) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        GestureDetector(
-          onTap: () => _openSide(side),
-          // 不再写死 1:1 + cover：按照片原始宽高比自适应，整张完整显示。
-          child: Stack(
-            children: [
-              PhotoAdaptiveImage(
-                path: side.item.path,
-                width: side.item.width?.toDouble(),
-                height: side.item.height?.toDouble(),
-                minHeight: 180,
-                maxHeight: 420,
-                thumbSize: 640,
-                borderRadius: NasTokens.radiusSm,
-              ),
-              if (side.faces.isNotEmpty)
-                Positioned(
-                  left: 6,
-                  bottom: 6,
-                  child: _faceStrip(side),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '$label · ${side.year}',
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          _faceNames(side),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 11, color: context.nasTextSecondary),
-        ),
-      ],
-    );
-  }
-
-  /// 照片左下角的头像条：最多三个，再多人用 +N 表示。
-  Widget _faceStrip(PhotoTimeContrastSide side) {
-    final extra = side.faceCount - side.faces.length;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final f in side.faces) ...[
-            Tooltip(
-              message: _faceName(f),
-              child: Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white70, width: 1.2),
-                ),
-                child: ClipOval(
-                  child: Image.network(
-                    _faceUrl(f.id),
-                    headers: ApiSession.instance.authHeaders,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const ColoredBox(
-                      color: Color(0x33000000),
-                      child: Icon(Icons.person, size: 15, color: Colors.white70),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 4),
-          ],
-          if (extra > 0)
-            Text(
-              '+$extra',
-              style: const TextStyle(fontSize: 11, color: Colors.white),
-            ),
         ],
       ),
     );
@@ -496,7 +456,8 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
     final tall = <int>[];
     for (var i = 0; i < year.items.length; i++) {
       final it = year.items[i];
-      final isWide = (it.width ?? 0) > 0 && (it.height ?? 0) > 0 && it.width! > it.height!;
+      final isWide =
+          (it.width ?? 0) > 0 && (it.height ?? 0) > 0 && it.width! > it.height!;
       (isWide ? wide : tall).add(i);
     }
     final shown = [...wide, ...tall].take(6).toList();
