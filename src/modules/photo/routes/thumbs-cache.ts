@@ -79,7 +79,9 @@ export async function registerPhotoThumbsCache(
       },
     }),
     async (req, reply) => {
-      if (!isFullAccess(req.user)) return reply.code(403).send({ message: ADMIN_ONLY });
+      if (!isFullAccess(req.user)) {
+        return reply.code(403).send({ error: 'forbidden', message: ADMIN_ONLY });
+      }
       const body = (req.body || {}) as Record<string, unknown>;
       try {
         const next = writeThumbsSettings(k, body);
@@ -108,7 +110,9 @@ export async function registerPhotoThumbsCache(
       },
     }),
     async (req, reply) => {
-      if (!isFullAccess(req.user)) return reply.code(403).send({ message: ADMIN_ONLY });
+      if (!isFullAccess(req.user)) {
+        return reply.code(403).send({ error: 'forbidden', message: ADMIN_ONLY });
+      }
       const s = readThumbsSettings(k);
       const freed = clearThumbs(s.dir);
       // 命中计数一并清零，否则「缓存命中率」会显示成清空前的数字
