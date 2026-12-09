@@ -131,9 +131,18 @@ npm run verify       # 全量门禁
 
 微信扫码即可（收款码，金额随意）。也欢迎通过 Issue / PR 反馈问题、补充文档。
 
+## Code signing policy / 代码签名策略
+
+**Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).**
+免费代码签名由 SignPath.io 提供，证书由 SignPath Foundation 签发。
+
+Windows 安装包（服务端 / PC 客户端）在 GitHub Actions 上从本仓库源码构建后提交签名，签名主体为
+`SignPath Foundation`；团队角色、隐私说明与验证方法见 [`CODE_SIGNING.md`](CODE_SIGNING.md)。Android APK 不在此策略内。
+
 ## 许可
 
-GPL-3.0。第三方组件见 `docs/06-产品与运维.md` 的「第三方上游与许可清单」。
+GPL-3.0。第三方组件见 `docs/06-产品与运维.md` 的「第三方上游与许可清单」。本项目不提供商业版 / 商业双重许可，
+所有功能都在 GPL-3.0 下开源。
 
 ## 致谢与参考
 

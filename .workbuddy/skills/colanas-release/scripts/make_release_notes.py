@@ -136,6 +136,13 @@ def build(args: argparse.Namespace) -> str:
         "- 托盘退出再启动，可让改动生效",
         "",
         "</details>",
+        "",
+        # SignPath Foundation 要求：下载 / Release 页面必须出现这个固定句式，措辞不要改写
+        "**Code signing policy / 代码签名策略**：Free code signing provided by "
+        "[SignPath.io](https://about.signpath.io/), certificate by "
+        "[SignPath Foundation](https://signpath.org/). "
+        "Windows 安装包在 GitHub Actions 上从本仓库源码构建后提交签名，签名主体为 `SignPath Foundation`；"
+        "完整策略见 [CODE_SIGNING.md](https://github.com/colaKot/ColaNasOs/blob/main/CODE_SIGNING.md)。",
     ]
     return "\n".join(parts).rstrip() + "\n"
 

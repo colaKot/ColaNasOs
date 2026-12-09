@@ -1,0 +1,177 @@
+name: signpath-sign
+
+# SignPath Foundation 签名工作流（申请通过后启用，未获批时 job 会被自动跳过）。
+#
+# 为什么单独一个文件、而不是塞进 ci.yml：
+#   SignPath 要求「被签名的二进制必须由它可信构建系统（GitHub Actions）从本仓库源码构建」，
+#   并且提交签名请求时用的是**未签名**的 workflow artifact。ci.yml 里的 package job 同时承担
+#   门禁与产物归档，混在一起会让 provenance 变得难以解释；这里单独跑一条「构建 → 上传未签名
+#   artifact → 提交签名请求 → 回填 Release」的最小链路，审核方看得最清楚。
+#
+# 申请通过后需要在仓库里配置（Settings → Secrets and variables → Actions）：
+#   secrets.SIGNPATH_API_TOKEN          提交者（submitter）角色的 API Token
+#   vars.SIGNPATH_ORGANIZATION_ID       SignPath 组织 ID
+#   vars.SIGNPATH_PROJECT_SLUG          项目 slug
+#   vars.SIGNPATH_POLICY_SLUG           签名策略 slug
+#   vars.SIGNPATH_ARTIFACT_SERVER      服务端安装包的 artifact configuration slug
+#   vars.SIGNPATH_ARTIFACT_CLIENT      客户端安装包的 artifact configuration slug
+# 四个 vars 任一为空时本工作流整体跳过，不会在每次发版时红一片。
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 要签名的已存在 tag（例：v1.11.0）
+        required: true
+
+permissions:
+  contents: write # 回填签名后的产物到 Release
+  actions: read
+
+jobs:
+  sign:
+    if: vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != ''
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Cache node_modules + Electron
+        id: nm
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: ${{ runner.os }}-nm-${{ hashFiles('package-lock.json', 'package.json') }}
+
+      - name: Install dependencies
+        if: steps.nm.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+
+      - name: Rebuild native modules for Electron ABI
+        if: steps.nm.outputs.cache-hit != 'true'
+        run: npm run rebuild
+
+      - name: Ensure Electron runtime
+        if: steps.nm.outputs.cache-hit == 'true'
+        run: |
+          if (-not (Test-Path 'node_modules/electron/dist/electron.exe')) {
+            Write-Host 'electron binary missing in cache, downloading …'
+            node node_modules/electron/install.js
+          }
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+
+      - name: Build web
+        working-directory: apps/colanas_os
+        run: flutter build web --release --no-wasm-dry-run
+
+      - name: Version sync check
+        run: npm run version:check
+
+      # 精简包：CI 没有 vendor/models（不入库），完整包只在有模型的构建机上出。
+      # 这里不能带 CSC_LINK，否则产物已被自签，SignPath 会拒绝重复签名。
+      - name: Build unsigned lite installer
+        run: npm run dist:lite
+
+      - name: Build unsigned client installer
+        run: node tool/build-client-installer.js
+
+      - name: Installer check
+        run: npm run installer.check
+
+      - name: Collect unsigned artifacts
+        run: |
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Force -Path unsigned | Out-Null
+          Copy-Item "dist_installer/ColaNasOs-Server-$ver-*-Setup.exe" unsigned/ -ErrorAction Stop
+          Copy-Item "dist_installer/ColaNasOs-Client-$ver-Setup.exe"   unsigned/ -ErrorAction Stop
+          Get-ChildItem unsigned | Format-Table Name, Length
+
+      # archive: false → artifact 里就是原始 exe，SignPath 的 artifact configuration 根节点用 <file>；
+      # 若保留默认打包（zip），根节点要写成 <zip-file>，两种都行但必须与 SignPath 里配置的一致。
+      - name: Upload unsigned server installer
+        id: up-server
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-server-setup
+          path: unsigned/ColaNasOs-Server-*-Setup.exe
+          archive: false
+          retention-days: 3
+
+      - name: Upload unsigned client installer
+        id: up-client
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-client-setup
+          path: unsigned/ColaNasOs-Client-*-Setup.exe
+          archive: false
+          retention-days: 3
+
+      # 每版都需要人工批准：这一步会一直等到 Approver 在 SignPath 里点通过（默认超时 10 分钟）
+      - name: Sign server installer
+        id: sign-server
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_SERVER }}
+          github-artifact-id: ${{ steps.up-server.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          skip-decompress: true
+          output-artifact-directory: signed/server
+
+      - name: Sign client installer
+        id: sign-client
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CLIENT }}
+          github-artifact-id: ${{ steps.up-client.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          skip-decompress: true
+          output-artifact-directory: signed/client
+
+      - name: Verify signature
+        run: |
+          $files = Get-ChildItem signed -Recurse -Filter *.exe
+          if (-not $files) { throw 'SignPath 没有回传签名后的 exe' }
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature $f.FullName
+            "{0} -> {1} / {2}" -f $f.Name, $sig.Status, $sig.SignerCertificate.Subject
+            if ($sig.Status -ne 'Valid') { throw "$($f.Name) 签名无效：$($sig.Status)" }
+          }
+
+      - name: Attach signed artifacts to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = '${{ github.event.release.tag_name || inputs.tag }}'
+          $files = Get-ChildItem signed -Recurse -Filter *.exe | ForEach-Object { $_.FullName }
+          gh release upload $tag @files --clobber
