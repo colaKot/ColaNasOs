@@ -52,17 +52,23 @@ class PhotoLocator {
 }
 
 /// 右键 / 长按菜单里的一项：「定位到时间轴」
-NasMenuEntry photoLocateMenuEntry(BuildContext context, PhotoItem item) {
+///
+/// 只有 id + 拍摄时间也能用（人脸墙、同框照片这些地方拿到的是 `PhotoFaceItem`，
+/// 不是 `PhotoItem`），所以对外两个入口共用一个实现。
+NasMenuEntry photoLocateMenuEntryFor(
+  BuildContext context, {
+  required String id,
+  required int takenAt,
+}) {
   return NasMenuEntry(
     label: tr('photo.locate.action'),
     icon: Icons.my_location,
-    onSelected: () => locatePhotoInTimeline(
-      context,
-      id: item.id,
-      takenAt: item.takenAt,
-    ),
+    onSelected: () => locatePhotoInTimeline(context, id: id, takenAt: takenAt),
   );
 }
+
+NasMenuEntry photoLocateMenuEntry(BuildContext context, PhotoItem item) =>
+    photoLocateMenuEntryFor(context, id: item.id, takenAt: item.takenAt);
 
 /// 触发定位：先登记请求，再把当前叠着的路由（大图 / 对话框）收掉，
 /// 让用户真正看到时间轴。外壳不在路由栈里时 `popUntil` 是空操作。

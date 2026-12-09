@@ -7,6 +7,7 @@ import 'package:nas_media/nas_media.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 import '../../core/session.dart';
+import 'photo_locate.dart';
 import 'photo_viewer_page.dart';
 
 /// 人物关系（同框共现）模块 —— 现在**嵌在「人物」页人脸墙的下方**。
@@ -413,59 +414,110 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
           : {'Authorization': 'Bearer $token'};
       await showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(_label(node)),
-          content: SizedBox(
-            width: 640,
-            height: 420,
-            child: faces.isEmpty
-                ? Center(child: Text(tr('photo.relations.noPhotos')))
-                : GridView.builder(
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 140,
-                      mainAxisSpacing: NasTokens.spaceXs,
-                      crossAxisSpacing: NasTokens.spaceXs,
-                    ),
-                    itemCount: faces.length,
-                    itemBuilder: (c, i) {
-                      final p = faces[i];
-                      return InkWell(
-                        onTap: () => openPhotoViewer(
-                          ctx,
-                          photos: [
-                            for (final q in faces)
-                              ViewerPhoto(
-                                id: q.photoId,
-                                path: q.path,
-                                takenAt: q.takenAt,
-                              ),
-                          ],
-                          initialIndex: i,
-                          title: _label(node),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            NasTokens.radiusSm,
-                          ),
-                          child: NasCoverImage(
-                            url: media.thumbnail(p.path, size: 280),
-                            headers: headers,
-                            cacheWidth: 280,
-                            icon: Icons.photo_outlined,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(tr('common.close')),
+        builder: (ctx) {
+          // 同框照片那份弹窗一样宽：窗口宽 - 200，别挤在 640 里
+          final screen = MediaQuery.sizeOf(ctx);
+          return Dialog(
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 100,
+              vertical: 48,
             ),
-          ],
-        ),
+            child: SizedBox(
+              width: math.max(360.0, screen.width - 200),
+              height: math.max(320.0, screen.height - 140),
+              child: Padding(
+                padding: const EdgeInsets.all(NasTokens.spaceMd),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _label(node),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: tr('common.close'),
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: NasTokens.spaceSm),
+                    Expanded(
+                      child: faces.isEmpty
+                          ? Center(child: Text(tr('photo.relations.noPhotos')))
+                          : GridView.builder(
+                              gridDelegate:
+                                  const SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: 160,
+                                mainAxisSpacing: NasTokens.spaceXs,
+                                crossAxisSpacing: NasTokens.spaceXs,
+                              ),
+                              itemCount: faces.length,
+                              itemBuilder: (c, i) {
+                                final p = faces[i];
+                                void open() => openPhotoViewer(
+                                      ctx,
+                                      photos: [
+                                        for (final q in faces)
+                                          ViewerPhoto(
+                                            id: q.photoId,
+                                            path: q.path,
+                                            takenAt: q.takenAt,
+                                          ),
+                                      ],
+                                      initialIndex: i,
+                                      title: _label(node),
+                                    );
+                                return NasContextMenuRegion(
+                                  longPressSheet: true,
+                                  entries: [
+                                    NasMenuEntry(
+                                      label: tr('photo.longPress.open'),
+                                      icon: Icons.open_in_full,
+                                      onSelected: open,
+                                    ),
+                                    photoLocateMenuEntryFor(
+                                      ctx,
+                                      id: p.photoId,
+                                      takenAt: p.takenAt,
+                                    ),
+                                  ],
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(
+                                      NasTokens.radiusSm,
+                                    ),
+                                    onTap: open,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(
+                                        NasTokens.radiusSm,
+                                      ),
+                                      child: NasCoverImage(
+                                        url: media.thumbnail(p.path, size: 280),
+                                        headers: headers,
+                                        cacheWidth: 280,
+                                        icon: Icons.photo_outlined,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       );
     } catch (e) {
       if (!mounted) return;
@@ -608,10 +660,15 @@ class _PairPhotosDialogState extends State<_PairPhotosDialog> {
       'a': widget.labelA,
       'b': widget.labelB,
     });
+    // 宽度口径与足迹图集一致：窗口宽 - 200（左右各留 100），窄屏至少 360
+    final screen = MediaQuery.sizeOf(context);
+    final width = math.max(360.0, screen.width - 200);
+    final height = math.max(320.0, screen.height - 140);
     return Dialog(
-      insetPadding: const EdgeInsets.all(32),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 900, maxHeight: 620),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 100, vertical: 48),
+      child: SizedBox(
+        width: width,
+        height: height,
         child: Padding(
           padding: const EdgeInsets.all(NasTokens.spaceMd),
           child: Column(
@@ -668,39 +725,55 @@ class _PairPhotosDialogState extends State<_PairPhotosDialog> {
                     : GridView.builder(
                         gridDelegate:
                             const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 150,
+                          maxCrossAxisExtent: 160,
                           mainAxisSpacing: NasTokens.spaceXs,
                           crossAxisSpacing: NasTokens.spaceXs,
                         ),
                         itemCount: _items.length,
                         itemBuilder: (c, i) {
                           final p = _items[i];
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(
-                              NasTokens.radiusSm,
-                            ),
-                            onTap: () => openPhotoViewer(
-                              context,
-                              photos: [
-                                for (final q in _items)
-                                  ViewerPhoto(
-                                    id: q.photoId,
-                                    path: q.path,
-                                    takenAt: q.takenAt,
-                                  ),
-                              ],
-                              initialIndex: i,
-                              title: title,
-                            ),
-                            child: ClipRRect(
+                          void open() => openPhotoViewer(
+                                context,
+                                photos: [
+                                  for (final q in _items)
+                                    ViewerPhoto(
+                                      id: q.photoId,
+                                      path: q.path,
+                                      takenAt: q.takenAt,
+                                    ),
+                                ],
+                                initialIndex: i,
+                                title: title,
+                              );
+                          return NasContextMenuRegion(
+                            longPressSheet: true,
+                            entries: [
+                              NasMenuEntry(
+                                label: tr('photo.longPress.open'),
+                                icon: Icons.open_in_full,
+                                onSelected: open,
+                              ),
+                              photoLocateMenuEntryFor(
+                                context,
+                                id: p.photoId,
+                                takenAt: p.takenAt,
+                              ),
+                            ],
+                            child: InkWell(
                               borderRadius: BorderRadius.circular(
                                 NasTokens.radiusSm,
                               ),
-                              child: NasCoverImage(
-                                url: media.thumbnail(p.path, size: 320),
-                                headers: headers,
-                                cacheWidth: 320,
-                                icon: Icons.photo_outlined,
+                              onTap: open,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  NasTokens.radiusSm,
+                                ),
+                                child: NasCoverImage(
+                                  url: media.thumbnail(p.path, size: 320),
+                                  headers: headers,
+                                  cacheWidth: 320,
+                                  icon: Icons.photo_outlined,
+                                ),
                               ),
                             ),
                           );
