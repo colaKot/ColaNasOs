@@ -1,6 +1,6 @@
 {
   "name": "colanas_os_server",
-  "version": "1.10.2",
+  "version": "1.10.3",
   "private": true,
   "description": "ColaNasOs - an independent personal NAS operating system",
   "license": "GPL-3.0",
@@ -135,6 +135,7 @@
     "smoke:video-series": "node tool/check/video-series-smoke.js",
     "smoke:watch": "node tool/check/watch-smoke.js",
     "smoke:web": "node tool/check/web-bundle-smoke.js",
+    "web:stamp": "node tool/stamp-web.js",
     "smoke:webhook": "node tool/check/webhook-smoke.js",
     "start": "electron .",
     "test": "node --import tsx --test test/*.test.ts",
