@@ -148,6 +148,7 @@ const STEPS = [
   { script: 'migrate:verify', label: '迁移顺序清单（未登记即失败）', est: 950 },
   { script: 'sdk.check', label: 'SDK（TypeScript / Python）与契约一致', est: 520 },
   { script: 'smoke:mcp', label: 'MCP server（stdio JSON-RPC 只读工具）', est: 5210 },
+  { script: 'smoke:mcp-test', label: 'MCP 测试台（起内核 / 登录 / 截图 / 停实例）', est: 22000 },
   { script: 'behavior', label: '行为用例（DSL：四角色 / 越权 / 业务链路）', est: 148000 },
   { script: 'behavior:matrix.check', label: '行为用例覆盖矩阵（域 × 四角色）未过期', est: 760 },
 ];

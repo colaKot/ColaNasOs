@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "MCP 工具清单单一真源。两套 MCP server（stdio sidecar 与内核 HTTP）的工具集与 serverInfo 以本文件为准；代码新增 / 改名 / 删除工具必须先在这里登记，否则 mcp.tools.check 会失败。group 表示能力组：content=内容查询（全通道），engineering=工程信息（仅本地 stdio），diagnostics=诊断（仅本地 stdio）。",
+  "description": "MCP 工具清单单一真源。四套 MCP server（stdio sidecar、内核 HTTP、工程台 dev、测试台 test）的工具集与 serverInfo 以本文件为准；代码新增 / 改名 / 删除工具必须先在这里登记，否则 mcp.tools.check 会失败。group 表示能力组：content=内容查询（全通道），engineering=工程信息（仅本地 stdio），diagnostics=诊断（仅本地 stdio），testing=测试台（仅本地 stdio，能起内核 / 发请求 / 截图）。",
   "servers": {
     "stdio": {
       "transport": "stdio",
@@ -46,6 +46,24 @@
         { "name": "diag_digest", "description": "读 dist/verify-report.json，返回结构化摘要：是否通过、失败步骤、最慢步骤" },
         { "name": "diag_static", "description": "跑一组轻量只读检查（错误码 / 契约一致性 / i18n / sbom 等），不 build、不跑 smoke" },
         { "name": "log_query", "description": "查内核日志（%APPDATA%/colanas_os_server/logs），按级别 / 关键字过滤，只读尾部" }
+      ]
+    },
+    "test": {
+      "transport": "stdio",
+      "source": "tool/mcp-test/main.js",
+      "serverInfo": { "name": "colanas-test", "version": "1.0.0" },
+      "group": "testing",
+      "tools": [
+        { "name": "kernel_boot", "description": "起一个隔离内核实例（独立端口 + 临时数据目录 + 样例文件），返回 pid / baseUrl" },
+        { "name": "kernel_stop", "description": "停掉 kernel_boot 起的实例（Windows 上整棵进程树一起结束）" },
+        { "name": "auth_bootstrap", "description": "在无账号的实例上建管理员，返回用户名（密码由调用方给，默认 E2ePassw0rd!）" },
+        { "name": "token_issue", "description": "用开发令牌接口签一个 Bearer token（只在非 production + 开发令牌开关打开时可用）" },
+        { "name": "api_call", "description": "带 token 发任意 HTTP 请求到本机内核，返回状态码 / traceId / JSON 或文本前 2000 字" },
+        { "name": "smoke_run", "description": "跑一个 npm 脚本（默认只允许 smoke:* / verify:fast 等白名单），返回退出码与尾部输出" },
+        { "name": "verify_report", "description": "读 dist/verify-report.json：失败步骤、最慢步骤、总耗时" },
+        { "name": "log_tail", "description": "读测试实例的数据目录日志（server.log 等）尾部，按级别过滤" },
+        { "name": "ui_shot", "description": "用 Electron 打开页面截图：可带登录态、可点导航、可等首启弹窗，产出 PNG 到指定路径" },
+        { "name": "ui_probe", "description": "读页面无障碍语义树：节点文案 / 位置 / 溢出视口的节点（排版问题取证用）" }
       ]
     }
   }
