@@ -140,6 +140,10 @@ String formatBytes(num bytes) {
 ///
 /// 所有端共用一份（缓存落在服务端那台机器上）：手机、电脑、网页取的是同一批 JPEG，
 /// 换目录之后新生成的缩略图进新目录，旧目录原样留着，想回收空间点「清理缓存」。
+///
+/// **只有管理员能改**（`canManage`）：目录、并发、配额、清理都是整台服务端共用的，
+/// 子账号只展示占用，直接沿用管理员设好的目录 —— 服务端同样会对写接口回 403，
+/// 这里隐藏只是别让人点了白报错。
 class ThumbsCacheCard extends StatefulWidget {
   const ThumbsCacheCard({super.key});
 
@@ -159,6 +163,9 @@ class _ThumbsCacheCardState extends State<ThumbsCacheCard> {
   int _quotaGb = 2;
 
   final TextEditingController _dirCtrl = TextEditingController();
+
+  /// 服务端说了算：只有管理员能看到目录 / 滑杆 / 清理按钮（写接口同样只放行管理员）
+  bool get _canManage => _cache?.canManage ?? false;
 
   @override
   void initState() {
@@ -303,52 +310,55 @@ class _ThumbsCacheCardState extends State<ThumbsCacheCard> {
               ],
             )
           else ...[
-            Text(
-              tr('photo.thumbs.dir'),
-              style: const TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _dirCtrl,
-                    onChanged: (v) => _dirDraft = v,
-                    style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      border: const OutlineInputBorder(),
-                      hintText: c?.defaultDir ?? '',
-                      hintStyle: const TextStyle(fontSize: 12),
+            if (_canManage) ...[
+              Text(
+                tr('photo.thumbs.dir'),
+                style: const TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _dirCtrl,
+                      onChanged: (v) => _dirDraft = v,
+                      style:
+                          const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                        hintText: c?.defaultDir ?? '',
+                        hintStyle: const TextStyle(fontSize: 12),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: NasTokens.spaceXs),
-                OutlinedButton(
-                  onPressed: _busy ? null : _pickDir,
-                  child: Text(tr('photo.thumbs.pick')),
-                ),
-                const SizedBox(width: NasTokens.spaceXs),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () {
-                          _dirCtrl.text = '';
-                          setState(() => _dirDraft = '');
-                        },
-                  child: Text(tr('photo.thumbs.reset')),
-                ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              tr('photo.thumbs.dirWebHint'),
-              style: TextStyle(
-                fontSize: NasTokens.fontCaption,
-                color: context.nasTextSecondary,
+                  const SizedBox(width: NasTokens.spaceXs),
+                  OutlinedButton(
+                    onPressed: _busy ? null : _pickDir,
+                    child: Text(tr('photo.thumbs.pick')),
+                  ),
+                  const SizedBox(width: NasTokens.spaceXs),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () {
+                            _dirCtrl.text = '';
+                            setState(() => _dirDraft = '');
+                          },
+                    child: Text(tr('photo.thumbs.reset')),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: NasTokens.spaceSm),
+              const SizedBox(height: 2),
+              Text(
+                tr('photo.thumbs.dirWebHint'),
+                style: TextStyle(
+                  fontSize: NasTokens.fontCaption,
+                  color: context.nasTextSecondary,
+                ),
+              ),
+              const SizedBox(height: NasTokens.spaceSm),
+            ],
             Row(
               children: [
                 Text(
@@ -356,54 +366,77 @@ class _ThumbsCacheCardState extends State<ThumbsCacheCard> {
                   ' / ${(c?.files ?? 0)} 个',
                   style: const TextStyle(fontSize: 13),
                 ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: _busy ? null : _clear,
-                  icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                  label: Text(tr('photo.thumbs.clear')),
-                ),
+                if (_canManage) ...[
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: _busy ? null : _clear,
+                    icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                    label: Text(tr('photo.thumbs.clear')),
+                  ),
+                ],
               ],
             ),
-            const SizedBox(height: NasTokens.spaceXs),
-            Text(
-              '${tr('photo.thumbs.concurrency')} · $_concurrency',
-              style: const TextStyle(fontSize: 13),
-            ),
-            Slider(
-              value: _concurrency.toDouble(),
-              min: 1,
-              max: 16,
-              divisions: 15,
-              label: '$_concurrency',
-              onChanged: _busy
-                  ? null
-                  : (v) => setState(() => _concurrency = v.round()),
-            ),
-            Text(
-              '${tr('photo.thumbs.quota')} · '
-              '${_quotaGb <= 0 ? tr('photo.thumbs.unlimited') : '$_quotaGb GB'}',
-              style: const TextStyle(fontSize: 13),
-            ),
-            Slider(
-              value: _quotaGb.toDouble(),
-              min: 0,
-              max: 20,
-              divisions: 20,
-              label: _quotaGb <= 0
-                  ? tr('photo.thumbs.unlimited')
-                  : '$_quotaGb GB',
-              onChanged: _busy
-                  ? null
-                  : (v) => setState(() => _quotaGb = v.round()),
-            ),
-            const SizedBox(height: NasTokens.spaceXs),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton(
-                onPressed: _busy ? null : _save,
-                child: Text(tr('photo.thumbs.save')),
+            if (_canManage) ...[
+              const SizedBox(height: NasTokens.spaceXs),
+              Text(
+                '${tr('photo.thumbs.concurrency')} · $_concurrency',
+                style: const TextStyle(fontSize: 13),
               ),
-            ),
+              Slider(
+                value: _concurrency.toDouble(),
+                min: 1,
+                max: 16,
+                divisions: 15,
+                label: '$_concurrency',
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(() => _concurrency = v.round()),
+              ),
+              Text(
+                '${tr('photo.thumbs.quota')} · '
+                '${_quotaGb <= 0 ? tr('photo.thumbs.unlimited') : '$_quotaGb GB'}',
+                style: const TextStyle(fontSize: 13),
+              ),
+              Slider(
+                value: _quotaGb.toDouble(),
+                min: 0,
+                max: 20,
+                divisions: 20,
+                label: _quotaGb <= 0
+                    ? tr('photo.thumbs.unlimited')
+                    : '$_quotaGb GB',
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(() => _quotaGb = v.round()),
+              ),
+              const SizedBox(height: NasTokens.spaceXs),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton(
+                  onPressed: _busy ? null : _save,
+                  child: Text(tr('photo.thumbs.save')),
+                ),
+              ),
+            ] else ...[
+              const SizedBox(height: 4),
+              Text(
+                '${tr('photo.thumbs.concurrency')} · ${c?.concurrency ?? 0}   '
+                '${tr('photo.thumbs.quota')} · '
+                '${(c?.maxBytes ?? 0) <= 0 ? tr('photo.thumbs.unlimited') : '${((c?.maxBytes ?? 0) / (1024 * 1024 * 1024)).round()} GB'}',
+                style: TextStyle(
+                  fontSize: NasTokens.fontCaption,
+                  color: context.nasTextSecondary,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                tr('photo.thumbs.adminOnly'),
+                style: TextStyle(
+                  fontSize: NasTokens.fontCaption,
+                  color: context.nasTextSecondary,
+                ),
+              ),
+            ],
           ],
         ],
       ),

@@ -2154,6 +2154,7 @@
     "photo.thumbs.unlimited": "Unlimited",
     "photo.thumbs.save": "Save thumbnail settings",
     "photo.thumbs.saved": "Thumbnail settings saved",
+    "photo.thumbs.adminOnly": "The cache folder and cleanup are managed by an administrator; this device uses the configured cache as-is.",
     "photo.pruneConfirm": "This will remove {count} records from the index (files no longer on disk) and clear album members. This cannot be undone.",
     "photo.pruneConfirmNoCount": "Remove index entries for photos missing on disk? Only index rows are deleted; files are untouched.",
     "photo.relations.empty": "No relations yet",

@@ -2623,6 +2623,7 @@
     "photo.thumbs.unlimited": {},
     "photo.thumbs.save": {},
     "photo.thumbs.saved": {},
+    "photo.thumbs.adminOnly": {},
     "photo.pruneConfirm": {
       "count": {}
     },

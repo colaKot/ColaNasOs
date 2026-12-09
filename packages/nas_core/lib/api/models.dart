@@ -4127,6 +4127,7 @@ class PhotoScanPolicyUpdateBody {
 }
 
 class PhotoThumbsCache {
+  final bool canManage;
   final String dir;
   final String customDir;
   final String defaultDir;
@@ -4136,6 +4137,7 @@ class PhotoThumbsCache {
   final int bytes;
 
   const PhotoThumbsCache({
+    required this.canManage,
     required this.dir,
     required this.customDir,
     required this.defaultDir,
@@ -4146,6 +4148,7 @@ class PhotoThumbsCache {
   });
 
   factory PhotoThumbsCache.fromJson(Map<String, dynamic> json) => PhotoThumbsCache(
+        canManage: json['canManage'] as bool,
         dir: json['dir'] as String,
         customDir: json['customDir'] as String,
         defaultDir: json['defaultDir'] as String,
@@ -4156,6 +4159,7 @@ class PhotoThumbsCache {
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
+        'canManage': canManage,
         'dir': dir,
         'customDir': customDir,
         'defaultDir': defaultDir,

@@ -9,6 +9,7 @@ import {
   thumbsStats,
   writeThumbsSettings,
 } from '../src/modules/files/thumbs-cache';
+import { thumbsCachePayload } from '../src/modules/photo/routes/thumbs-cache';
 import type { KernelApi } from '../kernel/types';
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-thumbs-'));
@@ -70,5 +71,26 @@ describe('缩略图缓存配置', () => {
     assert.equal(freed.bytes, 150);
     assert.ok(fs.existsSync(s.dir), '目录要保留，用户可能就指着这个路径');
     assert.deepEqual(thumbsStats(s.dir), { files: 0, bytes: 0 });
+  });
+
+  test('接口视图：非管理员拿不到目录，只给占用', () => {
+    const admin = thumbsCachePayload(k, true);
+    assert.equal(admin.canManage, true);
+    assert.equal(admin.dir, path.join(dataDir, 'thumbs'));
+    assert.equal(admin.defaultDir, path.join(dataDir, 'thumbs'));
+
+    const guest = thumbsCachePayload(k, false);
+    assert.equal(guest.canManage, false);
+    assert.equal(guest.dir, '');
+    assert.equal(guest.customDir, '');
+    assert.equal(guest.defaultDir, '');
+    // 并发 / 配额 / 占用是只读展示，照常下发
+    assert.equal(guest.concurrency, admin.concurrency);
+    assert.equal(guest.maxBytes, admin.maxBytes);
+    assert.deepEqual({ files: guest.files, bytes: guest.bytes }, {
+      files: admin.files,
+      bytes: admin.bytes,
+    });
+    assert.equal(JSON.stringify(guest).includes(dataDir), false, '路径不能出现在响应里');
   });
 });

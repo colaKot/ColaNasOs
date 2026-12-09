@@ -1239,6 +1239,7 @@ export type PhotoScanPolicyUpdateBody = {
 };
 
 export type PhotoThumbsCache = {
+  "canManage": boolean;
   "dir": string;
   "customDir": string;
   "defaultDir": string;

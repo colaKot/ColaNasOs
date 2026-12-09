@@ -2072,22 +2072,22 @@ GPS 视觉候选生成进度 · `photoGeoVisionStatus`
 
 #### `GET /api/v1/photo/thumbs/cache`
 
-缩略图缓存设置与占用（目录 / 并发 / 配额 / 文件数 / 字节数） · `photoThumbsCache`
+缩略图缓存设置与占用（目录仅管理员可见；非管理员 canManage=false） · `photoThumbsCache`
 
 - 响应：200 `PhotoThumbsCache`
 
 #### `POST /api/v1/photo/thumbs/cache`
 
-更新缩略图缓存设置（目录 / 并发 / 配额，立即生效） · `photoThumbsCacheSet`
+更新缩略图缓存设置（目录 / 并发 / 配额，仅管理员，立即生效） · `photoThumbsCacheSet`
 
 - 请求体：（空对象）
-- 响应：200 `PhotoThumbsCache` · 错误 400
+- 响应：200 `PhotoThumbsCache` · 错误 400 / 403
 
 #### `POST /api/v1/photo/thumbs/cache/clear`
 
-清空缩略图缓存（只删缓存文件，不动照片与索引） · `photoThumbsCacheClear`
+清空缩略图缓存（只删缓存文件，不动照片与索引；仅管理员） · `photoThumbsCacheClear`
 
-- 响应：200 `PhotoThumbsCacheClearResult`
+- 响应：200 `PhotoThumbsCacheClearResult` · 错误 403
 
 #### `GET /api/v1/photo/time-contrast`
 

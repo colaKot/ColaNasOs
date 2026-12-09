@@ -2413,6 +2413,7 @@ class I18nKeys {
   static const photoThumbsUnlimited = 'photo.thumbs.unlimited';
   static const photoThumbsSave = 'photo.thumbs.save';
   static const photoThumbsSaved = 'photo.thumbs.saved';
+  static const photoThumbsAdminOnly = 'photo.thumbs.adminOnly';
   static const photoPruneConfirm = 'photo.pruneConfirm';
   static const photoPruneConfirmNoCount = 'photo.pruneConfirmNoCount';
   static const photoRelationsEmpty = 'photo.relations.empty';
@@ -4432,4 +4433,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3948;
+const int i18nKeyCount = 3949;

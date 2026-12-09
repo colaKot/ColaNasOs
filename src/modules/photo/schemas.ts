@@ -934,9 +934,12 @@ export const PhotoScanPolicyUpdateBody = Type.Object(
  */
 export const PhotoThumbsCache = Type.Object(
   {
-    dir: Type.String({ description: '实际生效的缓存目录（绝对路径）' }),
-    customDir: Type.String({ description: '用户设置的自定义目录；空字符串表示用默认目录' }),
-    defaultDir: Type.String({ description: '默认目录（数据目录下的 thumbs）' }),
+    canManage: Type.Boolean({
+      description: '当前账号能否改设置 / 清缓存（仅管理员）；false 时三个目录字段返回空字符串',
+    }),
+    dir: Type.String({ description: '实际生效的缓存目录（绝对路径）；非管理员为空字符串' }),
+    customDir: Type.String({ description: '用户设置的自定义目录；空字符串表示用默认目录 / 无权限' }),
+    defaultDir: Type.String({ description: '默认目录（数据目录下的 thumbs）；非管理员为空字符串' }),
     concurrency: Type.Integer({
       minimum: 1,
       maximum: 16,

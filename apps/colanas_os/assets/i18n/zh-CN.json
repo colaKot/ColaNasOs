@@ -1970,6 +1970,7 @@
     "photo.thumbs.unlimited": "不限制",
     "photo.thumbs.save": "保存缩略图设置",
     "photo.thumbs.saved": "缩略图设置已保存",
+    "photo.thumbs.adminOnly": "缓存目录与清理由管理员统一设置，这里直接使用管理员配好的缓存。",
     "photo.pruneConfirm": "将从索引删除 {count} 条记录（磁盘上已不存在），并一并清理相册成员。此操作不可撤销。",
     "photo.pruneConfirmNoCount": "清理已不存在的照片索引？只会删除索引记录，不会动磁盘文件。",
     "photo.relations.empty": "还没有人物关系",
