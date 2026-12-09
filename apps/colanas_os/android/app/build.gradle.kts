@@ -1,8 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// 安卓正式签名：`android/key.properties`（已 gitignore）里放密码与 keystore 路径，
+// keystore 本身在仓库外的 `.devcert/colanas-android.jks`。
+// 这个文件不存在时回退 debug 签名，别人 clone 下来 `flutter run --release` 依旧能跑。
+// ⚠️ 一旦发布过用这个 keystore 签的包，就**不能换**，否则所有老用户必须卸载重装。
+val nasKeyProps = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val nasHasReleaseKey = !nasKeyProps.getProperty("storeFile").isNullOrBlank()
 
 // 单 ABI 打包开关：`-PnasAbi=arm64-v8a`（默认，约 40MB）/ `armeabi-v7a` / `universal`
 // 默认保持 arm64-v8a，与「日常打安卓包 = V8 小包」的口径一致；
@@ -69,11 +81,29 @@ android {
         }
     }
 
+    signingConfigs {
+        if (nasHasReleaseKey) {
+            create("release") {
+                storeFile = file(nasKeyProps.getProperty("storeFile"))
+                storePassword = nasKeyProps.getProperty("storePassword")
+                keyAlias = nasKeyProps.getProperty("keyAlias")
+                keyPassword = nasKeyProps.getProperty("keyPassword")
+                // v2/v3 全开：Android 7+ 走 v2，9+ 走 v3，老机器仍能装
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // 有 key.properties 就用自签 release key；没有就回退 debug（只为本地能跑）
+            signingConfig = if (nasHasReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

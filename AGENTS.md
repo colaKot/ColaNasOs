@@ -166,6 +166,19 @@ npm run gen:template     # 重建内核迁移模板（迁移改了会自动失�
 
 涉及 Web 产物时再跑 `npm run smoke:web`（11 项）与 `npm run fonts:check`（115 项）。
 
+### 4.1 安卓 release 现在是正式签名（2026-12-09 起）
+
+`apps/colanas_os/android/app/build.gradle.kts` 不再用 `signingConfigs.debug`：它读
+`android/key.properties`（gitignore）里的密码与路径，keystore 在仓库外的
+`.devcert/colanas-android.jks`（gitignore，alias `colanas`，RSA 4096，DN `CN=ColaNasOs`）。
+`key.properties` 不存在时回退 debug 签名，别人 clone 下来 `flutter run --release` 照旧能跑。
+
+- ⛔ **keystore 与密码永不更换**：换了就等于换了个应用，所有老用户必须卸载重装。
+- 备份位置与密码写在 `.devcert/android-signing.md`（同样 gitignore），换机先拷 `.devcert/`。
+- 验证：`apksigner verify --print-certs`（要先 `JAVA_HOME=C:\Program Files\Android\Android Studio\jbr`）。
+- 背景：此前所有 release APK 是 debug 密钥签名，这正是「未知开发者 / Play Protect 拦截」的根因。
+  安卓没有 CA 代码签名体系（SignPath 只管 Windows Authenticode），自签 + 密钥稳定 + 装机量声誉是唯一正路。
+
 ## 5. 文案与契约
 
 - UI 禁止硬编码文案：键写 `contracts/i18n.json`，译文写 `contracts/messages/<locale>.json`，然后 `npm run gen:i18n`。
@@ -175,3 +188,17 @@ npm run gen:template     # 重建内核迁移模板（迁移改了会自动失�
 ## 6. 发版 / Release / 附件上传（默认只推 GitCode）
 
 统一加载 `.workbuddy/skills/colanas-release/SKILL.md`：里面固化了版本同步、构建顺序、**默认只 push GitCode + tag**、Release 创建、附件上传与强校验。⛔ 不主动推 GitHub、不主动创建 GitHub Release；只有用户明确说「推 GitHub」才额外执行。其他 AI 编程工具没有 Skill 加载机制时，直接把该目录当发版 playbook 读取即可。
+
+## 7. 本地代码签名（自签，只为自己人装包时 UAC 显示名字）
+
+```bash
+npm run cert:dev       # 一次性：生成 .devcert/colanas-codesign.pfx + 导入当前用户信任区（不需要管理员）
+npm run dist:signed    # 打包（electron-builder 内部签名）→ 自动校验签名状态与 latest.yml 哈希
+node tool/dist-signed.js --verify-only   # 只校验已有安装包，不重打（578MB 一趟 6 分钟，别白跑）
+```
+
+- **必须在 electron-builder 内部签**（`CSC_LINK`/`CSC_KEY_PASSWORD` 由 `tool/dist-signed.js` 注入）：打完再补 `Set-AuthenticodeSignature` 会让 `latest.yml`/`.blockmap` 的哈希与文件对不上，增量更新直接坏。
+- `.devcert/` 已 gitignore，**私钥绝不入库**；给别人的包要一并发 `colanas-codesign.cer`，对方导入「受信任的根证书颁发机构」后才认这个发布者。
+- 想「谁装都认」只能靠公共 CA：开源项目可申请 SignPath Foundation（免费，需审核，签名只能在他们服务里做，本地 `npm run dist` 仍是未签名）。
+- 校验签名时用 **`pwsh`**，不要用 `powershell`：这台机器上 5.1 加载 `Microsoft.PowerShell.Security` 会失败，`Get-AuthenticodeSignature` 会返回空状态（看着像没签名）。`tool/dist-signed.js` 已经做了 pwsh → powershell 回退。
+
