@@ -123,7 +123,13 @@ const SuggestResponse = Type.Object({
 const RelationsResponse = Type.Object({
   nodes: Type.Array(
     Type.Object(
-      { id: Type.String(), name: Type.String(), size: Type.Integer() },
+      {
+        id: Type.String(),
+        name: Type.String(),
+        size: Type.Integer(),
+        // 头像（人物关系行前面的小圆脸）：当前账号可见照片里最清晰的那张脸
+        coverFaceId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+      },
       { additionalProperties: true },
     ),
   ),
@@ -383,6 +389,7 @@ export async function registerPhotoRetrieval(app: any, k: KernelApi): Promise<vo
               id: n.id,
               name: n.name,
               size: relationViews.get(String(n.id))?.size ?? 0,
+              coverFaceId: relationViews.get(String(n.id))?.coverFaceId ?? null,
             }));
 
       return {
@@ -390,6 +397,7 @@ export async function registerPhotoRetrieval(app: any, k: KernelApi): Promise<vo
           id: n.id,
           name: n.name ?? '',
           size: Number(n.size),
+          coverFaceId: n.coverFaceId,
         })),
         edges: edges.map((e) => ({ a: e.a, b: e.b, photos: Number(e.n) })),
       };

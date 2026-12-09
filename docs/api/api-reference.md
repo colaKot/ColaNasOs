@@ -1459,7 +1459,7 @@ MCP 开放平台状态 · `photoMcpStatus`
 
 某个人脸簇下的照片（分页，按拍摄时间倒序） · `photoFaces`
 
-- 参数：`id` · 查询 · string · **必填**<br>`limit` · 查询 · integer · 可选<br>`cursor` · 查询 · integer · 可选
+- 参数：`id` · 查询 · string · **必填**<br>`limit` · 查询 · integer · 可选<br>`cursor` · 查询 · integer · 可选<br>`togetherWith` · 查询 · string · 可选
 - 响应：200 `PhotoFaceList`
 
 #### `POST /api/v1/photo/faces/backfill`
@@ -2091,7 +2091,7 @@ GPS 视觉候选生成进度 · `photoGeoVisionStatus`
 
 #### `GET /api/v1/photo/time-contrast`
 
-时光对照：同一天最早的年份 vs 最近的年份（优先锁定同一人物） · `photoTimeContrast`
+时光对照：这一天出现最多的人脸（前五）各自最早 vs 最晚年份 · `photoTimeContrast`
 
 - 参数：`month` · 查询 · integer · 可选<br>`day` · 查询 · integer · 可选<br>`perYear` · 查询 · integer · 可选
 - 响应：200 `PhotoTimeContrastResponse`

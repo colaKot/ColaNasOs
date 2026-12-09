@@ -4430,7 +4430,8 @@
           "similarity",
           "gapYears",
           "left",
-          "right"
+          "right",
+          "pairs"
         ],
         "properties": {
           "month": {
@@ -4440,7 +4441,7 @@
             "type": "integer"
           },
           "mode": {
-            "description": "person = 锁定同一人物；fallback = 降级配对",
+            "description": "person = 有人物对照；none = 这一天没有可对照的人物",
             "type": "string"
           },
           "person": {
@@ -4472,11 +4473,11 @@
             ]
           },
           "reason": {
-            "description": "person / same_album / similar / time_span，界面据此解释配对依据",
+            "description": "person / no_face；界面据此解释为什么没有对照",
             "type": "string"
           },
           "similarity": {
-            "description": "降级配对时的感知哈希相似度（0..1），无指纹时为空",
+            "description": "保留字段（旧版降级配对的相似度），现在恒为 null",
             "type": "number",
             "nullable": true
           },
@@ -4510,6 +4511,13 @@
                 ]
               }
             ]
+          },
+          "pairs": {
+            "description": "人脸数量前五的人物对照（每人最早 vs 最晚年份），无人物时为空数组",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoTimeContrastPair"
+            }
           }
         }
       },
@@ -4773,6 +4781,42 @@
           "freedBytes": {
             "description": "释放的字节数",
             "type": "integer"
+          }
+        }
+      },
+      "PhotoTimeContrastPair": {
+        "type": "object",
+        "required": [
+          "person",
+          "photos",
+          "years",
+          "gapYears",
+          "left",
+          "right"
+        ],
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/PhotoTimeContrastPerson"
+          },
+          "photos": {
+            "description": "这一天里这个人出现的照片数 —— 「人脸数量前五」的排名依据",
+            "type": "integer"
+          },
+          "years": {
+            "description": "这个人在这一天出现过的年份（升序）",
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "gapYears": {
+            "type": "integer"
+          },
+          "left": {
+            "$ref": "#/components/schemas/PhotoTimeContrastSide"
+          },
+          "right": {
+            "$ref": "#/components/schemas/PhotoTimeContrastSide"
           }
         }
       },
@@ -7975,6 +8019,10 @@
           "cursor": {
             "minimum": 0,
             "type": "integer"
+          },
+          "togetherWith": {
+            "minLength": 1,
+            "type": "string"
           }
         }
       },
@@ -27193,6 +27241,15 @@
             "in": "query",
             "name": "cursor",
             "required": false
+          },
+          {
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "togetherWith",
+            "required": false
           }
         ],
         "security": [
@@ -28912,6 +28969,10 @@
                           },
                           "size": {
                             "type": "integer"
+                          },
+                          "coverFaceId": {
+                            "type": "string",
+                            "nullable": true
                           }
                         }
                       }
@@ -33013,7 +33074,7 @@
     "/api/v1/photo/time-contrast": {
       "get": {
         "operationId": "photoTimeContrast",
-        "summary": "时光对照：同一天最早的年份 vs 最近的年份（优先锁定同一人物）",
+        "summary": "时光对照：这一天出现最多的人脸（前五）各自最早 vs 最晚年份",
         "tags": [
           "photo"
         ],

@@ -1187,6 +1187,7 @@ export type PhotoTimeContrastResponse = {
   "gapYears": number;
   "left": PhotoTimeContrastSide | null;
   "right": PhotoTimeContrastSide | null;
+  "pairs": PhotoTimeContrastPair[];
 };
 
 export type PhotoDeleteBody = {
@@ -1259,6 +1260,15 @@ export type PhotoThumbsCacheClearResult = {
   "ok": boolean;
   "files": number;
   "freedBytes": number;
+};
+
+export type PhotoTimeContrastPair = {
+  "person": PhotoTimeContrastPerson;
+  "photos": number;
+  "years": number[];
+  "gapYears": number;
+  "left": PhotoTimeContrastSide;
+  "right": PhotoTimeContrastSide;
 };
 
 export type PhotoSmartRulePlace = {
@@ -2119,6 +2129,7 @@ export type PhotoFaceClusterQuery = {
   "id": string;
   "limit"?: number;
   "cursor"?: number;
+  "togetherWith"?: string;
 };
 
 export type PhotoFaceItem = {

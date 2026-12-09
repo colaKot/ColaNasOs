@@ -91,6 +91,11 @@ export const ClusterDetailQuery = Type.Object(
     limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 5000 })),
     /** 下一页 cursor（offset）；缺省从 0 开始 */
     cursor: Type.Optional(Type.Integer({ minimum: 0 })),
+    /**
+     * 只要「这两个人同框」的照片：再给一个人脸簇 id，结果里每张都必须同时含两者。
+     * 人物关系页的「看他们的合影」用它，不需要另开接口。
+     */
+    togetherWith: Type.Optional(Type.String({ minLength: 1 })),
   },
   { $id: 'PhotoFaceClusterQuery' },
 );

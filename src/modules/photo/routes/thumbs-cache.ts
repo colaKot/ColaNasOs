@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { isFullAccess } from '../../../../kernel/access-policy';
+import { Err } from '../../../../kernel/errors';
 import { secured } from '../../../../kernel/route';
 import type { KernelApi } from '../../../../kernel/types';
 import type { PhotoHelpers } from '../helpers';
@@ -80,7 +81,7 @@ export async function registerPhotoThumbsCache(
     }),
     async (req, reply) => {
       if (!isFullAccess(req.user)) {
-        return reply.code(403).send({ error: 'forbidden', message: ADMIN_ONLY });
+        return reply.code(403).send({ error: Err.forbidden, message: ADMIN_ONLY });
       }
       const body = (req.body || {}) as Record<string, unknown>;
       try {
@@ -111,7 +112,7 @@ export async function registerPhotoThumbsCache(
     }),
     async (req, reply) => {
       if (!isFullAccess(req.user)) {
-        return reply.code(403).send({ error: 'forbidden', message: ADMIN_ONLY });
+        return reply.code(403).send({ error: Err.forbidden, message: ADMIN_ONLY });
       }
       const s = readThumbsSettings(k);
       const freed = clearThumbs(s.dir);

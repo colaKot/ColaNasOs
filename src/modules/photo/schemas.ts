@@ -1145,23 +1145,41 @@ export const TimeContrastAlbum = Type.Object(
   { $id: 'PhotoTimeContrastAlbum' },
 );
 
+/** 时光对照：一个人的跨年份对照（两个人脸来自同一个 cluster） */
+export const TimeContrastPair = Type.Object(
+  {
+    person: Type.Ref(TimeContrastPerson),
+    photos: Type.Integer({
+      description: '这一天里这个人出现的照片数 —— 「人脸数量前五」的排名依据',
+    }),
+    years: Type.Array(Type.Integer(), { description: '这个人在这一天出现过的年份（升序）' }),
+    gapYears: Type.Integer(),
+    left: Type.Ref(TimeContrastSide),
+    right: Type.Ref(TimeContrastSide),
+  },
+  { $id: 'PhotoTimeContrastPair' },
+);
+
 export const TimeContrastResponse = Type.Object(
   {
     month: Type.Integer(),
     day: Type.Integer(),
     // 用 String 而不是 Literal 联合：契约生成器会把字面量联合映射成 Dart `dynamic`
-    mode: Type.String({ description: "person = 锁定同一人物；fallback = 降级配对" }),
+    mode: Type.String({ description: "person = 有人物对照；none = 这一天没有可对照的人物" }),
     person: Type.Union([Type.Ref(TimeContrastPerson), Type.Null()]),
     album: Type.Union([Type.Ref(TimeContrastAlbum), Type.Null()]),
     reason: Type.String({
-      description: 'person / same_album / similar / time_span，界面据此解释配对依据',
+      description: 'person / no_face；界面据此解释为什么没有对照',
     }),
     similarity: Type.Union([Type.Number(), Type.Null()], {
-      description: '降级配对时的感知哈希相似度（0..1），无指纹时为空',
+      description: '保留字段（旧版降级配对的相似度），现在恒为 null',
     }),
     gapYears: Type.Integer(),
     left: Type.Union([Type.Ref(TimeContrastSide), Type.Null()]),
     right: Type.Union([Type.Ref(TimeContrastSide), Type.Null()]),
+    pairs: Type.Array(Type.Ref(TimeContrastPair), {
+      description: '人脸数量前五的人物对照（每人最早 vs 最晚年份），无人物时为空数组',
+    }),
   },
   { $id: 'PhotoTimeContrastResponse' },
 );
@@ -1405,6 +1423,7 @@ export const PHOTO_SCHEMAS = [
   PhotoThumbsCache,
   PhotoThumbsCacheUpdateBody,
   PhotoThumbsCacheClearResult,
+  TimeContrastPair,
   SmartRulePlace,
   SmartRuleConditions,
   SmartRule,

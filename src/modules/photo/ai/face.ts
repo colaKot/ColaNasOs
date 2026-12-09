@@ -1212,19 +1212,31 @@ export async function registerPhotoFaces(app: any, k: KernelApi): Promise<void> 
       },
     }),
     async (req: FastifyRequest) => {
-      const q = (req.query || {}) as { id?: string; limit?: number; cursor?: number };
+      const q = (req.query || {}) as {
+        id?: string;
+        limit?: number;
+        cursor?: number;
+        togetherWith?: string;
+      };
       const clusterId = q.id ?? '';
+      // 「这两个人同框」：再挂一个人脸簇条件（人物关系页的合影按钮）
+      const withCluster = String(q.togetherWith ?? '').trim();
       const limit = Math.max(1, Math.min(Number(q.limit) || FACES_PAGE_DEFAULT, FACES_PAGE_MAX));
       const offset = Math.max(0, Number(q.cursor) || 0);
       // 老写法 `limit 500` 直接把一千张的簇截成 500 张，用户看到的就是「照片少了」。
       // 改成真分页：total 给客户端算进度，nextCursor 翻到底。
       const uid = String((req as any).user?.sub || '');
+      const withFilter = withCluster
+        ? sql`and exists (select 1 from photo_faces fw
+                           where fw.photo_id = i.id and fw.cluster_id = ${withCluster})`
+        : sql``;
       const totalRow = (
         await sql<{ n: number }>`
           select count(*) as n
             from photo_faces f join photo_items i on i.id = f.photo_id
            where f.cluster_id = ${clusterId} and ${notTrashed('i.id', uid)}
              and i.library_id in (select id from photo_library_scope where owner_id = ${uid})
+             ${withFilter}
         `.execute(k.db)
       ).rows[0];
       const rows = (
@@ -1244,6 +1256,7 @@ export async function registerPhotoFaces(app: any, k: KernelApi): Promise<void> 
           from photo_faces f join photo_items i on i.id = f.photo_id
           where f.cluster_id = ${clusterId} and ${notTrashed('i.id', uid)}
             and i.library_id in (select id from photo_library_scope where owner_id = ${uid})
+            ${withFilter}
           order by i.taken_at desc, f.id asc limit ${limit} offset ${offset}
         `.execute(k.db)
       ).rows;

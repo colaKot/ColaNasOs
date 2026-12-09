@@ -6,7 +6,6 @@ import type { PhotoHelpers } from '../helpers';
 import { aiConfig } from '../ai/config';
 import { ownedClusterViews, visiblePathsOf } from '../ai/cluster-scope';
 import { coverRanker } from '../cover';
-import { phashSimilarity } from '../phash';
 import { TAG, toItem, type PhotoItemRow } from '../util';
 import { favoriteOf, notTrashed } from '../state';
 
@@ -283,15 +282,12 @@ export async function registerPhotoHome(
   );
 
   /**
-   * 时光对照的「这两张为什么放一起」。
+   * 时光对照：同一天里「人脸数量前五」的人物，各自最早 / 最晚一年的照片并排看。
    *
-   * 配对优先级：
-   *   1. 同一人脸簇（`photo_faces.cluster_id`）在≥2个年份都出现 —— 就是同一个人，
-   *      取最早 / 最晚年份里该人脸最清晰的一张；有人工命名的人物优先。
-   *   2. 找不到同人时降级：最早 / 最晚年份里优先「同一相册」，其次 phash 画面相似，
-   *      最后只看时间跨度。降级原因会原样返回，界面必须写清。
-   *
-   * 人脸、人物名、头像全部复用现有表与 `/photo/face/image`，不另建数据结构。
+   * 2026-12-09 用户反馈：以前没有同人可配时会降级到「同相册 / phash 相似 / 纯时间跨度」，
+   * 结果第一行经常是两张毫无关系、连脸都没有的照片。现在只认人脸 ——
+   * 这个人必须在≥2个年份都出现才有对照，凑不出就返回空 pairs，
+   * 界面只列年份（宁可不显示，也不要假对照）。
    */
   app.get(
     '/api/v1/photo/time-contrast',
@@ -299,7 +295,7 @@ export async function registerPhotoHome(
       schema: {
         operationId: 'photoTimeContrast',
         tags: TAG,
-        summary: '时光对照：同一天最早的年份 vs 最近的年份（优先锁定同一人物）',
+        summary: '时光对照：这一天出现最多的人脸（前五）各自最早 vs 最晚年份',
         querystring: h.ref('PhotoOnThisDayQuery'),
         response: { 200: h.ref('PhotoTimeContrastResponse') },
       },
@@ -314,7 +310,21 @@ export async function registerPhotoHome(
       const dd = String(day).padStart(2, '0');
       const dayKey = `${mm}-${dd}`;
 
-      const rows = await sql<PhotoItemRow & { y: number; phash: string | null }>`
+      const empty = {
+        month,
+        day,
+        mode: 'none' as const,
+        person: null,
+        album: null,
+        reason: 'no_face' as const,
+        similarity: null,
+        gapYears: 0,
+        left: null,
+        right: null,
+        pairs: [] as unknown[],
+      };
+
+      const rows = await sql<PhotoItemRow & { y: number }>`
         select *, ${favoriteOf('photo_items.id', uid)} as favorite,
                cast(strftime('%Y', taken_at, 'unixepoch', 'localtime') as integer) as y
           from photo_items
@@ -325,27 +335,10 @@ export async function registerPhotoHome(
          order by taken_at desc
          limit 4000
       `.execute(k.db);
+      if (rows.rows.length === 0) return empty;
 
-      const byYear = new Map<number, (PhotoItemRow & { y: number; phash: string | null })[]>();
-      for (const r of rows.rows) {
-        const y = Number(r.y);
-        if (!byYear.has(y)) byYear.set(y, []);
-        byYear.get(y)!.push(r);
-      }
-
-      const empty = {
-        month,
-        day,
-        mode: 'fallback' as const,
-        person: null,
-        album: null,
-        reason: 'time_span' as const,
-        similarity: null,
-        gapYears: 0,
-        left: null,
-        right: null,
-      };
-      if (byYear.size < 2) return empty;
+      const photoById = new Map<string, { row: PhotoItemRow; year: number }>();
+      for (const r of rows.rows) photoById.set(r.id, { row: r, year: Number(r.y) });
 
       const faceRows = (
         await sql<{
@@ -381,14 +374,12 @@ export async function registerPhotoHome(
         const area = iw > 0 && ih > 0 ? (gw * gh) / (iw * ih) : 0;
         // 质量优先、检测分兜底；老数据没有 bbox 时仍按检测分排个序
         const q = f.quality == null ? Number(f.score) || 0 : Number(f.quality);
-        const weight = area * (0.25 + 0.75 * Math.max(0, Math.min(1, q))) + (Number(f.score) || 0) * 0.001;
+        const weight =
+          area * (0.25 + 0.75 * Math.max(0, Math.min(1, q))) + (Number(f.score) || 0) * 0.001;
         const list = facesByPhoto.get(f.photo_id) ?? [];
         list.push({ ...f, area, weight });
         facesByPhoto.set(f.photo_id, list);
       }
-
-      const photoById = new Map<string, { row: PhotoItemRow; year: number }>();
-      for (const r of rows.rows) photoById.set(r.id, { row: r, year: Number(r.y) });
 
       const topFaces = (photoId: string) =>
         [...(facesByPhoto.get(photoId) ?? [])]
@@ -414,151 +405,85 @@ export async function registerPhotoHome(
         };
       };
 
-      // ---------- 1) 同一人物：统计每个 cluster 出现在哪些年份 ----------
-      const clusterYears = new Map<
+      // 按 cluster 聚合：这一天出现多少张照片（排名依据）、哪些年份、
+      // 每个年份里这张脸最清晰的是哪张。
+      const clusters = new Map<
         string,
-        { name: string | null; byYear: Map<number, { photoId: string; weight: number }[]> }
+        {
+          name: string | null;
+          photos: Set<string>;
+          years: Map<number, { photoId: string; weight: number }[]>;
+          weight: number;
+        }
       >();
       for (const [photoId, faces] of facesByPhoto) {
         const info = photoById.get(photoId);
         if (!info) continue;
         for (const f of faces) {
           if (!f.cluster_id) continue;
-          let c = clusterYears.get(f.cluster_id);
+          let c = clusters.get(f.cluster_id);
           if (!c) {
-            c = { name: null, byYear: new Map() };
-            clusterYears.set(f.cluster_id, c);
+            c = { name: null, photos: new Set<string>(), years: new Map(), weight: 0 };
+            clusters.set(f.cluster_id, c);
           }
           if (f.name) c.name = f.name;
-          const list = c.byYear.get(info.year) ?? [];
+          c.photos.add(photoId);
+          c.weight += f.weight;
+          const list = c.years.get(info.year) ?? [];
           list.push({ photoId, weight: f.weight });
-          c.byYear.set(info.year, list);
+          c.years.set(info.year, list);
         }
       }
 
-      let best: {
-        id: string;
-        name: string | null;
-        firstYear: number;
-        lastYear: number;
-        leftPhotoId: string;
-        rightPhotoId: string;
-      } | null = null;
-      let bestScore = -Infinity;
-      for (const [id, c] of clusterYears) {
-        const years = [...c.byYear.keys()].sort((a, b) => a - b);
+      // 排序：照片数（= 人脸数量）优先，其次总权重。同一年只出现一次的人没法对照，
+      // 直接跳过继续往后取，直到凑满 5 个 —— 所以结果里每个都是「真的同一个人」。
+      const ranked = [...clusters.entries()]
+        .map(([id, c]) => ({ id, ...c }))
+        .sort((a, b) => b.photos.size - a.photos.size || b.weight - a.weight);
+
+      const pairs: Array<{
+        person: { id: string; name: string | null };
+        photos: number;
+        years: number[];
+        gapYears: number;
+        left: ReturnType<typeof sideOf>;
+        right: ReturnType<typeof sideOf>;
+      }> = [];
+      for (const c of ranked) {
+        const years = [...c.years.keys()].sort((a, b) => a - b);
         if (years.length < 2) continue;
         const firstYear = years[0];
         const lastYear = years[years.length - 1];
         const pick = (year: number) =>
-          [...(c.byYear.get(year) ?? [])].sort((a, b) => b.weight - a.weight)[0];
+          [...(c.years.get(year) ?? [])].sort((a, b) => b.weight - a.weight)[0];
         const left = pick(firstYear);
         const right = pick(lastYear);
         if (!left || !right) continue;
-        // 人工命名过的人物更可信；同名前提下跨度越大越值得对照
-        const score = (c.name ? 1_000_000 : 0) + (lastYear - firstYear) * 1000;
-        if (score > bestScore) {
-          bestScore = score;
-          best = {
-            id,
-            name: c.name,
-            firstYear,
-            lastYear,
-            leftPhotoId: left.photoId,
-            rightPhotoId: right.photoId,
-          };
-        }
+        pairs.push({
+          person: { id: c.id, name: c.name },
+          photos: c.photos.size,
+          years,
+          gapYears: lastYear - firstYear,
+          left: sideOf(left.photoId),
+          right: sideOf(right.photoId),
+        });
+        if (pairs.length >= 5) break;
       }
 
-      if (best) {
-        const b = best;
-        return {
-          month,
-          day,
-          mode: 'person' as const,
-          person: { id: b.id, name: b.name },
-          album: null,
-          reason: 'person' as const,
-          similarity: null,
-          gapYears: b.lastYear - b.firstYear,
-          left: sideOf(b.leftPhotoId),
-          right: sideOf(b.rightPhotoId),
-        };
-      }
-
-      // ---------- 2) 降级：最早 / 最晚年份，优先同相册，其次 phash 相似 ----------
-      const years = [...byYear.keys()].sort((a, b) => a - b);
-      const firstYear = years[0];
-      const lastYear = years[years.length - 1];
-      const leftCandidates = (byYear.get(firstYear) ?? []).slice(0, 60);
-      const rightCandidates = (byYear.get(lastYear) ?? []).slice(0, 60);
-
-      const albumRows = await sql<{ item_id: string; album_id: string; album_name: string }>`
-        select m.item_id, a.id as album_id, a.name as album_name
-          from photo_album_items m
-          join photo_albums a on a.id = m.album_id
-         where a.owner_id = ${uid}
-           and m.item_id in (${sql.join(
-             [...leftCandidates, ...rightCandidates].map((r) => sql`${r.id}`),
-             sql`, `,
-           )})
-      `.execute(k.db);
-      const albumsByItem = new Map<string, { id: string; name: string }[]>();
-      for (const a of albumRows.rows) {
-        const list = albumsByItem.get(a.item_id) ?? [];
-        list.push({ id: a.album_id, name: a.album_name });
-        albumsByItem.set(a.item_id, list);
-      }
-      const sharedAlbum = (a: string, b: string) => {
-        const set = new Set((albumsByItem.get(a) ?? []).map((x) => x.id));
-        return (albumsByItem.get(b) ?? []).find((x) => set.has(x.id)) ?? null;
-      };
-
-      let fallback: {
-        left: (typeof leftCandidates)[number];
-        right: (typeof rightCandidates)[number];
-        album: { id: string; name: string } | null;
-        similarity: number | null;
-      } | null = null;
-      let fallbackScore = -Infinity;
-      for (const l of leftCandidates) {
-        for (const r of rightCandidates) {
-          if (l.id === r.id) continue;
-          const album = sharedAlbum(l.id, r.id);
-          const sim = phashSimilarity(l.phash, r.phash);
-          const score =
-            (album ? 2 : 0) +
-            (sim ?? 0) +
-            (l.library_id === r.library_id ? 0.3 : 0);
-          if (score > fallbackScore) {
-            fallbackScore = score;
-            fallback = { left: l, right: r, album, similarity: sim };
-          }
-        }
-      }
-      if (!fallback) {
-        // 理论上只有两边为空才会走到这里（byYear.size>=2 已保证非空）
-        return empty;
-      }
-
-      const sim = fallback.similarity;
-      const reason = fallback.album
-        ? ('same_album' as const)
-        : sim != null && sim >= 0.8
-          ? ('similar' as const)
-          : ('time_span' as const);
-
+      if (pairs.length === 0) return empty;
+      const first = pairs[0];
       return {
         month,
         day,
-        mode: 'fallback' as const,
-        person: null,
-        album: fallback.album,
-        reason,
-        similarity: sim == null ? null : Number(sim.toFixed(3)),
-        gapYears: Number(fallback.right.y) - Number(fallback.left.y),
-        left: sideOf(fallback.left.id),
-        right: sideOf(fallback.right.id),
+        mode: 'person' as const,
+        person: first.person,
+        album: null,
+        reason: 'person' as const,
+        similarity: null,
+        gapYears: first.gapYears,
+        left: first.left,
+        right: first.right,
+        pairs,
       };
     },
   );
