@@ -22,7 +22,6 @@ import 'photo_locate.dart';
 import 'photo_viewer_page.dart';
 import 'photo_year_view_page.dart';
 
-
 /// 相册：时间轴 / 相册 / 搜索（一期，一套逻辑 + 两套布局）。
 ///
 /// 宽屏（medium/expanded）：左侧相册栏 + 右侧时间轴网格；
@@ -39,12 +38,12 @@ enum _PhotoMediaType { all, image, video, live, panorama }
 
 extension _PhotoMediaTypeX on _PhotoMediaType {
   String get labelKey => switch (this) {
-        _PhotoMediaType.all => 'photo.filter.typeAll',
-        _PhotoMediaType.image => 'photo.filter.typeImage',
-        _PhotoMediaType.video => 'photo.filter.typeVideo',
-        _PhotoMediaType.live => 'photo.filter.typeLive',
-        _PhotoMediaType.panorama => 'photo.filter.typePanorama',
-      };
+    _PhotoMediaType.all => 'photo.filter.typeAll',
+    _PhotoMediaType.image => 'photo.filter.typeImage',
+    _PhotoMediaType.video => 'photo.filter.typeVideo',
+    _PhotoMediaType.live => 'photo.filter.typeLive',
+    _PhotoMediaType.panorama => 'photo.filter.typePanorama',
+  };
 }
 
 class PhotoPage extends StatefulWidget {
@@ -90,6 +89,7 @@ class _PhotoPageState extends State<PhotoPage> {
   /// 用户从年份跳进去后往上滚，靠它把更新的照片补回来，而不是卡在那一年。
   String? _prevCursor;
   bool _loadingPrev = false;
+
   /// 刚跳完年份时锁住顶部回补：否则 jumpTo(0) 会立刻把整段更新的数据拉回来，
   /// 等于又回到「从最新开始」，跳转白做。用户真正往上滚一次后解锁。
   bool _anchorLocked = false;
@@ -130,8 +130,8 @@ class _PhotoPageState extends State<PhotoPage> {
   bool _matchesMediaType(PhotoItem e) {
     final isVideo = e.mediaKind == 'video';
     // 动图：动态照片（Live / Motion）与 GIF 都算
-    final isLive = e.liveKind.trim().isNotEmpty ||
-        e.mime.toLowerCase() == 'image/gif';
+    final isLive =
+        e.liveKind.trim().isNotEmpty || e.mime.toLowerCase() == 'image/gif';
     // 全景：库里没有专门字段，用超宽/超长宽高比近似（≥2.5:1）
     final w = e.width ?? 0;
     final h = e.height ?? 0;
@@ -148,7 +148,6 @@ class _PhotoPageState extends State<PhotoPage> {
   /// 当前滚动位置所在的年份（用于刻度高亮，不参与请求）
   int? _visibleYear;
 
-
   /// 排序：新→旧（desc）/ 旧→新（asc）
   bool _asc = false;
 
@@ -158,6 +157,7 @@ class _PhotoPageState extends State<PhotoPage> {
   /// 「定位图片」目标：从别处右键跳过来时高亮这一张，几秒后自动收回
   String? _focusId;
   Timer? _focusTimer;
+
   /// 多选
   /// 多选：全站统一由 `NasSelectionController` 承载（口径见 nas_ui/selection.dart）
   final NasSelectionController _selection = NasSelectionController();
@@ -203,14 +203,17 @@ class _PhotoPageState extends State<PhotoPage> {
     }
     super.initState();
     _selection.addListener(_onSelectionChanged);
-    _unsubScan = listenScanDone('photo', _onPhotoScanDone, match: _scanBelongsToMe);
+    _unsubScan = listenScanDone(
+      'photo',
+      _onPhotoScanDone,
+      match: _scanBelongsToMe,
+    );
     _scroll.addListener(_onScroll);
     PhotoLocator.target.addListener(_onLocateRequest);
     // 首帧就可能已经有请求（从别处点「定位图片」切过来的）：
     // 这时别再拉最新一屏 —— 两次请求会抢同一个列表，锚定结果又被覆盖掉。
-    final locateFirst = PhotoLocator.pending &&
-        !widget.favoriteOnly &&
-        !widget.todayOnly;
+    final locateFirst =
+        PhotoLocator.pending && !widget.favoriteOnly && !widget.todayOnly;
     if (locateFirst) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onLocateRequest());
     } else {
@@ -258,7 +261,10 @@ class _PhotoPageState extends State<PhotoPage> {
           if (_hybridTags.isNotEmpty) ...[
             Text(
               tr('photo.hybrid.recognized'),
-              style: TextStyle(fontSize: NasTokens.fontMicro, color: context.nasTextSecondary),
+              style: TextStyle(
+                fontSize: NasTokens.fontMicro,
+                color: context.nasTextSecondary,
+              ),
             ),
             for (final tag in _hybridTags.take(5))
               Container(
@@ -280,7 +286,10 @@ class _PhotoPageState extends State<PhotoPage> {
           if (_hybridUnmatched.isNotEmpty) ...[
             Text(
               tr('photo.hybrid.unmatched'),
-              style: TextStyle(fontSize: NasTokens.fontMicro, color: context.nasTextSecondary),
+              style: TextStyle(
+                fontSize: NasTokens.fontMicro,
+                color: context.nasTextSecondary,
+              ),
             ),
             for (final word in _hybridUnmatched.take(3))
               Container(
@@ -291,18 +300,29 @@ class _PhotoPageState extends State<PhotoPage> {
                   borderRadius: BorderRadius.circular(5),
                   border: Border.all(color: context.nasStyle.panelBorderColor),
                 ),
-                child: Text(word, style: const TextStyle(fontSize: NasTokens.fontMicro)),
+                child: Text(
+                  word,
+                  style: const TextStyle(fontSize: NasTokens.fontMicro),
+                ),
               ),
           ],
           if (_query.isNotEmpty && !_loading)
             Text(
               tr('photo.hybrid.total', {'count': '$_hybridTotal'}),
-              style: TextStyle(fontSize: NasTokens.fontMicro, color: context.nasTextSecondary),
+              style: TextStyle(
+                fontSize: NasTokens.fontMicro,
+                color: context.nasTextSecondary,
+              ),
             ),
           if (_hybridDegraded)
             Text(
-              _hybridReason.isEmpty ? tr('photo.hybrid.degraded') : _hybridReason,
-              style: TextStyle(fontSize: NasTokens.fontMicro, color: scheme.error),
+              _hybridReason.isEmpty
+                  ? tr('photo.hybrid.degraded')
+                  : _hybridReason,
+              style: TextStyle(
+                fontSize: NasTokens.fontMicro,
+                color: scheme.error,
+              ),
             ),
         ],
       ),
@@ -316,7 +336,6 @@ class _PhotoPageState extends State<PhotoPage> {
     return token == null ? const {} : {'Authorization': 'Bearer $token'};
   }
 
-
   /// 网格 / 封面走服务端缩略图（懒生成 + 文件缓存），避免相册墙直接拉原图
   String _thumbUrl(String path, {int size = 320}) =>
       _media.thumbnail(path, size: size);
@@ -327,12 +346,26 @@ class _PhotoPageState extends State<PhotoPage> {
 
   bool get _hasMore => _nextCursor != null || _nextOffset != null;
 
+  /// 是否处于「独立结果集」：搜索 / 交叉筛选。
+  ///
+  /// 这两种状态下列表不是时间轴的一段，不能补上游、不能因为扫描从头重拉，
+  /// 否则用户刚搜出来的结果会被整页时间轴顶掉（2026-12-13 反馈：
+  /// 搜「泳池」后拖一下滚动条，结果没了、又回到第一页全量时间轴）。
+  bool get _isResultSet => _query.isNotEmpty || _filter != null;
+
   void _onScroll() {
     _updateVisibleYear();
     if (!_scroll.hasClients || _loading || _loadingMore || _loadingPrev) return;
     final pos = _scroll.position;
     // 用户往上滚过一次就解锁：之后回到顶部才允许补更新的照片
     if (pos.pixels > 8) _anchorLocked = false;
+    if (_isResultSet) {
+      // 搜索结果 / 筛选结果：只在底部续页，绝不回顶重拉、绝不补时间轴上游
+      if (_hasMore && pos.pixels >= pos.maxScrollExtent - 2400) {
+        _loadTimeline(more: true);
+      }
+      return;
+    }
     // 回到顶部：把扫描攒下的新照片取一次（正在看中间时不打断）
     if (_scanDirty && pos.pixels <= 8) {
       _flushScanDirty();
@@ -390,6 +423,8 @@ class _PhotoPageState extends State<PhotoPage> {
   ///
   /// asc + 上游游标拿回来的是升序（旧→新），反转后接在头部才与 desc 列表一致。
   Future<void> _loadNewer() async {
+    // 搜索 / 筛选结果是独立集合，没有「上游」这个概念
+    if (_isResultSet) return;
     final cursor = _prevCursor;
     if (cursor == null || _loadingPrev) return;
     setState(() => _loadingPrev = true);
@@ -454,6 +489,9 @@ class _PhotoPageState extends State<PhotoPage> {
     final cursor = base64Url.encode(utf8.encode('$anchorSec|!'));
 
     setState(() {
+      // 定位是时间轴行为：显式退出搜索，别留下「搜索框有词、列表却是年份」的矛盾
+      _query = '';
+      _searchCtrl.clear();
       _yearFilter = null;
       _fromSec = null;
       _toSec = null;
@@ -589,10 +627,7 @@ class _PhotoPageState extends State<PhotoPage> {
       final cell = _thumbExtent + NasTokens.spaceXs;
       final cols = (width / cell).floor().clamp(1, 50);
       final row = index ~/ cols;
-      final target = (row * cell).clamp(
-        0.0,
-        _scroll.position.maxScrollExtent,
-      );
+      final target = (row * cell).clamp(0.0, _scroll.position.maxScrollExtent);
       unawaited(
         _scroll.animateTo(
           target,
@@ -609,7 +644,10 @@ class _PhotoPageState extends State<PhotoPage> {
 
   /// 右侧年份刻度的宽度。手机端不显示（入口改成「照片」tab 的浮动胶囊「年份」），
   /// 否则 64px 会吃掉 390 宽屏幕的 1/6。
-  double _railWidth(BuildContext context) => isCompactWidth(context) ? 0 : 64;
+  /// 右侧年份刻度只在时间轴出现；搜索 / 筛选时列表是独立结果集，
+  /// 年份刻度既定位不了结果、拖一下还会把结果顶掉，直接收起来。
+  double _railWidth(BuildContext context) =>
+      isCompactWidth(context) || _isResultSet ? 0 : 64;
 
   /// 按网格几何估算当前可见的第一张照片，取其年份做刻度联动
   void _updateVisibleYear() {
@@ -635,9 +673,19 @@ class _PhotoPageState extends State<PhotoPage> {
     }
   }
 
+  /// 首屏请求互斥：滚动 / 扫描事件很容易在几百毫秒内连触发几次，
+  /// 并发 bootstrap 会互相覆盖列表（表现为「页面一直在刷新」）。
+  bool _booting = false;
+
   Future<void> _bootstrap() async {
+    if (_booting) return;
+    _booting = true;
+    // 搜索 / 筛选态下 _items 是独立结果集：这里只刷新统计、相册、来源，
+    // **不能**把 _items 换成最新一段全量时间轴 —— 那正是「搜索一下滚动、
+    // 结果全没了又回到第一页」的原因。
+    final keepItems = _isResultSet;
     setState(() {
-      _loading = true;
+      _loading = !keepItems;
       _error = null;
       // 这次就是去取最新数据，攒下的扫描标记可以清了
       _scanDirty = false;
@@ -647,24 +695,28 @@ class _PhotoPageState extends State<PhotoPage> {
       // 四个请求互不依赖，逐个 await 会让 —— 首屏要等 4 个 RTT 才出第一张图。
       // 先一起发出去，再用 Future.wait 等齐：任何一个失败都在这里统一抛出，
       // 不会留下「没 await 的 future 抛未捕获异常」。
-      final fTimeline = widget.favoriteOnly
+      final fTimeline = keepItems
+          ? null
+          : widget.favoriteOnly
           ? client.photoTimeline(favorite: true, limit: _pageSize)
           : client.photoTimeline(limit: _pageSize);
       final fAlbums = client.photoAlbumList();
       final fStats = client.photoStats();
       final fLibraries = client.photoLibraryList();
-      await Future.wait<dynamic>([fTimeline, fAlbums, fStats, fLibraries]);
-      final timeline = await fTimeline;
+      await Future.wait<dynamic>([fAlbums, fStats, fLibraries]);
+      final timeline = fTimeline == null ? null : await fTimeline;
       final albums = await fAlbums;
       final stats = await fStats;
       final libraries = await fLibraries;
       if (!mounted) return;
       setState(() {
-        _items = timeline.items;
-        _nextCursor = timeline.nextCursor;
-        // 首屏就是最新的一页，前面没有更新的数据
-        _prevCursor = null;
-        _anchorLocked = false;
+        if (timeline != null) {
+          _items = timeline.items;
+          _nextCursor = timeline.nextCursor;
+          // 首屏就是最新的一页，前面没有更新的数据
+          _prevCursor = null;
+          _anchorLocked = false;
+        }
         _albums = albums.items;
         _stats = stats;
         _libraries = libraries.items;
@@ -676,6 +728,8 @@ class _PhotoPageState extends State<PhotoPage> {
         _error = e.toString();
         _loading = false;
       });
+    } finally {
+      _booting = false;
     }
   }
 
@@ -704,6 +758,11 @@ class _PhotoPageState extends State<PhotoPage> {
         _items = more ? [..._items, ...res.items] : res.items;
         _nextOffset = res.nextOffset;
         _nextCursor = null;
+        // 结果是独立集合：清掉时间轴锚点，避免滚到顶部时把「更新的照片」拼进来
+        if (!more) {
+          _prevCursor = null;
+          _anchorLocked = false;
+        }
         _hybridTags = res.tags;
         _hybridUnmatched = res.unmatched;
         _hybridDegraded = res.degraded;
@@ -792,15 +851,19 @@ class _PhotoPageState extends State<PhotoPage> {
       final year = _yearFilter;
       final order = _asc ? 'asc' : 'desc';
       final todayStart = DateTime.now();
-      final dayStart = DateTime(
-        todayStart.year,
-        todayStart.month,
-        todayStart.day,
-      ).millisecondsSinceEpoch ~/ 1000;
+      final dayStart =
+          DateTime(
+            todayStart.year,
+            todayStart.month,
+            todayStart.day,
+          ).millisecondsSinceEpoch ~/
+          1000;
       // 年份 / 月份过滤必须是闭区间：此前只传 from，选 2022 年会一直串到今年
-      final rangeFrom = _fromSec ??
+      final rangeFrom =
+          _fromSec ??
           (year == null ? null : DateTime(year).millisecondsSinceEpoch ~/ 1000);
-      final rangeTo = _toSec ??
+      final rangeTo =
+          _toSec ??
           (year == null
               ? null
               : DateTime(year + 1).millisecondsSinceEpoch ~/ 1000 - 1);
@@ -871,7 +934,9 @@ class _PhotoPageState extends State<PhotoPage> {
       }
       if ('${task['state']}' != 'done') {
         NasSnack.showOn(
-            messenger, errorMessageOf(task['error'] ?? task['state']));
+          messenger,
+          errorMessageOf(task['error'] ?? task['state']),
+        );
         return;
       }
       await _bootstrap();
@@ -919,7 +984,9 @@ class _PhotoPageState extends State<PhotoPage> {
       }
       if ('${task['state']}' != 'done') {
         NasSnack.showOn(
-            messenger, errorMessageOf(task['error'] ?? task['state']));
+          messenger,
+          errorMessageOf(task['error'] ?? task['state']),
+        );
         return;
       }
       await _bootstrap();
@@ -934,14 +1001,18 @@ class _PhotoPageState extends State<PhotoPage> {
   ///
   /// `seedItems` 是从「多选 → 加入相册 → 新建」带过来的照片，会一起进相册，
   /// 同时作为封面候选（挑其中一张）。
-  Future<PhotoAlbum?> _createAlbum({List<PhotoItem> seedItems = const []}) async {
+  Future<PhotoAlbum?> _createAlbum({
+    List<PhotoItem> seedItems = const [],
+  }) async {
     final draft = await showAlbumDialog(context, coverCandidates: seedItems);
     if (draft == null || !mounted) return null;
     try {
       final created = await ApiSession.instance.client.photoAlbumCreate(
         body: PhotoAlbumCreateBody(
           name: draft.name,
-          itemIds: seedItems.isEmpty ? null : seedItems.map((e) => e.id).toList(),
+          itemIds: seedItems.isEmpty
+              ? null
+              : seedItems.map((e) => e.id).toList(),
           coverItemId: draft.coverItemId,
           rules: draft.rules.isEmpty ? null : draft.rules,
         ),
@@ -961,13 +1032,20 @@ class _PhotoPageState extends State<PhotoPage> {
     // 封面候选取自相册现有成员（服务端只接受成员当封面）
     final members = <PhotoItem>[];
     try {
-      final res = await ApiSession.instance.client.photoAlbumItems(albumId: album.id, limit: 60);
+      final res = await ApiSession.instance.client.photoAlbumItems(
+        albumId: album.id,
+        limit: 60,
+      );
       members.addAll(res.items);
     } catch (_) {
       /* 拉不到成员就只改名字和规则 */
     }
     if (!mounted) return;
-    final draft = await showAlbumDialog(context, album: album, coverCandidates: members);
+    final draft = await showAlbumDialog(
+      context,
+      album: album,
+      coverCandidates: members,
+    );
     if (draft == null || !mounted) return;
     try {
       await ApiSession.instance.client.photoAlbumUpdate(
@@ -1038,7 +1116,10 @@ class _PhotoPageState extends State<PhotoPage> {
     try {
       for (var i = 0; i < next.length; i += 1) {
         await ApiSession.instance.client.photoAlbumUpdate(
-          body: PhotoAlbumUpdateBody(albumId: next[i].id, sortOrder: (i + 1) * 10),
+          body: PhotoAlbumUpdateBody(
+            albumId: next[i].id,
+            sortOrder: (i + 1) * 10,
+          ),
         );
       }
       await _refreshAlbums();
@@ -1128,7 +1209,7 @@ class _PhotoPageState extends State<PhotoPage> {
         ),
       ),
     );
-if (ok != true) return;
+    if (ok != true) return;
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -1138,7 +1219,10 @@ if (ok != true) return;
       if (!mounted) return;
       _selection.exit();
       await _loadTimeline();
-      NasSnack.showOn(messenger, tr('photo.delete.done', {'count': '${res.count}'}));
+      NasSnack.showOn(
+        messenger,
+        tr('photo.delete.done', {'count': '${res.count}'}),
+      );
     } catch (e) {
       NasSnack.showOn(messenger, tr('photo.delete.failed', {'error': '$e'}));
     }
@@ -1169,7 +1253,10 @@ if (ok != true) return;
       final created = await _createAlbum(seedItems: selectedItems);
       if (created == null || !mounted) return;
       _selection.exit();
-      NasSnack.show(context, tr('photo.album.added', {'n': '${selectedItems.length}'}));
+      NasSnack.show(
+        context,
+        tr('photo.album.added', {'n': '${selectedItems.length}'}),
+      );
       return;
     }
 
@@ -1184,7 +1271,10 @@ if (ok != true) return;
       _selection.exit();
       await _refreshAlbums();
       if (!mounted) return;
-      NasSnack.show(context, tr('photo.album.added', {'n': '${selectedItems.length}'}));
+      NasSnack.show(
+        context,
+        tr('photo.album.added', {'n': '${selectedItems.length}'}),
+      );
     } catch (e) {
       if (!mounted) return;
       NasSnack.show(context, e.toString());
@@ -1195,9 +1285,8 @@ if (ok != true) return;
     final ids = _visibleItems.map((p) => p.id);
     final any = _selected.isNotEmpty;
     return NasSelectionFloatingBar(
-      title: tr(
-        'photo.timeline.selected',
-      ).replaceAll('{n}', '${_selected.length}'),
+      title: tr('photo.timeline.selected')
+          .replaceAll('{n}', '${_selected.length}'),
       allSelected: _selection.allSelected(ids),
       onToggleAll: () => _selection.toggleAll(ids),
       onClose: _selection.exit,
@@ -1348,9 +1437,8 @@ if (ok != true) return;
       final any = _selected.isNotEmpty;
       ctl.show(
         NasBulkSpec(
-          title: tr(
-            'photo.timeline.selected',
-          ).replaceAll('{n}', '${_selected.length}'),
+          title: tr('photo.timeline.selected')
+              .replaceAll('{n}', '${_selected.length}'),
           onClose: _selection.exit,
           actions: [
             NasBulkAction(
@@ -1402,12 +1490,10 @@ if (ok != true) return;
     if (stats == null || stats.byYear.isEmpty) return const SizedBox.shrink();
     // 过滤明显坏掉的年份（EXIF 损坏会产生 1899 / 2082 之类）
     final maxYear = DateTime.now().year + 1;
-    final years = stats.byYear
-        .where((e) {
-          final y = (e['year'] as num?)?.toInt() ?? 0;
-          return y >= 1970 && y <= maxYear;
-        })
-        .toList();
+    final years = stats.byYear.where((e) {
+      final y = (e['year'] as num?)?.toInt() ?? 0;
+      return y >= 1970 && y <= maxYear;
+    }).toList();
     if (years.isEmpty) return const SizedBox.shrink();
     final counts = years
         .map((e) => (e['count'] as num?)?.toInt() ?? 0)
@@ -1463,7 +1549,9 @@ if (ok != true) return;
   /// 年视图下钻：按年（month 为空）或某年某月把时间轴缩放成闭区间
   Future<void> _filterRange(int year, {int? month}) async {
     final from = DateTime(month == null ? year : year, month ?? 1, 1);
-    final to = month == null ? DateTime(year + 1, 1, 1) : DateTime(year, month + 1, 1);
+    final to = month == null
+        ? DateTime(year + 1, 1, 1)
+        : DateTime(year, month + 1, 1);
     setState(() {
       _yearFilter = year;
       _visibleYear = year;
@@ -1505,7 +1593,10 @@ if (ok != true) return;
       }
     } catch (e) {
       if (!mounted) return;
-      NasSnack.showOn(messenger, tr('photo.longPress.saveFailed', {'error': '$e'}));
+      NasSnack.showOn(
+        messenger,
+        tr('photo.longPress.saveFailed', {'error': '$e'}),
+      );
     }
   }
 
@@ -1514,10 +1605,8 @@ if (ok != true) return;
   Future<void> _openFilterSheet() async {
     final outcome = await showDialog<_FilterOutcome>(
       context: context,
-      builder: (_) => _PhotoFilterSheet(
-        initial: _filter,
-        initialMediaType: _mediaType,
-      ),
+      builder: (_) =>
+          _PhotoFilterSheet(initial: _filter, initialMediaType: _mediaType),
     );
     if (outcome == null || !mounted) return;
     setState(() {
@@ -1635,9 +1724,15 @@ if (ok != true) return;
                 onTap: () => Navigator.pop(ctx, 'copyLink'),
               ),
             ListTile(
-              leading: Icon(_isFavorite(item) ? Icons.favorite : Icons.favorite_border),
+              leading: Icon(
+                _isFavorite(item) ? Icons.favorite : Icons.favorite_border,
+              ),
               title: Text(
-                tr(_isFavorite(item) ? 'photo.longPress.unfavorite' : 'photo.longPress.favorite'),
+                tr(
+                  _isFavorite(item)
+                      ? 'photo.longPress.unfavorite'
+                      : 'photo.longPress.favorite',
+                ),
               ),
               onTap: () => Navigator.pop(ctx, 'fav'),
             ),
@@ -1681,9 +1776,7 @@ if (ok != true) return;
               ? 'photo.longPress.save'
               : 'photo.longPress.copyLink',
         ),
-        icon: PhotoDownload.supported
-            ? Icons.download_outlined
-            : Icons.link,
+        icon: PhotoDownload.supported ? Icons.download_outlined : Icons.link,
         onSelected: () => _photoAction(
           PhotoDownload.supported ? 'save' : 'copyLink',
           item,
@@ -1737,11 +1830,7 @@ if (ok != true) return;
       case 'locate':
         if (!mounted) return;
         unawaited(
-          locatePhotoInTimeline(
-            context,
-            id: item.id,
-            takenAt: item.takenAt,
-          ),
+          locatePhotoInTimeline(context, id: item.id, takenAt: item.takenAt),
         );
       case 'select':
         _selection.enter(initialId: item.id);
@@ -1766,126 +1855,155 @@ if (ok != true) return;
       bar: _selecting && !isCompactWidth(context) ? _selectBar() : null,
       child: Column(
         children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            NasTokens.spaceSm,
-            2,
-            NasTokens.spaceSm,
-            0,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: widget.favoriteOnly
-                    ? Text(
-                        tr('nav.favorites'),
-                        style: TextStyle(
-                          fontSize: NasTokens.fontSubtitle,
-                          fontWeight: FontWeight.w600,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              NasTokens.spaceSm,
+              2,
+              NasTokens.spaceSm,
+              0,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: widget.favoriteOnly
+                      ? Text(
+                          tr('nav.favorites'),
+                          style: TextStyle(
+                            fontSize: NasTokens.fontSubtitle,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        )
+                      : NasSearchField(
+                          controller: _searchCtrl,
+                          hintText: tr('ui.photo.057'),
+                          onClear: () {
+                            setState(() {
+                              _query = '';
+                              _prevCursor = null;
+                              _anchorLocked = false;
+                            });
+                            _resetHybrid();
+                            _loadTimeline();
+                          },
+                          onSubmitted: (v) {
+                            setState(() {
+                              _query = v.trim();
+                              // 搜索是独立结果集：清掉年份/区间锚点，否则会退回时间轴分支
+                              _yearFilter = null;
+                              _fromSec = null;
+                              _toSec = null;
+                              _prevCursor = null;
+                              _anchorLocked = false;
+                            });
+                            _resetHybrid();
+                            if (_scroll.hasClients) _scroll.jumpTo(0);
+                            _loadTimeline();
+                          },
                         ),
-                      )
-                    : NasSearchField(
-                        controller: _searchCtrl,
-                  hintText: tr('ui.photo.057'),
-                  onClear: () {
-                    setState(() => _query = '');
-                    _loadTimeline();
-                  },
-                  onSubmitted: (v) {
-                    setState(() => _query = v.trim());
-                    _loadTimeline();
-                  },
                 ),
-              ),
-              const SizedBox(width: NasTokens.spaceSm),
-              if (!isCompactWidth(context))
-                Text(
-                  stats == null
-                      ? ''
-                      : tr('photo.count', {'count': '${stats.items}'}),
-                  style: TextStyle(
-                    color: context.nasTextSecondary,
-                    fontSize: NasTokens.fontCaption,
-                  ),
-                ),
-              if (!isCompactWidth(context))
-                IconButton(
-                  tooltip: _asc
-                      ? tr('photo.timeline.sortAsc')
-                      : tr('photo.timeline.sortDesc'),
-                  icon: Icon(_asc ? Icons.arrow_upward : Icons.arrow_downward),
-                  onPressed: () {
-                    setState(() => _asc = !_asc);
-                    _loadTimeline();
-                  },
-                ),
-              if (!isCompactWidth(context)) ...[
-                IconButton(
-                  tooltip: tr('photo.timeline.zoomOut'),
-                  icon: const Icon(Icons.zoom_out),
-                  onPressed: () => setState(
-                    () => _thumbExtent = (_thumbExtent - 40).clamp(100, 320),
-                  ),
-                ),
-                IconButton(
-                  tooltip: tr('photo.timeline.zoomIn'),
-                  icon: const Icon(Icons.zoom_in),
-                  onPressed: () => setState(
-                    () => _thumbExtent = (_thumbExtent + 40).clamp(100, 320),
-                  ),
-                ),
-              ],
-              IconButton(
-                tooltip: tr('photo.filter.title'),
-                icon: Icon(
-                  _filter == null ? Icons.filter_alt_outlined : Icons.filter_alt,
-                  color: _filter == null ? null : Theme.of(context).colorScheme.primary,
-                ),
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 38, height: 38),
-                onPressed: _openFilterSheet,
-              ),
-              if (!isCompactWidth(context))
-                IconButton(
-                  tooltip: tr('photo.yearView.title'),
-                  icon: const Icon(Icons.calendar_view_month),
-                  onPressed: _openYearView,
-                ),
-              NasSelectionToggleButton(
-                active: _selecting,
-                enterTooltip: tr('photo.timeline.select'),
-                onPressed: () => _selecting
-                    ? _selection.exit()
-                    : _selection.enter(),
-              ),
-              // 扫描 / 清理缺失：两个动作放一个菜单里。
-              // 扫描改异步后拿不到「本次发现多少张已不存在」，所以清理缺失不能
-              // 再挂成扫描结果上的一个 action，得有自己的入口。
-              if (!isCompactWidth(context))
-                PopupMenuButton<String>(
-                  tooltip: tr('common.scan'),
-                  icon: const Icon(Icons.sync),
-                  onSelected: (v) {
-                    if (v == 'scan') _scan();
-                    if (v == 'prune') _pruneMissing();
-                  },
-                  itemBuilder: (_) => [
-                    PopupMenuItem(value: 'scan', child: Text(tr('common.scan'))),
-                    PopupMenuItem(
-                      value: 'prune',
-                      child: Text(tr('ui.photo.048')),
+                const SizedBox(width: NasTokens.spaceSm),
+                if (!isCompactWidth(context))
+                  Text(
+                    stats == null
+                        ? ''
+                        : tr('photo.count', {'count': '${stats.items}'}),
+                    style: TextStyle(
+                      color: context.nasTextSecondary,
+                      fontSize: NasTokens.fontCaption,
                     ),
-                  ],
+                  ),
+                if (!isCompactWidth(context))
+                  IconButton(
+                    tooltip: _asc
+                        ? tr('photo.timeline.sortAsc')
+                        : tr('photo.timeline.sortDesc'),
+                    icon: Icon(
+                      _asc ? Icons.arrow_upward : Icons.arrow_downward,
+                    ),
+                    onPressed: () {
+                      setState(() => _asc = !_asc);
+                      _loadTimeline();
+                    },
+                  ),
+                if (!isCompactWidth(context)) ...[
+                  IconButton(
+                    tooltip: tr('photo.timeline.zoomOut'),
+                    icon: const Icon(Icons.zoom_out),
+                    onPressed: () => setState(
+                      () => _thumbExtent = (_thumbExtent - 40).clamp(100, 320),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: tr('photo.timeline.zoomIn'),
+                    icon: const Icon(Icons.zoom_in),
+                    onPressed: () => setState(
+                      () => _thumbExtent = (_thumbExtent + 40).clamp(100, 320),
+                    ),
+                  ),
+                ],
+                IconButton(
+                  tooltip: tr('photo.filter.title'),
+                  icon: Icon(
+                    _filter == null
+                        ? Icons.filter_alt_outlined
+                        : Icons.filter_alt,
+                    color: _filter == null
+                        ? null
+                        : Theme.of(context).colorScheme.primary,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 38,
+                    height: 38,
+                  ),
+                  onPressed: _openFilterSheet,
                 ),
-            ],
+                if (!isCompactWidth(context))
+                  IconButton(
+                    tooltip: tr('photo.yearView.title'),
+                    icon: const Icon(Icons.calendar_view_month),
+                    onPressed: _openYearView,
+                  ),
+                NasSelectionToggleButton(
+                  active: _selecting,
+                  enterTooltip: tr('photo.timeline.select'),
+                  onPressed: () =>
+                      _selecting ? _selection.exit() : _selection.enter(),
+                ),
+                // 扫描 / 清理缺失：两个动作放一个菜单里。
+                // 扫描改异步后拿不到「本次发现多少张已不存在」，所以清理缺失不能
+                // 再挂成扫描结果上的一个 action，得有自己的入口。
+                if (!isCompactWidth(context))
+                  PopupMenuButton<String>(
+                    tooltip: tr('common.scan'),
+                    icon: const Icon(Icons.sync),
+                    onSelected: (v) {
+                      if (v == 'scan') _scan();
+                      if (v == 'prune') _pruneMissing();
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'scan',
+                        child: Text(tr('common.scan')),
+                      ),
+                      PopupMenuItem(
+                        value: 'prune',
+                        child: Text(tr('ui.photo.048')),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
           ),
-        ),
-        // 多选条统一改为浮层（右下角），手机端由外壳底部工具条接管
-        if (_filter != null || _mediaType != _PhotoMediaType.all) _filterChips(),
-        if (_query.isNotEmpty && _hybridTags.isNotEmpty) _hybridInfoBar(),
-        if (_query.isNotEmpty && _hybridTags.isEmpty && _hybridUnmatched.isNotEmpty)
-          _hybridInfoBar(),
+          // 多选条统一改为浮层（右下角），手机端由外壳底部工具条接管
+          if (_filter != null || _mediaType != _PhotoMediaType.all)
+            _filterChips(),
+          if (_query.isNotEmpty && _hybridTags.isNotEmpty) _hybridInfoBar(),
+          if (_query.isNotEmpty &&
+              _hybridTags.isEmpty &&
+              _hybridUnmatched.isNotEmpty)
+            _hybridInfoBar(),
           Expanded(
             child: _loading
                 ? const NasLoading()
@@ -2010,97 +2128,111 @@ if (ok != true) return;
                     ],
                   )
                 : ListView.separated(
-        padding: const EdgeInsets.symmetric(vertical: NasTokens.spaceSm),
-        itemCount: _albums.length,
-        separatorBuilder: (_, _) => const Divider(height: 1),
-        itemBuilder: (context, i) {
-          final album = _albums[i];
-          return ListTile(
-            leading: album.coverPath == null
-                ? const Icon(Icons.photo_album_outlined)
-                : SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: NasCoverImage(
-                      url: _thumbUrl(album.coverPath!, size: 96),
-                      headers: _imageHeaders,
-                      cacheWidth: 96,
-                      icon: Icons.broken_image_outlined,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: NasTokens.spaceSm,
                     ),
-                  ),
-            title: Row(
-              children: [
-                Flexible(child: Text(album.name, overflow: TextOverflow.ellipsis)),
-                // 规则相册打个角标：不然用户分不清「这册是我一张张挑的」还是「它自己长的」
-                if (album.ruleCount > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(left: NasTokens.spaceXs),
-                    child: Tooltip(
-                      message: tr('photo.album.rulesHint'),
-                      child: Icon(
-                        Icons.auto_awesome,
-                        size: 14,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            subtitle: Text(
-              [
-                tr('photo.count', {'count': '${album.items}'}),
-                if ((album.description ?? '').isNotEmpty) album.description!,
-              ].join('  ·  '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: tr('photo.album.moveUp'),
-                  icon: const Icon(Icons.arrow_upward, size: 18),
-                  onPressed: i == 0 ? null : () => _moveAlbum(album, -1),
-                ),
-                IconButton(
-                  tooltip: tr('photo.album.moveDown'),
-                  icon: const Icon(Icons.arrow_downward, size: 18),
-                  onPressed: i == _albums.length - 1
-                      ? null
-                      : () => _moveAlbum(album, 1),
-                ),
-                PopupMenuButton<String>(
-                  onSelected: (v) {
-                    if (v == 'edit') _editAlbum(album);
-                    if (v == 'delete') _deleteAlbum(album);
-                  },
-                  itemBuilder: (ctx) => [
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Text(tr('photo.album.edit')),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Text(tr('ui.photo.052')),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            onTap: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => _AlbumDetailPage(
-                    album: album,
-                    imageUrl: _thumbUrl,
-                    headers: _imageHeaders,
-                  ),
-                ),
-              );
-              await _refreshAlbums();
-            },
-          );
-        },
+                    itemCount: _albums.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, i) {
+                      final album = _albums[i];
+                      return ListTile(
+                        leading: album.coverPath == null
+                            ? const Icon(Icons.photo_album_outlined)
+                            : SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: NasCoverImage(
+                                  url: _thumbUrl(album.coverPath!, size: 96),
+                                  headers: _imageHeaders,
+                                  cacheWidth: 96,
+                                  icon: Icons.broken_image_outlined,
+                                ),
+                              ),
+                        title: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                album.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            // 规则相册打个角标：不然用户分不清「这册是我一张张挑的」还是「它自己长的」
+                            if (album.ruleCount > 0)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  left: NasTokens.spaceXs,
+                                ),
+                                child: Tooltip(
+                                  message: tr('photo.album.rulesHint'),
+                                  child: Icon(
+                                    Icons.auto_awesome,
+                                    size: 14,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        subtitle: Text(
+                          [
+                            tr('photo.count', {'count': '${album.items}'}),
+                            if ((album.description ?? '').isNotEmpty)
+                              album.description!,
+                          ].join('  ·  '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: tr('photo.album.moveUp'),
+                              icon: const Icon(Icons.arrow_upward, size: 18),
+                              onPressed: i == 0
+                                  ? null
+                                  : () => _moveAlbum(album, -1),
+                            ),
+                            IconButton(
+                              tooltip: tr('photo.album.moveDown'),
+                              icon: const Icon(Icons.arrow_downward, size: 18),
+                              onPressed: i == _albums.length - 1
+                                  ? null
+                                  : () => _moveAlbum(album, 1),
+                            ),
+                            PopupMenuButton<String>(
+                              onSelected: (v) {
+                                if (v == 'edit') _editAlbum(album);
+                                if (v == 'delete') _deleteAlbum(album);
+                              },
+                              itemBuilder: (ctx) => [
+                                PopupMenuItem(
+                                  value: 'edit',
+                                  child: Text(tr('photo.album.edit')),
+                                ),
+                                PopupMenuItem(
+                                  value: 'delete',
+                                  child: Text(tr('ui.photo.052')),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        onTap: () async {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => _AlbumDetailPage(
+                                album: album,
+                                imageUrl: _thumbUrl,
+                                headers: _imageHeaders,
+                              ),
+                            ),
+                          );
+                          await _refreshAlbums();
+                        },
+                      );
+                    },
                   ),
           ),
         ),
@@ -2108,7 +2240,6 @@ if (ok != true) return;
     );
   }
 }
-
 
 class _YearTick extends StatelessWidget {
   const _YearTick({
@@ -2251,7 +2382,11 @@ class _PhotoTile extends StatelessWidget {
             // 视频：中央播放标 + 左下角时长（时长未知就不显示，别写 0:00）
             if (isVideoItem(item)) ...[
               const Center(
-                child: Icon(Icons.play_circle_fill, size: 34, color: Colors.white70),
+                child: Icon(
+                  Icons.play_circle_fill,
+                  size: 34,
+                  color: Colors.white70,
+                ),
               ),
               if ((item.durationMs ?? 0) > 0)
                 Positioned(
@@ -2259,7 +2394,10 @@ class _PhotoTile extends StatelessWidget {
                   left: 4,
                   bottom: 4,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.45),
                       borderRadius: BorderRadius.circular(4),
@@ -2402,9 +2540,15 @@ class _AlbumDetailPageState extends State<_AlbumDetailPage> {
               onTap: () => Navigator.pop(ctx, 'cover'),
             ),
             ListTile(
-              leading: Icon(_isFav(item) ? Icons.favorite : Icons.favorite_border),
+              leading: Icon(
+                _isFav(item) ? Icons.favorite : Icons.favorite_border,
+              ),
               title: Text(
-                tr(_isFav(item) ? 'photo.longPress.unfavorite' : 'photo.longPress.favorite'),
+                tr(
+                  _isFav(item)
+                      ? 'photo.longPress.unfavorite'
+                      : 'photo.longPress.favorite',
+                ),
               ),
               onTap: () => Navigator.pop(ctx, 'fav'),
             ),
@@ -2595,7 +2739,9 @@ class _AlbumDetailPageState extends State<_AlbumDetailPage> {
                                     vertical: 1,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: Theme.of(context).colorScheme.primary,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary,
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                   child: Text(
@@ -2666,8 +2812,8 @@ class _PhotoFilterSheetState extends State<_PhotoFilterSheet> {
     _place = init?.place;
     _mediaType = widget.initialMediaType ?? _PhotoMediaType.all;
     if (init?.from != null) {
-      final yearsAgo = (DateTime.now().millisecondsSinceEpoch ~/ 1000 -
-              init!.from!) ~/
+      final yearsAgo =
+          (DateTime.now().millisecondsSinceEpoch ~/ 1000 - init!.from!) ~/
           31536000;
       _timePreset = yearsAgo >= 3 ? 3 : (yearsAgo >= 1 ? 1 : 0);
     }
@@ -2705,12 +2851,17 @@ class _PhotoFilterSheetState extends State<_PhotoFilterSheet> {
     final now = DateTime.now();
     int? from;
     if (_timePreset == 1) {
-      from = now.subtract(const Duration(days: 365)).millisecondsSinceEpoch ~/ 1000;
+      from =
+          now.subtract(const Duration(days: 365)).millisecondsSinceEpoch ~/
+          1000;
     } else if (_timePreset == 3) {
-      from = DateTime(now.year - 3, now.month, now.day).millisecondsSinceEpoch ~/ 1000;
+      from =
+          DateTime(now.year - 3, now.month, now.day).millisecondsSinceEpoch ~/
+          1000;
     }
     final typed = _mediaType != _PhotoMediaType.all;
-    final any = _person != null || _favorite || from != null || _place != null || typed;
+    final any =
+        _person != null || _favorite || from != null || _place != null || typed;
     if (!any) {
       Navigator.pop(
         context,
@@ -2723,7 +2874,11 @@ class _PhotoFilterSheetState extends State<_PhotoFilterSheet> {
       ?_personName,
       if (_favorite) tr('photo.filter.chipFavorite'),
       if (from != null)
-        tr(_timePreset == 1 ? 'photo.filter.lastYear' : 'photo.filter.last3Years'),
+        tr(
+          _timePreset == 1
+              ? 'photo.filter.lastYear'
+              : 'photo.filter.last3Years',
+        ),
       if (_place != null)
         tr('photo.filter.placeChip', {
           'km': '${(_place!.radiusKm ?? 10).round()}',
@@ -2745,7 +2900,10 @@ class _PhotoFilterSheetState extends State<_PhotoFilterSheet> {
   }
 
   Widget _sectionTitle(String text) => Padding(
-    padding: const EdgeInsets.only(top: NasTokens.spaceSm, bottom: NasTokens.spaceXs),
+    padding: const EdgeInsets.only(
+      top: NasTokens.spaceSm,
+      bottom: NasTokens.spaceXs,
+    ),
     child: Text(
       text,
       style: TextStyle(
@@ -2832,7 +2990,8 @@ class _PhotoFilterSheetState extends State<_PhotoFilterSheet> {
                           visualDensity: VisualDensity.compact,
                           label: Text(tr(key)),
                           selected: _timePreset == value,
-                          onSelected: (_) => setState(() => _timePreset = value),
+                          onSelected: (_) =>
+                              setState(() => _timePreset = value),
                         ),
                     ],
                   ),

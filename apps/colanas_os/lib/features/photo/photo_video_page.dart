@@ -447,11 +447,11 @@ class _PhotoVideoPageState extends State<PhotoVideoPage> {
   void _showSettings() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF1B1B1B),
       isScrollControlled: true,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheet) {
+            final scheme = Theme.of(ctx).colorScheme;
             void sync(VoidCallback fn) {
               fn();
               setSheet(() {});
@@ -502,7 +502,7 @@ class _PhotoVideoPageState extends State<PhotoVideoPage> {
                         contentPadding: EdgeInsets.zero,
                         title: Text(
                           tr('player.audioNormalize'),
-                          style: const TextStyle(color: Colors.white, fontSize: 13),
+                          style: TextStyle(color: scheme.onSurface, fontSize: 13),
                         ),
                         value: _normalize,
                         onChanged: (v) => sync(() {
@@ -514,7 +514,7 @@ class _PhotoVideoPageState extends State<PhotoVideoPage> {
                         contentPadding: EdgeInsets.zero,
                         title: Text(
                           tr('player.audioDownmix'),
-                          style: const TextStyle(color: Colors.white, fontSize: 13),
+                          style: TextStyle(color: scheme.onSurface, fontSize: 13),
                         ),
                         value: _downmix,
                         onChanged: (v) => sync(() {
@@ -522,7 +522,7 @@ class _PhotoVideoPageState extends State<PhotoVideoPage> {
                           unawaited(_applyAudio());
                         }),
                       ),
-                      const Divider(color: Colors.white12, height: NasTokens.spaceLg),
+                      Divider(color: scheme.outlineVariant, height: NasTokens.spaceLg),
                       _sheetLabel(tr('player.mediaInfo')),
                       _infoRow(
                         tr('player.resolution'),
@@ -534,7 +534,7 @@ class _PhotoVideoPageState extends State<PhotoVideoPage> {
                       ),
                       _infoRow('${tr('player.speed')} ×', _rateText(_rate)),
                       if (_hasPlaylist) ...[
-                        const Divider(color: Colors.white12, height: NasTokens.spaceLg),
+                        Divider(color: scheme.outlineVariant, height: NasTokens.spaceLg),
                         _sheetLabel(
                           '${tr('player.playlist')}  ${_index + 1}/${_list.length}',
                         ),
@@ -548,12 +548,18 @@ class _PhotoVideoPageState extends State<PhotoVideoPage> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: i == _index ? Colors.white : Colors.white70,
+                                color: i == _index
+                                    ? scheme.onSurface
+                                    : scheme.onSurfaceVariant,
                                 fontSize: 12,
                               ),
                             ),
                             trailing: i == _index
-                                ? const Icon(Icons.equalizer, size: 16, color: Colors.white)
+                                ? Icon(
+                                    Icons.equalizer,
+                                    size: 16,
+                                    color: scheme.primary,
+                                  )
                                 : null,
                             onTap: () {
                               Navigator.of(ctx).pop();
@@ -574,18 +580,30 @@ class _PhotoVideoPageState extends State<PhotoVideoPage> {
 
   Widget _sheetLabel(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-      );
-
-  Widget _infoRow(String k, String v) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(k, style: const TextStyle(color: Colors.white54, fontSize: 12)),
-            ),
-            Text(v, style: const TextStyle(color: Colors.white, fontSize: 12)),
-          ],
+        child: Text(
+          text,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
+          ),
         ),
       );
+
+  Widget _infoRow(String k, String v) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              k,
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+            ),
+          ),
+          Text(v, style: TextStyle(color: scheme.onSurface, fontSize: 12)),
+        ],
+      ),
+    );
+  }
 }
