@@ -1314,6 +1314,58 @@ function buildJpegWithExif(dateStr) {
     `segments=${journey.segments ? journey.segments.length : -1}`,
   );
 
+  // 旅程三层骨架（Trip → Stop → Leg）。这份样本多半没有 GPS，团数可能为 0，
+  // 所以先只校验「形状对」；有团才往下钻 detail / frames。
+  r = await app.inject({
+    method: 'GET',
+    url: '/api/v1/photo/journey/trips?minStops=1',
+    headers: bearer,
+  });
+  const trips = r.json();
+  check(
+    'journey_trips_ok',
+    r.statusCode === 200 && Array.isArray(trips.items) && typeof trips.total === 'number',
+    `trips=${trips.items ? trips.items.length : -1}`,
+  );
+  const firstTrip = (trips.items || [])[0];
+  if (firstTrip) {
+    r = await app.inject({
+      method: 'GET',
+      url: `/api/v1/photo/journey/trips/${encodeURIComponent(firstTrip.id)}`,
+      headers: bearer,
+    });
+    const detail = r.json();
+    check(
+      'journey_trip_detail_ok',
+      r.statusCode === 200 &&
+        detail.trip &&
+        detail.trip.id === firstTrip.id &&
+        Array.isArray(detail.stops) &&
+        detail.stops.length >= 1 &&
+        Array.isArray(detail.legs),
+      `stops=${detail.stops ? detail.stops.length : -1}`,
+    );
+    r = await app.inject({
+      method: 'GET',
+      url: `/api/v1/photo/journey/trips/${encodeURIComponent(firstTrip.id)}/frames?limit=2`,
+      headers: bearer,
+    });
+    const frames = r.json();
+    check(
+      'journey_frames_ok',
+      r.statusCode === 200 && Array.isArray(frames.items) && frames.items.length >= 1,
+      `frames=${frames.items ? frames.items.length : -1}`,
+    );
+  }
+
+  // 不存在的 id：404 + code，客户端靠它区分「这趟没了」和网络错
+  r = await app.inject({
+    method: 'GET',
+    url: '/api/v1/photo/journey/trips/nope_0000_nope',
+    headers: bearer,
+  });
+  check('journey_trip_404', r.statusCode === 404, 'status=' + r.statusCode);
+
   r = await app.inject({
     method: 'POST',
     url: '/api/v1/photo/faces/move',

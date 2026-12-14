@@ -247,8 +247,8 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
       final labelActivities = (labels['activities'] as num?)?.toInt() ?? 0;
       final backupBatch = '${labels['backupBatch'] ?? ''}';
       if (!mounted) return;
-      // 导入只写 photo_captions（供搜索用），不会动场景 / 活动 / 人物标签；
-      // 结果用对话框列清楚，匹配 0 条时也能看出「为什么没反应」。
+      // 导入会写 photo_captions（描述 + 标签），并按 tags/activity 替换场景 / 活动标签；
+      // 替换前整批备份，对话框里给出批次号，人物标签不受影响。
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(

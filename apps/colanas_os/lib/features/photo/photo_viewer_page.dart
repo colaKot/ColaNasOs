@@ -446,16 +446,22 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
   /// 属性 / EXIF 面板：按需向后端读文件头，不阻塞图片加载
   Future<void> _showInfo(ViewerPhoto item) async {
     Map<String, dynamic>? data;
+    Map<String, dynamic>? ai;
     String? error;
     try {
       data = await ApiSession.instance.client.photoExif(id: item.id);
     } catch (e) {
       error = '$e';
     }
+    // AI 标注单独取：服务端挂了或没描述都不该连带把 EXIF 一起吞掉
+    try {
+      ai = await _loadAiInfo(item.id);
+    } catch (_) {
+      ai = null;
+    }
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF1B1B1B),
       isScrollControlled: true,
       builder: (_) => SafeArea(
         child: Padding(
@@ -463,12 +469,35 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
           child: data == null
               ? Text(
                   tr('photo.info.loadFailed', {'error': error ?? ''}),
-                  style: const TextStyle(color: Colors.white70),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 )
-              : _infoSheet(data),
+              : _infoSheet(data, ai),
         ),
       ),
     );
+  }
+
+  /// 单张照片的 AI 标注（描述 / 标签 / 活动 / 人物）。没有描述时返回 null。
+  Future<Map<String, dynamic>?> _loadAiInfo(String id) async {
+    final client = ApiSession.instance.client;
+    final token = ApiSession.instance.token;
+    final res = await client.transport.send(
+      'GET',
+      Uri.parse(
+        '${client.baseUrl}/api/v1/photo/ai-info?id=${Uri.encodeQueryComponent(id)}',
+      ),
+      headers: <String, String>{
+        'content-type': 'application/json',
+        if (token != null && token.isNotEmpty) 'authorization': 'Bearer $token',
+      },
+    );
+    if (!res.isOk) return null;
+    final data = res.json;
+    if (data is! Map) return null;
+    final ai = data['ai'];
+    return ai is Map ? Map<String, dynamic>.from(ai) : null;
   }
 
   String? _text(dynamic value) {
@@ -483,7 +512,7 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
     return '1/$denom s';
   }
 
-  Widget _infoSheet(Map<String, dynamic> d) {
+  Widget _infoSheet(Map<String, dynamic> d, Map<String, dynamic>? ai) {
     final rows = <(String, String)>[];
     void add(String label, String? value) {
       if (value != null && value.isNotEmpty) rows.add((label, value));
@@ -529,6 +558,7 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
       add(tr('photo.info.orientation'), '$orientation');
     }
 
+    final scheme = Theme.of(context).colorScheme;
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.65),
       child: Column(
@@ -537,9 +567,13 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
         children: [
           Text(
             tr('photo.info.title'),
-            style: const TextStyle(color: Colors.white, fontSize: 17),
+            style: TextStyle(color: scheme.onSurface, fontSize: 17),
           ),
           const SizedBox(height: NasTokens.spaceMd),
+          if (ai != null) ...[
+            _aiBlock(ai),
+            const SizedBox(height: NasTokens.spaceMd),
+          ],
           Flexible(
             child: SingleChildScrollView(
               child: Column(
@@ -555,14 +589,20 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
                             width: 88,
                             child: Text(
                               row.$1,
-                              style: const TextStyle(color: Colors.white54, fontSize: 13),
+                              style: TextStyle(
+                                color: scheme.onSurfaceVariant,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: SelectableText(
                               row.$2,
-                              style: const TextStyle(color: Colors.white, fontSize: 13),
+                              style: TextStyle(
+                                color: scheme.onSurface,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                         ],
@@ -574,6 +614,101 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
           ),
         ],
       ),
+    );
+  }
+
+  /// AI 标注区块：描述 / 标签 / 活动 / 人物 / 图中文字 + 来源。
+  ///
+  /// 数据来自 `/photo/ai-info`（库里的 `photo_captions` + 已命名人物簇），
+  /// 与 EXIF 分区展示：EXIF 是文件头，这块是模型识别结果。
+  Widget _aiBlock(Map<String, dynamic> ai) {
+    final scheme = Theme.of(context).colorScheme;
+    final labelStyle = TextStyle(color: scheme.onSurfaceVariant, fontSize: 13);
+    final valueStyle = TextStyle(color: scheme.onSurface, fontSize: 13, height: 1.5);
+
+    List<String> listOf(dynamic v) {
+      if (v is! List) return const <String>[];
+      return v.map((e) => '$e'.trim()).where((s) => s.isNotEmpty).toList();
+    }
+
+    final description = '${ai['description'] ?? ''}'.trim();
+    final activity = '${ai['activity'] ?? ''}'.trim();
+    final text = '${ai['text'] ?? ''}'.trim();
+    final tags = listOf(ai['tags']);
+    final people = listOf(ai['people']);
+    final model = '${ai['model'] ?? ''}'.trim();
+    final promptVer = '${ai['promptVer'] ?? ''}'.trim();
+
+    Widget chips(List<String> values) => Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final v in values)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: scheme.onSurface.withValues(alpha: 0.07),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(v, style: valueStyle),
+              ),
+          ],
+        );
+
+    Widget row(String label, String value) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 64, child: Text(label, style: labelStyle)),
+              const SizedBox(width: 12),
+              Expanded(child: SelectableText(value, style: valueStyle)),
+            ],
+          ),
+        );
+
+    final source = [model, promptVer].where((s) => s.isNotEmpty).join(' · ');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.auto_awesome, size: 15, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Text(tr('photo.ai.section'), style: labelStyle),
+          ],
+        ),
+        if (description.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: SelectableText(description, style: valueStyle),
+          ),
+        if (tags.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(tr('photo.ai.tags'), style: labelStyle),
+          const SizedBox(height: 6),
+          chips(tags),
+        ],
+        if (activity.isNotEmpty) row(tr('photo.ai.activity'), activity),
+        if (people.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(tr('photo.ai.people'), style: labelStyle),
+          const SizedBox(height: 6),
+          chips(people),
+        ],
+        if (text.isNotEmpty) row(tr('photo.ai.text'), text),
+        if (source.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              '${tr('photo.ai.source')}: $source',
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            ),
+          ),
+        const SizedBox(height: 12),
+        Divider(height: 1, color: scheme.onSurface.withValues(alpha: 0.08)),
+      ],
     );
   }
 

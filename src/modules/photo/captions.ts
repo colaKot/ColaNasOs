@@ -584,6 +584,81 @@ export async function registerPhotoCaptions(app: FastifyInstance, k: KernelApi):
     async (req: FastifyRequest) => captionInbox(k, String((req as any).user?.sub || '')),
   );
 
+  /**
+   * 单张照片的 AI 标注（查看器「属性」面板用）。
+   *
+   * 为什么不并进 `/photo/exif`：那个接口只读文件头、不碰库；这张卡要读
+   * `photo_captions` 与人物簇名字，属于库查询。前端两次请求并发发，
+   * 任一失败都不该让另一块消失。
+   */
+  app.get(
+    '/api/v1/photo/ai-info',
+    secured('photo:read', { schema: { hide: true, tags: ['photo'] } }),
+    async (req: FastifyRequest, reply: FastifyReply) => {
+      const q = (req.query || {}) as { id?: string };
+      const id = String(q.id || '').trim();
+      if (!id) return reply.code(400).send({ error: Err.badRequest, message: 'id required' });
+      const uid = String((req as any).user?.sub || '');
+      const owned = await sql<{ id: string }>`
+        select i.id from photo_items i
+          join photo_library_scope s on s.id = i.library_id
+         where i.id = ${id} and s.owner_id = ${uid}
+         limit 1
+      `.execute(k.db);
+      if (owned.rows.length === 0) {
+        return reply.code(404).send({ error: Err.notFound, message: 'photo not found' });
+      }
+      const cap = (
+        await sql<{
+          caption: string;
+          tags: string;
+          activity: string;
+          text_in_image: string;
+          model: string;
+          prompt_ver: string;
+          updated_at: number;
+        }>`
+          select caption, tags, activity, text_in_image, model, prompt_ver, updated_at
+            from photo_captions
+           where photo_id = ${id}
+           limit 1
+        `.execute(k.db)
+      ).rows[0];
+      if (!cap) return { id, ai: null };
+      let tags: string[] = [];
+      try {
+        const parsed = JSON.parse(String(cap.tags || '[]'));
+        if (Array.isArray(parsed)) tags = parsed.map((t) => String(t)).filter(Boolean);
+      } catch {
+        tags = [];
+      }
+      // 只列「已命名」的人物簇：未命名的簇名字是空的，写进照片只会得到占位词
+      const people = (
+        await sql<{ name: string }>`
+          select distinct c.name as name
+            from photo_faces f
+            join photo_face_clusters c on c.id = f.cluster_id
+           where f.photo_id = ${id}
+             and coalesce(trim(c.name), '') <> ''
+           limit 8
+        `.execute(k.db)
+      ).rows.map((r) => String(r.name));
+      return {
+        id,
+        ai: {
+          description: String(cap.caption || ''),
+          tags,
+          activity: String(cap.activity || ''),
+          text: String(cap.text_in_image || ''),
+          people,
+          model: String(cap.model || ''),
+          promptVer: String(cap.prompt_ver || ''),
+          updatedAt: Number(cap.updated_at) || null,
+        },
+      };
+    },
+  );
+
   // 标签备份：导入会替换场景 / 活动，这两个接口负责「看备份 + 按批次回滚」。
   const isAdminReq = (req: any) => {
     const scopes = req.user?.scopes;
