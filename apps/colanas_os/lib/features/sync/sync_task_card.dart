@@ -3,6 +3,7 @@ import 'package:nas_ui/nas_ui.dart';
 
 import 'sync_engine.dart';
 import 'sync_fs.dart';
+import 'sync_version_dialog.dart';
 
 /// 单个同步任务卡片：状态 / 目录 / 过滤规则 / 进度 / 操作。
 class SyncTaskCard extends StatelessWidget {
@@ -224,6 +225,13 @@ class SyncTaskCard extends StatelessWidget {
                 onPressed: onRecords,
                 icon: const Icon(Icons.history, size: 18),
               ),
+              // 开了版本控制才给入口：没开的任务点进去是空列表，纯噪音
+              if (task.syncConfig.versioning.enabled)
+                IconButton(
+                  tooltip: tr('sync.version.history'),
+                  onPressed: () => showSyncVersionDialog(context, task: task),
+                  icon: const Icon(Icons.settings_backup_restore, size: 18),
+                ),
               IconButton(
                 tooltip: tr('common.delete'),
                 onPressed: _running ? null : onDelete,

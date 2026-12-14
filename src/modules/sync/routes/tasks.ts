@@ -18,6 +18,7 @@ import { TAG, ErrorResponse, OkResponse, TaskUpsertBody, TaskItem, TaskListRespo
 import type { FastifyInstance } from 'fastify';
 import type { KernelApi } from '../../../../kernel/types';
 import type { SyncHelpers } from '../helpers';
+import { clearVersions, snapshot } from '../versions';
 
 /** 多端同步（三向比对） */
 export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: SyncHelpers): Promise<void> {
@@ -196,6 +197,9 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
           await sql`delete from sync_tasks where id = ${task.id}`.execute(trx);
           await sql`delete from sync_baseline where task_id = ${task.id}`.execute(trx);
         });
+        // 任务没了，它的历史版本也没人能看到 / 恢复 —— 连目录一起清掉，
+        // 否则版本库会变成只增不减的僵尸数据
+        await clearVersions(k.db, k.paths.dataDir, task.id).catch(() => undefined);
         return { ok: true };
       },
     );
@@ -553,6 +557,15 @@ export async function registerSyncTasks(app: FastifyInstance, k: KernelApi, h: S
           }
           try {
             if ((await fs.promises.stat(abs)).isFile()) {
+              // 这条是**真删**（没有回收站），删前先把旧内容存进版本库
+              await snapshot(
+                k.db,
+                k.paths.dataDir,
+                task,
+                rel,
+                abs,
+                'delete',
+              ).catch(() => undefined);
               await fs.promises.unlink(abs);
               removed += 1;
             }

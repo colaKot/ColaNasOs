@@ -102,11 +102,25 @@ export const SyncConflictStrategySchema = Type.Union([
   Type.Literal('prefer_remote'),
   Type.Literal('manual'),
 ]);
+/**
+ * NAS 端历史版本（覆盖 / 删除前先存一份旧内容）。
+ *
+ * 默认关闭：版本是**完整拷贝**而不是增量，误开在几 T 的目录上会吃盘。
+ * 三道上限谁先到按谁清（Syncthing 的「保留份数」+ Nextcloud 的「保留天数」+ 配额）：
+ * `keepCount` 份数、`keepDays` 天数（0 = 不限）、`maxTotalMB` 总量（0 = 不限）。
+ */
+export const SyncVersionConfigSchema = Type.Object({
+  enabled: Type.Optional(Type.Boolean()),
+  keepCount: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+  keepDays: Type.Optional(Type.Integer({ minimum: 0, maximum: 3650 })),
+  maxTotalMB: Type.Optional(Type.Integer({ minimum: 0, maximum: 102400 })),
+});
 export const SyncTaskConfigSchema = Type.Object({
   realtime: Type.Optional(Type.Boolean()),
   intervalMinutes: Type.Optional(Type.Integer({ minimum: 0, maximum: 1440 })),
   conflictStrategy: Type.Optional(SyncConflictStrategySchema),
   deleteExtra: Type.Optional(Type.Boolean()),
+  versioning: Type.Optional(SyncVersionConfigSchema),
 });
 
 export type SizeUnitValue = 'KB' | 'MB' | 'GB';
@@ -121,11 +135,18 @@ export interface SyncFilterConfig {
   excludeExtensionEnabled: boolean;
   excludeExtensions: string[];
 }
+export interface SyncVersionConfig {
+  enabled: boolean;
+  keepCount: number;
+  keepDays: number;
+  maxTotalMB: number;
+}
 export interface SyncTaskConfig {
   realtime: boolean;
   intervalMinutes: number;
   conflictStrategy: 'prefer_newer' | 'prefer_local' | 'prefer_remote' | 'manual';
   deleteExtra: boolean;
+  versioning: SyncVersionConfig;
 }
 export const DEFAULT_FILTER: SyncFilterConfig = {
   excludeSmallEnabled: false,
@@ -141,9 +162,10 @@ export const DEFAULT_FILTER: SyncFilterConfig = {
 /** 老任务（sync_json='{}'）保持「删除传播开 + 不猜冲突」，避免升级后行为突变 */
 export const DEFAULT_TASK_CONFIG: SyncTaskConfig = {
   realtime: false,
-  intervalMinutes: 30,
+  intervalMinutes: 10,
   conflictStrategy: 'manual',
   deleteExtra: true,
+  versioning: { enabled: false, keepCount: 10, keepDays: 30, maxTotalMB: 5120 },
 };
 function pickUnit(v: unknown): SizeUnitValue {
   return v === 'MB' || v === 'GB' ? v : 'KB';
@@ -180,10 +202,10 @@ export function parseTaskConfig(raw: string | null | undefined): SyncTaskConfig 
     v = {};
   }
   const strategy = v.conflictStrategy;
-  // 缺省 30 分钟与旧全局调度口径一致；显式 0 = 仅手动
+  // 缺省 10 分钟（2026-12-11 起；此前是 30）；显式 0 = 仅手动
   const rawInterval =
     v.intervalMinutes === undefined || v.intervalMinutes === null
-      ? 30
+      ? 10
       : Number(v.intervalMinutes) || 0;
   return {
     realtime: v.realtime === true,
@@ -193,6 +215,23 @@ export function parseTaskConfig(raw: string | null | undefined): SyncTaskConfig 
         ? strategy
         : 'manual',
     deleteExtra: v.deleteExtra !== false,
+    versioning: parseVersioning(v.versioning),
+  };
+}
+
+/** 版本控制配置：老任务没有这个字段 = 关闭（升级后行为不变） */
+export function parseVersioning(raw: unknown): SyncVersionConfig {
+  const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const int = (x: unknown, fallback: number, min: number, max: number): number => {
+    const n = Number(x);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, Math.round(n)));
+  };
+  return {
+    enabled: v.enabled === true,
+    keepCount: int(v.keepCount, 10, 1, 100),
+    keepDays: int(v.keepDays, 30, 0, 3650),
+    maxTotalMB: int(v.maxTotalMB, 5120, 0, 102400),
   };
 }
 const UNIT_BYTES: Record<SizeUnitValue, number> = {
@@ -391,6 +430,25 @@ export async function walk(dir: string, rel = ''): Promise<string[]> {
   }
   return out.sort();
 }
+/**
+ * 同步扫描要跳过的「服务端自己的目录」（目前只有 NAS 端版本库）。
+ *
+ * 版本库默认在 `<dataDir>/sync-versions`，正常就在 files 根之外；但开发环境
+ * 和自定 `COL ANAS_FILES_ROOT` 时它可能落在某个同步根里面 —— 那时被扫到就会
+ * 「把版本同步回本地」。由 sync 模块 register 时注入。
+ */
+let internalDirs: string[] = [];
+
+export function setSyncInternalDirs(dirs: string[]): void {
+  internalDirs = dirs.filter(Boolean).map((d) => path.resolve(d));
+}
+
+function isInternalDir(abs: string): boolean {
+  if (internalDirs.length === 0) return false;
+  const t = path.resolve(abs);
+  return internalDirs.some((d) => t === d || t.startsWith(d + path.sep));
+}
+
 /** 递归扫描远端目录（相对 files 根），按 include/exclude 过滤；不跟随符号链接 */
 export async function scanRemote(
   root: string,
@@ -421,6 +479,7 @@ export async function scanRemote(
     for (const e of entries) {
       const childRel = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
+        if (isInternalDir(path.join(abs, childRel))) continue;
         stack.push({ rel: childRel });
       } else if (e.isFile()) {
         if (!inScope(childRel, include, exclude)) continue;
@@ -544,6 +603,7 @@ export async function scanRemotePreview(
     for (const e of entries) {
       const childRel = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
+        if (isInternalDir(path.join(abs, childRel))) continue;
         stack.push(childRel);
         continue;
       }

@@ -256,6 +256,44 @@ const check = (n, c, d) => (c ? ok(n, d) : bad(n, d));
     'limit=' + page1.limit + ' offset=' + page2.offset,
   );
 
+  // 4. 绝对路径写：同步向导的目录浏览用的是整机绝对路径（`D:/Photos`、共享路径），
+  //    以前 mkdir / rename 只认文件根内的相对路径，一律 403，弹窗里「新建文件夹」直接不可用。
+  const outside = path.join(dataDir, 'outside');
+  fs.mkdirSync(outside, { recursive: true });
+  r = await post('/api/v1/files/mkdir', { path: path.join(outside, 'abs-dir') });
+  check(
+    'mkdir_absolute_ok',
+    r.statusCode === 200 && fs.existsSync(path.join(outside, 'abs-dir')),
+    'status=' + r.statusCode + ' ' + r.body.slice(0, 120),
+  );
+
+  r = await post('/api/v1/files/rename', {
+    path: path.join(outside, 'abs-dir'),
+    name: 'abs-dir2',
+  });
+  check(
+    'rename_absolute_ok',
+    r.statusCode === 200 &&
+      fs.existsSync(path.join(outside, 'abs-dir2')) &&
+      !fs.existsSync(path.join(outside, 'abs-dir')),
+    'status=' + r.statusCode,
+  );
+
+  // 数据目录内部（上传分片区）永远不可写：改名会让断点续传错乱
+  r = await post('/api/v1/files/mkdir', { path: path.join(dataDir, 'tmp', 'uploads', 'x') });
+  check(
+    'mkdir_internal_refused',
+    r.statusCode === 400 && !fs.existsSync(path.join(dataDir, 'tmp', 'uploads', 'x')),
+    'status=' + r.statusCode,
+  );
+
+  r = await post('/api/v1/files/rename', { path: path.join(dataDir, 'tmp'), name: 'tmp2' });
+  check(
+    'rename_internal_refused',
+    r.statusCode === 400 && !fs.existsSync(path.join(dataDir, 'tmp2')),
+    'status=' + r.statusCode,
+  );
+
   console.log(`\n[summary] ${passed}/${passed + failed} passed`);
   await app.close();
   try {

@@ -17,6 +17,23 @@ class StubSyncFs implements SyncFs {
   Future<String?> pickDirectory() async => null;
 
   @override
+  Future<String> homeDir() async => '';
+
+  @override
+  Future<List<SyncRootItem>> roots() async => const [];
+
+  @override
+  Future<List<SyncDirNode>> listFolders(String abs) async => const [];
+
+  @override
+  Future<String> createDir(String parentAbs, String name) async =>
+      throw UnsupportedError('sync_requires_desktop');
+
+  @override
+  Future<String> renameDir(String abs, String name) async =>
+      throw UnsupportedError('sync_requires_desktop');
+
+  @override
   Future<List<SyncLocalEntry>> scan(
     String root, {
     List<String> include = const [],

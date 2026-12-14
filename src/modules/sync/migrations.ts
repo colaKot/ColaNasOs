@@ -147,4 +147,29 @@ export const SYNC_MIGRATIONS: Migration[] = [
         }
       },
     },
+    {
+      id: '203_sync_versions',
+      async up(db) {
+        // NAS 端历史版本：覆盖 / 删除远端文件前先把旧内容存一份。
+        // 物理文件在 `<dataDir>/sync-versions/<taskId>/…`（在 files 根之外，
+        // 不会被扫到、不会被同步回去、也不进全局回收站）。
+        await sql`
+          create table if not exists sync_versions (
+            id text primary key,
+            task_id text not null,
+            uid text not null default '',
+            rel_path text not null,
+            reason text not null,
+            size integer not null,
+            mtime_ms integer not null,
+            created_at integer not null,
+            stored_rel text not null
+          )
+        `.execute(db);
+        await sql`
+          create index if not exists idx_sync_versions_task
+            on sync_versions (task_id, rel_path, created_at)
+        `.execute(db);
+      },
+    },
 ];

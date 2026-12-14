@@ -6,6 +6,7 @@ import 'sync_engine.dart';
 import 'sync_filter_editor.dart';
 import 'sync_filter_rules.dart';
 import 'sync_fs.dart';
+import 'sync_local_dir_picker.dart';
 import 'sync_remote_dir_picker.dart';
 
 /// 创建 / 编辑同步任务：设备确认 → 规则（名称/模式/按需/高级）→ 过滤规则 → 路径。
@@ -34,6 +35,10 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
   late final TextEditingController _localDir;
   late final TextEditingController _remoteDir;
   late final TextEditingController _intervalCtrl;
+  /// 版本控制三个上限（份数 / 天数 / 总量 GB）
+  late final TextEditingController _keepCountCtrl;
+  late final TextEditingController _keepDaysCtrl;
+  late final TextEditingController _maxTotalCtrl;
 
   int _step = 0;
   String _mode = 'bidirectional';
@@ -65,6 +70,11 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     _intervalCtrl = TextEditingController(
       text: (_config.intervalMinutes > 0) ? '${_config.intervalMinutes}' : '',
     );
+    _keepCountCtrl = TextEditingController(text: '${_config.versioning.keepCount}');
+    _keepDaysCtrl = TextEditingController(text: '${_config.versioning.keepDays}');
+    _maxTotalCtrl = TextEditingController(
+      text: _gbText(_config.versioning.maxTotalMB),
+    );
     _includeRules = List<String>.of(e?.include ?? const <String>[]);
     final incomingExclude = e?.exclude ?? const <String>[];
     // 新任务自带一套默认排除规则（系统垃圾/临时文件/构建产物）：
@@ -91,11 +101,33 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     _localDir.dispose();
     _remoteDir.dispose();
     _intervalCtrl.dispose();
+    _keepCountCtrl.dispose();
+    _keepDaysCtrl.dispose();
+    _maxTotalCtrl.dispose();
     super.dispose();
   }
 
+  /// 总量上限以 GB 展示（整数就不带小数）
+  String _gbText(int mb) {
+    if (mb <= 0) return '0';
+    if (mb % 1024 == 0) return '${mb ~/ 1024}';
+    return (mb / 1024).toStringAsFixed(1);
+  }
+
+  void _applyVersioning(SyncVersioningConfig v) {
+    setState(() => _config = _config.copyWith(versioning: v));
+  }
+
   Future<void> _pickLocal() async {
-    final picked = await SyncEngine.instance.fs.pickDirectory();
+    // 纯浏览器端没有本机文件能力：直接说清楚，别让用户对着空列表发愣
+    if (!SyncEngine.instance.fs.canSync) {
+      setState(() => _error = tr('sync.webUnsupported'));
+      return;
+    }
+    final picked = await showSyncLocalDirPicker(
+      context,
+      initialPath: _localDir.text,
+    );
     if (picked == null || picked.isEmpty) return;
     if (!mounted) return;
     setState(() => _localDir.text = picked);
@@ -187,7 +219,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     }
     if (local.isEmpty || remote.isEmpty) {
       setState(() {
-        _step = 3;
+        _step = 4;
         _error = tr('sync.wizard.required');
       });
       return;
@@ -201,7 +233,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
         if (!mounted) return;
         final msg = '${probe['message'] ?? ''}';
         setState(() {
-          _step = 3;
+          _step = 4;
           // `permission` = 该目录没授权给当前账号（服务端 probe 已按 ACL 拦下），
           // 其余情况才是路径越界；两种提示要分开，用户才知道去改授权还是换路径。
           _error = msg == 'permission'
@@ -213,7 +245,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
       if (probe['exists'] == true && probe['writable'] != true) {
         if (!mounted) return;
         setState(() {
-          _step = 3;
+          _step = 4;
           _error = tr('sync.wizard.probeReadonly');
         });
         return;
@@ -284,6 +316,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
                 0 => _deviceStep(),
                 1 => _rulesStep(),
                 2 => _filterStep(),
+                3 => _versioningStep(),
                 _ => _pathsStep(),
               },
               if (_error != null) ...[
@@ -310,7 +343,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
             onPressed: _saving ? null : () => setState(() => _step -= 1),
             child: Text(tr('sync.wizard.prev')),
           ),
-        if (_step < 3)
+        if (_step < 4)
           FilledButton(
             onPressed: () {
               if (_step == 1 && _name.text.trim().isEmpty) {
@@ -349,6 +382,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
       'sync.wizard.step.device',
       'sync.wizard.step.rules',
       'sync.wizard.step.filter',
+      'sync.wizard.step.versioning',
       'sync.wizard.step.paths',
     ];
     return Row(
@@ -744,6 +778,116 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
             }),
           ),
         ),
+      ],
+    );
+  }
+
+  /// 版本控制：默认只有一个开关，关着的时候不出现任何数字，别让人以为「已经在占盘」
+  Widget _versioningStep() {
+    final scheme = Theme.of(context).colorScheme;
+    final v = _config.versioning;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: v.enabled,
+          title: Text(
+            tr('sync.version.switch'),
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            tr('sync.version.desc'),
+            style: TextStyle(
+              fontSize: NasTokens.fontCaption,
+              color: context.nasTextSecondary,
+            ),
+          ),
+          onChanged: (on) => _applyVersioning(v.copyWith(enabled: on)),
+        ),
+        if (v.enabled) ...[
+          const SizedBox(height: NasTokens.spaceSm),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _keepCountCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: tr('sync.version.keepCount'),
+                    isDense: true,
+                  ),
+                  onChanged: (raw) => _applyVersioning(
+                    v.copyWith(keepCount: int.tryParse(raw.trim()) ?? 10),
+                  ),
+                ),
+              ),
+              const SizedBox(width: NasTokens.spaceSm),
+              Expanded(
+                child: TextField(
+                  controller: _keepDaysCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: tr('sync.version.keepDays'),
+                    helperText: tr('sync.version.zeroUnlimited'),
+                    isDense: true,
+                  ),
+                  onChanged: (raw) => _applyVersioning(
+                    v.copyWith(keepDays: int.tryParse(raw.trim()) ?? 0),
+                  ),
+                ),
+              ),
+              const SizedBox(width: NasTokens.spaceSm),
+              Expanded(
+                child: TextField(
+                  controller: _maxTotalCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: tr('sync.version.maxTotal'),
+                    helperText: tr('sync.version.zeroUnlimited'),
+                    isDense: true,
+                  ),
+                  onChanged: (raw) {
+                    final gb = double.tryParse(raw.trim()) ?? 0;
+                    _applyVersioning(
+                      v.copyWith(maxTotalMB: (gb * 1024).round()),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: NasTokens.spaceMd),
+          Container(
+            padding: const EdgeInsets.all(NasTokens.spaceSm),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(NasTokens.radiusSm),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline,
+                  size: 16,
+                  color: context.nasTextSecondary,
+                ),
+                const SizedBox(width: NasTokens.spaceXs),
+                Expanded(
+                  child: Text(
+                    tr('sync.version.tip'),
+                    style: TextStyle(
+                      fontSize: NasTokens.fontCaption,
+                      color: context.nasTextSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

@@ -7,13 +7,68 @@ import 'package:nas_core/nas_core.dart';
 import '../../core/session.dart';
 import 'sync_fs.dart';
 
+/// NAS 端历史版本配置（与服务端 `sync_json.versioning` 同结构）
+///
+/// 默认关闭：版本是完整拷贝，误开在几 T 的目录上会吃盘。
+/// 三道上限谁先到按谁清：份数、天数（0 = 不限）、总量（0 = 不限）。
+class SyncVersioningConfig {
+  const SyncVersioningConfig({
+    this.enabled = false,
+    this.keepCount = 10,
+    this.keepDays = 30,
+    this.maxTotalMB = 5120,
+  });
+
+  final bool enabled;
+  final int keepCount;
+  final int keepDays;
+  final int maxTotalMB;
+
+  SyncVersioningConfig copyWith({
+    bool? enabled,
+    int? keepCount,
+    int? keepDays,
+    int? maxTotalMB,
+  }) =>
+      SyncVersioningConfig(
+        enabled: enabled ?? this.enabled,
+        keepCount: keepCount ?? this.keepCount,
+        keepDays: keepDays ?? this.keepDays,
+        maxTotalMB: maxTotalMB ?? this.maxTotalMB,
+      );
+
+  factory SyncVersioningConfig.fromJson(Map<String, dynamic>? json) {
+    final j = json ?? const <String, dynamic>{};
+    int intOf(Object? v, int fallback, int min, int max) {
+      final n = v is num ? v.toInt() : int.tryParse('$v');
+      if (n == null) return fallback;
+      return n.clamp(min, max);
+    }
+
+    return SyncVersioningConfig(
+      enabled: j['enabled'] == true,
+      keepCount: intOf(j['keepCount'], 10, 1, 100),
+      keepDays: intOf(j['keepDays'], 30, 0, 3650),
+      maxTotalMB: intOf(j['maxTotalMB'], 5120, 0, 102400),
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'enabled': enabled,
+        'keepCount': keepCount,
+        'keepDays': keepDays,
+        'maxTotalMB': maxTotalMB,
+      };
+}
+
 /// 任务级策略（与服务端 `sync_json` 同结构）
 class SyncTaskConfig {
   const SyncTaskConfig({
     this.realtime = false,
-    this.intervalMinutes = 30,
+    this.intervalMinutes = 10,
     this.conflictStrategy = 'manual',
     this.deleteExtra = true,
+    this.versioning = const SyncVersioningConfig(),
   });
 
   final bool realtime;
@@ -23,6 +78,24 @@ class SyncTaskConfig {
   final String conflictStrategy;
   final bool deleteExtra;
 
+  /// NAS 端历史版本
+  final SyncVersioningConfig versioning;
+
+  SyncTaskConfig copyWith({
+    bool? realtime,
+    int? intervalMinutes,
+    String? conflictStrategy,
+    bool? deleteExtra,
+    SyncVersioningConfig? versioning,
+  }) =>
+      SyncTaskConfig(
+        realtime: realtime ?? this.realtime,
+        intervalMinutes: intervalMinutes ?? this.intervalMinutes,
+        conflictStrategy: conflictStrategy ?? this.conflictStrategy,
+        deleteExtra: deleteExtra ?? this.deleteExtra,
+        versioning: versioning ?? this.versioning,
+      );
+
   factory SyncTaskConfig.fromJson(Map<String, dynamic>? json) {
     final j = json ?? const <String, dynamic>{};
     final strategy = '${j['conflictStrategy'] ?? 'manual'}';
@@ -30,7 +103,7 @@ class SyncTaskConfig {
     return SyncTaskConfig(
       realtime: j['realtime'] == true,
       intervalMinutes:
-          rawInterval == null ? 30 : (rawInterval as num).toInt().clamp(0, 1440),
+          rawInterval == null ? 10 : (rawInterval as num).toInt().clamp(0, 1440),
       conflictStrategy: const [
         'prefer_newer',
         'prefer_local',
@@ -39,6 +112,11 @@ class SyncTaskConfig {
           ? strategy
           : 'manual',
       deleteExtra: j['deleteExtra'] != false,
+      versioning: SyncVersioningConfig.fromJson(
+        j['versioning'] is Map
+            ? Map<String, dynamic>.from(j['versioning'] as Map)
+            : null,
+      ),
     );
   }
 
@@ -47,6 +125,7 @@ class SyncTaskConfig {
         'intervalMinutes': intervalMinutes,
         'conflictStrategy': conflictStrategy,
         'deleteExtra': deleteExtra,
+        'versioning': versioning.toJson(),
       };
 }
 

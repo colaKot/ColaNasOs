@@ -136,6 +136,21 @@ abstract class SyncFs {
   /// 选择本地目录（桌面 / 移动）；Web 或用户取消返回 null
   Future<String?> pickDirectory();
 
+  /// 本机可浏览的根：各盘符 + 主目录（内置目录弹窗的「我的电脑」视图）
+  Future<List<SyncRootItem>> roots();
+
+  /// 主目录（没选过目录时弹窗的默认位置）；取不到返回空串
+  Future<String> homeDir();
+
+  /// 列出**一层**子目录（绝对路径进、目录名出），用于逐层浏览
+  Future<List<SyncDirNode>> listFolders(String abs);
+
+  /// 在 [parentAbs] 下新建目录，返回新目录绝对路径；同名已存在抛错
+  Future<String> createDir(String parentAbs, String name);
+
+  /// 把 [abs] 改名为 [name]（同目录），返回新的绝对路径；同名已存在抛错
+  Future<String> renameDir(String abs, String name);
+
   /// 递归扫描本地目录（不跟随符号链接），按 include/exclude 过滤
   ///
   /// [limit] > 0 时扫到该条数就停（预览用，避免几万个文件把界面拖住）
@@ -196,6 +211,61 @@ class SyncDirNode {
 
   final String name;
   final String path;
+}
+
+/// 目录操作的可读错误（弹窗按 code 翻译，不把 errno 丢给用户）
+class SyncFsError implements Exception {
+  const SyncFsError(this.code, [this.detail = '']);
+
+  /// nameInvalid（名字为空/含分隔符）、nameExists（同名已存在）、
+  /// notFound（目录不在了）、denied（没权限）、other
+  final String code;
+  final String detail;
+
+  @override
+  String toString() => detail.isEmpty ? code : '$code: $detail';
+}
+
+/// 校验新建 / 改名的目录名（只允许单段；与服务端 `assertPlainName` 同口径）
+bool isValidDirName(String name) {
+  final v = name.trim();
+  if (v.isEmpty || v == '.' || v == '..') return false;
+  if (RegExp(r'[/\\]').hasMatch(v)) return false;
+  if (v.length > 255) return false;
+  return true;
+}
+
+/// `D:/a` + `b` → `D:/a/b`（POSIX 风格，去重斜杠）
+String joinAbs(String parent, String name) {
+  final base = parent.trim().replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+  final child = name.trim().replaceAll(RegExp(r'^/+'), '');
+  return base.isEmpty ? child : '$base/$child';
+}
+
+/// 绝对路径的最后一段（`D:/a/b` → `b`；`D:/` → `D:`）
+String baseNameOf(String abs) {
+  final p = abs.trim().replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+  if (p.isEmpty) return '';
+  final i = p.lastIndexOf('/');
+  return i < 0 ? p : p.substring(i + 1);
+}
+
+/// 本机可浏览的根（盘符 / 主目录），目录弹窗第一层用
+class SyncRootItem {
+  const SyncRootItem({
+    required this.path,
+    required this.label,
+    this.kind = 'drive',
+  });
+
+  /// 绝对路径，POSIX 风格（`D:/`、`C:/Users/cola`）
+  final String path;
+
+  /// 展示名（`D:`、用户名）
+  final String label;
+
+  /// drive = 盘符，home = 主目录
+  final String kind;
 }
 
 /// 过滤预览：当前规则会排除多少东西

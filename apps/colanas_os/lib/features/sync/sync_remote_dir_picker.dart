@@ -5,6 +5,7 @@ import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 import '../../core/session.dart';
+import 'sync_fs.dart';
 
 /// 选择 NAS 上的同步远端目录。
 ///
@@ -133,6 +134,105 @@ class _RemoteDirDialogState extends State<_RemoteDirDialog> {
   String _describe(Object e) => tr('sync.picker.loadFailed', {
         'reason': e.toString().replaceFirst('ApiError', '').trim(),
       });
+
+  /// 名字输入框（新建 / 重命名共用）
+  Future<String?> _askName({
+    required String title,
+    String initial = '',
+  }) {
+    final ctrl = TextEditingController(text: initial);
+    String? invalid;
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          void submit() {
+            final v = ctrl.text.trim();
+            if (!isValidDirName(v)) {
+              setLocal(() => invalid = tr('sync.picker.nameInvalid'));
+              return;
+            }
+            Navigator.pop(ctx, v);
+          }
+
+          return AlertDialog(
+            title: Text(title),
+            content: TextField(
+              controller: ctrl,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: tr('sync.picker.nameLabel'),
+                errorText: invalid,
+              ),
+              onSubmitted: (_) => submit(),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(tr('common.cancel')),
+              ),
+              FilledButton(onPressed: submit, child: Text(tr('common.ok'))),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// 服务端 409 / 400 翻成人话：弹窗里直接说「同名已存在」
+  String _describeOp(Object e) {
+    final s = e.toString();
+    if (s.contains('409') || s.contains('already exists')) {
+      return tr('sync.picker.nameExists');
+    }
+    if (s.contains('403') || s.contains('outside allowed root')) {
+      return tr('sync.picker.noPermission');
+    }
+    return _describe(e);
+  }
+
+  Future<void> _newFolder() async {
+    final parent = _path;
+    if (parent == null) return;
+    final name = await _askName(title: tr('sync.picker.newFolderTitle'));
+    if (name == null || !mounted) return;
+    final abs = joinAbs(parent, name);
+    try {
+      await ApiSession.instance.client.filesMkdir(
+        body: FilesOpPathBody(path: abs),
+      );
+      if (!mounted) return;
+      // 建完直接进去：用户建目录通常就是为了选它
+      await _loadDir(abs);
+    } catch (e) {
+      if (!mounted) return;
+      _toast(_describeOp(e));
+    }
+  }
+
+  Future<void> _renameDir(FilesListItem dir) async {
+    final name = await _askName(
+      title: tr('sync.picker.renameTitle'),
+      initial: dir.name,
+    );
+    if (name == null || !mounted || name == dir.name) return;
+    try {
+      await ApiSession.instance.client.filesRename(
+        body: FilesRenameBody(path: joinAbs(_path!, dir.name), name: name),
+      );
+      if (!mounted) return;
+      await _loadDir(_path!);
+    } catch (e) {
+      if (!mounted) return;
+      _toast(_describeOp(e));
+    }
+  }
+
+  void _toast(String text) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
 
   void _backToRoots() {
     setState(() {
@@ -285,7 +385,25 @@ class _RemoteDirDialogState extends State<_RemoteDirDialog> {
           dense: true,
           leading: const Icon(Icons.folder_outlined, size: 20),
           title: Text(d.name),
-          trailing: const Icon(Icons.chevron_right, size: 18),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.chevron_right, size: 18),
+              PopupMenuButton<String>(
+                tooltip: tr('sync.picker.more'),
+                icon: const Icon(Icons.more_vert, size: 18),
+                onSelected: (v) {
+                  if (v == 'rename') unawaited(_renameDir(d));
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'rename',
+                    child: Text(tr('sync.picker.rename')),
+                  ),
+                ],
+              ),
+            ],
+          ),
           onTap: () => _loadDir(_join(_path!, d.name)),
         );
       },
@@ -360,6 +478,12 @@ class _RemoteDirDialogState extends State<_RemoteDirDialog> {
         ),
       ),
       actions: [
+        TextButton.icon(
+          // 根视图没有「当前目录」，没有地方可建
+          onPressed: (_loading || _atRoots) ? null : _newFolder,
+          icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+          label: Text(tr('sync.picker.newFolder')),
+        ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: Text(tr('common.cancel')),

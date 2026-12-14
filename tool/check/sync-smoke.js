@@ -554,6 +554,215 @@ process.chdir(root);
   r = await app.inject({ method: 'GET', url: '/api/v1/sync/runs?taskId=' + task.id, headers: bearer });
   check('runs_list', r.statusCode === 200 && r.json().items.length >= 2, 'items=' + r.json().items.length);
 
+  // ---------------------------------------------------------------- NAS 端历史版本
+  // 覆盖 / 删除远端文件前先留底。这里走真实链路：files/chunk + files/merge 覆盖，
+  // sync/deleteRemote 真删，然后从磁盘读回版本内容确认「存的是旧内容」。
+  const filesBearer = (
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/dev-token',
+      payload: {
+        sub: 'u1',
+        scopes: ['sync:read', 'sync:write', 'files:read', 'files:write'],
+      },
+    })
+  ).json().token;
+  const filesHeaders = { authorization: 'Bearer ' + filesBearer };
+
+  const putFile = async (rel, content) => {
+    const buf = Buffer.from(content);
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/files/chunk?path=${encodeURIComponent(rel)}&index=0&total=1`,
+      headers: { ...filesHeaders, 'content-type': 'application/octet-stream' },
+      payload: buf,
+    });
+    return app.inject({
+      method: 'POST',
+      url: '/api/v1/files/merge',
+      headers: filesHeaders,
+      payload: { path: rel, total: 1, size: buf.length },
+    });
+  };
+
+  const versionsStore = path.join(dataDir, 'sync-versions');
+  const walkStore = (dir) => {
+    const out = [];
+    const stack = [dir];
+    while (stack.length) {
+      const cur = stack.pop();
+      let items;
+      try {
+        items = fs.readdirSync(cur, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const it of items) {
+        const abs = path.join(cur, it.name);
+        if (it.isDirectory()) stack.push(abs);
+        else out.push({ name: it.name, abs, content: fs.readFileSync(abs, 'utf8') });
+      }
+    }
+    return out;
+  };
+  const listVersions = (taskId, query = '') =>
+    app.inject({
+      method: 'GET',
+      url: `/api/v1/sync/tasks/${taskId}/versions${query}`,
+      headers: bearer,
+    });
+
+  const vRemote = path.join(filesRoot, 'vremote');
+  fs.mkdirSync(vRemote, { recursive: true });
+  fs.writeFileSync(path.join(vRemote, 'v1.txt'), 'old-v1');
+  const verTask = (
+    await upsertTask({
+      name: '版本任务',
+      deviceId: 'machine-guid-v',
+      deviceName: 'PC-V',
+      mode: 'bidirectional',
+      localDir: '/localv',
+      remoteDir: '/vremote',
+      syncConfig: {
+        versioning: { enabled: true, keepCount: 10, keepDays: 30, maxTotalMB: 5120 },
+      },
+    })
+  ).json();
+  check(
+    'version_task_enabled',
+    verTask.syncConfig?.versioning?.enabled === true &&
+      verTask.syncConfig?.versioning?.keepCount === 10,
+    JSON.stringify(verTask.syncConfig?.versioning),
+  );
+
+  // 1) 覆盖：旧内容进版本库
+  await putFile('vremote/v1.txt', 'new-content');
+  r = await listVersions(verTask.id);
+  const afterOverwrite = r.json();
+  const storedAfterOverwrite = walkStore(path.join(versionsStore, verTask.id));
+  check(
+    'version_overwrite_created',
+    r.statusCode === 200 &&
+      afterOverwrite.items?.length === 1 &&
+      afterOverwrite.items[0].reason === 'overwrite' &&
+      afterOverwrite.items[0].path === 'v1.txt' &&
+      storedAfterOverwrite.some((f) => f.content === 'old-v1'),
+    JSON.stringify({
+      items: afterOverwrite.items?.length,
+      contents: storedAfterOverwrite.map((f) => f.content),
+    }),
+  );
+
+  // 2) 远端真删：删前留底
+  r = await app.inject({
+    method: 'POST',
+    url: '/api/v1/sync/deleteRemote',
+    headers: bearer,
+    payload: { taskId: verTask.id, paths: ['v1.txt'] },
+  });
+  const afterDelete = (await listVersions(verTask.id)).json();
+  const storedAfterDelete = walkStore(path.join(versionsStore, verTask.id));
+  check(
+    'version_delete_created',
+    r.statusCode === 200 &&
+      afterDelete.items?.some((it) => it.reason === 'delete') &&
+      storedAfterDelete.some((f) => f.content === 'new-content') &&
+      !fs.existsSync(path.join(vRemote, 'v1.txt')),
+    JSON.stringify({ items: afterDelete.items?.length, removed: r.json().removed }),
+  );
+
+  // 3) keepCount=2：连续覆盖 3 次只留最新 2 份
+  await upsertTask({
+    name: '版本任务',
+    id: verTask.id,
+    deviceId: 'machine-guid-v',
+    deviceName: 'PC-V',
+    mode: 'bidirectional',
+    localDir: '/localv',
+    remoteDir: '/vremote',
+    syncConfig: {
+      versioning: { enabled: true, keepCount: 2, keepDays: 30, maxTotalMB: 5120 },
+    },
+  });
+  // 每次写的内容长度都不同：merge 对同 size 会走幂等跳过（这里要的是真覆盖）
+  const v1 = 'cccc-1';
+  const v2 = 'cccc-22';
+  const v3 = 'cccc-333';
+  await putFile('vremote/v1.txt', v1);
+  await putFile('vremote/v1.txt', v2);
+  await putFile('vremote/v1.txt', v3);
+  const kept = (await listVersions(verTask.id)).json();
+  const overwriteVersions = (kept.items ?? []).filter(
+    (it) => it.path === 'v1.txt' && it.reason === 'overwrite',
+  );
+  check(
+    'version_keepcount_pruned',
+    overwriteVersions.length === 2,
+    `overwrite=${overwriteVersions.length} all=${kept.items?.length}`,
+  );
+
+  // 4) 恢复：文件回滚到该版本，当前内容另存为新版本
+  const latest = overwriteVersions[0];
+  r = await app.inject({
+    method: 'POST',
+    url: `/api/v1/sync/tasks/${verTask.id}/versions/restore`,
+    headers: bearer,
+    payload: { id: latest.id },
+  });
+  const restored = fs.readFileSync(path.join(vRemote, 'v1.txt'), 'utf8');
+  // 恢复前会把当前内容（v3）另存一版；keepCount=2 会立刻把最旧那份清掉，
+  // 所以这里查的是「版本库里确实有 v3」，不是条数变多
+  const storeAfterRestore = walkStore(path.join(versionsStore, verTask.id));
+  check(
+    'version_restore_rolls_back',
+    r.statusCode === 200 &&
+      restored === v2 &&
+      r.json().snapshotId &&
+      storeAfterRestore.some((f) => f.content === v3),
+    `content=${restored} store=${storeAfterRestore.map((f) => f.content).join('|')}`,
+  );
+
+  // 5) 关闭版本控制：一次覆盖都不留
+  const vRemoteOff = path.join(filesRoot, 'vremote-off');
+  fs.mkdirSync(vRemoteOff, { recursive: true });
+  fs.writeFileSync(path.join(vRemoteOff, 'o.txt'), 'off-old');
+  const offTask = (
+    await upsertTask({
+      name: '无版本任务',
+      deviceId: 'machine-guid-o',
+      deviceName: 'PC-O',
+      mode: 'bidirectional',
+      localDir: '/localo',
+      remoteDir: '/vremote-off',
+    })
+  ).json();
+  // 故意让新旧内容长度不同：merge 对「同 size + 同 hash 缺省」会走幂等跳过，
+  // 长度一样时这一步其实不会覆盖，用例就变成空转
+  await putFile('vremote-off/o.txt', 'off-newer');
+  const offVersions = (await listVersions(offTask.id)).json();
+  check(
+    'version_disabled_no_snapshot',
+    offVersions.items?.length === 0 &&
+      fs.readFileSync(path.join(vRemoteOff, 'o.txt'), 'utf8') === 'off-newer',
+    `items=${offVersions.items?.length} content=${fs.readFileSync(path.join(vRemoteOff, 'o.txt'), 'utf8')}`,
+  );
+
+  // 6) 版本库在 files 根之外：文件页看不到它
+  const rootList = (
+    await app.inject({ method: 'GET', url: '/api/v1/files/list?path=/', headers: filesHeaders })
+  ).json();
+  const storeInsideRoot = path
+    .resolve(versionsStore)
+    .toLowerCase()
+    .startsWith(path.resolve(filesRoot).toLowerCase());
+  check(
+    'version_store_outside_files_root',
+    !storeInsideRoot &&
+      fs.existsSync(versionsStore) &&
+      !(rootList.items ?? []).some((it) => it.name === 'sync-versions'),
+    `store=${versionsStore} inside=${storeInsideRoot}`,
+  );
+
   await app.close();
   try { fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* 句柄释放有延迟 */ }
 

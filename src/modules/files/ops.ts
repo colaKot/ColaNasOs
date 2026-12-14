@@ -1,7 +1,14 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { sql } from 'kysely';
-import { filesRoot, httpError, resolveInRoot } from './fs-root';
+import {
+  assertNotInternal,
+  filesRoot,
+  httpError,
+  resolveInRoot,
+  resolveWritePath,
+  toPosix,
+} from './fs-root';
 
 /**
  * 文件域写操作：新建目录 / 重命名 / 移动（含复制）/ 删除（进回收站）/ 回收站管理。
@@ -45,8 +52,26 @@ function assertSafeTarget(root: string, abs: string): string {
   return rel;
 }
 
-/** 文件名只允许单段：挡掉 `../x`、`a/b`、空名 */
-function assertPlainName(name: string): string {
+/**
+ * 写操作的目标校验（新建目录 / 重命名共用）。
+ *
+ * - 根内：沿用 `assertSafeTarget`（根、回收站不可动）；
+ * - 根外（整机绝对路径）：只拦数据目录内部，其余放行 —— 同步远端目录常是
+ *   `D:/Photos` 这种盘符路径，这里再判「必须在根内」就等于功能不可用。
+ *
+ * 返回用于日志 / 索引的路径：根内给 POSIX 相对路径，根外给 POSIX 绝对路径。
+ */
+function assertWritableTarget(root: string, abs: string, dataDir?: string): string {
+  assertNotInternal(dataDir, abs);
+  const rel = relOf(root, abs);
+  if (rel && rel !== '.' && (rel.startsWith('..') || path.isAbsolute(rel))) {
+    return toPosix(abs);
+  }
+  assertSafeTarget(root, abs);
+  return rel;
+}
+
+/** 文件名只允许单段：挡掉 `../x`、`a/b`、空名 */function assertPlainName(name: string): string {
   const v = String(name || '').trim();
   if (!v) throw httpError(400, 'name required');
   if (v === '.' || v === '..') throw httpError(400, 'invalid name');
@@ -91,31 +116,33 @@ async function forgetIndex(db: any, relPrefixes: string[]): Promise<void> {
 }
 
 /** POST /files/mkdir —— `{ path }`，中间层自动补齐 */
-export async function mkdirHandler(body: { path?: string }): Promise<{ path: string }> {
+export async function mkdirHandler(
+  body: { path?: string },
+  dataDir?: string,
+): Promise<{ path: string }> {
   const root = filesRoot();
-  const target = resolveInRoot(root, body.path);
-  assertSafeTarget(root, target);
+  const target = resolveWritePath(root, body.path);
+  const rel = assertWritableTarget(root, target, dataDir);
   if (await exists(target)) throw httpError(409, 'already exists');
   await fsp.mkdir(target, { recursive: true });
-  return { path: relOf(root, target) };
+  return { path: rel };
 }
 
 /** POST /files/rename —— `{ path, name }`，同目录改名 */
 export async function renameHandler(body: {
   path?: string;
   name?: string;
-}, db: any): Promise<{ path: string; from: string }> {
+}, db: any, dataDir?: string): Promise<{ path: string; from: string }> {
   const root = filesRoot();
-  const src = resolveInRoot(root, body.path);
-  const from = assertSafeTarget(root, src);
+  const src = resolveWritePath(root, body.path);
+  const from = assertWritableTarget(root, src, dataDir);
   const name = assertPlainName(String(body.name || ''));
   const dest = path.join(path.dirname(src), name);
-  // name 已挡掉分隔符，这里再兜一层：dest 必须仍在根内
-  assertSafeTarget(root, dest);
+  // name 已挡掉分隔符，这里再兜一层：dest 必须是合法目标
+  const to = assertWritableTarget(root, dest, dataDir);
   if (!(await exists(src))) throw httpError(404, 'path not found');
   if (await exists(dest)) throw httpError(409, 'target already exists');
   await fsp.rename(src, dest);
-  const to = relOf(root, dest);
   await forgetIndex(db, [from, to]);
   return { path: to, from };
 }

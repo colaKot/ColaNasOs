@@ -67,6 +67,108 @@ class IoSyncFs implements SyncFs {
   }
 
   @override
+  Future<String> homeDir() async {
+    final env = Platform.environment;
+    final home = Platform.isWindows
+        ? (env['USERPROFILE'] ?? '')
+        : (env['HOME'] ?? '');
+    return home.replaceAll('\\', '/');
+  }
+
+  @override
+  Future<List<SyncRootItem>> roots() async {
+    final out = <SyncRootItem>[];
+    if (Platform.isWindows) {
+      // A/B 跳过：没装软驱的机器上探测会卡住（与服务端 listDrives 同口径）
+      for (var code = 67; code <= 90; code += 1) {
+        final letter = String.fromCharCode(code);
+        try {
+          if (Directory('$letter:/').existsSync()) {
+            out.add(SyncRootItem(path: '$letter:/', label: '$letter:'));
+          }
+        } catch (_) {
+          // 没权限 / 未挂载：跳过
+        }
+      }
+    } else {
+      out.add(const SyncRootItem(path: '/', label: '/'));
+    }
+    final home = await homeDir();
+    if (home.isNotEmpty) {
+      final label = baseNameOf(home);
+      out.add(
+        SyncRootItem(
+          path: home.endsWith('/') ? home : '$home/',
+          label: label.isEmpty ? home : label,
+          kind: 'home',
+        ),
+      );
+    }
+    return out;
+  }
+
+  @override
+  Future<List<SyncDirNode>> listFolders(String abs) async {
+    if (abs.trim().isEmpty) return const [];
+    final out = <SyncDirNode>[];
+    try {
+      await for (final e in Directory(abs).list(followLinks: false)) {
+        if (e is! Directory) continue;
+        final name = baseNameOf(e.path);
+        if (name.isEmpty) continue;
+        out.add(SyncDirNode(name: name, path: name));
+      }
+    } catch (e) {
+      throw SyncFsError('denied', '$e');
+    }
+    out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return out;
+  }
+
+  @override
+  Future<String> createDir(String parentAbs, String name) async {
+    if (!isValidDirName(name)) throw const SyncFsError('nameInvalid');
+    final abs = joinAbs(parentAbs, name.trim());
+    final dir = Directory(abs);
+    if (await dir.exists()) throw const SyncFsError('nameExists');
+    try {
+      await dir.create();
+    } on FileSystemException catch (e) {
+      throw SyncFsError(
+        e.osError?.errorCode == 17 || e.osError?.errorCode == 183
+            ? 'nameExists'
+            : 'other',
+        e.message,
+      );
+    }
+    return abs;
+  }
+
+  @override
+  Future<String> renameDir(String abs, String name) async {
+    if (!isValidDirName(name)) throw const SyncFsError('nameInvalid');
+    final src = Directory(abs);
+    if (!await src.exists()) throw const SyncFsError('notFound');
+    final target = joinAbs(
+      abs.trim().replaceAll('\\', '/').replaceAll(RegExp(r'/[^/]+$'), ''),
+      name.trim(),
+    );
+    if (target == abs.trim().replaceAll('\\', '/')) return abs;
+    if (await Directory(target).exists()) throw const SyncFsError('nameExists');
+    try {
+      await src.rename(target);
+    } on FileSystemException catch (e) {
+      throw SyncFsError(
+        e.osError?.errorCode == 17 || e.osError?.errorCode == 183
+            ? 'nameExists'
+            : 'other',
+        e.message,
+      );
+    }
+    return target;
+  }
+
+  @override
   Future<List<SyncLocalEntry>> scan(
     String root, {
     List<String> include = const [],

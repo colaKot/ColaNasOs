@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { httpError, resolveWriteTarget, sha256File } from './fs-root';
+import { runFileOverwriteHook } from './overwrite-hook';
 import type { Logger } from './list';
 
 /** 单分片请求体上限 */
@@ -121,8 +122,23 @@ async function applyMtime(abs: string, mtimeMs?: number): Promise<void> {
   }
 }
 
+/** 目标是否为已存在的普通文件（覆盖才需要留底） */
+async function isFile(target: string): Promise<boolean> {
+  try {
+    return (await fsp.stat(target)).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** POST /api/v1/files/merge：按序拼接 → 校验 → 原子落盘（幂等） */
-export async function mergeHandler(dataDir: string, body: MergeBody, log: Logger) {
+export async function mergeHandler(
+  dataDir: string,
+  body: MergeBody,
+  log: Logger,
+  /** 覆盖前的留底钩子（同步的 NAS 端版本库）；不传就当没人关心 */
+  uid = '',
+) {
   const { abs, rel } = resolveWriteTarget(body.path);
 
   const total = Number(body.total);
@@ -132,6 +148,7 @@ export async function mergeHandler(dataDir: string, body: MergeBody, log: Logger
   // 空文件：没有分片，直接落盘空文件（否则同步里的 0 字节文件永远传不过去）
   if (total === 0) {
     await fsp.mkdir(path.dirname(abs), { recursive: true });
+    if (await isFile(abs)) await runFileOverwriteHook(abs, uid, log);
     await fsp.writeFile(abs, '');
     await applyMtime(abs, body.mtimeMs);
     return { ok: true, path: rel, size: 0, skipped: false };
@@ -186,6 +203,8 @@ export async function mergeHandler(dataDir: string, body: MergeBody, log: Logger
   }
 
   await fsp.mkdir(path.dirname(abs), { recursive: true });
+  // 覆盖已有文件前先留底（任务没开版本控制时钩子是空操作）
+  if (await isFile(abs)) await runFileOverwriteHook(abs, uid, log);
   try {
     await fsp.rename(merged, abs);
   } catch (err) {

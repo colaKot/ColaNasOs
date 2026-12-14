@@ -60,6 +60,16 @@ async function handle(req: Record<string, unknown>): Promise<unknown> {
       return deviceInfo();
     case 'pickDirectory':
       return pickDirectory();
+    case 'home':
+      return { path: toPosix(os.homedir()) };
+    case 'roots':
+      return roots();
+    case 'listFolders':
+      return listFolders(String(req.abs ?? ''));
+    case 'mkdir':
+      return mkdir(String(req.parent ?? ''), String(req.name ?? ''));
+    case 'rename':
+      return rename(String(req.abs ?? ''), String(req.name ?? ''));
     case 'scan':
       return scan(String(req.root ?? ''), Number(req.limit ?? 0));
     case 'listDirs':
@@ -117,6 +127,110 @@ async function pickDirectory(): Promise<{ path: string | null }> {
     : await dialog.showOpenDialog({ properties: [...options.properties] });
   if (res.canceled || res.filePaths.length === 0) return { path: null };
   return { path: res.filePaths[0] };
+}
+
+/** Windows 反斜杠路径转成前端好用的 POSIX 风格（`D:\\a` → `D:/a`） */
+function toPosix(abs: string): string {
+  return abs.split(path.sep).join('/');
+}
+
+/** 目录名只允许单段（与服务端 assertPlainName 同口径） */
+function validName(name: string): boolean {
+  const v = name.trim();
+  if (!v || v === '.' || v === '..') return false;
+  if (/[/\\]/.test(v)) return false;
+  return v.length <= 255;
+}
+
+/**
+ * 本机可浏览的根：盘符 + 主目录。
+ *
+ * 与内置目录弹窗（`sync_local_dir_picker.dart`）配套 —— 本地选目录不再弹系统
+ * 对话框，改成和远端完全一样的逐层浏览，所以这里要把「我的电脑」这一层喂出来。
+ */
+function roots(): { roots: Array<{ path: string; label: string; kind: string }> } {
+  const out: Array<{ path: string; label: string; kind: string }> = [];
+  if (process.platform === 'win32') {
+    // A/B 跳过：没装软驱的机器上探测会卡住
+    for (let code = 67; code <= 90; code += 1) {
+      const letter = String.fromCharCode(code);
+      try {
+        if (fs.existsSync(`${letter}:\\`)) out.push({ path: `${letter}:/`, label: `${letter}:`, kind: 'drive' });
+      } catch {
+        /* 未挂载 / 无权限 */
+      }
+    }
+  } else {
+    out.push({ path: '/', label: '/', kind: 'drive' });
+  }
+  const home = toPosix(os.homedir());
+  if (home) {
+    out.push({ path: home, label: path.basename(home) || home, kind: 'home' });
+  }
+  return { roots: out };
+}
+
+/** 列一层子目录（绝对路径进，目录名出） */
+async function listFolders(abs: string): Promise<{
+  folders: Array<{ name: string; path: string }>;
+  errorCode?: string;
+  error?: string;
+}> {
+  const target = path.resolve(abs || os.homedir());
+  let items: fs.Dirent[];
+  try {
+    items = await fsp.readdir(target, { withFileTypes: true });
+  } catch (err) {
+    return { folders: [], errorCode: 'denied', error: String((err as Error)?.message ?? err) };
+  }
+  const folders = items
+    .filter((it) => it.isDirectory() && !it.isSymbolicLink())
+    .map((it) => ({ name: it.name, path: it.name }))
+    .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  return { folders };
+}
+
+/** 新建目录；同名已存在回 `nameExists`（弹窗翻成人话） */
+async function mkdir(
+  parent: string,
+  name: string,
+): Promise<{ path?: string; errorCode?: string; error?: string }> {
+  if (!validName(name)) return { errorCode: 'nameInvalid' };
+  const target = path.join(path.resolve(parent || os.homedir()), name.trim());
+  if (await exists(target)) return { errorCode: 'nameExists' };
+  try {
+    await fsp.mkdir(target);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return {
+      errorCode: code === 'EEXIST' ? 'nameExists' : 'other',
+      error: String((err as Error)?.message ?? err),
+    };
+  }
+  return { path: toPosix(target) };
+}
+
+/** 同目录改名 */
+async function rename(
+  abs: string,
+  name: string,
+): Promise<{ path?: string; errorCode?: string; error?: string }> {
+  if (!validName(name)) return { errorCode: 'nameInvalid' };
+  const src = path.resolve(abs || '');
+  if (!(await exists(src))) return { errorCode: 'notFound' };
+  const target = path.join(path.dirname(src), name.trim());
+  if (target === src) return { path: toPosix(src) };
+  if (await exists(target)) return { errorCode: 'nameExists' };
+  try {
+    await fsp.rename(src, target);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return {
+      errorCode: code === 'EEXIST' || code === 'ENOTEMPTY' ? 'nameExists' : 'other',
+      error: String((err as Error)?.message ?? err),
+    };
+  }
+  return { path: toPosix(target) };
 }
 
 /** 递归扫描（不跟随符号链接）；过滤规则在客户端做，这里只吐原始条目 */

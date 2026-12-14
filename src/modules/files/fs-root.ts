@@ -195,6 +195,44 @@ export function resolveWriteTarget(input?: string): { abs: string; rel: string }
   return relativeInRoot(filesRoot(), raw);
 }
 
+/**
+ * 写路径解析（新建目录 / 重命名）：相对路径按文件根，**绝对路径直通**。
+ *
+ * 和 [resolveInRoot] 的区别只在绝对路径：同步向导的目录浏览用的是整机绝对路径
+ * （`D:/Photos`、`\\host\share`），在这里一律 403 会让「在远端新建文件夹」直接不可用。
+ * 越界风险由两道兜住 —— 调用方 `secured('files:write')` + 路径 ACL，
+ * 以及本模块的 [assertNotInternal]（数据目录内部永远不可写）。
+ */
+export function resolveWritePath(root: string, input?: string): string {
+  const raw = (input ?? '').trim();
+  if (!raw) throw httpError(400, 'path required');
+  if (isAbsoluteInput(raw)) return path.resolve(absoluteInput(raw));
+  return resolveInRoot(root, raw);
+}
+
+/**
+ * 数据目录里的「内部目录」禁止写：临时上传区、同步历史版本库。
+ *
+ * 文件页从绝对路径进来后能看到 `~/.colanas`，但不该能在里面建目录 / 改名 ——
+ * 临时分片区被改名会让断点续传错乱，版本库被改名等于静默丢历史版本。
+ *
+ * 注意不能把整个 dataDir 都拦掉：`COL ANAS_FILES_ROOT` 允许指到 dataDir 内部
+ * （开发环境与 smoke 都是 `dataDir/files`），全拦会让正常建目录 400。
+ */
+const INTERNAL_SUBDIRS = ['tmp', 'sync-versions'];
+
+export function assertNotInternal(dataDir: string | undefined, target: string): void {
+  const base = (dataDir ?? '').trim();
+  if (!base) return;
+  const abs = path.resolve(target);
+  for (const name of INTERNAL_SUBDIRS) {
+    const rel = path.relative(path.join(path.resolve(base), name), abs);
+    if (!rel.startsWith('..') && !path.isAbsolute(rel)) {
+      throw httpError(400, 'refuse to operate on the data directory');
+    }
+  }
+}
+
 /** 解析并返回 POSIX 风格相对路径（用于 uploadId 稳定计算） */
 export function relativeInRoot(root: string, input?: string): { abs: string; rel: string } {
   const abs = resolveInRoot(root, input);

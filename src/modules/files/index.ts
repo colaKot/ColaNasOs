@@ -358,7 +358,7 @@ export const files: ServerModule = {
         const actor = await resolveActor(k.db, req);
         const owner = String(req.user?.sub || 'anonymous');
         try {
-          const res = await mergeHandler(k.paths.dataDir, body, k.log);
+          const res = await mergeHandler(k.paths.dataDir, body, k.log, owner);
           const session = await transferStore.findActive(
             owner,
             'upload',
@@ -613,7 +613,7 @@ export const files: ServerModule = {
         const body = (req.body || {}) as { path?: string };
         const actor = await resolveActor(k.db, req);
         try {
-          const res = await mkdirHandler(body);
+          const res = await mkdirHandler(body, k.paths.dataDir);
           await writeOpLogs(k.db, actor, [
             { action: 'mkdir', status: 'ok', path: String(res.path || body.path || '') },
           ]);
@@ -653,7 +653,7 @@ export const files: ServerModule = {
         const body = (req.body || {}) as { path?: string; name?: string };
         const actor = await resolveActor(k.db, req);
         try {
-          const res = await renameHandler(body, k.db);
+          const res = await renameHandler(body, k.db, k.paths.dataDir);
           await writeOpLogs(k.db, actor, [
             {
               action: 'rename',

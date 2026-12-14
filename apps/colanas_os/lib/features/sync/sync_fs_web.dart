@@ -62,6 +62,72 @@ class WebSyncFs implements SyncFs {
   }
 
   @override
+  Future<String> homeDir() async {
+    if (!_hasBridge) return '';
+    final r = await _invoke('home');
+    return '${r['path'] ?? ''}';
+  }
+
+  @override
+  Future<List<SyncRootItem>> roots() async {
+    if (!_hasBridge) return const [];
+    final r = await _invoke('roots');
+    final list = (r['roots'] as List?) ?? const [];
+    final out = <SyncRootItem>[];
+    for (final e in list) {
+      if (e is! Map) continue;
+      final p = '${e['path'] ?? ''}'.trim();
+      if (p.isEmpty) continue;
+      final label = '${e['label'] ?? ''}'.trim();
+      out.add(
+        SyncRootItem(
+          path: p.replaceAll('\\', '/'),
+          label: label.isEmpty ? p : label,
+          kind: '${e['kind'] ?? 'drive'}',
+        ),
+      );
+    }
+    return out;
+  }
+
+  @override
+  Future<List<SyncDirNode>> listFolders(String abs) async {
+    if (!_hasBridge || abs.trim().isEmpty) return const [];
+    final r = await _invoke('listFolders', {'abs': abs});
+    final err = '${r['errorCode'] ?? ''}';
+    if (err.isNotEmpty) throw SyncFsError(err, '${r['error'] ?? ''}');
+    final list = (r['folders'] as List?) ?? const [];
+    final out = <SyncDirNode>[];
+    for (final e in list) {
+      if (e is! Map) continue;
+      final name = '${e['name'] ?? ''}'.trim();
+      if (name.isEmpty) continue;
+      out.add(SyncDirNode(name: name, path: name));
+    }
+    return out;
+  }
+
+  @override
+  Future<String> createDir(String parentAbs, String name) async {
+    if (!isValidDirName(name)) throw const SyncFsError('nameInvalid');
+    if (!_hasBridge) throw const SyncFsError('denied');
+    final r = await _invoke('mkdir', {'parent': parentAbs, 'name': name.trim()});
+    final err = '${r['errorCode'] ?? ''}';
+    if (err.isNotEmpty) throw SyncFsError(err, '${r['error'] ?? ''}');
+    return '${r['path'] ?? ''}';
+  }
+
+  @override
+  Future<String> renameDir(String abs, String name) async {
+    if (!isValidDirName(name)) throw const SyncFsError('nameInvalid');
+    if (!_hasBridge) throw const SyncFsError('denied');
+    final r = await _invoke('rename', {'abs': abs, 'name': name.trim()});
+    final err = '${r['errorCode'] ?? ''}';
+    if (err.isNotEmpty) throw SyncFsError(err, '${r['error'] ?? ''}');
+    return '${r['path'] ?? ''}';
+  }
+
+  @override
   Future<List<SyncLocalEntry>> scan(
     String root, {
     List<String> include = const [],
