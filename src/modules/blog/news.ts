@@ -100,6 +100,9 @@ export const CATEGORIES: CategoryDef[] = [
       // 补两个非美国视角的科技源：上面四家全是美国媒体，只靠它们会「整段美国科技」
       { name: 'BBC Technology', url: 'https://feeds.bbci.co.uk/news/technology/rss.xml' },
       { name: 'The Register', url: 'https://www.theregister.com/headlines.atom' },
+      // 这 6 家都是「一天十几条」的快源，但去重窗口 7 天，淡日（周末）会出现
+      // 「池子里全是已播过的条目」→ 主动补一个几乎每小时都更新的 Engadget（2026-12-14 实测最新 6 分钟前）
+      { name: 'Engadget', url: 'https://www.engadget.com/rss.xml' },
     ],
   },
   {
@@ -120,8 +123,17 @@ export const CATEGORIES: CategoryDef[] = [
       { name: 'MIT Technology Review', url: 'https://www.technologyreview.com/feed/' },
       { name: 'Hugging Face Blog', url: 'https://huggingface.co/blog/feed.xml' },
       { name: 'Google DeepMind Blog', url: 'https://deepmind.google/blog/feed/basic/' },
-      // 429 是间歇限流，留着：其他 4 个源足够撑起本类
+      // 429 是间歇限流，留着：其他源足够撑起本类
       { name: 'VentureBeat AI', url: 'https://venturebeat.com/category/ai/feed/', optional: true },
+      // 上面 4 家官方博客都是**一周才更一篇**，一旦那几篇已经在最近 7 天播过，
+      // 整类就会因为「去重后没有新条目」而空掉（2026-12-13 / 12-14 连续两期「国际AI 0 条」）。
+      // 补 4 个每天都发稿的媒体 AI 频道，保证窗口里始终有新东西。
+      { name: 'TechCrunch AI', url: 'https://techcrunch.com/category/artificial-intelligence/feed/' },
+      { name: 'The Verge AI', url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml' },
+      { name: 'Wired AI', url: 'https://www.wired.com/feed/tag/ai/latest/rss' },
+      { name: 'The Decoder', url: 'https://the-decoder.com/feed/' },
+      // MIT TR 的 AI 专题流：比总站 feed 更新更聚焦（会与总站有重合条目，标题去重会处理）
+      { name: 'MIT TR AI', url: 'https://www.technologyreview.com/topic/artificial-intelligence/feed/', optional: true },
     ],
   },
   {
@@ -840,6 +852,7 @@ export async function fetchNews(
         if (taken >= want) return;
       }
     };
+    const recentDroppedBefore = recentDropped;
     fill();
 
     const datedCount = pool.filter((e) => typeof e.published === 'number').length;
@@ -849,8 +862,14 @@ export async function fetchNews(
     }
     if (stale > 0) log?.(`[blog] ${cat.spoken} 丢弃 ${stale} 条过期素材`);
     if (taken === 0 && pool.length > 0) {
+      // 以前这里一律报「条目都超过 N 天」，但真正把条目吃掉的往往是**近 7 天已播去重**：
+      // 境外 AI 类就 4 家官方博客、一周一篇，几篇都播过之后窗口里全是「已播过」，
+      // 日志却指责源太旧，排查时白跑了一天（2026-12-14 实测）。
+      const skipped = recentDropped - recentDroppedBefore;
       failed.push(
-        `${cat.spoken}: ${cat.sources.map((s) => s.name).join('/')} 的条目都超过 ${windowDays} 天`,
+        skipped > 0
+          ? `${cat.spoken}: 窗口内 ${skipped} 条近几天已播过，没有新条目（源本身是通的）`
+          : `${cat.spoken}: ${cat.sources.map((s) => s.name).join('/')} 的条目都超过 ${windowDays} 天`,
       );
     }
 
