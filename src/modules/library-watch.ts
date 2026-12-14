@@ -44,11 +44,22 @@ export interface LibraryWatchSpec<T extends WatchableLibrary> {
   /** 周期性全量校验间隔，默认 6 小时；0 关闭 */
   verifyIntervalMs?: number;
   /**
-   * 每库独立的扫描周期（毫秒）。返回 0 / 不传表示该库跟随 `verifyIntervalMs`。
+   * 每库独立扫描周期（毫秒）。返回 0 / 不传表示该库跟随 `verifyIntervalMs`。
    *
    * 音乐来源页有「间隔扫描 N 小时」开关，是**按库**配置的；只有全局定时器表达不了。
    */
   intervalOf?: (lib: T) => number;
+  /**
+   * 监控事件触发扫描的最小间隔（毫秒）：同一库两次 watch 触发的扫描之间至少隔这么久。
+   *
+   * 为什么需要：Windows 上 fs.watch 会被缩略图读取、杀毒、资源管理器预览、系统索引
+   * 等「并非真的新增照片」的动作反复触发；去抖窗口只有 500 ms，于是同一批目录
+   * 每分钟能被重扫十几次（added=0 / updated=0），CPU 和磁盘全白跑，客户端还会
+   * 被 `scan.done` 打得不停刷新。事件不会丢，只会攒到冷却结束再一起扫。
+   *
+   * 默认 5 分钟；可用 `COLANAS_WATCH_COOLDOWN_MS` 覆盖（0 = 不限制）。
+   */
+  watchCooldownMs?: number;
   /**
    * 运行时策略（可选；不传即保持「自动监视 + 固定校验间隔」的旧行为）。
    * photo 用它接「自动监视 / 周期校验 / 跳过隐藏文件」三个开关。
@@ -85,6 +96,15 @@ export const DEFAULT_VERIFY_INTERVAL_MS = 6 * 60 * 60 * 1000;
  */
 export const DEFAULT_MAX_SUB_DIRS = 24;
 
+/** 监控事件触发扫描的最小间隔（默认 5 分钟，见 `LibraryWatchSpec.watchCooldownMs`） */
+export const DEFAULT_WATCH_COOLDOWN_MS = 5 * 60 * 1000;
+
+function watchCooldownFromEnv(): number | null {
+  const raw = Number(process.env.COLANAS_WATCH_COOLDOWN_MS);
+  if (!Number.isFinite(raw) || raw < 0) return null;
+  return raw;
+}
+
 /** `COLANAS_VERIFY_INTERVAL_MS`（0 = 关闭周期全量校验） */
 function verifyIntervalFromEnv(): number | null {
   const raw = Number(process.env.COLANAS_VERIFY_INTERVAL_MS);
@@ -100,6 +120,12 @@ export function bindLibraryWatch<T extends WatchableLibrary>(spec: LibraryWatchS
   }
   const root = filesRoot();
   const maxSubDirs = spec.maxSubDirs ?? DEFAULT_MAX_SUB_DIRS;
+  const cooldownMs =
+    spec.watchCooldownMs ?? watchCooldownFromEnv() ?? DEFAULT_WATCH_COOLDOWN_MS;
+  /** 每库最近一次 watch 扫描完成的时间（冷却判断用） */
+  const lastScanAt = new Map<string, number>();
+  /** 冷却结束时统一放行一次 drain（事件不丢，只是攒着） */
+  let cooldownTimer: NodeJS.Timeout | null = null;
   const defaultVerifyIntervalMs =
     spec.verifyIntervalMs ?? verifyIntervalFromEnv() ?? DEFAULT_VERIFY_INTERVAL_MS;
   /** 当前策略：没传 policy 时等价于「总是监视 + 默认校验间隔」 */
@@ -191,7 +217,21 @@ export function bindLibraryWatch<T extends WatchableLibrary>(spec: LibraryWatchS
       const lib = libs.get(key);
       if (!lib) continue;
       await scanOne(lib, task);
+      // 记下完成时间：冷却期内再来的事件只攒着，不再立刻扫
+      lastScanAt.set(key, Date.now());
     }
+  };
+
+  /** 冷却结束后放行一次 drain（有事件才真正扫） */
+  const scheduleCooldownRelease = (waitMs: number) => {
+    if (cooldownTimer) return;
+    cooldownTimer = setTimeout(() => {
+      cooldownTimer = null;
+      if (stopped || pending.size === 0) return;
+      chain = chain.then(drain);
+    }, Math.max(waitMs, 0));
+    // 不让冷却定时器拖住进程退出
+    if (typeof cooldownTimer.unref === 'function') cooldownTimer.unref();
   };
 
   const schedule = (lib: T, dir: string | null) => {
@@ -201,6 +241,14 @@ export function bindLibraryWatch<T extends WatchableLibrary>(spec: LibraryWatchS
     if (dir === null) cur.full = true;
     else cur.dirs.add(dir);
     pending.set(key, cur);
+    if (cooldownMs > 0) {
+      const wait = cooldownMs - (Date.now() - (lastScanAt.get(key) ?? 0));
+      if (wait > 0) {
+        // 还在冷却：攒着，等冷却结束一起扫（不要每个事件都建定时器）
+        scheduleCooldownRelease(wait);
+        return;
+      }
+    }
     chain = chain.then(drain);
   };
 

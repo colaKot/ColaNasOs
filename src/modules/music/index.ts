@@ -91,6 +91,11 @@ export const music: ServerModule = {
       accept: isAudioFile,
       // 每库「间隔扫描」的周期；0 表示跟随全局 6 小时校验
       intervalOf: (lib) => Number(lib.scan_interval_ms ?? 0),
+      // 曲库目录多（本机 65 个），fs.watch 会退化成「整库全扫」：每次 500ms 上下，
+      // 读封面 / 杀毒 / 索引都会触发，日志里每分钟十几次。每次扫完还广播
+      // scan.done，让客户端正开着的曲目列表反复重取、列表被推倒重来。
+      // 事件不丢，攒到冷却结束合并扫一次；上传等主动写入不受影响。
+      watchCooldownMs: 10 * 60 * 1000,
     });
     // bindLibraryWatch 只建空壳 + 定时校验，订阅关系要 refresh() 才建立。
     // 不调的话「内核起来后往来源目录丢新歌」永远不会触发增量扫描（要等人工
