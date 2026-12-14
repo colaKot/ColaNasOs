@@ -1023,6 +1023,19 @@ class DiscoverController extends GetxController {
     }
   }
 
+  /// 重新下载一条台账：按台账里记的种子地址再往下载器加一遍。
+  /// 返回 (ok, message)：message 是下载器原话（`duplicate` 表示种子已在下载器里）。
+  Future<({bool ok, String message})> redownloadLedgerItem(int id) async {
+    final res = await _api.redownloadLedgerItem(id);
+    final data = res.data ?? const <String, dynamic>{};
+    final ok = res.success && data['ok'] == true;
+    if (ok) await loadLedger();
+    return (
+      ok: ok,
+      message: res.success ? (data['message'] ?? '').toString() : res.message,
+    );
+  }
+
   Future<void> clearLedger() async {
     await _api.clearLedger();
     ledgerPage.value = 1;

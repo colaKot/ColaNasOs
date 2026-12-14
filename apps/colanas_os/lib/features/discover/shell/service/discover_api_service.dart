@@ -292,6 +292,15 @@ class DiscoverApiService extends BaseApiService {
     );
   }
 
+  /// 重新下载：按台账里记的种子地址再往下载器加一遍（误删记录 / 删了文件后想重下）
+  Future<ApiResponse<Map<String, dynamic>>> redownloadLedgerItem(int id) {
+    return apiPost<Map<String, dynamic>>(
+      '/api/rss/downloaded/redownload',
+      body: {'id': id},
+      dataParser: (json, code) => json,
+    );
+  }
+
   Future<ApiResponse<Map<String, dynamic>>> clearLedger() {
     return apiPost<Map<String, dynamic>>(
       '/api/rss/downloaded/clear',

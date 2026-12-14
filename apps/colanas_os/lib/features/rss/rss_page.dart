@@ -314,12 +314,38 @@ class _RssBody extends StatelessWidget {
                         ),
                     ],
                   ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    tooltip: 'discover_ledger_delete'.tr,
-                    onPressed: () async {
-                      if (id is int) await c.deleteLedgerItem(id);
-                    },
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // 重新下载：误删记录 / 删了文件后不用「清空台账」，直接按这条记录再下
+                      IconButton(
+                        icon: const Icon(Icons.replay),
+                        tooltip: 'discover_ledger_redownload'.tr,
+                        onPressed: () async {
+                          if (id is! int) return;
+                          final r = await c.redownloadLedgerItem(id);
+                          if (!context.mounted) return;
+                          final msg = r.ok
+                              ? (r.message == 'duplicate'
+                                    ? 'discover_ledger_redownload_dup'.tr
+                                    : 'discover_ledger_redownload_ok'.tr)
+                              : 'discover_ledger_redownload_fail'.tr.replaceAll(
+                                  '{message}',
+                                  r.message,
+                                );
+                          ScaffoldMessenger.of(
+                            context,
+                          ).showSnackBar(SnackBar(content: Text(msg)));
+                        },
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        tooltip: 'discover_ledger_delete'.tr,
+                        onPressed: () async {
+                          if (id is int) await c.deleteLedgerItem(id);
+                        },
+                      ),
+                    ],
                   ),
                 ),
               );

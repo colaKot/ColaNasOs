@@ -218,6 +218,84 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
   });
   check('rule_delete', r.statusCode === 200, 'status=' + r.statusCode);
 
+  // ---- 重新下载（台账行 → 再往下载器加一遍）----
+  // 用假 transmission 兜住 RPC：真下载器依赖外部环境，冒烟里只看「加种请求确实发出去 + 任务号刷新」
+  await k.config.set('pt.transmission', { url: 'http://tr.local', username: '', password: '' });
+  const realFetch = global.fetch;
+  let addedArgs = null;
+  global.fetch = async (url, init) => {
+    if (String(url).startsWith('http://tr.local')) {
+      const headers = (init && init.headers) || {};
+      if (!headers['x-transmission-session-id']) {
+        return new globalThis.Response('', {
+          status: 409,
+          headers: { 'x-transmission-session-id': 'abc' },
+        });
+      }
+      addedArgs = init && init.body ? JSON.parse(String(init.body)) : null;
+      return new globalThis.Response(
+        JSON.stringify({
+          result: 'success',
+          arguments: { 'torrent-added': { id: 9, name: 't', hashString: 'feedbeef' } },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    return realFetch(url, init);
+  };
+
+  await sql`
+    insert into rss_downloaded (id, uid, feed_id, guid, title, size_bytes,
+                                enclosure_url, download_task_id, created_at)
+    values ('led-1', 'u1', ${feed.id}, 'a-1', '第一条 & 实体', 1024,
+            'magnet:?xt=urn:btih:deadbeef', 'old-task', 1)
+  `.execute(k.db);
+  r = await app.inject({ method: 'GET', url: '/api/v1/rss/downloaded', headers: bearer });
+  check('downloaded_list', r.statusCode === 200 && r.json().total === 1, 'total=' + r.json().total);
+
+  r = await app.inject({
+    method: 'POST',
+    url: '/api/v1/rss/downloaded/redownload',
+    headers: bearer,
+    payload: { id: 'led-1' },
+  });
+  const redown = r.json();
+  check(
+    'downloaded_redownload',
+    r.statusCode === 200 && redown.ok === true && redown.hash === 'feedbeef',
+    JSON.stringify(redown),
+  );
+  check(
+    'downloaded_redownload_submit',
+    addedArgs?.method === 'torrent-add' &&
+      /btih:deadbeef/.test(String(addedArgs?.arguments?.filename || '')),
+    JSON.stringify(addedArgs),
+  );
+  const kept = (
+    await sql`select download_task_id, uid from rss_downloaded where id = 'led-1'`.execute(k.db)
+  ).rows[0];
+  check(
+    'downloaded_redownload_row_kept',
+    String(kept?.download_task_id) === 'feedbeef' && String(kept?.uid) === 'u1',
+    JSON.stringify(kept),
+  );
+
+  // 台账里没有的 id：ok:false，不能顺手造一条记录出来
+  r = await app.inject({
+    method: 'POST',
+    url: '/api/v1/rss/downloaded/redownload',
+    headers: bearer,
+    payload: { id: 'missing' },
+  });
+  check(
+    'downloaded_redownload_missing',
+    r.statusCode === 200 && r.json().ok === false,
+    JSON.stringify(r.json()),
+  );
+
+  global.fetch = realFetch;
+  await sql`delete from rss_downloaded where id = 'led-1'`.execute(k.db);
+
   r = await app.inject({
     method: 'POST',
     url: '/api/v1/rss/feeds/remove',

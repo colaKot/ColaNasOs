@@ -569,6 +569,10 @@ class CompatApi {
       return _api.rssDownloadedDelete(
           body: <String, dynamic>{'id': _rawId(b['id'])});
     }
+    if (path == '/api/rss/downloaded/redownload') {
+      return _api.rssDownloadedRedownload(
+          body: <String, dynamic>{'id': _rawId(b['id'])});
+    }
     if (path == '/api/rss/downloaded/clear') return _api.rssDownloadedClear();
     if (path == '/api/video/source/list') {
       final res = await _api.videoSourceList(body: const <String, dynamic>{});

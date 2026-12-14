@@ -164,6 +164,13 @@ const DownloadedListResponse = Type.Object({
 });
 const DownloadedDeleteResponse = Type.Object({ ok: Type.Boolean(), deleted: Type.Boolean() });
 const DownloadedClearResponse = Type.Object({ ok: Type.Boolean(), deleted: Type.Integer() });
+const DownloadedRedownloadResponse = Type.Object({
+  ok: Type.Boolean(),
+  /** 重新加种后的 info hash（失败为空串） */
+  hash: Type.String(),
+  /** 下载器回来的结果：`added` / `duplicate` / 失败原因，成功为空串 */
+  message: Type.String(),
+});
 const FeedAutoDownloadBody = Type.Object({
   id: Type.String({ minLength: 1 }),
   enabled: Type.Boolean(),
@@ -996,6 +1003,78 @@ export const rss: ServerModule = {
           delete from rss_downloaded where id = ${b.id || ''} and uid = ${uid}
         `.execute(k.db);
         return { ok: true, deleted: Number(res.numAffectedRows ?? 0) > 0 };
+      },
+    );
+
+    /**
+     * 重新下载：按台账里记的种子地址再往下载器加一遍。
+     *
+     * 台账同时是「这条 guid 下过没有」的去重凭据，删掉记录后条目 state 已是
+     * Confirmed，自动加种不会再看它 —— 以前误删 / 删了文件之后只能「清空台账 +
+     * 手动刷新源」兜回来，还容易一次清掉全部。这里直接用台账里存的
+     * enclosure_url（抓不到就按 info_hash 拼 magnet）重加一次，记录本身保留，
+     * 只把任务号刷成新的。
+     */
+    app.post(
+      '/api/v1/rss/downloaded/redownload',
+      secured('rss:write', {
+        schema: {
+          operationId: 'rssDownloadedRedownload',
+          tags: TAG,
+          summary: '按下载台账重新加种',
+          body: IdBody,
+          response: { 200: DownloadedRedownloadResponse },
+        },
+      }),
+      async (req) => {
+        const uid = String(req.user?.sub || '');
+        const b = (req.body || {}) as { id?: string };
+        const row = (
+          await sql<any>`
+            select * from rss_downloaded where id = ${b.id || ''} and uid = ${uid}
+          `.execute(k.db)
+        ).rows[0];
+        if (!row) return { ok: false, hash: '', message: '台账里没有这条记录' };
+
+        // 目录 / 是否暂停仍按源自己的设置；源已经删了就退回全局默认目录
+        const feed = (
+          await sql<any>`select * from rss_feeds where id = ${String(row.feed_id || '')}`.execute(
+            k.db,
+          )
+        ).rows[0];
+
+        const infoHash = String(row.info_hash || '').trim();
+        const enclosure = String(row.enclosure_url || '').trim();
+        const item = {
+          guid: String(row.guid || ''),
+          title: String(row.title || ''),
+          uid,
+        };
+        let sent = enclosure
+          ? await submitFeedTorrent(feed ?? {}, { ...item, url: enclosure })
+          : { hash: '', message: '' };
+        // RSS 直链带 passkey，站点换版 / 密钥轮换后旧链接会失效；有 info hash 就再试一次 magnet
+        if (!sent.hash && infoHash && !/^magnet:/i.test(enclosure)) {
+          sent = await submitFeedTorrent(feed ?? {}, {
+            ...item,
+            url: `magnet:?xt=urn:btih:${infoHash}`,
+          });
+        }
+        if (!sent.hash) {
+          return {
+            ok: false,
+            hash: '',
+            message: sent.message || (enclosure || infoHash ? '加种失败' : '该条目没有种子地址'),
+          };
+        }
+
+        await sql`
+          update rss_downloaded
+             set download_task_id = ${sent.hash},
+                 info_hash = coalesce(nullif(info_hash, ''), ${sent.hash})
+           where id = ${row.id} and uid = ${uid}
+        `.execute(k.db);
+        return { ok: true, hash: sent.hash, message: sent.message };
       },
     );
 
