@@ -1,7 +1,7 @@
 import { proxyFetch } from '../../../kernel/proxy-fetch';
 import fs from 'node:fs';
 import path from 'node:path';
-import { decodeSubtitle, SUB_STATE, unzipFirstSubtitle, writeSubtitleBeside } from './subtitle-fetch';
+import { decodeSubtitle, SUB_STATE, unzipFirstSubtitle, tryWriteSubtitleBeside } from './subtitle-fetch';
 
 /**
  * 普通影视（非日本片）自动字幕。
@@ -501,7 +501,12 @@ export async function fetchNormalSubtitle(
       const sub = bufferToSubtitle(buf);
       if (!sub) continue;
       if (looksThaiSubtitle(sub.text)) continue;
-      writeSubtitleBeside(absVideo, sub.text, sub.ext);
+      // 写盘单独判：写不进去（盘满 / 只读 / SMB 掉线）不是「站点没有」，
+      // 混进 NOT_FOUND 会让自动补字幕按 7 天冷却，白等一周。
+      const written = tryWriteSubtitleBeside(absVideo, sub.text, sub.ext);
+      if ('error' in written) {
+        return { state: SUB_STATE.FAILED, reason: `write_failed: ${written.error}` };
+      }
       return { state: SUB_STATE.OK, reason: 'ok', provider: label[i] };
     } catch {
       /* 单个源失败继续下一个 */

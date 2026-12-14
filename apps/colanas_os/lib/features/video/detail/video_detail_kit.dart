@@ -85,24 +85,31 @@ List<VideoPerson> videoPeopleOf(
 
 /// 画质小标签（4K / HDR / DV / Atmos）：圆角小胶囊，与正文文字区隔。
 class VideoTagBadge extends StatelessWidget {
-  const VideoTagBadge(this.text, {super.key, this.accent = false});
+  const VideoTagBadge(this.text, {super.key, this.accent = false, this.warn = false});
 
   final String text;
   final bool accent;
+
+  /// 提醒色（「无字幕」）：橙色描边，别和画质标签混成同一档。
+  final bool warn;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final style = context.nasStyle;
+    final warnColor = const Color(0xFFC77700);
+    final tint = warn ? warnColor : scheme.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: accent
-            ? scheme.primary.withValues(alpha: 0.14)
+        color: (accent || warn)
+            ? tint.withValues(alpha: 0.14)
             : style.panelColor,
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: accent ? scheme.primary.withValues(alpha: 0.35) : style.panelBorderColor,
+          color: (accent || warn)
+              ? tint.withValues(alpha: 0.35)
+              : style.panelBorderColor,
         ),
       ),
       child: Text(
@@ -111,8 +118,8 @@ class VideoTagBadge extends StatelessWidget {
           fontSize: 10,
           height: 1.2,
           fontWeight: FontWeight.w700,
-          color: accent
-              ? scheme.primary
+          color: (accent || warn)
+              ? tint
               : scheme.onSurface.withValues(alpha: 0.86),
         ),
       ),
@@ -136,6 +143,7 @@ class VideoDetailHeader extends StatelessWidget {
     this.posterAlignment = Alignment.center,
     this.meta = const <String>[],
     this.badges = const <String>[],
+    this.noSubtitle = false,
     this.score = 0,
     this.actions,
     this.trailingReserve = 0,
@@ -162,6 +170,9 @@ class VideoDetailHeader extends StatelessWidget {
 
   /// 画质标签：4K / HDR / DV / Atmos
   final List<String> badges;
+
+  /// 没有任何字幕（外挂 / 内嵌中字都没有）时在标签行尾部补一枚「无字幕」。
+  final bool noSubtitle;
 
   final double score;
 
@@ -267,12 +278,16 @@ class VideoDetailHeader extends StatelessWidget {
             ],
           ),
         ],
-        if (badges.isNotEmpty) ...<Widget>[
+        if (badges.isNotEmpty || noSubtitle) ...<Widget>[
           const SizedBox(height: 8),
           Wrap(
             spacing: 6,
             runSpacing: 6,
-            children: <Widget>[for (final b in badges) VideoTagBadge(b)],
+            children: <Widget>[
+              for (final b in badges) VideoTagBadge(b),
+              if (noSubtitle)
+                VideoTagBadge(tr('video.badge.noSubtitle'), warn: true),
+            ],
           ),
         ],
       ],

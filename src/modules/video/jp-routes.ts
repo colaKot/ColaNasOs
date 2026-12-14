@@ -18,7 +18,12 @@ import { toItem, type MediaRow } from './util';
 import { offlineCond, offlineSmbPrefixes, sourceRootCond } from './sources';
 import { jpTagCond, resolutionCond } from './jp-filter';
 import { clearRankSnapshots, fetchJpRank, type JpRankKind, type JpRankPeriod } from './jp-rank';
-import { fetchSubtitle, loginSubtitleSite, SUB_STATE, writeSubtitleBeside } from './subtitle-fetch';
+import {
+  fetchSubtitle,
+  loginSubtitleSite,
+  SUB_STATE,
+  tryWriteSubtitleBeside,
+} from './subtitle-fetch';
 import { fetchNormalSubtitle, findSubtitleBeside } from './subtitle-normal';
 import { Err } from '../../../kernel/errors';
 import type { FastifyRequest, FastifyReply } from 'fastify';
@@ -316,15 +321,36 @@ export async function registerJpRoutes(app: any, k: KernelApi): Promise<void> {
       if (code) {
         // ⛔ 不能传 `waitMs: 0`：站点下载页有 6 秒倒计时，没等过就请求
         // `download_sub.php` 会拿到 302 → error_403，表现为 download_failed。
-        const result = await fetchSubtitle(code);
+        //
+        // 单条也要先登录：批量轮是「一轮登录一次、cookie 复用」，这条路径以前
+        // 直接裸抓，只能吃站点「未登录每天 5 条」的额度 —— 用户在详情页连点两三次
+        // 就撞 daily_limit，看起来像「搜字幕坏了」。
+        let authCookie = '';
+        const sub = subtitleConf(k);
+        if (sub.javUser && sub.javPass) {
+          const login = await loginSubtitleSite(sub.javUser, sub.javPass);
+          if (login.ok) authCookie = login.cookie;
+          else k.log.warn({ reason: login.reason }, 'avsubtitles 单条抓取登录失败，按未登录处理');
+        }
+        const result = await fetchSubtitle(code, authCookie ? { authCookie } : {});
         if (result.state === SUB_STATE.OK && result.text) {
-          const written = writeSubtitleBeside(abs, result.text, '.srt');
+          const written = tryWriteSubtitleBeside(abs, result.text, '.srt');
+          if ('error' in written) {
+            // 盘满 / 只读 / SMB 掉线：网络上是下到了的，但落盘失败，别报成「站点没有」
+            await markSubState(k, item.id, SUB_STATE.FAILED);
+            return {
+              state: SUB_STATE.FAILED,
+              reason: `write_failed: ${written.error}`,
+              path: null,
+              name: null,
+            };
+          }
           await markSubState(k, item.id, SUB_STATE.OK);
           return {
             state: SUB_STATE.OK,
             reason: 'ok',
-            path: written,
-            name: path.basename(written),
+            path: written.path,
+            name: path.basename(written.path),
           };
         }
         // 撞站点每日上限：再走多源也没意义（多源有自己的限额，但会让用户等更久），
@@ -1034,8 +1060,16 @@ export async function registerJpRoutes(app: any, k: KernelApi): Promise<void> {
 }
 
 async function markSubState(k: KernelApi, itemId: string, state: number): Promise<void> {
+  // 失败类（站内无 / 无中文 / 失败）累加「尝试次数」，候选冷却按这个次数退避；
+  // 成功（含「已有字幕」）清零 —— 将来用户删了字幕文件，还能立刻再补一次。
   await sql`
-    update video_items set sub_fetch_state = ${state}, sub_fetch_at = ${now()} where id = ${itemId}
+    update video_items
+       set sub_fetch_state = ${state},
+           sub_fetch_at = ${now()},
+           sub_fetch_tries = ${
+             state === SUB_STATE.OK ? sql`0` : sql`coalesce(sub_fetch_tries, 0) + 1`
+           }
+     where id = ${itemId}
   `.execute(k.db);
 }
 
@@ -1090,10 +1124,27 @@ export async function fetchSubtitlesForLibrary(
     String(lib.lib_type || '').trim().toLowerCase() === 'jp_movie' || Number(lib.jp_movie) === 1;
   const rawRetry = Number(k.config.get('video.subtitleRetryDays'));
   const retryDays = Number.isFinite(rawRetry) ? Math.max(0, Math.min(rawRetry, 365)) : 7;
-  const cutoff = retryDays > 0 ? now() - retryDays * 24 * 60 * 60 : 0;
-  // 失败（网络 / 站点异常 / 下载中断）走短冷却：这类问题第二天往往就好了，
-  // 跟着「站内无字幕」一起等 7 天，用户会认为自动补字幕根本不再跑。
-  const failCutoff = cutoff > 0 ? Math.max(cutoff, now() - 24 * 60 * 60) : 0;
+  /**
+   * 失败后的退避条件（两种入口共用）。
+   *
+   * 以前 `force`（「立即下载」/ 详情页单条）完全忽略冷却：980 条已知「站内没字幕」的
+   * 片子每次点都要从头跑一遍，一次 1.5~2 小时，用户看到的永远是「还有一堆要补」，
+   * 分不清「真没下到」和「重复跑同一批」。
+   *
+   * 现在按尝试次数退避：第 1 次失败等 `video.subtitleRetryDays`（默认 7 天），
+   * 第 2 次 ×2、第 3 次 ×3…封顶 30 天；网络类失败（FAILED）第一次只等 1 天，
+   * 这类多半是站点临时挂了，第二天往往就好。`retryDays = 0` 表示用户明确要求
+   * 「每次都重试」，此时不做冷却（保持老行为）。
+   */
+  const retryCond =
+    retryDays > 0
+      ? sql`coalesce(sub_fetch_at, 0) <= ${now()} - (
+            case
+              when sub_fetch_state = ${SUB_STATE.FAILED} and coalesce(sub_fetch_tries, 0) <= 1 then 1
+              else min(30, ${retryDays} * max(coalesce(sub_fetch_tries, 0), 1))
+            end
+          ) * 86400`
+      : sql`1 = 1`;
   // 离线来源上的文件连读都读不到，别去下字幕（会一路超时/失败）
   const offline = await offlineSmbPrefixes(k.db);
 
@@ -1152,27 +1203,10 @@ export async function fetchSubtitlesForLibrary(
            ${offline.length > 0 ? sql`and ${offlineCond(offline, 'rel_path')}` : sql``}
            and (
              sub_fetch_state = ${SUB_STATE.PENDING}
-             ${
-               force
-                 ? // 手动强制重抓：忽略 7 天冷却，所有「站点无 / 无中文 / 失败」都算候选。
-                   // NO_CODE(2) 仍不重试 —— 文件名提不出番号，重来一次还是提不出。
-                   sql`or sub_fetch_state in (${SUB_STATE.NOT_FOUND}, ${SUB_STATE.NO_CHINESE}, ${SUB_STATE.FAILED})`
-                 : sql`${
-                     cutoff > 0
-                       ? sql`or (
-                           sub_fetch_state in (${SUB_STATE.NOT_FOUND}, ${SUB_STATE.NO_CHINESE})
-                           and coalesce(sub_fetch_at, 0) <= ${cutoff}
-                         )`
-                       : sql``
-                   }${
-                     failCutoff > 0
-                       ? sql` or (
-                           sub_fetch_state = ${SUB_STATE.FAILED}
-                           and coalesce(sub_fetch_at, 0) <= ${failCutoff}
-                         )`
-                       : sql``
-                   }`
-             }
+             or (
+               sub_fetch_state in (${SUB_STATE.NOT_FOUND}, ${SUB_STATE.NO_CHINESE}, ${SUB_STATE.FAILED})
+               and ${retryCond}
+             )
            )`;
 
   // 本轮的总条数：开工前算清、整轮沿用。
@@ -1259,7 +1293,15 @@ export async function fetchSubtitlesForLibrary(
             break;
           }
           if (result.state === SUB_STATE.OK && result.text) {
-            writeSubtitleBeside(abs, result.text, '.srt');
+            const written = tryWriteSubtitleBeside(abs, result.text, '.srt');
+            if ('error' in written) {
+              // 下到了但写不进去（盘满 / 只读 / SMB 掉线）：记失败态，别算命中，
+              // 否则界面上「下载了 N 条」，播放器里却找不到字幕。
+              k.log.warn({ id: item.id, err: written.error }, '字幕写盘失败');
+              await markSubState(k, item.id, SUB_STATE.FAILED);
+              stats.failed += 1;
+              continue;
+            }
             await markSubState(k, item.id, SUB_STATE.OK);
             done += 1;
             stats.ok += 1;

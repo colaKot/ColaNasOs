@@ -4,6 +4,22 @@ import { jpMetaOf } from './media-type';
 
 export const VIDEO_MIGRATIONS: Migration[] = [
   {
+    // 字幕「尝试次数」：候选冷却从「固定 7 天」改成按次数退避（1× / 2× / 3×… 封顶 30 天）。
+    // 没有这列时，force（立即下载）只能无视冷却反复重跑同一批已知无字幕的条目，
+    // 界面永远显示「还有一堆要补」。存量行补 0，下一次失败会从 1 开始算。
+    id: '204_video_sub_fetch_tries',
+    async up(db) {
+      const cols = await sql<{ name: string }>`
+        pragma table_info(video_items)
+      `.execute(db);
+      if (!cols.rows.some((c) => c.name === 'sub_fetch_tries')) {
+        await sql`alter table video_items add column sub_fetch_tries integer not null default 0`.execute(
+          db,
+        );
+      }
+    },
+  },
+  {
     // 扫描器现在识别 `-U.ltx`、`-U.4K` 等组合后缀和 NFO 标题关键词。
     // 一次性回填旧行，避免要求用户重新探测每个视频文件。
     id: '187_video_jp_uncensored_tags',

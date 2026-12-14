@@ -394,6 +394,19 @@ export async function registerVideoLibrary(
         k.db,
         res.rows.map((r) => r.id),
       );
+      // 待补 / 待重试字幕条数：设置页「立即下载」旁边那个数字。
+      // 一次分组查询算清，别给每个库单独发一条 count。
+      const subCounts = await sql<{ library_id: string; pending: number; retry: number }>`
+        select library_id,
+               sum(case when sub_fetch_state = 0 then 1 else 0 end) as pending,
+               sum(case when sub_fetch_state in (3, 4, 5) then 1 else 0 end) as retry
+          from video_items
+         where media_type = 'video'
+         group by library_id
+      `.execute(k.db);
+      const countsOf = new Map(
+        subCounts.rows.map((r) => [r.library_id, { p: Number(r.pending) || 0, r: Number(r.retry) || 0 }]),
+      );
       // 只有源目录落在授权范围内才显示这个库，且只带回被授权的那些源。
       // 超级管理员不受限（vis.unrestricted）。
       const items = res.rows
@@ -404,12 +417,17 @@ export async function registerVideoLibrary(
             ? sources.some((s) => pathVisible(vis, s.root_path))
             : pathVisible(vis, row.root_path)),
         )
-        .map(({ row, sources }) =>
-          libraryItemOf(
-            row,
-            vis.unrestricted ? sources : sources.filter((s) => pathVisible(vis, s.root_path)),
-          ),
-        );
+        .map(({ row, sources }) => {
+          const c = countsOf.get(row.id);
+          return {
+            ...libraryItemOf(
+              row,
+              vis.unrestricted ? sources : sources.filter((s) => pathVisible(vis, s.root_path)),
+            ),
+            subPending: c?.p ?? 0,
+            subRetry: c?.r ?? 0,
+          };
+        });
       return { items };
     },
   );

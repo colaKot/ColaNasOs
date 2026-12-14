@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +22,7 @@ import 'series_display.dart';
 import 'video_series_widgets.dart';
 import 'video_series_actions.dart';
 import 'short_play_page.dart';
+import 'subtitle_fetch_dialog.dart';
 import 'library_types.dart';
 import 'offline/offline_entry.dart';
 import 'detail/video_detail_kit.dart';
@@ -78,6 +81,13 @@ class VideoDetailPageState extends State<VideoDetailPage> {
   late bool _favorite = widget.item.favorite;
   List<VideoItem> _seriesEpisodes = const [];
 
+  /// 本页这条的外挂字幕。详情页「无字幕」标记和「在线搜索字幕」共用这一份，
+  /// 抓完一条立刻重读，标记会跟着消失。
+  List<VideoSubtitleFile> _subs = const [];
+
+  /// 字幕列表是否已经读回来过：没读完之前不标「无字幕」，否则有字幕的片子会闪一下标签。
+  bool _subsLoaded = false;
+
   /// 演员名 → 头像 / 身高 / 生日（详情页「演职人员」区用）。
   /// 一次批量问，避免每个演员发一次请求。
   Map<String, Map<String, dynamic>> _actorInfo = const {};
@@ -135,6 +145,7 @@ class VideoDetailPageState extends State<VideoDetailPage> {
     _loadProgress();
     _loadEpisodes();
     _loadActorInfo();
+    unawaited(_loadSubtitles());
     // 离线下载：进页面就把本地库读起来，下载按钮才能显示「已下载」而不是「下载」
     offlineEnsureLoaded();
     _offlineRevision = offlineRevision;
@@ -185,6 +196,23 @@ class VideoDetailPageState extends State<VideoDetailPage> {
       });
     } catch (_) {
       // 刷新失败就保持旧数据，不弹错（刮削返回里已经给了具体原因）
+    }
+  }
+
+  /// 读本页这条的外挂字幕（只读；不触发联网抓取）。
+  Future<void> _loadSubtitles() async {
+    try {
+      final res = await ApiSession.instance.client.videoSubtitles(
+        id: _selected.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        _subs = res.items;
+        _subsLoaded = true;
+      });
+    } catch (_) {
+      // 读不到就按「没有外挂字幕」处理，不能挡住详情
+      if (mounted) setState(() => _subsLoaded = true);
     }
   }
 
@@ -591,10 +619,8 @@ class VideoDetailPageState extends State<VideoDetailPage> {
     final hasEpisodes = eps.length > 1;
 
     return Scaffold(
-      // 背景是模糊封面，内容从顶上压下来；AppBar 只留返回与菜单
-      extendBodyBehindAppBar: !widget.embedded,
-      // 嵌入模式不画 AppBar：顶栏由外壳提供，操作改挂右上角浮层
-      appBar: widget.embedded ? null : _appBar(context),
+      // 返回画在内容区左上角（与日本演员页一致），菜单收进中间「更多」，
+      // 所以整页形态也不再需要 AppBar。
       body: Stack(
         children: [
           Positioned.fill(child: _backdrop(context, item)),
@@ -607,17 +633,40 @@ class VideoDetailPageState extends State<VideoDetailPage> {
                 // 内容铺满三级页：不再按 1080 限宽居中，也不按档位加 48/32 的大边距。
                 // 用户 2026-11-11：「铺满三级页面，而不是只有一部分，就像手机一样」。
                 const double hPad = 16.0;
-                final top = widget.embedded
+                // 返回行自己带顶部内边距（含状态栏），头部不用再给 AppBar 留位
+                final top = _canGoBack
+                    ? 0.0
+                    : widget.embedded
                     ? NasTokens.spaceSm
-                    : MediaQuery.of(context).padding.top +
-                          kToolbarHeight +
-                          NasTokens.spaceSm;
+                    : MediaQuery.of(context).padding.top + NasTokens.spaceSm;
 
                 return RefreshIndicator(
                   onRefresh: _refreshItem,
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: <Widget>[
+                      if (_canGoBack)
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            4,
+                            widget.embedded
+                                ? NasTokens.spaceXs
+                                : MediaQuery.of(context).padding.top +
+                                      NasTokens.spaceXs,
+                            8,
+                            0,
+                          ),
+                          sliver: SliverToBoxAdapter(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: IconButton(
+                                tooltip: tr('common.back'),
+                                onPressed: _goBack,
+                                icon: const Icon(Icons.arrow_back),
+                              ),
+                            ),
+                          ),
+                        ),
                       SliverPadding(
                         padding: EdgeInsets.fromLTRB(hPad, top, hPad, 0),
                         sliver: SliverToBoxAdapter(
@@ -702,88 +751,165 @@ class VideoDetailPageState extends State<VideoDetailPage> {
               },
             ),
           ),
-          if (widget.embedded)
-            Positioned(top: 8, right: 8, child: _floatingActions(context)),
         ],
       ),
     );
   }
 
-  /// 未嵌入时（整页路由形态）的顶栏：返回 + 刮削 + 更多。
-  AppBar _appBar(BuildContext context) {
-    return AppBar(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      // 背景是极光主题（浅色主题下也是浅色），前景必须跟主题走，
-      // 继续写死白色会在亮色主题里看不见
-      foregroundColor: Theme.of(context).colorScheme.onSurface,
-      title: const SizedBox.shrink(),
-      actions: [
-        IconButton(
-          tooltip: tr('video.action.scrape'),
-          onPressed: _busy ? null : () => _scrape(),
-          icon: const Icon(Icons.auto_awesome_outlined),
-        ),
-        PopupMenuButton<String>(
-          onSelected: _onMenuSelected,
-          itemBuilder: (_) => _menuItems(),
-        ),
-      ],
-    );
+  /// 三级层返回：嵌入态退一层栈，整页路由（从桌面卡片直接开）退路由。
+  ///
+  /// 详情页自己在内容区左上角画了一枚（位置与日本演员页一致）；外壳顶栏那枚
+  /// 照旧保留（2026-12-13 用户要求）—— 两个都能退，不用去猜哪个才有效。
+  void _goBack() {
+    if (widget.embedded) {
+      VideoDetailRouter.instance.back();
+    } else {
+      Navigator.of(context).maybePop();
+    }
   }
 
-  void _onMenuSelected(String v) {
-    switch (v) {
+  bool get _canGoBack => widget.embedded
+      ? VideoDetailRouter.instance.depth > 0
+      : Navigator.of(context).canPop();
+
+  /// 「更多」动作表：普通电影 / 日本电影 / 剧集共用一张。
+  ///
+  /// 以前这些动作散在三个入口（中间圆按钮、顶栏右上「刮削」、顶栏右上「更多」），
+  /// 用户得记住「哪个在里面」；2026-12-13 收敛成一个面板，新增动作只改这一处。
+  List<_DetailAction?> _actions(VideoItem item) {
+    final video = item.mediaType == 'video';
+    return [
+      _DetailAction(
+        'transcode',
+        Icons.high_quality_outlined,
+        tr('ui.video.019'),
+      ),
+      _DetailAction(
+        'collection',
+        Icons.playlist_add,
+        tr('video.collection.addTo'),
+      ),
+      _DetailAction('link', Icons.link, tr('ui.music.014')),
+      _DetailAction('path', Icons.copy, tr('ui.video.020')),
+      _DetailAction('progress', Icons.timeline, tr('ui.video.017')),
+      null,
+      // 只留「强制刮削」：普通刮削对已刮过的条目没有意义
+      _DetailAction(
+        'scrapeForce',
+        Icons.auto_awesome_outlined,
+        tr('video.action.scrapeForce'),
+      ),
+      _DetailAction(
+        'match',
+        Icons.travel_explore,
+        tr('video.action.matchTmdb'),
+      ),
+      _DetailAction(
+        'cleanup',
+        Icons.cleaning_services_outlined,
+        tr('video.action.scrapeCleanup'),
+      ),
+      _DetailAction('exclude', Icons.block_outlined, tr('video.action.excludeScrape')),
+      if (video) ...[
+        null,
+        _DetailAction(
+          'subtitle',
+          Icons.subtitles_outlined,
+          tr('video.action.subtitleFetch'),
+        ),
+      ],
+      if (_episodes.length > 1) ...[
+        null,
+        _DetailAction('select', Icons.checklist, tr('video.list.multiSelect')),
+      ],
+      if (!widget.embedded) ...[
+        null,
+        _DetailAction('about', Icons.info_outline, tr('video.detail.about')),
+      ],
+    ];
+  }
+
+  Future<void> _runAction(String id, VideoItem item) async {
+    switch (id) {
+      case 'transcode':
+        await _openTranscode();
+      case 'collection':
+        if (!mounted) return;
+        await showAddToCollectionDialog(context, itemIds: [item.id]);
+      case 'link':
+        await _copyPlayUrl();
+      case 'path':
+        _copyPath();
+      case 'progress':
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(tr('ui.video.017')),
+            content: _progressRow(ctx),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(tr('common.close')),
+              ),
+            ],
+          ),
+        );
+      case 'scrapeForce':
+        await _scrape(force: true);
+      case 'match':
+        await _manualMatch();
+      case 'cleanup':
+        await _cleanup();
+      case 'exclude':
+        await _exclude();
+      case 'subtitle':
+        await _fetchSubtitleOnline(item);
       case 'select':
         setState(() {
           _epSelection = true;
           _epSel.clear();
         });
-      case 'force':
-        _scrape(force: true);
-      case 'match':
-        _manualMatch();
-      case 'cleanup':
-        _cleanup();
-      case 'exclude':
-        _exclude();
-      case 'copyPath':
-        _copyPath();
       case 'about':
-        _showAbout();
+        await _showAbout();
     }
   }
 
-  List<PopupMenuEntry<String>> _menuItems() {
-    return [
-      // 集层多选：这一页是按季展开的集列表，多选只作用于本季的集
-      if (_episodes.length > 1)
-        PopupMenuItem(
-          value: 'select',
-          child: Text(tr('video.list.multiSelect')),
-        ),
-      if (_episodes.length > 1) const PopupMenuDivider(),
-      PopupMenuItem(
-        value: 'force',
-        child: Text(tr('video.action.scrapeForce')),
-      ),
-      PopupMenuItem(value: 'match', child: Text(tr('video.action.matchTmdb'))),
-      PopupMenuItem(
-        value: 'cleanup',
-        child: Text(tr('video.action.scrapeCleanup')),
-      ),
-      PopupMenuItem(
-        value: 'exclude',
-        child: Text(tr('video.action.excludeScrape')),
-      ),
-      const PopupMenuDivider(),
-      PopupMenuItem(
-        value: 'copyPath',
-        child: Text(tr('video.action.copyPath')),
-      ),
-      PopupMenuItem(value: 'about', child: Text(tr('video.detail.about'))),
-    ];
+  /// 在线搜字幕：弹窗走完以后刷新本页字幕状态（「无字幕」标记会跟着消失）。
+  Future<void> _fetchSubtitleOnline(VideoItem item) async {
+    final res = await showSubtitleFetchDialog(
+      context,
+      itemId: item.id,
+      title: _displayTitle(item),
+      code: item.code,
+    );
+    if (res != null && res.ok && mounted) {
+      await _loadSubtitles();
+    }
+  }
+
+  /// 是否标「无字幕」：外挂为空 + 没有中字标记 + 没有内嵌字幕 + 不是中文片。
+  ///
+  /// 库里只存了「有没有内嵌字幕」（`has_subtitle`），没存字幕语言，所以内嵌外语
+  /// 字幕目前按「有字幕」处理（宁可少标，也别给中文片 / 自带字幕的片挂个假标签）。
+  /// 中文片按地区判断：中国 / 香港 / 台湾的片子本来就不需要中文字幕。
+  bool _noSubtitleOf(VideoItem item) {
+    if (!_subsLoaded) return false;
+    if (item.mediaType != 'video') return false;
+    if (_subs.isNotEmpty) return false;
+    if (item.chineseSub || item.hasSubtitle) return false;
+    const zhRegions = <String>{
+      '中国',
+      '中国大陆',
+      '大陆',
+      '中国香港',
+      '香港',
+      '中国台湾',
+      '台湾',
+      '台灣',
+    };
+    if (item.regions.any((r) => zhRegions.contains(r.trim()))) return false;
+    return true;
   }
 
   /// 「关于」：原来贴在页面底部的播放器说明文字收进这里（PRD 要求）。
@@ -799,66 +925,6 @@ class VideoDetailPageState extends State<VideoDetailPage> {
             child: Text(tr('common.close')),
           ),
         ],
-      ),
-    );
-  }
-
-  /// 嵌入模式的浮层操作：刮削 + 更多菜单，黑色半透明胶囊保证在封面上也看得清
-  Widget _floatingActions(BuildContext context) {
-    return Material(
-      color: Colors.black.withValues(alpha: 0.35),
-      borderRadius: BorderRadius.circular(999),
-      child: IconTheme(
-        data: const IconThemeData(color: Colors.white),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            IconButton(
-              tooltip: tr('video.action.scrape'),
-              onPressed: _busy ? null : () => _scrape(),
-              icon: const Icon(Icons.auto_awesome_outlined),
-            ),
-            PopupMenuButton<String>(
-              onSelected: (v) {
-                switch (v) {
-                  case 'force':
-                    _scrape(force: true);
-                  case 'match':
-                    _manualMatch();
-                  case 'cleanup':
-                    _cleanup();
-                  case 'exclude':
-                    _exclude();
-                  case 'copyPath':
-                    _copyPath();
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'force',
-                  child: Text(tr('video.action.scrapeForce')),
-                ),
-                PopupMenuItem(
-                  value: 'match',
-                  child: Text(tr('video.action.matchTmdb')),
-                ),
-                PopupMenuItem(
-                  value: 'cleanup',
-                  child: Text(tr('video.action.scrapeCleanup')),
-                ),
-                PopupMenuItem(
-                  value: 'exclude',
-                  child: Text(tr('video.action.excludeScrape')),
-                ),
-                const PopupMenuDivider(),
-                PopupMenuItem(
-                  value: 'copyPath',
-                  child: Text(tr('video.action.copyPath')),
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -902,9 +968,9 @@ class VideoDetailPageState extends State<VideoDetailPage> {
       score: item.score ?? 0,
       // 番号（日本库）排在画质标签前面，跟卡片角标的口径一致
       badges: <String>[if ((item.code ?? '').isNotEmpty) item.code!, ...flags],
-      // 嵌入模式右上角有一枚浮层胶囊（刮削 + 更多），标题行要让出这段宽度，
-      // 否则长片名会被胶囊盖住（2026-11-11 用户截图）。
-      trailingReserve: widget.embedded ? 104 : 0,
+      noSubtitle: _noSubtitleOf(item),
+      // 右上角浮层胶囊已经收进「更多」，标题行不用再留空
+      trailingReserve: 0,
       actions: _actionRow(context, item),
     );
   }
@@ -1167,8 +1233,9 @@ class VideoDetailPageState extends State<VideoDetailPage> {
     );
   }
 
-  /// 「更多」里保住的原来那些动作（转码 / 合集 / 复制 / 强制刮削 / 进度）。
+  /// 中间「更多」面板：整页与嵌入形态共用，内容来自 [_actions]。
   Future<void> _showMoreActions(BuildContext context, VideoItem item) async {
+    final entries = _actions(item);
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -1176,70 +1243,21 @@ class VideoDetailPageState extends State<VideoDetailPage> {
         child: ListView(
           shrinkWrap: true,
           children: [
-            ListTile(
-              leading: const Icon(Icons.high_quality_outlined),
-              title: Text(tr('ui.video.019')),
-              onTap: () => Navigator.pop(ctx, 'transcode'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.playlist_add),
-              title: Text(tr('video.collection.addTo')),
-              onTap: () => Navigator.pop(ctx, 'collection'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.link),
-              title: Text(tr('ui.music.014')),
-              onTap: () => Navigator.pop(ctx, 'link'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.copy),
-              title: Text(tr('ui.video.020')),
-              onTap: () => Navigator.pop(ctx, 'path'),
-            ),
-            const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.timeline),
-              title: Text(tr('ui.video.017')),
-              onTap: () => Navigator.pop(ctx, 'progress'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.auto_awesome_outlined),
-              title: Text(tr('video.action.scrapeForce')),
-              onTap: () => Navigator.pop(ctx, 'scrapeForce'),
-            ),
+            for (final a in entries)
+              if (a == null)
+                const Divider(height: 1)
+              else
+                ListTile(
+                  leading: Icon(a.icon),
+                  title: Text(a.label),
+                  onTap: () => Navigator.pop(ctx, a.id),
+                ),
           ],
         ),
       ),
     );
     if (action == null || !mounted) return;
-    switch (action) {
-      case 'transcode':
-        await _openTranscode();
-      case 'collection':
-        if (!mounted) return;
-        await showAddToCollectionDialog(this.context, itemIds: [item.id]);
-      case 'link':
-        await _copyPlayUrl();
-      case 'path':
-        _copyPath();
-      case 'progress':
-        if (!mounted) return;
-        await showDialog<void>(
-          context: this.context,
-          builder: (ctx) => AlertDialog(
-            title: Text(tr('ui.video.017')),
-            content: _progressRow(ctx),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(tr('common.close')),
-              ),
-            ],
-          ),
-        );
-      case 'scrapeForce':
-        await _scrape(force: true);
-    }
+    await _runAction(action, item);
   }
 
   // ---------------------------------------------------------------- 进度
@@ -1344,7 +1362,11 @@ class VideoDetailPageState extends State<VideoDetailPage> {
   /// 播之前先把选中态拨到这一集：从播放器回来时，选集高亮和下方「文件与技术
   /// 信息」都停在刚看过的那一集，而不是页头那条。
   Future<void> _playEpisode(VideoItem ep) async {
-    if (_selectedId != ep.id) setState(() => _selectedId = ep.id);
+    if (_selectedId != ep.id) {
+      setState(() => _selectedId = ep.id);
+      // 换了这一集，「无字幕」和「在线搜字幕」都要跟着这条走
+      unawaited(_loadSubtitles());
+    }
     if (VideoLibraryTypes.isShortTv(ep.libraryId) &&
         _seriesEpisodes.length > 1) {
       final idx = _seriesEpisodes.indexWhere((e) => e.id == ep.id);
@@ -1439,4 +1461,13 @@ Future<void> _pushVideoDetail(NavigatorState navigator, VideoItem item) {
       ),
     ),
   );
+}
+
+/// 详情页「更多」里的一项；列表里的 `null` 表示分组分隔线。
+class _DetailAction {
+  const _DetailAction(this.id, this.icon, this.label);
+
+  final String id;
+  final IconData icon;
+  final String label;
 }

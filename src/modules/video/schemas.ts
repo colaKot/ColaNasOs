@@ -74,6 +74,10 @@ export const LibraryItem = Type.Object(
     ),
     /** 该库的全部来源（顺序即展示顺序；第一项同时写回 `path`） */
     sources: Type.Optional(Type.Array(Type.Ref(SourceItem))),
+    /** 还没抓过字幕的条数（`sub_fetch_state = 0`），给「立即下载」按钮旁边显示用 */
+    subPending: Type.Optional(Type.Integer({ description: '待补字幕条数（从未尝试）' })),
+    /** 抓过但没成功的条数（站内无 / 无中文 / 失败），冷却中或已到期重试 */
+    subRetry: Type.Optional(Type.Integer({ description: '待重试字幕条数（已尝试未成功）' })),
   },
   { $id: 'VideoLibraryItem' },
 );
@@ -1285,6 +1289,8 @@ export const DuplicateItem = Type.Object(
     size: Type.Integer(),
     /** 文件修改时间（毫秒）。同规格的两份靠它判断哪份更早 */
     mtime: Type.Integer(),
+    /** 文件创建时间（birthtime，毫秒）。0 = 该文件系统 / 共享取不到，前端退回修改时间 */
+    btime: Type.Optional(Type.Integer({ description: '文件创建时间（毫秒，0 = 取不到）' })),
     durationMs: Type.Union([Type.Integer(), Type.Null()]),
     width: Type.Union([Type.Integer(), Type.Null()]),
     height: Type.Union([Type.Integer(), Type.Null()]),

@@ -445,3 +445,22 @@ export function writeSubtitleBeside(videoAbs: string, text: string, ext = '.srt'
   fs.writeFileSync(target, text, 'utf-8');
   return target;
 }
+
+/**
+ * 同上，但写盘失败不抛（盘满 / 只读盘 / SMB 掉线）。
+ *
+ * 为什么需要：字幕文件写不进去时，调用方会一路抛到任务层记成「未知异常」，
+ * 界面上只有一句「失败」，看不出是网络没下到还是磁盘写不了。这里返回 null，
+ * 由调用方记 `write_failed` 并把原因带回去。
+ */
+export function tryWriteSubtitleBeside(
+  videoAbs: string,
+  text: string,
+  ext = '.srt',
+): { path: string } | { error: string } {
+  try {
+    return { path: writeSubtitleBeside(videoAbs, text, ext) };
+  } catch (err) {
+    return { error: String((err as Error)?.message || err) };
+  }
+}
