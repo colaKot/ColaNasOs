@@ -99,6 +99,18 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                 return Stack(
                   children: <Widget>[
                     Positioned.fill(child: body),
+                    // 缓存里的旧数据先画出来，网络回来前只在最顶上走一条 2px 细条：
+                    // 不遮列表、不出骨架屏，用户立刻能点、能滚、能播。
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: Obx(
+                        () => tracks.refreshing.value
+                            ? const LinearProgressIndicator(minHeight: 2)
+                            : const SizedBox(height: 2),
+                      ),
+                    ),
                     Positioned(
                       right: 0,
                       bottom: 0,
@@ -314,21 +326,30 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   // ------------------------------------------------------------ 窄屏
 
   Widget _narrow(BuildContext context, MusicSubListController tracks) {
-    return CustomScrollView(
-      controller: _scroll,
-      slivers: <Widget>[
-        // 手机端不留展开式头图：外层顶栏已有返回，封面 / 标题 / 操作按钮都在
-        // 信息块里，再叠一层 240px 的封面背景只会变成整片空白，还多一次
-        // 800px 封面的网络请求。
-        SliverToBoxAdapter(child: _narrowHeader(context, tracks)),
-        ...buildMusicTrackSlivers(
-          context,
-          controller: tracks,
-          showArtist: true,
-          showAlbumSubtitle: true,
-          showTableHeader: false,
-        ),
-      ],
+    // ⚠️ 必须整层包 Obx。
+    //
+    // 窄屏的曲目区是直接拼 sliver（不是 `MusicDetailTrackTable`，那个自带 Obx），
+    // 以前这里没包 Obx，`items` / `loading` 变化根本不会让它重建：第一帧是
+    // 「空列表 + 转圈」，数据回来了也只停在那一帧 —— 手机端点进歌单就永远转。
+    // 退出再进能出来，是因为重建发生在缓存/网络**之前**，首帧就拿到了内容。
+    // 专辑页、歌手页的窄屏都包了 Obx，唯独歌单页漏了。
+    return Obx(
+      () => CustomScrollView(
+        controller: _scroll,
+        slivers: <Widget>[
+          // 手机端不留展开式头图：外层顶栏已有返回，封面 / 标题 / 操作按钮都在
+          // 信息块里，再叠一层 240px 的封面背景只会变成整片空白，还多一次
+          // 800px 封面的网络请求。
+          SliverToBoxAdapter(child: _narrowHeader(context, tracks)),
+          ...buildMusicTrackSlivers(
+            context,
+            controller: tracks,
+            showArtist: true,
+            showAlbumSubtitle: true,
+            showTableHeader: false,
+          ),
+        ],
+      ),
     );
   }
 

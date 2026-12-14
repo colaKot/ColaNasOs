@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import '../../compat/api_base.dart';
 import '../../compat/getx.dart';
 import '../../compat/json_read.dart';
 import '../models/cola_list_models.dart';
+import 'music_list_cache.dart';
 
 /// 曲目列表相关的接口。
 ///
@@ -88,6 +91,9 @@ class MusicListApiService extends BaseApiService {
     bool showLoading = false,
     bool dedupe = false,
   }) async {
+    // 歌单页只要名字/歌手/时长/封面：让服务端发精简形状（每行 795B → ~380B）；
+    // 只有第一页且没有搜索词时才写本地缓存（搜索走 FTS，结果不适合缓存）。
+    final plain = (listId ?? 0) > 0 && (search ?? '').trim().isEmpty;
     final res = await apiPost<Map<String, dynamic>>(
       _listPath,
       body: _listQueryBody(
@@ -107,11 +113,22 @@ class MusicListApiService extends BaseApiService {
         sortBy: sortBy,
         sortOrder: sortOrder,
         dedupe: dedupe,
+        slim: plain,
       ),
       showLoading: showLoading,
     );
     final data = res.success ? res.data : null;
     if (data == null) return const MusicListPagedResult.empty();
+    final pageItems = data['items'];
+    if (plain && page == 1 && pageItems is List && pageItems.isNotEmpty) {
+      final key = MusicListCache.keyFor(
+        listId: listId!,
+        sortBy: sortBy ?? 'filename',
+        sortOrder: sortOrder ?? 'asc',
+        pageSize: pageSize,
+      );
+      unawaited(MusicListCache.instance.write(key, data));
+    }
     return MusicListPagedResult.fromJson(data);
   }
 
@@ -136,6 +153,7 @@ class MusicListApiService extends BaseApiService {
     String? sortBy,
     String? sortOrder,
     bool dedupe = false,
+    bool slim = false,
   }) {
     final type = listType?.trim() ?? '';
     return <String, dynamic>{
@@ -155,6 +173,7 @@ class MusicListApiService extends BaseApiService {
       'sort_by': ?sortBy,
       'sort_order': ?sortOrder,
       if (dedupe) 'dedupe': 1,
+      if (slim) 'fields': 'slim',
     };
   }
 

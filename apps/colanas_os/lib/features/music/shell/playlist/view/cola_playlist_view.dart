@@ -10,6 +10,7 @@ import '../../detail/controller/music_detail_router.dart';
 import '../../compat/base_components.dart';
 import '../../sub_list/view/cola_sub_list_overlay.dart';
 import '../../compat/cola_device_utils.dart';
+import '../../list/service/music_playlist_prefetch.dart';
 import '../../shared/music_paging.dart';
 import '../../shared/music_primitives.dart';
 import '../controller/cola_playlist_controller.dart';
@@ -134,6 +135,14 @@ class _PlayListListViewState extends State<PlayListListView> {
             : (Get.isRegistered<PlayListOverlayController>()
                   ? Get.find<PlayListOverlayController>()
                   : Get.put(PlayListOverlayController()));
+
+        // 手机上没有 hover：网格数据到位后，空闲时预取首屏可见的几个歌单，
+        // 点进去直接用缓存出列表（内部有 30s 去重，build 里调用安全）。
+        if (DeviceUtils.isMobile && ctrl.items.isNotEmpty) {
+          MusicPlaylistPrefetch.warmFirstVisible(
+            <int>[for (final item in ctrl.items) item.id],
+          );
+        }
 
         final localGrid = MusicCardGrid(
           items: ctrl.items,

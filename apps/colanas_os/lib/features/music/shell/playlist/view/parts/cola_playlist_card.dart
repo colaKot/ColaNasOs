@@ -5,6 +5,7 @@ import '../../../compat/cola_device_utils.dart';
 import '../../../compat/getx.dart';
 import '../../../compat/host.dart';
 import '../../service/cola_playlist_api_service.dart';
+import '../../../list/service/music_playlist_prefetch.dart';
 import 'play_list_cover.dart';
 
 /// 歌单卡片：封面宫格 + 底部标题 + 更多菜单。
@@ -29,8 +30,17 @@ class PlayListListCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final card = _album(context);
-    if (!DeviceUtils.isDesktopOrWeb || selectionMode) return card;
-    return ContextMenuUtil.region(child: card, entries: _menu());
+    final desktop = DeviceUtils.isDesktopOrWeb;
+    if (!desktop) return card;
+    // 鼠标停在卡片上就去预取这个歌单的第一页：点进去时缓存已就位，直接出列表
+    final hoverable = MouseRegion(
+      onEnter: (_) {
+        if (!selectionMode) MusicPlaylistPrefetch.scheduleHover(item.id);
+      },
+      child: card,
+    );
+    if (selectionMode) return hoverable;
+    return ContextMenuUtil.region(child: hoverable, entries: _menu());
   }
 
   Widget _album(BuildContext context) {

@@ -255,7 +255,42 @@ function toCompatTrack(
 }
 
 /**
- * 同名歌曲去重：`trackName + 歌手` 相同视为同一首，保留**最新的一条**
+ * 曲目行 → **精简形状**（`fields=slim` 时使用）。
+ *
+ * 为什么要有：完整的兼容形状每行 33 个字段、实测 795 B（`first_file_path` /
+ * `full_path` / `filename` / `path` 同一条路径写四遍，再加 ctime/mtime/birthtime
+ * 三个 13 位毫秒时间戳、五个恒为 0 的热度字段）。一页 300 首就是 231 KB，
+ * 而列表页真正渲染的只有歌名 / 歌手 / 专辑 / 时长 / 封面 / 收藏。
+ *
+ * 这里只保留「列表 + 播放 + 封面」必需字段，约 380 B/行；`path` / `ext` 由
+ * 客户端从 `full_path` 本地拆出来。只有显式传 `fields=slim` 才生效，
+ * 其它页面（曲库 / 专辑 / 歌手）仍走完整形状，行为不变。
+ */
+function toSlimTrack(row: CompatTrackRow, favorite: boolean): Record<string, unknown> {
+  const rel = normSlashes(row.rel_path);
+  const root = row.root_path ? normSlashes(row.root_path) : '';
+  const rootPrefix = root.replace(/\/+$/, '').toLowerCase();
+  const alreadyRooted =
+    isAbsoluteInput(rel) ||
+    (rootPrefix !== '' && rel.toLowerCase().startsWith(`${rootPrefix}/`));
+  const full = !root || alreadyRooted ? rel : `${root.replace(/\/+$/, '')}/${rel}`;
+  return {
+    id: Number(row.index_id),
+    full_path: full,
+    filename: baseOf(rel),
+    title: row.title ?? '',
+    artist: row.artist ?? '',
+    album: row.album ?? '',
+    year: row.year == null ? '' : String(row.year),
+    genre: row.genre ?? '',
+    duration: toSec(row.duration),
+    has_inner_cover: Number(row.has_cover ?? 0),
+    is_favorite: favorite ? 1 : 0,
+    show_type: 'music',
+  };
+}
+
+/**
  * （先比 mtime，相同再比 created_at）。
  *
  * 为什么在服务端做：歌手页要「只留最新版本」，前端内存去重会让长列表
@@ -502,6 +537,10 @@ export async function registerMusicCompat(
     const sources = asStringArray(body.sourceList ?? body.source_list);
     const sortKey = String(body.sort_by ?? body.sortBy ?? 'title').toLowerCase();
     const desc = String(body.sort_order ?? body.sortOrder ?? 'asc').toLowerCase() === 'desc';
+    // 精简形状：列表页只要名字/歌手/时长/封面，别把 33 个字段全发下去
+    const slim = String(body.fields ?? '').toLowerCase() === 'slim';
+    const mapTrack = (row: CompatTrackRow, favorite: boolean) =>
+      slim ? toSlimTrack(row, favorite) : toCompatTrack(row, favorite);
 
     let where = sql`1 = 1`;
         where = sql`${where} and (${pathWhere(visibilityOf(k.config, req.user), 'rel_path')})`;
@@ -528,12 +567,38 @@ export async function registerMusicCompat(
       where = sql`${where} and (${await collectionWhere(req, collectionId)})`;
     }
 
+    // 歌单详情（子列表传的 `list_id` = music_playlists.rowid）。
+    //
+    // 这里**不能**写成 `and exists (select 1 from music_playlist_items ... where i.track_id = t.id)`：
+    // 那是个「这首歌是否属于该歌单」的成员判断，SQLite 无法从歌单侧起头，只能按
+    // `idx_music_tracks_title` 把整个曲库走一遍、逐首探测，直到凑满一页 ——
+    // 成本∝库里总曲目数（实测 9.5 万首 ≈ 59ms 列表 + 84ms count），
+    // 和「歌单里只有几十首」完全无关，这也是「只是文字列表却要等」的根因。
+    //
+    // 改成从 `music_playlist_items` 起头（`playlist_id` 是主键前缀），
+    // 只碰歌单里的那几十行再回表取曲目：同一份库 0.18ms，快 300 倍以上。
+    // 排序 / 偏移分页 / 搜索 / 来源过滤全部照旧，只是换了驱动表。
+    let playlistUuid = '';
     if (listId > 0) {
-      // 歌单详情：子列表传的是 `list_id`（= music_playlists.rowid）
-      where = sql`${where} and exists (
-        select 1 from music_playlist_items i join music_playlists p on p.id = i.playlist_id
-         where i.track_id = t.id and p.rowid = ${listId} and p.owner_id = ${owner(req)})`;
+      const hit = await sql<{ id: string }>`
+        select id from music_playlists where rowid = ${listId} and owner_id = ${owner(req)}
+      `.execute(k.db);
+      playlistUuid = String(hit.rows[0]?.id ?? '');
+      if (!playlistUuid) {
+        return { items: [], pagination: paginationOf(0, page, pageSize), filters: null, validPaths: [] };
+      }
     }
+
+    // 驱动表 / 过滤条件：歌单从 items 起头，其余页面仍从 music_tracks 起头。
+    // `pi.playlist_id` 是主键前缀，一条 index seek 就能圈定歌单全部条目。
+    const fromBase = playlistUuid
+      ? sql`music_playlist_items pi
+           join music_tracks t on t.id = pi.track_id
+           join music_libraries l on l.id = t.library_id`
+      : sql`music_tracks t join music_libraries l on l.id = t.library_id`;
+    const whereBase = playlistUuid
+      ? sql`${where} and pi.playlist_id = ${playlistUuid}`
+      : where;
 
     const expr = SORT_EXPR[sortKey] ?? SORT_EXPR.title;
     const dir = sql.raw(desc ? 'desc' : 'asc');
@@ -555,8 +620,8 @@ export async function registerMusicCompat(
       const all = await sql<CompatTrackRow>`
         select t.rowid as index_id, t.*, l.root_path,
                (select count(*) from music_plays p where p.item_id = t.id) as play_count
-          from music_tracks t join music_libraries l on l.id = t.library_id
-         where ${where}
+          from ${fromBase}
+         where ${whereBase}
       `.execute(k.db);
       const list = dedupe ? dedupeByTitle(all.rows) : all.rows;
       const top = hotMode ? rankMap((await artistTopTracks(k, artistName, 100)).items) : null;
@@ -568,10 +633,12 @@ export async function registerMusicCompat(
       const favs = await favoriteIds(req);
       return {
         items: pageRows.map((r) =>
-          toCompatTrack(r, favs.has(r.id), {
-            playCount: Number(r.play_count ?? 0),
-            hot: hotOf(r),
-          }),
+          slim
+            ? toSlimTrack(r, favs.has(r.id))
+            : toCompatTrack(r, favs.has(r.id), {
+                playCount: Number(r.play_count ?? 0),
+                hot: hotOf(r),
+              }),
         ),
         pagination: paginationOf(total, page, pageSize),
         filters: null,
@@ -583,8 +650,8 @@ export async function registerMusicCompat(
 
     const totalRes = await sql<{ n: number }>`
       select count(*) as n
-        from music_tracks t join music_libraries l on l.id = t.library_id
-       where ${where}
+        from ${fromBase}
+       where ${whereBase}
     `.execute(k.db);
     const total = Number(totalRes.rows[0]?.n) || 0;
 
@@ -612,8 +679,8 @@ export async function registerMusicCompat(
           : sql`${sql.raw(expr)} ${dir}`;
       rows = await sql<CompatTrackRow>`
         select t.rowid as index_id, t.*, l.root_path
-          from music_tracks t join music_libraries l on l.id = t.library_id
-         where ${where}
+          from ${fromBase}
+         where ${whereBase}
          order by ${rankPrefix}${orderSql}, t.id asc
          limit ${pageSize} offset ${offset}
       `.execute(k.db);
@@ -621,7 +688,7 @@ export async function registerMusicCompat(
 
     const favs = await favoriteIds(req);
     return {
-      items: rows.rows.map((r) => toCompatTrack(r, favs.has(r.id))),
+      items: rows.rows.map((r) => mapTrack(r, favs.has(r.id))),
       pagination: paginationOf(total, page, pageSize),
       filters: null,
       validPaths: [] as string[],

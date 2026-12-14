@@ -12,10 +12,19 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../../../../core/perf_diagnostics.dart';
 import 'cola_api_controller.dart';
 
 class CompatApi {
   const CompatApi._();
+
+  /// 全局单例：`http.post` / `http.get` 每次调用都会新建 Client，等于每个接口
+  /// 都重做一次 DNS + TCP + TLS。手机连公网域名时单次握手就要几百毫秒，
+  /// 一个歌单详情页（列表 + 若干封面）叠起来就是"点进去要等很久"。
+  /// 换成同一个 Client 后连接被复用，并且能把耗时交给统一诊断层。
+  static final http.Client _client = http.Client();
+
+  static const Duration _timeout = Duration(seconds: 30);
 
   /// 前缀：`apiBaseUrl` 是 `/api`，这里补成内核的真实前缀
   static const String _compatPrefix = '/api/v1/music/compat';
@@ -47,13 +56,39 @@ class CompatApi {
     };
 
     final http.Response resp;
-    if (method.toUpperCase() == 'GET') {
-      resp = await http.get(uri, headers: headers);
-    } else {
-      resp = await http.post(
-        uri,
-        headers: headers,
-        body: target.body == null ? null : jsonEncode(target.body),
+    final clock = Stopwatch()..start();
+    try {
+      if (method.toUpperCase() == 'GET') {
+        resp = await _client.get(uri, headers: headers).timeout(_timeout);
+      } else {
+        resp = await _client
+            .post(
+              uri,
+              headers: headers,
+              body: target.body == null ? null : jsonEncode(target.body),
+            )
+            .timeout(_timeout);
+      }
+    } catch (_) {
+      clock.stop();
+      // 以前音乐模块绕过了统一传输层，慢请求/失败一条都量不到；现在统一记账
+      PerfDiagnostics.instance.recordRequest(
+        method: method.toUpperCase(),
+        path: target.path,
+        status: 599,
+        ms: clock.elapsedMilliseconds,
+        bytes: 0,
+      );
+      rethrow;
+    }
+    clock.stop();
+    if (clock.elapsedMilliseconds >= 1000 || resp.bodyBytes.length >= 2 * 1024 * 1024) {
+      PerfDiagnostics.instance.recordRequest(
+        method: method.toUpperCase(),
+        path: target.path,
+        status: resp.statusCode,
+        ms: clock.elapsedMilliseconds,
+        bytes: resp.bodyBytes.length,
       );
     }
 
