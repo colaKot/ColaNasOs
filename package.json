@@ -1,6 +1,6 @@
 {
   "name": "colanas_os_server",
-  "version": "1.11.0",
+  "version": "1.11.10",
   "private": true,
   "description": "ColaNasOs - an independent personal NAS operating system",
   "license": "GPL-3.0",
@@ -71,6 +71,7 @@
     "photo:captions:backups": "node tool/photo-captions.js backups",
     "photo:captions:restore": "node tool/photo-captions.js restore",
     "photo:captions:unlock": "node tool/photo-captions.js unlock",
+    "photo:meta:write": "node tool/photo-meta-write.js",
     "ohos.check": "node tool/check/ohos-project.js",
     "mpv:check": "node tool/check/mpv-capabilities.js",
     "pack": "npm run build && node tool/build-pack.js --dir",
@@ -112,6 +113,7 @@
     "smoke:packaged": "node tool/check/packaged-runtime.js",
     "smoke:packaged-terminal": "node tool/check/packaged-terminal.js",
     "smoke:photo": "node tool/check/photo-smoke.js",
+    "smoke:photo-journey": "node tool/check/photo-journey-smoke.js",
     "smoke:photo-ai": "node tool/check/photo-ai-smoke.js",
     "smoke:photo-media": "node tool/check/photo-media-smoke.js",
     "smoke:photo-backup-dedup": "node tool/check/photo-backup-dedup-smoke.js",

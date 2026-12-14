@@ -10,9 +10,15 @@
  *     - apps/colanas_os/lib/core/app_version.dart 关于页展示用常量
  *
  * 用法：
- *   node tool/version.js                 同步以上各处
+ *   node tool/version.js                 只同步（不改版本号）
  *   node tool/version.js --check         校验全部一致（verify 用）
- *   node tool/version.js --set=1.0.1     升级产品版本（各 pubspec build 号 +1）
+ *   node tool/version.js --bump          发版：末位 +1（1.11.1 → 1.11.2），各 pubspec build 号 +1
+ *   node tool/version.js --set=1.0.1     升级到指定产品版本（各 pubspec build 号 +1）
+ *
+ * 发版规则（固定口径，不要省）：
+ *   每次对外出包都必须先 `node tool/version.js --bump`，
+ *   让 semver 末位 +1、build 号 +1 —— 服务端内核目录按 semver 生成（D<major*10000+minor*100+patch>），
+ *   复用同一个版本号会导致装了新包却仍落在同一个内核目录，分不清新旧。
  *
  * 版本规则：
  *   产品版本 X.Y.Z（package.json）
@@ -43,7 +49,9 @@ const appPaths = fs
 
 const args = process.argv.slice(2);
 const checkOnly = args.includes('--check');
+const bumpArg = args.includes('--bump');
 const setArg = args.find((a) => a.startsWith('--set='));
+if (bumpArg && setArg) throw new Error('--bump 与 --set 不能同时用');
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 
@@ -124,19 +132,23 @@ if (checkOnly) {
 }
 
 let target = product;
+const writing = !!setArg || bumpArg;
 const hasDrift = mismatches.length > 0;
 if (setArg) {
   const value = setArg.slice('--set='.length);
   const m = SEMVER.exec(value);
   if (!m) throw new Error(`--set 需要 X.Y.Z：${value}`);
   target = { raw: value, major: +m[1], minor: +m[2], patch: +m[3] };
+} else if (bumpArg) {
+  const patch = product.patch + 1;
+  target = { raw: `${product.major}.${product.minor}.${patch}`, major: product.major, minor: product.minor, patch };
 } else if (!hasDrift) {
   console.log(`[version] 已是 ${product.raw}，无需同步`);
   process.exit(0);
 }
 
-/** 1. package.json（仅 --set 时改） */
-if (setArg) {
+/** 1. package.json（--set / --bump 时改） */
+if (writing) {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
   pkg.version = target.raw;
   fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf-8');
@@ -144,7 +156,7 @@ if (setArg) {
 
 /** 2. 各 app 的 pubspec：替换 version 行，--set 时 build 号 +1 */
 for (const p of pubspecs) {
-  const nextBuild = setArg ? p.pub.build + 1 : p.pub.build;
+  const nextBuild = writing ? p.pub.build + 1 : p.pub.build;
   const next = p.pub.text.replace(/^version:.*$/m, `version: ${target.raw}+${nextBuild}`);
   fs.writeFileSync(p.pubspec, next, 'utf-8');
 }
@@ -172,7 +184,7 @@ if (dartVersion) {
   if (clientPub && /kAppVersionCode\s*=\s*\d+/.test(nextDart)) {
     nextDart = nextDart.replace(
       /kAppVersionCode\s*=\s*\d+/,
-      `kAppVersionCode = ${setArg ? clientPub.pub.build + 1 : clientPub.pub.build}`,
+      `kAppVersionCode = ${writing ? clientPub.pub.build + 1 : clientPub.pub.build}`,
     );
   }
   fs.writeFileSync(dartVersionPath, nextDart, 'utf-8');
@@ -189,8 +201,8 @@ for (const a of appPaths) {
   if (next !== text) fs.writeFileSync(a.runnerRc, next, 'utf-8');
 }
 
-const builds = pubspecs.map((p) => `${p.id} ${target.raw}+${setArg ? p.pub.build + 1 : p.pub.build}`);
+const builds = pubspecs.map((p) => `${p.id} ${target.raw}+${writing ? p.pub.build + 1 : p.pub.build}`);
 console.log(
   `[version] ${target.raw} → ${builds.join('，')}；` +
-    `ohos ${target.raw}/${ohosCode(target)}${setArg ? '（各 build +1）' : ''}`,
+    `ohos ${target.raw}/${ohosCode(target)}${writing ? '（各 build +1）' : ''}`,
 );
