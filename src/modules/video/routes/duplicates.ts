@@ -39,6 +39,33 @@ import type { VideoHelpers } from '../helpers';
  * 性能：先只捞 7 个轻列在内存里分组，命中的 id 再回表补封面 / 大小 / 时长。
  * 不做 limit 截断（`limit 20000` 会静默漏掉后面的片子）。
  */
+/**
+ * 文件创建时间（birthtimeMs）。
+ *
+ * NTFS / APFS / exFAT 都有；部分 SMB 共享、老 Linux 文件系统不返回（Node 给 0 或
+ * 用 ctime 近似），取不到一律回 0，前端退回显示「修改时间」。
+ *
+ * 为什么按需 stat 而不是入库时存：老库没有这列，重扫一遍几千部代价太大；
+ * 查重是低频操作，60 秒缓存（键 = 路径 + 大小 + 修改时间）足够扛住翻页 / 反复刷新。
+ */
+const btimeCache = new Map<string, { key: string; btime: number }>();
+
+async function birthtimeOf(root: string, relPath: string, size: number, mtime: number): Promise<number> {
+  const key = `${size}|${mtime}`;
+  const hit = btimeCache.get(relPath);
+  if (hit && hit.key === key) return hit.btime;
+  let btime: number;
+  try {
+    const st = await fsp.stat(resolveAnyPath(root, relPath));
+    btime = Number(st.birthtimeMs) || 0;
+  } catch {
+    btime = 0;
+  }
+  if (btimeCache.size > 4000) btimeCache.clear();
+  btimeCache.set(relPath, { key, btime });
+  return btime;
+}
+
 export function duplicateKey(title: string): string {
   let s = String(title || '').toLowerCase();
   s = s.replace(/\[[^\]]*\]/g, ' ').replace(/\([^)]*\)/g, ' ');
@@ -456,6 +483,23 @@ export async function registerVideoDuplicates(
         for (const r of fullRows) full.set(r.id, r);
       }
 
+      // 文件创建时间：只对本次返回的这几组 stat（最多 limit 组 × 几条），加 60s 缓存。
+      // 取不到就是 0 —— 界面按「创建时间 → 修改时间」回退，不硬造一个假值。
+      const btimeOfId = new Map<string, number>();
+      {
+        const root = filesRoot();
+        await Promise.all(
+          [...full.values()].map(async (r) => {
+            const rel = String(r.rel_path || '');
+            if (!rel) return;
+            btimeOfId.set(
+              r.id,
+              await birthtimeOf(root, rel, Number(r.size) || 0, Number(r.mtime) || 0),
+            );
+          }),
+        );
+      }
+
       // ⑦ 每组算「建议保留」：分辨率优先，其次时长（更完整），最后体积
       const groups = top.map((g) => {
         const items = g.idxs.map((i) => {
@@ -468,6 +512,8 @@ export async function registerVideoDuplicates(
             path: relPath,
             size: Number(r?.size) || 0,
             mtime: Number(r?.mtime) || 0,
+            // 文件创建时间（0 = 文件系统 / 共享不支持），界面优先显示它
+            btime: btimeOfId.get(rows[i].id) ?? 0,
             durationMs: r?.duration == null ? null : Number(r.duration),
             width: r?.width == null ? null : Number(r.width),
             height: r?.height == null ? null : Number(r.height),
@@ -513,8 +559,9 @@ export async function registerVideoDuplicates(
         const quality = (x: (typeof items)[number]) =>
           (Number(x.width) || 0) * (Number(x.height) || 0) * 1000 * (x.chineseSub ? 1.05 : 1) +
           (Number(x.durationMs) || 0) / 1000;
-        // 完全同规格（面积 / 时长 / 体积都一样）时保留**修改时间更早**那份：
+        // 完全同规格（面积 / 时长 / 体积都一样）时保留**创建时间更早**那份：
         // 后下的那份常是重下 / 二压，原始那份更值得留（2026-11-03 用户口径）。
+        // 创建时间取不到（SMB / 老文件系统）时退回修改时间，语义尽量贴近「先有的那份」。
         const better = (a: (typeof items)[number], b: (typeof items)[number]): boolean => {
           const qa = quality(a);
           const qb = quality(b);
@@ -522,6 +569,9 @@ export async function registerVideoDuplicates(
           const sa = Number(a.size) || 0;
           const sb = Number(b.size) || 0;
           if (sa !== sb) return sa > sb;
+          const birthA = Number(a.btime) || 0;
+          const birthB = Number(b.btime) || 0;
+          if (birthA > 0 && birthB > 0 && birthA !== birthB) return birthA < birthB;
           const ma = Number(a.mtime) || 0;
           const mb = Number(b.mtime) || 0;
           if (ma > 0 && mb > 0 && ma !== mb) return ma < mb;

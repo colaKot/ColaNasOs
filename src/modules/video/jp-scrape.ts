@@ -98,6 +98,8 @@ export interface JpScrapeOptions {
   metaTubeBase?: string;
   /** MetaTube 搜索优先站点，缺省 FANZA */
   metaTubeProvider?: string;
+  /** 诊断模式：跳过「本进程内已屏蔽」的短路，让每个源都真打一次 */
+  probe?: boolean;
 }
 
 function searchUrl(source: JpSource, code: string): string {
@@ -494,8 +496,10 @@ export async function scrapeJpWithTrace(
   const sourceOrder: JpSource[] =
     opts.order ?? (opts.metaTubeBase ? [...JP_SOURCE_ORDER, 'metatube'] : JP_SOURCE_ORDER);
   for (const source of sourceOrder) {
-    if (source === 'avsox' && avsoxFails >= 2) continue;
-    if (source === 'javdb' && javdbBlocked) continue;
+    if (!opts.probe) {
+      if (source === 'avsox' && avsoxFails >= 2) continue;
+      if (source === 'javdb' && javdbBlocked) continue;
+    }
     // MetaTube：内网本地服务，走全局 fetch 直连（不继承代理，内网地址走代理会失败）
     if (source === 'metatube') {
       const base = String(opts.metaTubeBase || '').trim().replace(/\/+$/, '');
@@ -615,6 +619,48 @@ export async function scrapeJpWithTrace(
 }
 
 /** 兼容包装：多数调用方只要命中结果 */
+export interface JpSourceProbe {
+  source: JpSource;
+  /** 只表示「这一源单独打能不能命中」，不代表整条链路 */
+  ok: boolean;
+  status: 'hit' | 'notfound' | 'error' | 'skipped';
+  ms: number;
+  note?: string;
+}
+
+/**
+ * 番号源连通性诊断（设置页「测试番号源」）。
+ *
+ * 为什么单独做：`scrapeJpWithTrace` 是「命中即停」，用户看到「没刮到」时分不清是
+ * javbus 403、javdb 登录墙、r18 404，还是代理挂了。这里**逐源各打一次**（不复用
+ * `javdbBlocked` / `avsoxFails` 的进程内屏蔽，诊断就是要看真实状态），
+ * 每个源给出状态 + 耗时 + 一句人读备注。
+ */
+export async function probeJpSources(
+  code: string,
+  opts: JpScrapeOptions = {},
+): Promise<JpSourceProbe[]> {
+  const order: JpSource[] = opts.order ?? [...JP_SOURCE_ORDER];
+  const sources = opts.metaTubeBase ? [...order, 'metatube' as JpSource] : order;
+  const out: JpSourceProbe[] = [];
+  for (const source of sources) {
+    const started = Date.now();
+    // 单源跑一次完整「抓 → 解析 → 精确番号比对」，和真实刮削共用一套逻辑
+    const trace = await scrapeJpWithTrace(code, { ...opts, order: [source], probe: true });
+    const attempt = trace.attempts.find((a) => a.source === source);
+    out.push({
+      source,
+      ok: Boolean(trace.hit),
+      status: attempt?.status ?? 'skipped',
+      ms: Date.now() - started,
+      note:
+        attempt?.note ??
+        (source === 'javdb' ? '本进程内已判定登录墙（重启服务后可再测）' : undefined),
+    });
+  }
+  return out;
+}
+
 export async function scrapeJp(
   code: string,
   opts: JpScrapeOptions = {},

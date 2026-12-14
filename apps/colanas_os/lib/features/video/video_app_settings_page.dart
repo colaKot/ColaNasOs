@@ -69,6 +69,7 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
   bool _configured = false;
   bool _saving = false;
   bool _testing = false;
+  bool _testingJp = false;
   bool _testingSub = false;
   List<Map<String, dynamic>>? _subTestResults;
 
@@ -908,14 +909,21 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
       ),
       Align(
         alignment: Alignment.centerRight,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        child: Wrap(
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: NasTokens.spaceSm,
+          runSpacing: NasTokens.spaceXs,
           children: [
             OutlinedButton(
               onPressed: _testing ? null : _testTmdb,
               child: Text(tr('video.tmdb.test')),
             ),
-            const SizedBox(width: NasTokens.spaceSm),
+            // 日系刮削「又不行了」的第一诊断入口：逐源真打一次，看清是哪一步挂的
+            OutlinedButton(
+              onPressed: _testingJp ? null : _testJpSources,
+              child: Text(tr('video.scrape.jpTest')),
+            ),
             FilledButton(
               onPressed: _saving ? null : _saveServer,
               child: Text(tr('common.save')),
@@ -941,6 +949,106 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
       NasSnack.showOn(messenger, errorMessageOf(e));
     } finally {
       if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  /// 番号源诊断：服务端逐源各打一次（javbus / javdb / r18dev / MetaTube），
+  /// 结果按源列出来 —— 分清「代理挂了 / 站点改版 / 这部片确实没有」。
+  Future<void> _testJpSources() async {
+    if (_testingJp) return;
+    setState(() => _testingJp = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final r = await ApiSession.instance.client.videoJpSourceTest(
+        body: const <String, dynamic>{},
+      );
+      if (!mounted) return;
+      final items = (r['items'] as List?) ?? const [];
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('video.scrape.jpTestResult')),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final raw in items)
+                  Builder(
+                    builder: (_) {
+                      final m = (raw as Map).cast<String, dynamic>();
+                      final ok = m['ok'] == true;
+                      final status = '${m['status'] ?? ''}';
+                      final note = '${m['note'] ?? ''}';
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(
+                          children: [
+                            Icon(
+                              ok ? Icons.check_circle : Icons.error_outline,
+                              size: 16,
+                              color: ok
+                                  ? const Color(0xFF2E7D32)
+                                  : Theme.of(ctx).colorScheme.error,
+                            ),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              width: 74,
+                              child: Text(
+                                '${m['source'] ?? ''}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              status,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '${m['ms'] ?? 0}ms',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            if (note.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  note,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(tr('common.close')),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      NasSnack.showOn(messenger, errorMessageOf(e), error: true);
+    } finally {
+      if (mounted) setState(() => _testingJp = false);
     }
   }
 
@@ -1102,6 +1210,19 @@ class _VideoAppSettingsPageState extends State<VideoAppSettingsPage> {
                     onChanged: (v) => _toggleAutoSubtitle(lib, v),
                   ),
                 ),
+                if (((lib.subPending ?? 0) + (lib.subRetry ?? 0)) > 0)
+                  Text(
+                    // 按钮旁显示「还有多少要补」：点了「立即下载」也能量化看进度，
+                    // 不用回影视库一格格数封面。
+                    tr('video.sub.countHint', {
+                      'pending': '${lib.subPending ?? 0}',
+                      'retry': '${lib.subRetry ?? 0}',
+                    }),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: context.nasTextSecondary,
+                    ),
+                  ),
                 TextButton(
                   onPressed: () => _fetchSubtitles(lib),
                   child: Text(tr('video.sub.fetchNow')),

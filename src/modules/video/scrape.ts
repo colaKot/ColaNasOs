@@ -255,12 +255,25 @@ export async function scrapeItem(
       await applyJp(trace.hit);
     } else if (trace.reason === 'network') {
       // 主源网络失败（代理挂 / 超时，多为临时）：结果不可信，返回 unavailable。
-      // 上层据此**不写** nfo_updated_at，网络恢复后自动重试——不能把网络抖动当成「查无此片」。
+      // 上层据此**不写** nfo_updated_at，网络恢复后会自动重试——不能把网络抖动当成「查无此片」。
       // TMDB 同样走网络，此刻大概率也失败，直接跳过避免再等一轮超时。
       return {
         status: 'unavailable',
         itemId,
         reason: `番号源网络不可用（网络恢复后重试）: ${jpTraceNote}`.slice(0, 300),
+      };
+    } else {
+      // 日系库走到这里 = 番号源逐个试过、都没有这部片。**不要**再落进 TMDB：
+      //   - 未配 Key 时旧逻辑报 `unavailable: 未配置 TMDB API Key`，把「站点没有」
+      //     伪装成配置问题，用户以为刮削坏了；
+      //   - 配了 Key 时拿番号 / 文件名去搜 AV，常命中 TMDB 上「标题=搜索词、
+      //     overview 全是 1」的垃圾条目，还会被写进库。
+      // 日系库只认番号源，这里直接判 notfound（reason 带逐源摘要，失败弹窗看得见）。
+      return {
+        status: 'notfound',
+        itemId,
+        reason: `番号源无此片: ${jpTraceNote}`.slice(0, 300),
+        title: code,
       };
     }
     // reason === 'notfound'：三源确认无此片，继续走 TMDB 兜底或最终判 notfound

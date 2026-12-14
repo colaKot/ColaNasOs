@@ -21,6 +21,7 @@ import {
   type ScrapeOutcome,
 } from '../scrape';
 import { resolveTmdbQuery, tmdbReady } from '../tmdb';
+import { probeJpSources } from '../jp-scrape';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { KernelApi } from '../../../../kernel/types';
 import type { VideoHelpers } from '../helpers';
@@ -124,7 +125,12 @@ export async function registerVideoScrape(
                      ? sql`and coalesce(nfo_source, 'none') = 'none'`
                      : body.scope === 'all'
                        ? sql``
-                       : sql`and (nfo_name is null or nfo_name = '')`
+                       : // 「只刮还没元数据的」口径必须和进度统计（scrape-stats 的 unscraped）
+                         // 一致：`nfo_source='none'`。以前用 `nfo_name is null or ''`，
+                         // 本地 NFO 缺 <title>、或扫描时把文件名补进 nfo_name 的条目
+                         // 永远进不了候选集 —— 用户点「刮削全部」实际扫 0 条，而
+                         // 进度页的「未刮」还在涨（2026-12-13 反馈「日本电影刮削又不行了」）。
+                         sql`and coalesce(nfo_source, 'none') = 'none'`
                }
              order by mtime desc
              limit ${limit}
@@ -168,6 +174,28 @@ export async function registerVideoScrape(
         }
       }
 
+      // 收尾打一行汇总：任务面板只有 task done，出了「扫了 0 条 / 全 unavailable」
+      // 这种问题时日志里完全看不到原因。sample 带前 5 条的逐源摘要（javbus:404 …）。
+      k.log.info(
+        {
+          libraryId: body.libraryId ?? null,
+          scope: body.scope ?? 'missing',
+          refreshNfo: Boolean(refreshNfo),
+          retryFailed: Boolean(retryFailed),
+          scanned: ids.length,
+          scraped: counts.scraped,
+          skipped: counts.skipped,
+          notfound: counts.notfound,
+          unavailable: counts.unavailable,
+          sample: failed.slice(0, 5).map((r) => ({
+            id: r.itemId,
+            status: r.status,
+            reason: r.reason,
+          })),
+        },
+        'video.scrape.batch',
+      );
+
       return {
         queued: 0,
         scanned: ids.length,
@@ -185,6 +213,57 @@ export async function registerVideoScrape(
           reason: r.reason,
         })),
       };
+    },
+  );
+
+  // ---------------------------------------------------------------- 番号源诊断
+
+  /**
+   * 逐源测一次「番号源能不能用」。
+   *
+   * 用户口径（2026-12-13）：「日本电影刮削好像又不行了，很多都没搜出来」——
+   * 以前只能看到批量结果里那句「没找到」，分不清是代理挂了、javbus 403、
+   * javdb 登录墙还是 r18 没这部片。这里按固定样例番号逐源真打一次，
+   * 结果直接给设置页展示（状态 + 耗时 + 备注）。
+   */
+  app.post(
+    '/api/v1/video/jp_sources/test',
+    secured('video:read', {
+      schema: {
+        operationId: 'videoJpSourceTest',
+        tags: TAG,
+        summary: '测试番号源连通性（逐个源各打一次）',
+        body: Type.Object({
+          code: Type.Optional(
+            Type.String({ maxLength: 40, description: '样例番号，缺省 MIDE-727' }),
+          ),
+        }),
+        response: {
+          200: Type.Object({
+            code: Type.String(),
+            items: Type.Array(
+              Type.Object({
+                source: Type.String(),
+                ok: Type.Boolean(),
+                status: Type.String({ description: 'hit / notfound / error / skipped' }),
+                ms: Type.Integer(),
+                note: Type.Optional(Type.String()),
+              }),
+            ),
+          }),
+        },
+      },
+    }),
+    async (req) => {
+      const body = (req.body || {}) as { code?: string };
+      const code = String(body.code || '').trim() || 'MIDE-727';
+      const s = readScrapeSettings(k);
+      const items = await probeJpSources(code, {
+        timeoutMs: 8000,
+        metaTubeBase: s.metaTubeBase || undefined,
+        metaTubeProvider: s.metaTubeProvider,
+      });
+      return { code, items };
     },
   );
 

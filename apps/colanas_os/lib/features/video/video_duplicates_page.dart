@@ -782,8 +782,22 @@ class _VideoDuplicatesPageState extends State<VideoDuplicatesPage> {
                 ],
               ),
             ),
-          // 修改时间单独一行：同分辨率同体积的两份只能靠时间判断留哪份
-          if (item.mtime > 0)
+          // 时间：优先「创建时间」（这份文件真正的来历），取不到才退回「修改时间」。
+          // 以前只回了 mtime，卡片上永远是「修改时间」——用户 2026-12-13 反馈
+          // 「怎么没有显示真正的创建时间」。
+          if ((item.btime ?? 0) > 0)
+            Text(
+              tr('video.dup.btime', {
+                'date': formatDateSec(item.btime! ~/ 1000),
+              }),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: NasTokens.fontMicro,
+                color: context.nasTextSecondary,
+              ),
+            )
+          else if (item.mtime > 0)
             Text(
               tr('video.dup.mtime', {
                 'date': formatDateSec(item.mtime ~/ 1000),

@@ -225,6 +225,19 @@ const check = (n, c, d) => (c ? ok(n, d) : bad(n, d));
   const sample = group.items[0] || {};
   const flags = ['chineseSub', 'uncensored', 'is4k', 'hdr', 'dolbyVision', 'dolbyAtmos', 'ltx', 'isJp'];
   check('item_flags_present', flags.every((f) => typeof sample[f] === 'boolean'), flags.join(','));
+  // 创建时间：字段必须在；本机 NTFS 临时文件应当拿得到 birthtime（>0）。
+  // SMB / 老文件系统拿不到时回 0，前端退回「修改时间」——所以只断言字段存在，
+  // 外加「至少有一条 > 0」验证 stat 链路真的通了。
+  check(
+    'item_btime_field',
+    group.items.every((i) => typeof i.btime === 'number'),
+    group.items.map((i) => i.btime).join(','),
+  );
+  check(
+    'item_btime_stat_works',
+    group.items.some((i) => Number(i.btime) > 0),
+    group.items.map((i) => i.btime).join(','),
+  );
   check(
     'item_4k_flag_derived',
     group.items.find((i) => i.id === 'v2160').is4k === true ||
