@@ -400,9 +400,28 @@ class TvPlayerPanel extends StatefulWidget {
 class _TvPlayerPanelState extends State<TvPlayerPanel> {
   int _index = 0;
 
+  /// 选项多到一屏放不下时（字幕：原声轨 + 字幕文件 + 字号/位置）要能滚，
+  /// 而且键盘移动时焦点格必须滚进视野 —— 否则用户根本「看不到」原声那几条。
+  final ScrollController _scroll = ScrollController();
+  final Map<int, GlobalKey> _tileKeys = {};
+
   int get _count => widget.options.length + 1; // 末尾多一个「关闭」
 
   bool get _onClose => _index >= widget.options.length;
+
+  GlobalKey _keyFor(int i) => _tileKeys.putIfAbsent(i, GlobalKey.new);
+
+  void _reveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _tileKeys[_index]?.currentContext;
+      if (ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 140),
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+  }
 
   void _move(int dx, int dy) {
     final cols = widget.columns;
@@ -412,7 +431,23 @@ class _TvPlayerPanelState extends State<TvPlayerPanel> {
     } else if (dx != 0) {
       next = (_index + dx).clamp(0, _count - 1);
     }
-    if (next != _index) setState(() => _index = next);
+    if (next != _index) {
+      setState(() => _index = next);
+      _reveal();
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // 打开时让当前选中项直接可见（原声轨常常排在后面）
+    _reveal();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   void _activate() {
@@ -497,14 +532,33 @@ class _TvPlayerPanelState extends State<TvPlayerPanel> {
                     ),
                   ],
                   SizedBox(height: m.px(18)),
-                  Wrap(
-                    spacing: m.px(12),
-                    runSpacing: m.px(12),
-                    children: [
-                      for (var i = 0; i < widget.options.length; i += 1)
-                        _tile(context, m, i, widget.options[i]),
-                      _tile(context, m, widget.options.length, null),
-                    ],
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+                    ),
+                    child: SingleChildScrollView(
+                      controller: _scroll,
+                      child: Wrap(
+                        spacing: m.px(12),
+                        runSpacing: m.px(12),
+                        children: [
+                          for (var i = 0; i < widget.options.length; i += 1)
+                            KeyedSubtree(
+                              key: _keyFor(i),
+                              child: _tile(context, m, i, widget.options[i]),
+                            ),
+                          KeyedSubtree(
+                            key: _keyFor(widget.options.length),
+                            child: _tile(
+                              context,
+                              m,
+                              widget.options.length,
+                              null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                   if (widget.hint != null) ...[
                     SizedBox(height: m.px(16)),

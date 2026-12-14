@@ -385,6 +385,15 @@ private class TvMedia3Session(
 
     /** 当前轨道里没有任何可用的音频解码器（手机常见：E-AC3 / DTS-HD）。 */
     private var audioUnsupported = false
+
+    /**
+     * 片源内嵌字幕轨的总开关。
+     *
+     * 字幕面板要能列出「原声字幕」并让用户二选一 —— 外挂字幕由 Flutter 自绘，
+     * 内嵌轨交给 PlayerView 内部的 SubtitleView。谁生效谁画，不能两边一起画
+     * （同一句话说两遍），所以开关状态要跟着 `emitState` 一起报给 Dart。
+     */
+    private var textTracksEnabled = true
     private var openedAtMs = 0L
     private var firstFrameMs: Long? = null
     private var released = false
@@ -639,6 +648,99 @@ private class TvMedia3Session(
         emitState()
     }
 
+    /**
+     * 内嵌字幕轨总开关。
+     *
+     * 为什么必须由 Dart 侧控：字幕由 Flutter 自己画（自绘层，样式/位置统一），
+     * 但 `PlayerView` 内部自带一个 SubtitleView，Media3 会**同时**把片源里的
+     * 内嵌字幕（MKV 的 SRT/PGS）渲染到那个原生层上 —— Flutter 是透明叠加在上面，
+     * 结果就是两行字幕各说各话（电视端点「外挂字幕」时最明显）。
+     *
+     * 语义：
+     *   - 外挂/在线字幕开着 → 关掉内嵌轨，只留 Flutter 那一条；
+     *   - 关掉外挂字幕（`_activeSub == null`）→ 打开内嵌轨，让片源自带的字幕
+     *     继续显示（用户实测这条是准确的那条）。
+     */
+    fun setTextTracksEnabled(enabled: Boolean) {
+        textTracksEnabled = enabled
+        trackSelector.setParameters(
+            trackSelector.parameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !enabled)
+                .build(),
+        )
+        view?.subtitleView?.visibility = if (enabled) View.VISIBLE else View.GONE
+        Log.i("ColaNasMedia3", "text tracks enabled=$enabled")
+    }
+
+    /**
+     * 片源里的字幕轨清单（含图形字幕）。
+     *
+     * 为什么要从原生层拿而不是只靠服务端：服务端的 `/video/subtitles` 只列
+     * **文本类**内嵌轨（PGS / DVD 抽不出文字，被显式排除），可片源自带字幕
+     * 恰恰经常是 PGS。用户要的是「能看到原声字幕、能选」，所以这里把 Media3
+     * 已经识别出来的轨（文本 + 图形）全部报上去，选中后交给 SubtitleView 渲染。
+     */
+    fun textTrackInfos(): List<Map<String, Any?>> {
+        val out = ArrayList<Map<String, Any?>>()
+        var running = 0
+        for (group in player.currentTracks.groups) {
+            if (group.type != C.TRACK_TYPE_TEXT) continue
+            for (i in 0 until group.length) {
+                val format = group.getTrackFormat(i)
+                val mime = format.sampleMimeType
+                out.add(
+                    mapOf(
+                        "index" to running,
+                        "label" to format.label,
+                        "language" to format.language,
+                        "mime" to mime,
+                        "selected" to group.isTrackSelected(i),
+                        "supported" to group.isTrackSupported(i),
+                        "bitmap" to isBitmapSubtitleMime(mime),
+                    ),
+                )
+                running += 1
+            }
+        }
+        return out
+    }
+
+    private fun isBitmapSubtitleMime(mime: String?): Boolean {
+        val m = (mime ?: return false).lowercase()
+        return m.contains("pgs") || m.contains("dvb") || m.contains("dvd")
+    }
+
+    /**
+     * 选中某条内嵌字幕轨（`textTrackInfos()` 里的 `index`）。
+     *
+     * 选中内嵌轨意味着「原声字幕生效」：先确保文本轨没被整体禁用，再清掉旧的
+     * 文本覆盖、钉到这一条。找不到对应轨时退回「只开总开关」，让 Media3
+     * 按语言自己挑一条，总比什么都不显示强。
+     */
+    fun selectTextTrack(index: Int) {
+        setTextTracksEnabled(true)
+        var running = 0
+        for (group in player.currentTracks.groups) {
+            if (group.type != C.TRACK_TYPE_TEXT) continue
+            for (trackIndex in 0 until group.length) {
+                if (running++ != index) continue
+                trackSelector.setParameters(
+                    trackSelector.parameters
+                        .buildUpon()
+                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                        .setOverrideForType(
+                            TrackSelectionOverride(group.mediaTrackGroup, trackIndex),
+                        )
+                        .build(),
+                )
+                Log.i("ColaNasMedia3", "text track selected=$index")
+                return
+            }
+        }
+        Log.w("ColaNasMedia3", "text track not found index=$index")
+    }
+
     fun selectAudioTrack(index: Int) {
         var current = 0
         for (group in player.currentTracks.groups) {
@@ -690,6 +792,12 @@ private class TvMedia3Session(
             "setShuffle" -> {
                 player.shuffleModeEnabled = call.argument<Boolean>("enabled") ?: false
             }
+            "setTextTracksEnabled" -> {
+                setTextTracksEnabled(call.argument<Boolean>("enabled") ?: true)
+            }
+            "setTextTrack" -> {
+                selectTextTrack(call.argument<Number>("index")?.toInt() ?: 0)
+            }
             "stop" -> {
                 player.stop()
                 player.clearMediaItems()
@@ -726,6 +834,9 @@ private class TvMedia3Session(
                 "firstFrameMs" to firstFrameMs,
                 // 音频没有解码器：让 Dart 侧去建「视频原片 + 音频 AAC」的合并会话
                 "audioUnsupported" to audioUnsupported,
+                // 片源内嵌字幕：字幕面板要列出「原声字幕」并让用户二选一
+                "textTracks" to textTrackInfos(),
+                "textTracksEnabled" to textTracksEnabled,
                 "viewWidth" to (view?.width ?: 0),
                 "viewHeight" to (view?.height ?: 0),
                 "surfaceWidth" to (view?.videoSurfaceView?.width ?: 0),

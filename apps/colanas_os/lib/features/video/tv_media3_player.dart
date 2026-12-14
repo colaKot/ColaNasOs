@@ -23,6 +23,12 @@ class TvMedia3State {
 
     /// 当前流里没有任何可用的音频解码器（手机上的 E-AC3 / DTS-HD 很常见）
     this.audioUnsupported = false,
+
+    /// 片源内嵌字幕轨（含 PGS 图形字幕）：字幕面板「原声字幕」那一组
+    this.textTracks = const [],
+
+    /// 内嵌字幕轨总开关当前状态
+    this.textTracksEnabled = true,
     this.error,
   });
 
@@ -45,6 +51,12 @@ class TvMedia3State {
 
   /// 当前流里没有可用的音频解码器（手机 E-AC3 / DTS-HD）
   final bool audioUnsupported;
+
+  /// 片源内嵌字幕轨（文本 / 图形都有）。空表示这条流没有内嵌字幕。
+  final List<TvTextTrack> textTracks;
+
+  /// 内嵌字幕轨总开关：外挂字幕生效时会被关掉，避免同一句话画两遍。
+  final bool textTracksEnabled;
 
   final String? error;
 
@@ -72,8 +84,54 @@ class TvMedia3State {
     surfaceWidth: (map['surfaceWidth'] as num?)?.toInt() ?? 0,
     surfaceHeight: (map['surfaceHeight'] as num?)?.toInt() ?? 0,
     audioUnsupported: map['audioUnsupported'] == true,
+    textTracks: _parseTextTracks(map['textTracks']),
+    textTracksEnabled: map['textTracksEnabled'] != false,
     error: map['error']?.toString(),
   );
+
+  static List<TvTextTrack> _parseTextTracks(Object? raw) {
+    if (raw is! List) return const [];
+    final out = <TvTextTrack>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      out.add(
+        TvTextTrack(
+          index: (item['index'] as num?)?.toInt() ?? out.length,
+          label: item['label']?.toString(),
+          language: item['language']?.toString(),
+          mime: item['mime']?.toString(),
+          selected: item['selected'] == true,
+          supported: item['supported'] != false,
+          bitmap: item['bitmap'] == true,
+        ),
+      );
+    }
+    return out;
+  }
+}
+
+/// 片源内嵌的一条字幕轨。
+class TvTextTrack {
+  const TvTextTrack({
+    required this.index,
+    this.label,
+    this.language,
+    this.mime,
+    this.selected = false,
+    this.supported = true,
+    this.bitmap = false,
+  });
+
+  /// 展平后的序号，`selectTextTrack(index)` 用它
+  final int index;
+  final String? label;
+  final String? language;
+  final String? mime;
+  final bool selected;
+  final bool supported;
+
+  /// PGS / DVD 这类图形字幕：播放器能画，但抽不出文本
+  final bool bitmap;
 }
 
 /// 原生视频播放器控制器。
@@ -265,6 +323,18 @@ class TvMedia3PlayerController {
       _invoke('setRepeatMode', {'mode': mode});
   Future<void> setShuffle(bool enabled) =>
       _invoke('setShuffle', {'enabled': enabled});
+
+  /// 内嵌字幕轨总开关。
+  ///
+  /// 关掉（false）：片源自带的字幕不再渲染 —— 我们自绘的字幕层是唯一来源；
+  /// 打开（true）：恢复片源内嵌字幕（用户没开外挂字幕时的原始观感）。
+  /// 只影响原生 Media3 链，桌面 / Web 的 mpv 链在 open 时就已禁掉内嵌轨。
+  Future<void> setTextTracksEnabled(bool enabled) =>
+      _invoke('setTextTracksEnabled', {'enabled': enabled});
+
+  /// 选中片源里的某条内嵌字幕轨（`TvTextTrack.index`）。选中即「原声字幕生效」。
+  Future<void> selectTextTrack(int index) =>
+      _invoke('setTextTrack', {'index': index});
 
   Future<void> stop() async {
     if (_disposed || !isActiveInstance) return;

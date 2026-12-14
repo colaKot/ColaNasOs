@@ -193,6 +193,8 @@ class _VideoShellPageState extends State<VideoShellPage> {
               final entry = VideoDetailRouter.instance.top;
               if (entry == null) return const SizedBox.shrink();
               return SubPageScope(
+                // 详情页自己也在左上角画了一枚返回（2026-12-13 用户要求），
+                // 外壳这枚（桌面右上角 / 手机左上角）照旧保留，两处都能退。
                 active: true,
                 onBack: VideoDetailRouter.instance.back,
                 child: Stack(

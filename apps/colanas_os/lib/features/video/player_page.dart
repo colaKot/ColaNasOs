@@ -31,6 +31,7 @@ import '../../core/settings_store.dart';
 import '../../core/video_render.dart';
 import '../../core/video_subtitle_prefs.dart';
 import 'player_screen.dart';
+import 'subtitle_fetch_dialog.dart';
 import 'tv_player_controls.dart';
 import 'video_card.dart';
 import 'video_collection_picker.dart';
@@ -53,16 +54,21 @@ import 'tv_media3_player.dart';
 /// 用户不用自己去找「转码播放」，也避免把原流原样丢给浏览器导致黑屏发灰。
 /// 进度条缩略图预览卡的宽度（逻辑像素）。
 ///
-/// 桌面 168 / 手机 264；**竖屏片源（格子高 > 宽）再减半** —— 9:16 按 264 宽
-/// 算出来高 469，一张预览图几乎糊住整个播放器，看不清反而碍事。
-/// 窄屏最后兜一次底：卡片不能比屏幕还宽。
+/// 以前写死「桌面 168 / 手机 264」，4K 显示器（2560 逻辑宽）下还是 168，
+/// 一张两小时的片子只能凑近看 —— 用户 2026-12-13 反馈「显示太小」。
+/// 现在按可用宽度按比例给：桌面约 16%（夹在 200~420），手机约 62%（夹 200~320）。
+/// **竖屏片源（格子高 > 宽）再减半** —— 9:16 按 420 宽算出来高 746，一张预览图
+/// 几乎糊住整个播放器。窄屏最后兜一次底：卡片不能比屏幕还宽。
 @visibleForTesting
 double trickPreviewWidth({
   required double screenW,
   required double cellW,
   required double cellH,
 }) {
-  final base = screenW <= 700 ? 264.0 : 168.0;
+  final mobile = screenW <= 700;
+  final base = mobile
+      ? (screenW * 0.62).clamp(200.0, 320.0)
+      : (screenW * 0.16).clamp(200.0, 420.0);
   final width = cellH > cellW ? base * 0.5 : base;
   final ceiling = screenW - 32;
   return width > ceiling ? ceiling : width;
@@ -185,6 +191,17 @@ class _PlayerPageState extends State<PlayerPage>
 
   List<VideoSubtitleFile> _subs = const [];
   String? _activeSub;
+
+  /// 当前选中的「片源内嵌字幕轨」序号（`TvTextTrack.index`）。
+  ///
+  /// - `null`：没主动选过，沿用 Media3 的自动挑选（原来没外挂字幕时的观感）；
+  /// - `>= 0`：用户选了这条原声字幕，内嵌轨总开关打开并钉到这一条；
+  /// - `-1`：用户明确「关闭字幕」，内嵌轨也一起关掉。
+  int? _activeEmbedded;
+
+  /// 选中的内嵌轨「身份」（语言 + 是否图形字幕）。切集后轨序号会重排，
+  /// 靠这个把它找回来；用户的字幕选择不该因为换一集就丢。
+  String? _embeddedKey;
 
   /// 「在线搜索字幕」正在进行：连点两次会并发抓两轮（站点还有每日上限），挡住
   bool _subFetching = false;
@@ -447,9 +464,17 @@ class _PlayerPageState extends State<PlayerPage>
   /// 否则返回键会被「先收控制层」的逻辑永远拦住。
   bool _allowPop = false;
 
-  /// TV 选项小窗（字幕 / 音轨 / 倍速 / 画质 / 信息）是否开着。
-  /// 返回键按「小窗 → 操作栏 → 退出播放页」三层处理，见 [_tvBack]。
-  bool _tvPanelOpen = false;
+  /// 播放页上面是否还压着一层浮层（字幕窗 / 倍速窗 / 设置 / 播放列表 /
+  /// 删除确认 / 搜台词……）。
+  ///
+  /// 不用手工登记每一处 `showDialog` / `showModalBottomSheet`：播放页自己的
+  /// 路由不在最上层，就说明上面还有别人 —— 后来新加的弹层自动被覆盖。
+  /// 以前只有一个 `_tvPanelOpen` 布尔，且只有遥控器网格小窗会置位，bottom sheet
+  /// 那些没覆盖到，返回键就直接落到「收操作栏 / 退页面」。
+  bool get _hasOverlayAbove {
+    final route = ModalRoute.of(context);
+    return route != null && !route.isCurrent;
+  }
 
   /// 按钮行的横向滚动锚点（索引变化时滚到可见）
 
@@ -1520,6 +1545,7 @@ class _PlayerPageState extends State<PlayerPage>
     _seekByTimer?.cancel();
     _tvHoldDelay?.cancel();
     _tvHoldTick?.cancel();
+    _tvExitTimer?.cancel();
     _tryOriginalTimer?.cancel();
     _openingFrameGuard?.cancel();
     // 离开播放页：根背景层恢复，原生视频层在下面同步摘掉。
@@ -1683,6 +1709,15 @@ class _PlayerPageState extends State<PlayerPage>
         await _tvMedia3Player.setRepeatMode(_nativeRepeatMode(_loop));
         if (!mounted || openGen != _openGen) return;
         await _tvMedia3Player.setShuffle(_shuffle);
+        // 字幕二选一：外挂字幕生效时关掉内嵌轨；用户选了「原声」则打开并钉轨
+        await _syncNativeTextTracks();
+        // 原生轨列表通常在 onTracksChanged 之后才推上来，等一拍再对一次
+        unawaited(
+          Future<void>.delayed(const Duration(milliseconds: 900), () async {
+            if (!mounted || openGen != _openGen) return;
+            await _syncNativeTextTracks();
+          }),
+        );
       } else {
         await _player.setPlaylistMode(_loop);
         if (!mounted || openGen != _openGen) return;
@@ -3156,8 +3191,11 @@ class _PlayerPageState extends State<PlayerPage>
         setState(() {
           _activeSub = null;
           _cues = const [];
+          // 明确「关闭字幕」：片源内嵌轨也一起关掉，不能挑完关闭又冒出原声字幕
+          _activeEmbedded = -1;
         });
       }
+      await _syncNativeTextTracks();
       return;
     }
     final id = widget.itemId;
@@ -3171,7 +3209,10 @@ class _PlayerPageState extends State<PlayerPage>
       setState(() {
         _activeSub = file.name;
         _cues = res.cues;
+        // 外挂字幕生效期间，内嵌轨保持关闭（二选一，不叠两层）
+        _activeEmbedded = -1;
       });
+      await _syncNativeTextTracks();
     } catch (e) {
       if (mounted && messenger != null) {
         NasSnack.showOn(
@@ -3198,13 +3239,97 @@ class _PlayerPageState extends State<PlayerPage>
     return null;
   }
 
+  /// 服务端会把文本类内嵌轨也并进 `_subs`（名字 `#embedded:N`）。
+  /// Android 原生分支已经有完整轨列表（含图形字幕），再列一份就是重复。
+  static bool _isServerEmbedded(VideoSubtitleFile sub) =>
+      sub.name.startsWith('#embedded:');
+
+  String _embeddedKeyOf(TvTextTrack t) =>
+      '${(t.language ?? '').toLowerCase()}|${t.bitmap ? 1 : 0}';
+
+  /// 语言码 → 可读名。内嵌轨常见 `und`，不显示成乱码。
+  String? _langLabel(String? code) {
+    final c = (code ?? '').trim().toLowerCase();
+    if (c.isEmpty || c == 'und' || c == 'unknown') return null;
+    return switch (c) {
+      'zh' || 'chi' || 'zho' => '中文',
+      'zh-cn' || 'chs' || 'sc' || 'zho-cn' => '简体中文',
+      'zh-tw' || 'cht' || 'tc' || 'zho-tw' => '繁体中文',
+      'en' || 'eng' => 'English',
+      'ja' || 'jpn' => '日本語',
+      'ko' || 'kor' => '한국어',
+      _ => c,
+    };
+  }
+
+  /// 「原声字幕」在弹窗里的显示名：`原声·中文 · 图形字幕` 这种。
+  String _embeddedLabel(TvTextTrack t) {
+    final lang = _langLabel(t.language);
+    final parts = <String>[];
+    final own = t.label?.trim() ?? '';
+    if (own.isNotEmpty) parts.add(own);
+    if (lang != null) parts.add(lang);
+    final name = parts.join(' · ');
+    final base = name.isEmpty
+        ? tr('player.embeddedSubtitle', {'n': '${t.index + 1}'})
+        : name;
+    final label = tr('player.tv.subtitleEmbeddedLabel', {'name': base});
+    return t.bitmap
+        ? '$label · ${tr('player.tv.subtitleEmbeddedBitmap')}'
+        : label;
+  }
+
+  /// 把「当前字幕选择」同步到原生层。
+  ///
+  /// 规则：外挂字幕生效（或用户明确关了字幕）→ 关内嵌轨；
+  /// 选了某条原声轨 → 打开内嵌轨并钉到那条（切集后按语言/图形类型重新定位）。
+  Future<void> _syncNativeTextTracks() async {
+    if (!_nativeTvActive) return;
+    final embedded = _activeEmbedded;
+    final on = _activeSub == null && (embedded == null || embedded >= 0);
+    try {
+      await _tvMedia3Player.setTextTracksEnabled(on);
+      if (!on || embedded == null || embedded < 0) return;
+      final tracks = _tvMedia3Player.state.textTracks
+          .where((t) => t.supported)
+          .toList();
+      int? pick;
+      final key = _embeddedKey;
+      if (key != null) {
+        for (final t in tracks) {
+          if (_embeddedKeyOf(t) == key) {
+            pick = t.index;
+            break;
+          }
+        }
+      }
+      pick ??= tracks.any((t) => t.index == embedded) ? embedded : null;
+      if (pick != null) {
+        _activeEmbedded = pick;
+        await _tvMedia3Player.selectTextTrack(pick);
+      }
+    } catch (_) {
+      // 原生层还没就绪 / 已释放：忽略，open 之后还会再对一次
+    }
+  }
+
+  /// 选中片源里的一条内嵌字幕（原声）。
+  Future<void> _chooseEmbeddedSubtitle(TvTextTrack track) async {
+    if (!mounted) return;
+    setState(() {
+      _activeSub = null;
+      _cues = const [];
+      _activeEmbedded = track.index;
+      _embeddedKey = _embeddedKeyOf(track);
+    });
+    await _syncNativeTextTracks();
+  }
+
   /// 字幕菜单显示名：语言标签优先；内嵌字幕轨没有有效语言（常见是 `und`），
   /// 显示成「内嵌字幕 N」而不是把 `#embedded:0` / `und` 直接丢给用户。
   String _subLabel(VideoSubtitleFile sub) {
-    final lang = sub.lang;
-    if (lang != null && lang.isNotEmpty && lang.toLowerCase() != 'und') {
-      return lang;
-    }
+    final pretty = _langLabel(sub.lang);
+    if (pretty != null) return pretty;
     final m = RegExp(r'^#embedded:(\d+)$').firstMatch(sub.name);
     if (m != null) {
       final n = (int.tryParse(m.group(1) ?? '') ?? 0) + 1;
@@ -3221,6 +3346,10 @@ class _PlayerPageState extends State<PlayerPage>
   /// 字幕菜单里「在线搜索字幕」那一项的占位值
   static const _subtitleFetchSentinel = '\u0000fetch';
 
+  /// 字幕菜单里「原声（片源内嵌）字幕轨」的占位值前缀。
+  /// 用 `\u0000` 开头，保证不会和真实文件名 / 偏好值撞上。
+  static const _embeddedSentinel = '\u0000emb:';
+
   /// 在线搜索字幕：按这部片的番号 / 片名去字幕站找一条，落到同目录后立刻挂上。
   ///
   /// 和 [_showSubtitleSearch] 是**两件不同的事**，菜单里分成两个入口：
@@ -3230,59 +3359,34 @@ class _PlayerPageState extends State<PlayerPage>
   /// 只会被一句「先打开一条字幕再搜索」挡回来 —— 用户要的正是「没字幕才搜」。
   Future<void> _fetchSubtitleOnline() async {
     final id = widget.itemId;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
     if (id == null || id.isEmpty) {
-      NasSnack.showOn(messenger, tr('player.subtitleFetchNoItem'));
+      NasSnack.show(context, tr('player.subtitleFetchNoItem'));
       return;
     }
     if (_subFetching) return;
     setState(() => _subFetching = true);
-    // 长链路（站点 6 秒倒计时 / 多源兜底）要几十秒，先挂一条「正在搜」，
-    // 结果回来用 clearQueue 顶掉，不留两条叠着。
-    NasSnack.showOn(
-      messenger,
-      tr('player.subtitleFetching'),
-      duration: const Duration(minutes: 2),
-      clearQueue: true,
-    );
     try {
-      final res = await ApiSession.instance.client.videoSubtitleFetch(
-        body: {'id': id},
+      // 弹窗负责「搜索中 / 成功 / 失败原因 + 重试」；以前只在 snackbar 里挂一句
+      // 「正在搜索」，几十秒的长链路上用户既看不到进度，也看不到为什么没下到。
+      final res = await showSubtitleFetchDialog(
+        context,
+        itemId: id,
+        title: widget.title,
+        code: widget.previewItem?.code ?? _currentItem?.code,
       );
       if (!mounted) return;
-      // SUB_STATE：1 成功 / 2 提不出片名 / 3 站内没找到 / 4 无中文 / 5 失败
-      final state = (res['state'] as num?)?.toInt() ?? 5;
-      if (state != 1) {
-        String msg;
-        if (state == 2) {
-          msg = tr('player.subtitleFetchNoTitle');
-        } else if (state == 3 || state == 4) {
-          msg = tr('player.subtitleFetchNone');
-        } else {
-          msg = tr('player.subtitleFetchFailed', {
-            'reason': '${res['reason'] ?? ''}',
-          });
-        }
-        NasSnack.showOn(messenger, msg, error: true, clearQueue: true);
-        return;
-      }
+      // 失败原因已经在弹窗里说清，这里不再叠一条 snackbar
+      if (res == null || !res.ok) return;
       // 下好了：重扫字幕列表（新文件就在同目录），再把这条件挂上
-      final name = '${res['name'] ?? ''}';
+      final name = res.name ?? '';
       await _loadSubtitles();
       if (!mounted) return;
       final file = _findSub(name) ?? (_subs.isEmpty ? null : _subs.first);
       if (file != null) {
         await _chooseSubtitle(file.lang ?? VideoSubtitlePrefs.auto, file);
       }
-      NasSnack.showOn(messenger, tr('player.subtitleFound'), clearQueue: true);
-    } catch (e) {
-      NasSnack.showOn(
-        messenger,
-        tr('video.subtitleFailed', {'error': '$e'}),
-        error: true,
-        clearQueue: true,
-      );
+      if (!mounted) return;
+      NasSnack.show(context, tr('player.subtitleFound'));
     } finally {
       if (mounted) setState(() => _subFetching = false);
     }
@@ -3319,7 +3423,6 @@ class _PlayerPageState extends State<PlayerPage>
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        backgroundColor: const Color(0xFF1B1B1B),
         builder: (ctx) => Padding(
           // 键盘弹起来别把列表顶出屏幕
           padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
@@ -3327,6 +3430,7 @@ class _PlayerPageState extends State<PlayerPage>
             height: MediaQuery.sizeOf(ctx).height * 0.62,
             child: StatefulBuilder(
               builder: (ctx, setLocal) {
+                final scheme = Theme.of(ctx).colorScheme;
                 void search(String raw) {
                   final q = raw.trim().toLowerCase();
                   if (q.isEmpty) {
@@ -3358,13 +3462,15 @@ class _PlayerPageState extends State<PlayerPage>
                         controller: ctrl,
                         autofocus: true,
                         onChanged: search,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: scheme.onSurface),
                         decoration: InputDecoration(
                           hintText: tr('player.subtitleSearchHint'),
-                          hintStyle: const TextStyle(color: Colors.white38),
-                          prefixIcon: const Icon(
+                          hintStyle: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          prefixIcon: Icon(
                             Icons.search,
-                            color: Colors.white54,
+                            color: scheme.onSurfaceVariant,
                             size: 20,
                           ),
                           isDense: true,
@@ -3379,7 +3485,9 @@ class _PlayerPageState extends State<PlayerPage>
                             return Center(
                               child: Text(
                                 tr('player.subtitleSearchTip'),
-                                style: const TextStyle(color: Colors.white38),
+                                style: TextStyle(
+                                  color: scheme.onSurfaceVariant,
+                                ),
                               ),
                             );
                           }
@@ -3387,7 +3495,9 @@ class _PlayerPageState extends State<PlayerPage>
                             return Center(
                               child: Text(
                                 tr('player.subtitleSearchNone'),
-                                style: const TextStyle(color: Colors.white38),
+                                style: TextStyle(
+                                  color: scheme.onSurfaceVariant,
+                                ),
                               ),
                             );
                           }
@@ -3401,15 +3511,15 @@ class _PlayerPageState extends State<PlayerPage>
                                   cue.text,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
+                                  style: TextStyle(
+                                    color: scheme.onSurface,
                                     fontSize: 14,
                                   ),
                                 ),
                                 leading: Text(
                                   _fmt(Duration(milliseconds: cue.startMs)),
-                                  style: const TextStyle(
-                                    color: Colors.white54,
+                                  style: TextStyle(
+                                    color: scheme.onSurfaceVariant,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -3470,6 +3580,7 @@ class _PlayerPageState extends State<PlayerPage>
   }
 
   void _poke() {
+    if (_tvExitHint) _cancelExitConfirm();
     final show = !_controls;
     if (show) setState(() => _controls = true);
     // 鼠标在画面上移动时 onHover 每秒能来几十次，没必要每次都重排定时器。
@@ -3486,6 +3597,7 @@ class _PlayerPageState extends State<PlayerPage>
   void _toggleControls() {
     // 锁屏时点击不解锁，避免误触（左下角有专门的解锁按钮）
     if (_locked) return;
+    if (_tvExitHint) _cancelExitConfirm();
     if (_controls) {
       _hideTimer?.cancel();
       setState(() => _controls = false);
@@ -4596,6 +4708,7 @@ class _PlayerPageState extends State<PlayerPage>
     String tip,
     VoidCallback onTap, {
     bool active = false,
+    Color? color,
   }) {
     final scheme = Theme.of(context).colorScheme;
     return IconButton(
@@ -4603,7 +4716,7 @@ class _PlayerPageState extends State<PlayerPage>
         onTap();
         _poke();
       },
-      icon: Icon(icon, size: 20, color: active ? scheme.primary : Colors.white),
+      icon: Icon(icon, size: 20, color: active ? scheme.primary : (color ?? Colors.white)),
       tooltip: tip,
       // 混合库一排要放「列表 / 删除 / 收藏 / 合集」等更多按钮，间距收紧一点，
       // 手机上才不至于挤成横向滚动。
@@ -4613,11 +4726,12 @@ class _PlayerPageState extends State<PlayerPage>
     );
   }
 
+  /// 浮层里的「已选中」对勾：以前写死白色，亮色主题配亮色浮层就看不见了。
   Widget _checked(String label, bool on) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       if (on)
-        const Icon(Icons.check, size: 16, color: Colors.white)
+        Icon(Icons.check, size: 16, color: Theme.of(context).colorScheme.primary)
       else
         const SizedBox(width: 16),
       const SizedBox(width: 8),
@@ -4627,7 +4741,6 @@ class _PlayerPageState extends State<PlayerPage>
 
   Widget _speedButton() => PopupMenuButton<double>(
     tooltip: tr('player.speed'),
-    color: const Color(0xFF222222),
     onSelected: (v) => _setRate(v),
     itemBuilder: (_) => [
       for (final v in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
@@ -4661,7 +4774,6 @@ class _PlayerPageState extends State<PlayerPage>
       // （右侧控件是一整条横向滚动，溢出时先牺牲最左边那几个）。
       // 当前档位的完整文案放进 tooltip 与菜单首行，信息一点没少。
       tooltip: '${tr('player.quality')} · $cur',
-      color: const Color(0xFF222222),
       onSelected: (v) {
         if (v.startsWith('codec:')) {
           _switchQuality(_preset, codec: v.substring(6));
@@ -4674,7 +4786,10 @@ class _PlayerPageState extends State<PlayerPage>
           enabled: false,
           child: Text(
             tr('player.qualityHint', {'preset': cur}),
-            style: const TextStyle(color: Colors.white54, fontSize: 12),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 12,
+            ),
           ),
         ),
         for (final p in options)
@@ -4697,12 +4812,11 @@ class _PlayerPageState extends State<PlayerPage>
     );
   }
 
-  Widget _subtitleButton() => PopupMenuButton<String>(
+  Widget _subtitleButton({Color? color}) => PopupMenuButton<String>(
     tooltip: tr('player.subtitle'),
-    color: const Color(0xFF222222),
     icon: Icon(
       _activeSub == null ? Icons.subtitles_outlined : Icons.subtitles,
-      color: Colors.white,
+      color: color ?? Colors.white,
       size: 20,
     ),
     onSelected: (value) {
@@ -4717,6 +4831,14 @@ class _PlayerPageState extends State<PlayerPage>
           VideoSubtitlePrefs.auto,
           _subs.isEmpty ? null : _subs.first,
         );
+      } else if (value.startsWith(_embeddedSentinel)) {
+        final index = int.tryParse(value.substring(_embeddedSentinel.length));
+        for (final t in _tvMedia3Player.state.textTracks) {
+          if (t.index == index) {
+            unawaited(_chooseEmbeddedSubtitle(t));
+            break;
+          }
+        }
       } else {
         final file = _findSub(value);
         _chooseSubtitle(file?.lang ?? VideoSubtitlePrefs.auto, file);
@@ -4726,18 +4848,31 @@ class _PlayerPageState extends State<PlayerPage>
     itemBuilder: (_) => [
       PopupMenuItem<String>(
         value: VideoSubtitlePrefs.off,
-        child: _checked(tr('ui.video.023'), _activeSub == null),
+        child: _checked(
+          tr('ui.video.023'),
+          _activeSub == null && _activeEmbedded == -1,
+        ),
       ),
+      if (_nativeTvActive && _tvMedia3Player.state.textTracks.isNotEmpty)
+        for (final t in _tvMedia3Player.state.textTracks)
+          PopupMenuItem<String>(
+            value: '$_embeddedSentinel${t.index}',
+            child: _checked(
+              _embeddedLabel(t),
+              _activeSub == null && _activeEmbedded == t.index,
+            ),
+          ),
       if (_subs.length > 1)
         PopupMenuItem<String>(
           value: VideoSubtitlePrefs.auto,
           child: _checked(tr('ui.video.024'), false),
         ),
       for (final sub in _subs)
-        PopupMenuItem<String>(
-          value: sub.name,
-          child: _checked(_subLabel(sub), _activeSub == sub.name),
-        ),
+        if (!(_nativeTvActive && _isServerEmbedded(sub)))
+          PopupMenuItem<String>(
+            value: sub.name,
+            child: _checked(_subLabel(sub), _activeSub == sub.name),
+          ),
       if (_subs.isEmpty)
         PopupMenuItem<String>(
           enabled: false,
@@ -4821,16 +4956,15 @@ class _PlayerPageState extends State<PlayerPage>
     await _openUrl(u);
   }
 
-  Widget _audioButton() {
+  Widget _audioButton({Color? color}) {
     final tracks = _player.state.tracks.audio;
     // 源文件音轨优先：转码流的 tracks.audio 只有一条，看不出内容
     final source = _audioTracks;
     return PopupMenuButton<int>(
       tooltip: tr('player.audioTrack'),
-      color: const Color(0xFF222222),
-      icon: const Icon(
+      icon: Icon(
         Icons.audiotrack_outlined,
-        color: Colors.white,
+        color: color ?? Colors.white,
         size: 20,
       ),
       onSelected: (i) async {
@@ -4893,7 +5027,6 @@ class _PlayerPageState extends State<PlayerPage>
     if (top < 8) top = 8;
     showMenu<void>(
       context: context,
-      color: const Color(0xFF1E1E1E),
       elevation: 12,
       position: RelativeRect.fromLTRB(
         left,
@@ -5046,7 +5179,8 @@ class _PlayerPageState extends State<PlayerPage>
         : 0;
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF1B1B1B),
+      // 面板底色交给 bottomSheetTheme：以前写死 0xFF1B1B1B，亮色主题下就是
+      // 深底配深字（文字取的是主题色），整块看不清。
       // 信息行会随片源变多（HDR 直通 / DV / 设备能力…），小屏上不再固定
       // 9/16 高度，改成可滚动 + 最多占 80% 屏高，避免 RenderFlex overflow。
       isScrollControlled: true,
@@ -5064,7 +5198,10 @@ class _PlayerPageState extends State<PlayerPage>
               onLongPress: kReleaseMode ? null : _launchDvProbe,
               child: Text(
                 tr('player.mediaInfo'),
-                style: const TextStyle(color: Colors.white, fontSize: 17),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 17,
+                ),
               ),
             ),
             const SizedBox(height: NasTokens.spaceMd),
@@ -5151,23 +5288,29 @@ class _PlayerPageState extends State<PlayerPage>
     );
   }
 
-  Widget _infoRow(String k, String val) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(k, style: const TextStyle(color: Colors.white54, fontSize: 13)),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            val,
-            textAlign: TextAlign.end,
-            style: const TextStyle(color: Colors.white, fontSize: 13),
+  Widget _infoRow(String k, String val) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            k,
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
           ),
-        ),
-      ],
-    ),
-  );
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              val,
+              textAlign: TextAlign.end,
+              style: TextStyle(color: scheme.onSurface, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   String _audioNormalizeLabel(AudioNormalizeMode mode) => switch (mode) {
     AudioNormalizeMode.inherit => tr('video.client.audioNormalizeInherit'),
@@ -5178,40 +5321,59 @@ class _PlayerPageState extends State<PlayerPage>
   void _showSettings() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF1B1B1B),
+      // 底色交给 bottomSheetTheme；文字全部走主题语义色（见 §2 计划）。
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => Padding(
-          padding: const EdgeInsets.all(NasTokens.spaceLg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                tr('player.settings'),
-                style: const TextStyle(color: Colors.white, fontSize: 17),
-              ),
-              ListTile(
-                title: Text(
-                  tr('player.audioNormalize'),
-                  style: const TextStyle(color: Colors.white),
+        builder: (ctx, setLocal) {
+          final scheme = Theme.of(ctx).colorScheme;
+          return Padding(
+            padding: const EdgeInsets.all(NasTokens.spaceLg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  tr('player.settings'),
+                  style: TextStyle(color: scheme.onSurface, fontSize: 17),
                 ),
-                trailing: DropdownButton<AudioNormalizeMode>(
-                  dropdownColor: const Color(0xFF333333),
-                  value: PlayPreferences.audioNormalizeMode,
-                  underline: const SizedBox.shrink(),
-                  items: [
-                    for (final mode in AudioNormalizeMode.values)
-                      DropdownMenuItem<AudioNormalizeMode>(
-                        value: mode,
-                        child: Text(
-                          _audioNormalizeLabel(mode),
-                          style: const TextStyle(color: Colors.white),
+                ListTile(
+                  title: Text(
+                    tr('player.audioNormalize'),
+                    style: TextStyle(color: scheme.onSurface),
+                  ),
+                  trailing: DropdownButton<AudioNormalizeMode>(
+                    value: PlayPreferences.audioNormalizeMode,
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      for (final mode in AudioNormalizeMode.values)
+                        DropdownMenuItem<AudioNormalizeMode>(
+                          value: mode,
+                          child: Text(
+                            _audioNormalizeLabel(mode),
+                            style: TextStyle(color: scheme.onSurface),
+                          ),
                         ),
-                      ),
-                  ],
-                  onChanged: (mode) async {
-                    if (mode == null) return;
-                    await PlayPreferences.saveAudio(normalizeMode: mode);
-                    _applyDirectAudio();
+                    ],
+                    onChanged: (mode) async {
+                      if (mode == null) return;
+                      await PlayPreferences.saveAudio(normalizeMode: mode);
+                      _applyDirectAudio();
+                      setLocal(() {});
+                      await _switchQuality(
+                        _preset,
+                        codec: _codec,
+                        persist: false,
+                        notify: false,
+                      );
+                    },
+                  ),
+                ),
+                SwitchListTile(
+                  title: Text(
+                    tr('player.audioDownmix'),
+                    style: TextStyle(color: scheme.onSurface),
+                  ),
+                  value: PlayPreferences.audioDownmix,
+                  onChanged: (v) async {
+                    await PlayPreferences.saveAudio(downmix: v);
                     setLocal(() {});
                     await _switchQuality(
                       _preset,
@@ -5221,71 +5383,57 @@ class _PlayerPageState extends State<PlayerPage>
                     );
                   },
                 ),
-              ),
-              SwitchListTile(
-                title: Text(
-                  tr('player.audioDownmix'),
-                  style: const TextStyle(color: Colors.white),
-                ),
-                value: PlayPreferences.audioDownmix,
-                onChanged: (v) async {
-                  await PlayPreferences.saveAudio(downmix: v);
-                  setLocal(() {});
-                  await _switchQuality(
-                    _preset,
-                    codec: _codec,
-                    persist: false,
-                    notify: false,
-                  );
-                },
-              ),
-              SwitchListTile(
-                title: Text(
-                  tr('video.client.toneMap'),
-                  style: const TextStyle(color: Colors.white),
-                ),
-                subtitle: Text(
-                  tr('video.client.toneMapHint'),
-                  style: const TextStyle(color: Colors.white54),
-                ),
-                value: PlayPreferences.toneMap,
-                onChanged: (v) async {
-                  await PlayPreferences.saveToneMap(v);
-                  setLocal(() {});
-                  await _switchQuality(
-                    _preset,
-                    codec: _codec,
-                    persist: false,
-                    notify: false,
-                  );
-                },
-              ),
-              if (_tvMode)
                 SwitchListTile(
                   title: Text(
-                    tr('player.tvDirectOriginal'),
-                    style: const TextStyle(color: Colors.white),
+                    tr('video.client.toneMap'),
+                    style: TextStyle(color: scheme.onSurface),
                   ),
-                  value: PlayPreferences.tvDirectOriginal,
+                  subtitle: Text(
+                    tr('video.client.toneMapHint'),
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+                  value: PlayPreferences.toneMap,
                   onChanged: (v) async {
-                    await PlayPreferences.saveTvDirectOriginal(v);
+                    await PlayPreferences.saveToneMap(v);
                     setLocal(() {});
+                    await _switchQuality(
+                      _preset,
+                      codec: _codec,
+                      persist: false,
+                      notify: false,
+                    );
                   },
                 ),
-              ListTile(
-                leading: const Icon(Icons.help_outline, color: Colors.white70),
-                title: Text(
-                  tr('player.help'),
-                  style: const TextStyle(color: Colors.white),
+                if (_tvMode)
+                  SwitchListTile(
+                    title: Text(
+                      tr('player.tvDirectOriginal'),
+                      style: TextStyle(color: scheme.onSurface),
+                    ),
+                    value: PlayPreferences.tvDirectOriginal,
+                    onChanged: (v) async {
+                      await PlayPreferences.saveTvDirectOriginal(v);
+                      setLocal(() {});
+                    },
+                  ),
+                ListTile(
+                  leading: Icon(
+                    Icons.help_outline,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  title: Text(
+                    tr('player.help'),
+                    style: TextStyle(color: scheme.onSurface),
+                  ),
+                  subtitle: Text(
+                    tr('player.helpContent'),
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11),
+                  ),
                 ),
-                subtitle: Text(
-                  tr('player.helpContent'),
-                  style: const TextStyle(color: Colors.white54, fontSize: 11),
-                ),
-              ),
-            ],
-          ),
-        ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -5295,7 +5443,6 @@ class _PlayerPageState extends State<PlayerPage>
   Future<void> _showPlaylist() async {
     final items = _playlist;
     if (items.isEmpty || !mounted) return;
-    final scheme = Theme.of(context).colorScheme;
     // 长剧集列表要把当前集滚进视野，否则「选中」的那条在屏幕外看不见。
     final currentIndex = items.indexWhere((e) => e.id == widget.itemId);
     final controller = ScrollController(
@@ -5303,7 +5450,6 @@ class _PlayerPageState extends State<PlayerPage>
     );
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF1B1B1B),
       isScrollControlled: true,
       builder: (_) => SafeArea(
         child: Column(
@@ -5313,7 +5459,10 @@ class _PlayerPageState extends State<PlayerPage>
               padding: const EdgeInsets.all(NasTokens.spaceLg),
               child: Text(
                 tr('player.playlist'),
-                style: const TextStyle(color: Colors.white, fontSize: 16),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 16,
+                ),
               ),
             ),
             Flexible(
@@ -5324,25 +5473,26 @@ class _PlayerPageState extends State<PlayerPage>
                 itemBuilder: (_, i) {
                   final it = items[i];
                   final current = it.id == widget.itemId;
+                  final scheme = Theme.of(context).colorScheme;
                   return ListTile(
                     selected: current,
                     leading: Icon(
                       current ? Icons.play_arrow : Icons.movie_outlined,
-                      color: current ? scheme.primary : Colors.white54,
+                      color: current ? scheme.primary : scheme.onSurfaceVariant,
                       size: 20,
                     ),
                     title: Text(
                       it.title,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: current ? scheme.primary : Colors.white,
+                        color: current ? scheme.primary : scheme.onSurface,
                       ),
                     ),
                     subtitle: Text(
                       _playlistSubtitle(it),
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white38,
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
                         fontSize: 11,
                       ),
                     ),
@@ -5501,26 +5651,50 @@ class _PlayerPageState extends State<PlayerPage>
       // 混合库：列表直接摆在控制栏上，往左靠
       if (widget.mixedLibrary) ?playlist,
       _btn(Icons.more_horiz, tr('common.more'), () {
-        _showMore([
-          subtitle,
-          audio,
-          if (!widget.mixedLibrary) ?playlist,
-          info,
-          settings,
-          ?lock,
-        ]);
+        _showMore(
+          (c) => [
+            _subtitleButton(color: c),
+            _audioButton(color: c),
+            if (!widget.mixedLibrary)
+              _btn(
+                Icons.playlist_play,
+                tr('player.playlist'),
+                _showPlaylist,
+                color: c,
+              ),
+            _btn(Icons.info_outline, tr('player.info'), _showInfo, color: c),
+            _btn(
+              Icons.settings_outlined,
+              tr('player.settings'),
+              _showSettings,
+              color: c,
+            ),
+            if (!wide)
+              _btn(
+                Icons.lock_outline,
+                tr('player.lock'),
+                () => setState(() => _locked = true),
+                color: c,
+              ),
+          ],
+        );
       }),
       fullscreen,
     ];
   }
 
-  void _showMore(List<Widget> extras) {
+  void _showMore(List<Widget> Function(Color color) buildExtras) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF1B1B1B),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.all(NasTokens.spaceLg),
-        child: Wrap(spacing: 8, runSpacing: 8, children: extras),
+      builder: (_) => Builder(
+        builder: (ctx) => Padding(
+          padding: const EdgeInsets.all(NasTokens.spaceLg),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: buildExtras(Theme.of(ctx).colorScheme.onSurface),
+          ),
+        ),
       ),
     );
   }
@@ -5959,7 +6133,6 @@ class _PlayerPageState extends State<PlayerPage>
           ],
           PopupMenuButton<String>(
             tooltip: tr('player.loop'),
-            color: const Color(0xFF222222),
             icon: Icon(
               _loop == PlaylistMode.single
                   ? Icons.repeat_one
@@ -6735,23 +6908,60 @@ class _PlayerPageState extends State<PlayerPage>
     if (last != null && now.difference(last).inMilliseconds < 150) return;
     _lastTvBackAt = now;
 
-    // ① 选项小窗开着：关小窗，留在播放页（操作栏该在还在）。
-    if (_tvPanelOpen) {
-      Navigator.of(context).maybePop();
+    // ① 有浮层（字幕窗 / 倍速窗 / 音轨窗 / 设置 / 播放列表 / 更多 / 删除确认 /
+    //    搜台词）：只关最上面那一个，不等操作栏、更不能退页面。
+    if (_hasOverlayAbove) {
+      _cancelExitConfirm();
+      Navigator.of(context).pop();
       return;
     }
     // ② 操作栏显示：收起操作栏，回到全屏观看。
     if (_controls) {
+      _cancelExitConfirm();
       _hideTimer?.cancel();
       setState(() => _controls = false);
       return;
     }
-    // ③ 已经是全屏、且没有小窗：退出播放页。
-    _allowPop = true;
-    setState(() {});
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).maybePop();
+    // ③ 什么都没有：先给一句提示，3 秒内再按一次才真的退出播放页。
+    _armExitConfirm();
+  }
+
+  /// 退出播放页的确认窗口：这段时间内再按一次返回才算确认。
+  static const _kExitConfirmWindow = Duration(seconds: 3);
+
+  DateTime? _tvExitArmedAt;
+  Timer? _tvExitTimer;
+  bool _tvExitHint = false;
+
+  /// 第一次返回只弹提示，第二次（窗口内）才放行。
+  void _armExitConfirm() {
+    final now = DateTime.now();
+    final armed = _tvExitArmedAt;
+    if (armed != null && now.difference(armed) < _kExitConfirmWindow) {
+      _cancelExitConfirm();
+      _allowPop = true;
+      setState(() {});
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).maybePop();
+      });
+      return;
+    }
+    _tvExitArmedAt = now;
+    _tvExitTimer?.cancel();
+    setState(() => _tvExitHint = true);
+    _tvExitTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (!mounted) return;
+      _tvExitArmedAt = null;
+      setState(() => _tvExitHint = false);
     });
+  }
+
+  /// 任何别的操作（按键 / 点击 / 开操作栏 / 开浮层）都取消这次待确认。
+  void _cancelExitConfirm() {
+    _tvExitTimer?.cancel();
+    _tvExitTimer = null;
+    _tvExitArmedAt = null;
+    if (_tvExitHint) setState(() => _tvExitHint = false);
   }
 
   DateTime? _lastTvBackAt;
@@ -6798,6 +7008,9 @@ class _PlayerPageState extends State<PlayerPage>
       _tvBack();
       return KeyEventResult.handled;
     }
+
+    // 除返回之外的任何键都算「反悔」：取消待确认的退出播放
+    _cancelExitConfirm();
 
     // 媒体键：不管控制层在不在都直接生效（电视遥控器最爱用这两个）
     if (k == LogicalKeyboardKey.mediaPlayPause) {
@@ -7142,7 +7355,10 @@ class _PlayerPageState extends State<PlayerPage>
     ];
   }
 
-  /// 统一的电视选项小窗入口：包一层 `_tvPanelOpen` 标志，返回键才能先关小窗。
+  /// 统一的电视选项小窗入口。
+  ///
+  /// 返回键的「先关小窗」不靠这里登记，而是靠 [_hasOverlayAbove] 判断路由层级，
+  /// 所以以后新增弹层也不会漏。
   Future<String?> _showTvPanel(
     BuildContext _, {
     required String title,
@@ -7150,20 +7366,16 @@ class _PlayerPageState extends State<PlayerPage>
     String? hint,
     String? status,
     int columns = 3,
-  }) async {
-    _tvPanelOpen = true;
-    try {
-      return await TvPlayerPanel.show(
-        context,
-        title: title,
-        options: options,
-        hint: hint,
-        status: status,
-        columns: columns,
-      );
-    } finally {
-      _tvPanelOpen = false;
-    }
+  }) {
+    _cancelExitConfirm();
+    return TvPlayerPanel.show(
+      context,
+      title: title,
+      options: options,
+      hint: hint,
+      status: status,
+      columns: columns,
+    );
   }
 
   Future<void> _tvInfoPanel() async {
@@ -7198,13 +7410,31 @@ class _PlayerPageState extends State<PlayerPage>
   }
 
   Future<void> _tvSubtitlePanel() async {
+    final embedded = _nativeTvActive
+        ? _tvMedia3Player.state.textTracks
+            .where((t) => t.supported)
+            .toList()
+        : const <TvTextTrack>[];
+    // 原生分支已经有完整轨列表（含图形字幕），服务端那三条文本内嵌轨不再列
+    final files = _subs
+        .where((s) => !(_nativeTvActive && _isServerEmbedded(s)))
+        .toList();
     final options = <TvPanelOption>[
       TvPanelOption(
         value: VideoSubtitlePrefs.off,
         label: tr('ui.video.023'),
-        selected: _activeSub == null,
+        selected: _activeSub == null && _activeEmbedded == -1,
       ),
-      for (final sub in _subs)
+      for (final t in embedded)
+        TvPanelOption(
+          value: '$_embeddedSentinel${t.index}',
+          label: _embeddedLabel(t),
+          selected: _activeSub == null &&
+              _activeEmbedded != -1 &&
+              (_activeEmbedded == t.index ||
+                  (_activeEmbedded == null && t.selected)),
+        ),
+      for (final sub in files)
         TvPanelOption(
           value: sub.name,
           label: _subLabel(sub),
@@ -7231,9 +7461,25 @@ class _PlayerPageState extends State<PlayerPage>
       context,
       title: tr('player.tv.subtitleTitle'),
       options: options,
+      hint: embedded.any((t) => t.bitmap)
+          ? tr('player.tv.subtitleBitmapHint')
+          : null,
       columns: 3,
     );
     if (picked == null) return;
+    if (picked.startsWith(_embeddedSentinel)) {
+      final index = int.tryParse(picked.substring(_embeddedSentinel.length));
+      TvTextTrack? track;
+      for (final t in embedded) {
+        if (t.index == index) {
+          track = t;
+          break;
+        }
+      }
+      if (track != null) await _chooseEmbeddedSubtitle(track);
+      _poke();
+      return;
+    }
     switch (picked) {
       case '__size-':
         await VideoSubtitlePrefs.instance.setScale(
@@ -7383,9 +7629,16 @@ class _PlayerPageState extends State<PlayerPage>
       // 全屏（沉浸）时先把返回拦下来：手机 / 平板上按返回键应当**先退出全屏**
       // 留在播放页，而不是直接把播放页弹掉。以前 canPop 恒为 true，横屏全屏中
       // 一按返回就落回列表（外壳还会因转屏重建，看着像「跳回首页」）。
-      canPop: !_immersive && (_allowPop || !tv),
+      // TV 下返回**一律**由 [_tvBack] 分层处理（小窗 → 操作栏 → 播放页），
+      // 不能让路由先弹：以前 canPop 只看「是否沉浸」，操作栏开着时一按返回
+      // 整个播放页就没了。手机 / 平板保持原语义：沉浸时先退全屏。
+      canPop: tv ? _allowPop : (!_immersive || _allowPop),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        if (tv) {
+          _tvBack();
+          return;
+        }
         if (_immersive) {
           // 同一次按键可能被送两遍（系统返回 + 键事件）：第二下不能顺手
           // 把播放页也弹掉，否则还是「按一下退两层」。
@@ -7398,10 +7651,7 @@ class _PlayerPageState extends State<PlayerPage>
           _lastImmersiveExitAt = now;
           // 与「退出全屏」按钮同一个动作：还原朝向 + 系统栏，画面留在当前进度
           unawaited(_toggleImmersive());
-          return;
         }
-        // TV：返回键逐级退出（小窗 → 操作栏 → 播放页，见 _tvBack）
-        if (tv) _tvBack();
       },
       child: Focus(
         autofocus: true,
@@ -7490,6 +7740,36 @@ class _PlayerPageState extends State<PlayerPage>
               else ...[
                 _subtitleLayer(),
                 _statusLayer(),
+                // 退出播放的二次确认提示：第一次返回只到这里，不真退
+                if (tv && _tvExitHint)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 120,
+                    child: IgnorePointer(
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xE0202020),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: Colors.white24),
+                          ),
+                          child: Text(
+                            tr('player.tv.backAgainToExit'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (_controls && !_locked) ...[
                   // 顶栏（含左上角返回）必须跟着控件一起出现：以前全屏时
                   // `!_immersive` 会把它藏掉，手机 app 全屏以后**没有任何返回入口**，
@@ -7677,12 +7957,13 @@ class _VolumePanelState extends State<_VolumePanel> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           '${_v.round()}%',
-          style: const TextStyle(color: Colors.white, fontSize: 12),
+          style: TextStyle(color: scheme.onSurface, fontSize: 12),
         ),
         const SizedBox(height: 4),
         Expanded(
@@ -7711,7 +7992,7 @@ class _VolumePanelState extends State<_VolumePanel> {
           icon: Icon(
             _v <= 0 ? Icons.volume_off : Icons.volume_up,
             size: 18,
-            color: Colors.white70,
+            color: scheme.onSurfaceVariant,
           ),
           // 点一下在「静音 / 上次的音量」之间切换
           onPressed: () {
