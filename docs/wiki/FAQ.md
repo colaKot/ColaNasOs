@@ -106,7 +106,7 @@ v1.9.0 已把删除请求改为 500 条一批、失败重试一次，并把服�
 可以。相册独立端 applicationId 是 `com.colanas.photo`，与主客户端 `com.colanas.os` 不同，能并存安装。它检查更新时带 `build=photo`，服务端只回 `apk_photo`，不会串成主客户端或电视包。
 
 **Q：相册端提示有新版本，点进去却没包**
-当前 `release/update.json` 没挂 `apk_photo`，相册端会按包身份收口，不亮无效红点。v1.10.0 也没构建相册独立端包；1.8.0 的相册包仍可与主客户端并存安装。
+`release/update.json` 的 `client_android.assets` 含 `apk` / `apk_tv` / `apk_photo` 三份身份不同的包，客户端按 `build=phone｜tv｜photo` 只会拿到自己那份，不会亮无效红点。v1.12.0 的相册独立端（`com.colanas.photo`）可与主客户端并存安装。
 
 **Q：安装包提示「未知发布者」**
 项目没有做代码签名（自签证书不在公开信任链里）。确认文件来自官网或 GitHub Releases 并核对 SHA256 后，选择「更多信息 → 仍要运行」。
