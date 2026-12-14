@@ -1,0 +1,2545 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>旅程回放 · 初版设计稿</title>
+<style>
+  :root{
+    --base:#0A0E17;
+    --base-2:#0E1218;
+    --panel:rgba(255,255,255,.075);
+    --panel-2:rgba(255,255,255,.05);
+    --panel-3:rgba(255,255,255,.03);
+    --border:rgba(255,255,255,.12);
+    --border-2:rgba(255,255,255,.07);
+    --text:#F5F7FA;
+    --text-2:#9BA6B2;
+    --text-3:#6B7684;
+    --primary:#2F6FED;
+    --primary-soft:rgba(47,111,237,.18);
+    --violet:#8B5CF6;
+    --cyan:#06B6D4;
+    --warning:#F59E0B;
+    --danger:#EF4444;
+    --success:#22C55E;
+    --r8:8px; --r12:12px; --r16:16px; --r20:20px;
+    --s1:4px; --s2:8px; --s3:16px; --s4:24px; --s5:32px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--base);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC","Hiragino Sans GB",sans-serif;
+    font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;
+  }
+  .aurora{
+    position:fixed;inset:0;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(1100px 800px at 0% -8%, rgba(47,111,237,.42), transparent 62%),
+      radial-gradient(900px 700px at 100% -4%, rgba(139,92,246,.28), transparent 60%),
+      radial-gradient(1000px 720px at 14% 106%, rgba(6,182,212,.18), transparent 64%);
+  }
+  .page{position:relative;z-index:1;max-width:1240px;margin:0 auto;padding:0 40px 100px}
+  @media (max-width:820px){.page{padding:0 16px 60px}}
+
+  .kicker{font-size:12px;letter-spacing:2px;color:var(--text-3);margin-top:48px}
+  h1{font-size:34px;line-height:1.24;margin:10px 0 14px;font-weight:650;letter-spacing:-.4px}
+  .lede{max-width:900px;color:var(--text-2);font-size:14.5px;line-height:1.9;margin:0}
+  .lede b{color:var(--text);font-weight:600}
+  .meta-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+  .pill{font-size:12px;color:var(--text-2);padding:5px 11px;border-radius:999px;border:1px solid var(--border);background:var(--panel-2)}
+  .pill b{color:var(--text);font-weight:600}
+  .pill.warn{border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.1);color:#F0B14A}
+
+  .subnav{
+    position:sticky;top:0;z-index:20;display:flex;gap:4px;flex-wrap:wrap;
+    margin:26px 0 6px;padding:10px 0;
+    background:linear-gradient(to bottom, rgba(10,14,23,.94) 62%, rgba(10,14,23,0));
+    backdrop-filter:blur(14px);
+  }
+  .subnav a{font-size:12px;color:var(--text-2);text-decoration:none;padding:6px 11px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
+  .subnav a:hover{color:var(--text);border-color:var(--border);background:var(--panel-2)}
+
+  section{padding-top:52px;scroll-margin-top:56px}
+  .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:20px;flex-wrap:wrap}
+  .sec-head h2{font-size:23px;margin:0;font-weight:640;letter-spacing:.1px}
+  .sec-head p{margin:7px 0 0;color:var(--text-2);font-size:13px;max-width:900px;line-height:1.8}
+  .sec-no{font-size:12px;letter-spacing:2px;color:var(--text-3);white-space:nowrap}
+
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--r20);backdrop-filter:blur(18px);padding:22px}
+  .panel.tight{padding:16px}
+  .text-2{color:var(--text-2)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;
+    background:rgba(255,255,255,.07);border:1px solid var(--border-2);border-radius:5px;padding:1px 5px;color:#CBD5E1}
+
+  /* 诊断 */
+  .diag-grid{display:grid;grid-template-columns:1.08fr .92fr;gap:20px;align-items:start}
+  @media (max-width:1000px){.diag-grid{grid-template-columns:1fr}}
+  .diag-list{list-style:none;margin:0;padding:2px 0}
+  .diag-list li{display:flex;gap:12px;padding:12px 0;border-bottom:1px dashed var(--border-2)}
+  .diag-list li:last-child{border-bottom:none;padding-bottom:0}
+  .diag-no{flex:0 0 22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:var(--warning);
+    border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.1);margin-top:2px}
+  .diag-list b{display:block;font-size:13.5px;font-weight:600;margin-bottom:3px}
+  .diag-list span{font-size:12.5px;color:var(--text-2);line-height:1.75;display:block}
+  .diag-list em{font-style:normal;color:#E8B25C}
+
+  /* 对照 */
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:760px){.compare{grid-template-columns:1fr}}
+  .cmp{border:1px solid var(--border);border-radius:var(--r16);padding:14px 16px;background:var(--panel-3)}
+  .cmp h4{margin:0 0 10px;font-size:12px;letter-spacing:1px;color:var(--text-3);font-weight:600}
+  .cmp.bad{border-color:rgba(239,68,68,.28);background:rgba(239,68,68,.06)}
+  .cmp.good{border-color:rgba(34,197,94,.28);background:rgba(34,197,94,.06)}
+  .cmp ul{margin:0;padding-left:16px;font-size:12.5px;color:var(--text-2);line-height:1.85}
+  .cmp ul b{color:var(--text);font-weight:600}
+
+  /* 目标线 */
+  .goals{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}
+  @media (max-width:860px){.goals{grid-template-columns:1fr}}
+  .goal{border:1px solid var(--border);border-radius:var(--r16);padding:16px;background:var(--panel-3);position:relative;overflow:hidden}
+  .goal::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:linear-gradient(var(--primary),var(--violet))}
+  .goal .n{font-size:11px;letter-spacing:2px;color:var(--text-3)}
+  .goal p{margin:8px 0 0;font-size:13px;line-height:1.8;color:var(--text)}
+
+  /* 数据模型 */
+  .model{display:grid;gap:12px}
+  .layer{border:1px solid var(--border);border-radius:var(--r16);background:var(--panel-3);padding:14px 16px;display:grid;grid-template-columns:104px 1fr;gap:16px;align-items:start}
+  .layer .tag{font-size:12px;letter-spacing:1px;color:#fff;border-radius:8px;padding:6px 0;text-align:center;font-weight:600}
+  .layer.t1 .tag{background:linear-gradient(140deg,#2F6FED,#1B4FC0)}
+  .layer.t2 .tag{background:linear-gradient(140deg,#8B5CF6,#5B34C4)}
+  .layer.t3 .tag{background:linear-gradient(140deg,#06B6D4,#0E7490)}
+  .layer .fields{font-size:12.5px;color:var(--text-2);line-height:1.9}
+  .layer .fields b{color:var(--text)}
+  @media (max-width:640px){.layer{grid-template-columns:1fr}}
+
+  /* 表格 */
+  table.t{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.t th{text-align:left;font-weight:600;color:var(--text-3);font-size:11.5px;letter-spacing:.6px;
+    padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+  table.t td{padding:9px 10px;border-bottom:1px solid var(--border-2);color:var(--text-2);vertical-align:top;line-height:1.7}
+  table.t td b{color:var(--text);font-weight:600}
+  table.t tr:last-child td{border-bottom:none}
+  table.t .num{font-family:ui-monospace,Menlo,Consolas,monospace;color:#CBD5E1}
+
+  /* ---------- 界面示意框 ---------- */
+  .mock{
+    border:1px solid var(--border);border-radius:var(--r20);overflow:hidden;
+    background:linear-gradient(180deg,#0C111A,#080B12);
+    box-shadow:0 30px 80px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06);
+    margin-top:8px;
+  }
+  .mock-bar{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--border-2);background:rgba(255,255,255,.03)}
+  .dot{width:9px;height:9px;border-radius:50%;background:#2C3444}
+  .mock-bar .ttl{margin-left:8px;font-size:11.5px;color:var(--text-3);letter-spacing:.4px}
+  .mock-bar .rt{margin-left:auto;font-size:11px;color:var(--text-3)}
+
+  /* 地图 */
+  .map-wrap{position:relative;height:352px;background:#070A10;overflow:hidden}
+  .map-wrap svg{display:block;width:100%;height:100%}
+  .map-wrap text{paint-order:stroke;stroke:#060911;stroke-width:3.4;stroke-linejoin:round}
+  .map-legend{position:absolute;left:14px;bottom:12px;display:flex;gap:14px;font-size:11px;color:var(--text-3);
+    background:rgba(8,11,18,.72);border:1px solid var(--border-2);border-radius:999px;padding:5px 12px;backdrop-filter:blur(8px)}
+  .map-legend i{display:inline-block;vertical-align:middle;margin-right:5px}
+  .map-hud{position:absolute;right:14px;top:12px;font-size:11px;color:var(--text-3);
+    background:rgba(8,11,18,.72);border:1px solid var(--border-2);border-radius:10px;padding:7px 11px;backdrop-filter:blur(8px);text-align:right;line-height:1.7}
+  .map-hud b{color:var(--text);font-weight:600;font-size:13px}
+
+  /* 站点条 */
+  .strip{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--border-2);
+    background:linear-gradient(90deg, rgba(47,111,237,.14), rgba(139,92,246,.07) 60%, transparent)}
+  .strip .now{font-size:16px;font-weight:650;letter-spacing:.2px}
+  .strip .badge{font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid rgba(47,111,237,.45);background:rgba(47,111,237,.16);color:#9FC0FF}
+  .strip .meta{margin-left:auto;font-size:12px;color:var(--text-2);display:flex;gap:16px;flex-wrap:wrap}
+  .strip .meta span b{color:var(--text);font-weight:600}
+
+  /* 大图 */
+  .stage{display:grid;grid-template-columns:1fr 300px;gap:0;border-bottom:1px solid var(--border-2)}
+  @media (max-width:860px){.stage{grid-template-columns:1fr}}
+  .shot{position:relative;height:286px;overflow:hidden;background:#0A0F18}
+  @media (max-width:860px){.shot{height:220px}}
+  .shot .ph{position:absolute;inset:0;transition:opacity .45s ease}
+  .shot .ph::after{content:"";position:absolute;inset:0;
+    background:radial-gradient(120% 80% at 50% 0%, transparent 40%, rgba(0,0,0,.45) 100%)}
+  .ph.v1{background:
+      radial-gradient(60% 60% at 20% 30%, #2B4A6F, transparent 70%),
+      radial-gradient(70% 50% at 80% 10%, #46688F, transparent 65%),
+      linear-gradient(160deg,#16243A,#0B1220)}
+  .ph.v2{background:
+      radial-gradient(50% 55% at 70% 40%, #6B5A3A, transparent 70%),
+      radial-gradient(60% 60% at 20% 80%, #8A6B42, transparent 65%),
+      linear-gradient(160deg,#241C12,#100B06)}
+  .ph.v3{background:
+      radial-gradient(55% 60% at 30% 25%, #1F5A54, transparent 70%),
+      radial-gradient(60% 55% at 85% 70%, #2C7C6E, transparent 65%),
+      linear-gradient(160deg,#0D2320,#060F0E)}
+  .ph.v4{background:
+      radial-gradient(60% 55% at 45% 20%, #3E6B7A, transparent 70%),
+      radial-gradient(55% 60% at 80% 85%, #57899A, transparent 62%),
+      linear-gradient(160deg,#122630,#080F14)}
+  .ph.v5{background:
+      radial-gradient(50% 50% at 65% 35%, #7A4B63, transparent 70%),
+      radial-gradient(60% 55% at 25% 80%, #975A6E, transparent 62%),
+      linear-gradient(160deg,#241322,#0F0810)}
+  .ph.v6{background:
+      radial-gradient(55% 55% at 35% 30%, #2F3F63, transparent 70%),
+      radial-gradient(60% 60% at 80% 75%, #43608C, transparent 62%),
+      linear-gradient(160deg,#131A2A,#080B12)}
+  .shot .ghost{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;letter-spacing:3px;color:rgba(255,255,255,.3);z-index:2}
+  .shot .ghost::before{content:"";position:absolute;inset:20px;border:1px dashed rgba(255,255,255,.10);border-radius:10px}
+  .shot .cap{position:absolute;left:0;right:0;bottom:0;padding:16px 18px;z-index:3;
+    background:linear-gradient(to top, rgba(4,7,12,.88), transparent);display:flex;align-items:flex-end;gap:12px}
+  .shot .cap .t{font-size:12.5px;color:#DDE4EE;font-family:ui-monospace,Menlo,Consolas,monospace}
+  .shot .cap .c{margin-left:auto;font-size:11.5px;color:var(--text-2)}
+  .shot .infer{position:absolute;right:12px;top:12px;z-index:3;font-size:10.5px;color:#F0B14A;
+    border:1px dashed rgba(245,158,11,.5);border-radius:999px;padding:3px 9px;background:rgba(245,158,11,.1)}
+
+  .side{border-left:1px solid var(--border-2);padding:16px 18px;display:flex;flex-direction:column;gap:14px;background:rgba(255,255,255,.018)}
+  @media (max-width:860px){.side{border-left:none;border-top:1px solid var(--border-2)}}
+  .side h5{margin:0;font-size:11px;letter-spacing:1.5px;color:var(--text-3);font-weight:600}
+  .kv{display:flex;justify-content:space-between;font-size:12.5px;color:var(--text-2);padding:3px 0}
+  .kv b{color:var(--text);font-weight:600}
+  .stops-mini{list-style:none;margin:0;padding:0;font-size:12.5px}
+  .stops-mini li{display:flex;gap:8px;padding:5px 0;color:var(--text-2);align-items:baseline}
+  .stops-mini li.on{color:var(--text)}
+  .stops-mini .d{width:6px;height:6px;border-radius:50%;background:#3A4658;flex:0 0 6px;margin-top:6px}
+  .stops-mini li.on .d{background:var(--primary);box-shadow:0 0 0 3px rgba(47,111,237,.22)}
+  .stops-mini .tm{margin-left:auto;font-size:11px;color:var(--text-3);font-family:ui-monospace,Menlo,monospace}
+  .note{font-size:11.5px;color:var(--text-3);line-height:1.75;border-top:1px dashed var(--border-2);padding-top:10px;margin-top:auto}
+
+  /* 时间轴 */
+  .tl{padding:14px 18px 16px;background:rgba(255,255,255,.015)}
+  .tl-days{display:flex;margin-bottom:9px;font-size:11px;color:var(--text-3);letter-spacing:.3px}
+  .tl-days span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tl-days span + span{border-left:1px solid var(--border-2);padding-left:8px}
+  .tl-track{position:relative;height:26px;border-radius:8px;background:rgba(255,255,255,.05);overflow:hidden;cursor:pointer}
+  .tl-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,rgba(47,111,237,.55),rgba(139,92,246,.45))}
+  .tl-stop{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.12);border-left:1px solid rgba(0,0,0,.4)}
+  .tl-stop.s{background:rgba(139,92,246,.32)}
+  .tl-play{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff;box-shadow:0 0 12px rgba(255,255,255,.8)}
+  .tl-play::after{content:"";position:absolute;left:50%;top:-4px;transform:translateX(-50%);
+    border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid #fff}
+  .tl-labels{position:relative;height:14px;margin-top:9px;font-size:10.5px;color:var(--text-3);font-family:ui-monospace,Menlo,monospace}
+  .tl-labels span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+  .tl-labels span.first{transform:none}
+  .tl-legend{display:flex;gap:16px;margin-top:9px;font-size:10.5px;color:var(--text-3)}
+  .tl-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
+
+  /* 控制条 */
+  .ctl{display:flex;align-items:center;gap:10px;padding:10px 18px 14px}
+  .btn{width:34px;height:34px;border-radius:50%;border:1px solid var(--border);background:var(--panel-2);
+    color:var(--text);display:grid;place-items:center;cursor:pointer;font-size:13px;transition:.15s}
+  .btn:hover{background:rgba(255,255,255,.12)}
+  .btn.main{width:40px;height:40px;background:linear-gradient(140deg,#2F6FED,#5B4BE0);border:none;
+    box-shadow:0 8px 22px rgba(47,111,237,.4);font-size:14px}
+  .speed{display:flex;gap:2px;margin-left:6px;border:1px solid var(--border-2);border-radius:999px;padding:2px}
+  .speed span{font-size:11px;padding:3px 9px;border-radius:999px;color:var(--text-3);cursor:pointer}
+  .speed span.on{background:rgba(255,255,255,.12);color:var(--text)}
+  .time{margin-left:auto;font-size:11.5px;color:var(--text-3);font-family:ui-monospace,Menlo,monospace}
+
+  /* 列表卡 */
+  .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  @media (max-width:860px){.cards{grid-template-columns:1fr}}
+  .jcard{border:1px solid var(--border);border-radius:var(--r16);overflow:hidden;background:var(--panel-3);display:flex;flex-direction:column}
+  .jcard .cover{position:relative;height:196px;overflow:hidden}
+  .jcard .cover .ph{position:absolute;inset:0}
+  .jcard .cover .stack{position:absolute;right:12px;bottom:12px;display:flex}
+  .jcard .cover .stack i{width:38px;height:38px;border-radius:8px;border:1px solid rgba(255,255,255,.22);display:block;margin-left:-9px;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+  .jcard .cover .stack i:first-child{margin-left:0}
+  .jcard .cover .ypill{position:absolute;left:12px;top:12px;font-size:11px;padding:4px 10px;border-radius:999px;
+    background:rgba(8,11,18,.66);border:1px solid var(--border);color:#DDE4EE;backdrop-filter:blur(8px)}
+  .jcard .body{padding:14px 16px 16px}
+  .jcard h4{margin:0 0 6px;font-size:15.5px;font-weight:640;letter-spacing:.1px;display:flex;align-items:center;gap:8px}
+  .jcard h4 .arrow{color:var(--primary);font-weight:600}
+  .jcard .sub{font-size:12px;color:var(--text-3);font-family:ui-monospace,Menlo,monospace}
+  .jcard .stats{display:flex;gap:14px;margin-top:10px;font-size:12px;color:var(--text-2)}
+  .jcard .stats b{color:var(--text);font-weight:600}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px;font-size:11.5px;color:var(--text-2)}
+  .chain em{font-style:normal;width:5px;height:5px;border-radius:50%;background:#43506A;display:block}
+  .chain .more{color:var(--text-3)}
+  .jcard .act{display:flex;gap:8px;margin-top:14px}
+  .jcard .act .b{flex:1;text-align:center;font-size:12px;padding:8px;border-radius:9px;border:1px solid var(--border);color:var(--text);background:var(--panel-2);cursor:pointer}
+  .jcard .act .b.pri{background:linear-gradient(140deg,rgba(47,111,237,.9),rgba(91,75,224,.9));border-color:transparent;font-weight:600}
+
+  .fold{border:1px dashed var(--border);border-radius:var(--r16);padding:14px 16px;background:rgba(255,255,255,.02);
+    display:flex;align-items:center;gap:12px;margin-top:16px}
+  .fold .ic{width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.06);display:grid;place-items:center;color:var(--text-3);flex:0 0 30px}
+  .fold p{margin:0;font-size:12.5px;color:var(--text-2)}
+  .fold p b{color:var(--text)}
+  .fold .btn2{margin-left:auto;font-size:11.5px;color:#9FC0FF;border:1px solid rgba(47,111,237,.4);background:rgba(47,111,237,.1);
+    padding:5px 12px;border-radius:999px;white-space:nowrap;cursor:pointer}
+
+  /* 三个交互要点 */
+  .pts{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:18px}
+  @media (max-width:820px){.pts{grid-template-columns:1fr}}
+  .pt{border:1px solid var(--border-2);border-radius:var(--r12);padding:14px 16px;background:var(--panel-3)}
+  .pt b{display:block;font-size:13px;margin-bottom:4px}
+  .pt span{font-size:12.5px;color:var(--text-2);line-height:1.75}
+
+  /* 分期 */
+  .phases{display:grid;gap:12px}
+  .phase{display:grid;grid-template-columns:88px 1fr;gap:18px;border:1px solid var(--border);border-radius:var(--r16);
+    padding:16px 18px;background:var(--panel-3)}
+  .phase .p-tag{font-size:12px;font-weight:700;letter-spacing:1px;color:#fff;display:flex;flex-direction:column;gap:4px}
+  .phase .p-tag small{font-size:10.5px;color:var(--text-3);font-weight:500;letter-spacing:0}
+  .phase .p-body b{display:block;font-size:13.5px;margin-bottom:6px}
+  .phase .p-body ul{margin:0;padding-left:16px;font-size:12.5px;color:var(--text-2);line-height:1.85}
+  .phase.p0 .p-tag{color:#7FA8FF}
+  .phase.p1 .p-tag{color:#B794F6}
+  .phase.p2 .p-tag{color:#67D3E0}
+  @media (max-width:640px){.phase{grid-template-columns:1fr}}
+
+  .risk{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+  .risk li{display:grid;grid-template-columns:22px 1fr;gap:12px;font-size:12.5px;color:var(--text-2);line-height:1.8}
+  .risk .rk{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font-size:11px;
+    background:rgba(239,68,68,.12);color:#F87171;border:1px solid rgba(239,68,68,.3)}
+  .risk b{color:var(--text);font-weight:600}
+
+  pre.json{margin:0;background:rgba(0,0,0,.32);border:1px solid var(--border-2);border-radius:var(--r12);padding:14px 16px;
+    overflow-x:auto;font-size:11.5px;line-height:1.75;color:#C9D4E2}
+  pre.json .k{color:#7FA8FF}
+  pre.json .s{color:#8ED6B0}
+  pre.json .n{color:#E8B25C}
+  pre.json .c{color:#5B6675}
+
+  /* ---------- v0.2：版本记录 / 证据 / 流水线 / 代码 ---------- */
+  table.ver{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:22px}
+  table.ver th{text-align:left;font-size:11px;letter-spacing:1px;color:var(--text-3);padding:7px 10px;border-bottom:1px solid var(--border)}
+  table.ver td{padding:9px 10px;border-bottom:1px solid var(--border-2);color:var(--text-2);vertical-align:top;line-height:1.75}
+  table.ver td:first-child{color:var(--text);font-weight:600;white-space:nowrap;width:78px}
+  table.ver td:nth-child(2){white-space:nowrap;width:110px;color:var(--text-3);font-family:ui-monospace,Menlo,monospace;font-size:11.5px}
+
+  table.t td.loc{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#8FB4F5;white-space:nowrap}
+  table.t td.hit{color:#E8B25C;font-family:ui-monospace,Menlo,monospace;font-size:11.5px}
+
+  .pipe{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:6px 0 4px}
+  .pipe .st{border:1px solid var(--border);border-radius:12px;background:var(--panel-3);padding:12px 12px 13px;position:relative}
+  .pipe .st .i{font-size:10px;letter-spacing:1.6px;color:var(--text-3)}
+  .pipe .st b{display:block;margin:5px 0 4px;font-size:13px}
+  .pipe .st span{font-size:11.5px;color:var(--text-2);line-height:1.7;display:block}
+  .pipe .st::after{content:"→";position:absolute;right:-11px;top:50%;transform:translateY(-50%);color:var(--text-3);font-size:13px}
+  .pipe .st:last-child::after{display:none}
+  @media (max-width:900px){
+    .pipe{grid-template-columns:1fr}
+    .pipe .st::after{content:"↓";right:50%;top:auto;bottom:-13px;transform:translateX(50%)}
+  }
+
+  pre.code{margin:0;background:rgba(0,0,0,.36);border:1px solid var(--border-2);border-radius:12px;padding:14px 16px;
+    overflow-x:auto;font-size:11.5px;line-height:1.78;color:#C9D4E2;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  pre.code .c{color:#5B6675}
+  pre.code .k{color:#7FA8FF}
+  pre.code .s{color:#8ED6B0}
+  pre.code .n{color:#E8B25C}
+
+  .code-t{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-3);margin:16px 0 7px;letter-spacing:.4px}
+  .code-t b{color:var(--text-2);font-weight:600}
+
+  .sub{margin-top:30px}
+  .sub h3{font-size:15.5px;margin:0 0 5px;font-weight:640;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .sub h3 em{font-style:normal;font-size:10.5px;color:var(--text-3);border:1px solid var(--border);border-radius:6px;padding:2px 7px;letter-spacing:.6px}
+  .sub p.d{margin:0 0 12px;font-size:12.5px;color:var(--text-2);line-height:1.85;max-width:940px}
+
+  table.case td:first-child{width:150px;color:var(--text)}
+  table.case td .ok{color:#4ADE80}
+
+  .qlist{list-style:none;margin:0;padding:0;display:grid;gap:0}
+  .qlist li{display:grid;grid-template-columns:38px 1fr;gap:12px;font-size:12.5px;color:var(--text-2);line-height:1.8;
+    border-bottom:1px dashed var(--border-2);padding:11px 0}
+  .qlist li:last-child{border-bottom:none;padding-bottom:0}
+  .qlist .qn{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#C4A6FF;background:rgba(139,92,246,.12);
+    border:1px solid rgba(139,92,246,.3);border-radius:6px;height:20px;display:grid;place-items:center;margin-top:2px}
+  .qlist b{color:var(--text);font-weight:600}
+
+  .cols2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:900px){.cols2{grid-template-columns:1fr}}
+
+  .foot{margin-top:56px;padding-top:20px;border-top:1px solid var(--border-2);font-size:11.5px;color:var(--text-3);line-height:1.9}
+  .foot b{color:var(--text-2)}
+</style>
+</head>
+<body>
+<div class="aurora"></div>
+<div class="page">
+
+  <div class="kicker">相册 · 旅程回放 · 设计稿 v0.8（P0 + P1 + P1.5 + P1.6 + P1.7 全部落地）</div>
+  <h1>把「第 N 段」做成「一趟旅行」</h1>
+  <p class="lede">
+    现在这一页拿到的是<b>按 12 小时时间间隙切出来的点序列</b>：它既不告诉你从哪出发、到哪结束，也不说经过的是哪座城市，
+    更没有把「坐车 5 小时」和「在西街待了一下午」区分开。所以它看起来像幻灯片，不像旅程。<br>
+    这份稿子的改动只有一句：<b>把照片序列重建为 Trip（一趟出行）→ Stop（停留点）→ Leg（移动段）</b>，
+    每个 Trip 自带起点、终点、地名链和一段可播放的空间轨迹。<br>
+    v0.2 把它补到<b>可施工</b>：算法给了 SQL 与伪代码，接口给了完整字段与错误码，前端给了文件级改动清单，
+    验收给了六个可判定场景。  </p>
+  <div class="meta-row">
+    <div class="pill">版本 <b>v0.8 · 底图三条真因 + 3 行照片条 + 倍速滑块</b></div>
+    <div class="pill">日期 <b>2026-12-10</b></div>
+    <div class="pill">现状实测 <b>212 段</b></div>
+    <div class="pill">章节 <b>12 节</b></div>
+    <div class="pill warn">不改代码 · 只出方案</div>
+  </div>
+
+  <table class="ver">
+    <thead><tr><th>版本</th><th>日期</th><th>变更</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>v0.1</td>
+        <td>2026-12-10</td>
+        <td>方案骨架：现状诊断 6 条 / Trip-Stop-Leg 三层模型 / 三张阈值表 / 回放与列表示意 / 接口草案 / 三期落地。</td>
+      </tr>
+      <tr>
+        <td>v0.2</td>
+        <td>2026-12-10</td>
+        <td>施工级：补<b>证据索引</b>与 12 小时切段推演图、四张字段表与 Trip ID 规则、<b>算法流水线 9 小节</b>（SQL / 伪代码 / 状态机 / 命名模板 / 打分 / 耗时预算）、
+          播放调度与状态机、列表状态矩阵、接口契约补全（参数 / TypeBox / 错误码 / 缓存）、<b>实现清单（含 30 个 i18n key）</b>、
+          六个验收用例、阈值敏感性与 6 个开放问题。</td>
+      </tr>
+      <tr>
+        <td>v0.3</td>
+        <td>2026-12-10</td>
+        <td><b>P0 施工完成</b>：服务端 <code>journey/*.ts</code> 五件套 + 三接口、契约与客户端模型、列表页重写、回放页（地图跟随 / 时间轴 / 播放器 / 总结卡）、29 条新文案、
+          photo-smoke 4 条断言；<code>verify:fast 38/38</code> 通过。落地偏差见 <a href="#files">⑨.0 施工状态</a>。</td>
+      </tr>
+      <tr>
+        <td>v0.4</td>
+        <td>2026-12-10</td>
+        <td><b>P1 施工完成（结果落库 + 四个纠错动作）</b>：<code>201_photo_journey</code> 迁移建 7 张表、<code>journey/store.ts</code>（两层指纹 / 三阶段让位写入 / op 时间窗重放）、
+          6 个写端点（改名 / 隐藏 / 合并 / 拆开 / 站改名 / state）、列表多选合并与「⋯」菜单、回放页菜单与站块小卡、
+          P1.5 的人脸质量分与时区粗算；<code>smoke:photo-journey 11/11</code>。落地偏差见 <a href="#files">⑨.0 施工状态</a>。</td>
+      </tr>
+      <tr>
+        <td>v0.5</td>
+        <td>2026-12-10</td>
+        <td><b>P1.5-B 施工完成（地图「在动」）</b>：新增纯函数 <code>journey_trail.dart</code>（<code>TrailPath</code> 累计长度取点 + <code>TripTrail.at()</code> 按时刻寻址，WGS→GCJ 只投影一次），
+          回放页气泡改为按进度沿路径插值、拖尾跟着长（线头 == 气泡）、照片真实 GPS 另标小点，镜头改「出安全区才追 + 1s 节流」；
+          新增 <code>test/journey_trail_test.dart 11/11</code>。见 <a href="#files">⑨.0 施工状态</a>。</td>
+      </tr>
+      <tr>
+        <td>v0.6</td>
+        <td>2026-12-10</td>
+        <td><b>P1.5-D 施工完成（跨库合并 + 用户隔离）</b>：<code>202_photo_journey_libraries</code>（trips 加 <code>library_ids_json</code>、state 加 <code>dropped_trips</code>）；
+          <code>RawPhoto.libraryId</code> → <code>BuiltTrip.libraryIds</code>（合并取并集、拆分按各自时间窗重算）；
+          <code>?libraryId=</code> 先查 <code>photo_library_scope</code>，<b>不可见一律返回空列表而不是 403/404</b>；
+          列表加目录筛选条（共享库标「共享」）、卡片「N 个目录」徽标、撤销共享后的 <code>droppedTrips</code> 提示；
+          <code>smoke:photo-journey 17/17</code>（含隔离 5 条）。见 <a href="#files">⑨.0 施工状态</a>。</td>
+      </tr>
+      <tr>
+        <td>v0.7</td>
+        <td>2026-12-10</td>
+        <td><b>P1.6 回放页体验重做</b>：播放从「行程时间轴」改成<b>帧轴等时</b>（<code>JourneyPlayer</code> 新增
+          <code>seekToFrame</code>/<code>stopRanges</code>/<code>appendFrames</code>、<code>dwellSeconds</code> 分档），
+          布局改「左列上=地图 / 下=照片条，右列=大图 + 时间轴」，点照片即暂停+对齐；
+          底图根因是<b>镜头每站 move + 换 zoom 导致瓦片无限重载</b>（日志实测 1 分钟 1000+ 请求），
+          改为固定缩放 + 只在点图/进场硬聚焦 + 瓦片下载器只建一次 + 失败可见可重试。
+          单测 <code>journey_player 12 条</code>（与 trail 合跑 23/23）、<code>verify 85/85</code>、
+          <code>build-web 505a99d6049e</code>。见 <a href="#replay">⑥.8</a>。</td>
+      </tr>
+      <tr>
+        <td>v0.8</td>
+        <td>2026-12-10</td>
+        <td><b>P1.7 底图真因 + 照片条 + 倍速</b>：底图不是服务端问题，是<b>三件事叠在一起</b> ——
+          <code>silenceExceptions</code> 把失败吞成透明图、图层因「相机没事件」一次都没请求瓦片
+          （<code>performance</code> 里 <code>map/tile</code> = 0）、<code>initialZoom 8</code> 的父瓦片被放大 16 倍盖在 z=12 上面；
+          分别用 <code>ProxyTileProvider</code>（含 <code>?token=</code>）、<code>_ensureTilesLoaded()</code>、<code>initialZoom = 12</code> 修掉。
+          照片条从单行横滑改 <b>3 行网格 + 纵向滚动</b>；<code>dwellSeconds</code> 固定 1.0 秒/张，
+          1×/2×/4× chip 换成 <b>0.5×–4× 滑块（默认 1×）</b>。见 <a href="#replay">⑥.9</a>。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <nav class="subnav">
+    <a href="#diag">① 现状诊断</a>
+    <a href="#goal">② 目标与验收</a>
+    <a href="#model">③ 数据模型</a>
+    <a href="#rule">④ 判据与阈值</a>
+    <a href="#algo">⑤ 算法流水线</a>
+    <a href="#replay">⑥ 回放页</a>
+    <a href="#list">⑦ 列表页</a>
+    <a href="#api">⑧ 接口</a>
+    <a href="#files">⑨ 实现清单</a>
+    <a href="#accept">⑩ 验收用例</a>
+    <a href="#plan">⑪ 分期</a>
+    <a href="#risk">⑫ 风险与开放问题</a>
+  </nav>
+
+  <!-- ① -->
+  <section id="diag">
+    <div class="sec-head">
+      <div>
+        <h2>① 现状诊断：六个具体原因，不是「感觉不好」</h2>
+        <p>全部对着现有实现说，便于逐条否掉或确认。</p>
+      </div>
+      <div class="sec-no">DIAGNOSIS</div>
+    </div>
+
+    <div class="diag-grid">
+      <div class="panel tight">
+        <ul class="diag-list">
+          <li>
+            <div class="diag-no">1</div>
+            <div>
+              <b>「段」的唯一判据是时间间隔，和旅程无关</b>
+              <span><code>map.ts</code> 里只有一句 <code>if (!cur || gap &gt; gapSec)</code>，<code>gapHours</code> 默认 12。
+              结果两端都错：一次 6 天自驾游，每天回酒店睡觉就断成 6 段；在家待了 13 小时又会被切成两段。
+              段既不是「一天」，也不是「一趟出行」。</span>
+            </div>
+          </li>
+          <li>
+            <div class="diag-no">2</div>
+            <div>
+              <b>段里没有地点，只有经纬度</b>
+              <span>返回体是 <code>startAt / endAt / distanceKm / points[]</code>，一个地名字段都没有。
+              服务端其实已经有 <code>describePlace()</code>（离线省市区 + GeoNames 兜底），但只给地图上的单个点用了，
+              行程这条链路完全没用上。所以页面上只能显示「第 3 段」和 <em>24.7821, 110.4896</em>。</span>
+            </div>
+          </li>
+          <li>
+            <div class="diag-no">3</div>
+            <div>
+              <b>抽稀发生在切段之前，把停留点抽掉了</b>
+              <span><code>thinEvenly(rows, maxPoints)</code> 先均匀抽到 600 点，再切段。
+              拍照密集的地方（一个景区 200 张）被压成几个采样点，反而最难判「在这儿停了 3 小时」；
+              而且 <code>hardCap = maxPoints × 8</code> 是 <em>ORDER BY LIMIT</em> 硬截断，不是抽稀——更早的旅程直接不在样本里。</span>
+            </div>
+          </li>
+          <li>
+            <div class="diag-no">4</div>
+            <div>
+              <b>回放里没有空间，只有一张 16:9 的图</b>
+              <span>页面自己写着「不加载地图」（<code>photo.journey.noMap</code> 文案还在词表里），播放器就是一个等比图 + 线性进度条。
+              于是「移动」这件事在 UI 上完全不存在：你看到图在换，但不知道人在往哪走。</span>
+            </div>
+          </li>
+          <li>
+            <div class="diag-no">5</div>
+            <div>
+              <b>没 GPS 的照片被整条链路排除</b>
+              <span>查询只取 <code>latitude is not null</code>。而旅行里最有人味的照片——酒店自拍、餐桌、合影——大多没有 GPS，
+              恰恰是 <code>growth.ts</code> 已经解决过的问题（<code>fillGpsByNeighbor</code>，24 小时邻居插值），旅程这边没复用。
+              这一条就是「没有真的把旅程整合在一起」最直接的原因。</span>
+            </div>
+          </li>
+          <li>
+            <div class="diag-no">6</div>
+            <div>
+              <b>一次返回全部段的全部点，没有数量级保护</b>
+              <span>212 段 × 每段若干点，一个 JSON 全量直出。库再大一点（几十万张）这个接口会先超时，
+              前端 <code>ListView</code> 的段 chip 变懒加载了，数据侧没有。</span>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="compare">
+          <div class="cmp bad">
+            <h4>现在（同一批照片）</h4>
+            <ul>
+              <li><b>第 1 段</b> 2026-09-30 07:12 → 19:40</li>
+              <li><b>第 2 段</b> 2026-10-01 08:03 → 21:15</li>
+              <li><b>第 3 段</b> 2026-10-02 09:22 → 18:30</li>
+              <li>…（共 212 段）</li>
+              <li>点开：一张图 + <span class="mono">24.78, 110.48</span></li>
+            </ul>
+          </div>
+          <div class="cmp good">
+            <h4>目标（同一批照片）</h4>
+            <ul>
+              <li><b>广州 → 阳朔</b> · 3 天 2 夜</li>
+              <li>412 km · 386 张 · 5 站</li>
+              <li>广州 · 贺州 · 阳朔 · 兴坪 · 广州</li>
+              <li>点开：地图轨迹 + 停留点 + 86 秒回放</li>
+              <li>另有 208 段本地短行 → 折叠</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="panel tight" style="margin-top:14px">
+          <div style="font-size:11px;letter-spacing:1.5px;color:var(--text-3);margin-bottom:10px">一句话结论</div>
+          <p style="margin:0;font-size:13px;line-height:1.9;color:var(--text-2)">
+            问题不在播放器的动画，在<b style="color:var(--text)">数据层缺了「停留 / 移动」这层结构</b>。
+            补上这一层，地名、起终点、节奏、地图跟随都是自然结果；不补，UI 怎么改都还是幻灯片。
+          </p>
+        </div>
+      </div>
+    </div>
+    <div class="sub">
+      <h3>证据索引 <em>每条诊断对应到代码位置，便于逐条否掉</em></h3>
+      <div class="panel tight" style="margin-top:6px">
+        <table class="t">
+          <thead><tr><th style="width:190px">诊断</th><th style="width:250px">位置</th><th>关键事实</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><b>① 段只按时间切</b></td>
+              <td class="loc">src/modules/photo/map.ts:563</td>
+              <td class="hit">const gap = p.takenAt - lastAt;<br>if (!cur || gap &gt; gapSec) { … }</td>
+            </tr>
+            <tr>
+              <td><b>② 段里没有地名</b></td>
+              <td class="loc">src/modules/photo/map.ts:238</td>
+              <td>JourneySegment 只有 <code>startAt / endAt / distanceKm / points</code>，无 name / place 字段</td>
+            </tr>
+            <tr>
+              <td><b>③ 抽稀在切段之前</b></td>
+              <td class="loc">src/modules/photo/map.ts:516, 533</td>
+              <td class="hit">hardCap = maxPoints * 8  → ORDER BY … LIMIT（硬截断）<br>picked = thinEvenly(rows, maxPoints)（先抽稀、后切段）</td>
+            </tr>
+            <tr>
+              <td><b>④ 回放里没有地图</b></td>
+              <td class="loc">apps/…/photo_journey_page.dart:63</td>
+              <td class="hit">photoMapJourney(gapHours: 12, maxPoints: 600)<br>页面文案：photo.journey.noMap「按时间顺序回放，不加载地图」</td>
+            </tr>
+            <tr>
+              <td><b>⑤ 无 GPS 被排除</b></td>
+              <td class="loc">src/modules/photo/map.ts:509</td>
+              <td class="hit">and latitude is not null and longitude is not null</td>
+            </tr>
+            <tr>
+              <td><b>⑥ 全量直出、无分页</b></td>
+              <td class="loc">apps/…/photo_journey_page.dart:39</td>
+              <td>_points 取整段全部点；一次响应包含所有段的全部 points，无 cursor</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>推演：12 小时这条线，是怎么把一次旅行切碎的 <em>同一批照片，两种切法</em></h3>
+      <p class="d">下图不是示意曲线，是按现有判据推的：夜里回酒店睡一觉（间隔 &gt; 12h）就断一刀，白天再接着算新的一段。</p>
+      <div class="panel tight">
+        <svg viewBox="0 0 1000 300" style="display:block;width:100%;height:auto">
+          <text x="40" y="14" fill="#9BA6B2" font-size="11.5">一次 4 天 3 夜自驾 · 386 张 · 每天白天拍照、夜里回酒店</text>
+
+          <!-- 天数带 -->
+          <g>
+            <rect x="40" y="46" width="230" height="72" fill="rgba(255,255,255,.05)"/>
+            <rect x="270" y="46" width="230" height="72" fill="rgba(255,255,255,.028)"/>
+            <rect x="500" y="46" width="230" height="72" fill="rgba(255,255,255,.05)"/>
+            <rect x="730" y="46" width="230" height="72" fill="rgba(255,255,255,.028)"/>
+            <rect x="40" y="46" width="920" height="72" fill="none" stroke="rgba(255,255,255,.12)"/>
+            <text x="48" y="62" fill="#67717F" font-size="10">第 1 天</text>
+            <text x="278" y="62" fill="#67717F" font-size="10">第 2 天</text>
+            <text x="508" y="62" fill="#67717F" font-size="10">第 3 天</text>
+            <text x="738" y="62" fill="#67717F" font-size="10">第 4 天</text>
+
+            <!-- 照片点：白天密集，夜里没有 -->
+            <g fill="#8FB4F5" opacity=".85">
+              <circle cx="64" cy="80" r="2.6"/><circle cx="80" cy="86" r="2.6"/><circle cx="96" cy="76" r="2.6"/>
+              <circle cx="112" cy="90" r="2.6"/><circle cx="128" cy="82" r="2.6"/><circle cx="146" cy="88" r="2.6"/>
+              <circle cx="162" cy="78" r="2.6"/><circle cx="180" cy="92" r="2.6"/><circle cx="196" cy="84" r="2.6"/>
+              <circle cx="214" cy="80" r="2.6"/><circle cx="232" cy="92" r="2.6"/><circle cx="248" cy="86" r="2.6"/>
+
+              <circle cx="288" cy="84" r="2.6"/><circle cx="304" cy="76" r="2.6"/><circle cx="320" cy="92" r="2.6"/>
+              <circle cx="338" cy="82" r="2.6"/><circle cx="356" cy="88" r="2.6"/><circle cx="374" cy="78" r="2.6"/>
+              <circle cx="392" cy="92" r="2.6"/><circle cx="410" cy="84" r="2.6"/><circle cx="428" cy="80" r="2.6"/>
+              <circle cx="446" cy="90" r="2.6"/><circle cx="464" cy="82" r="2.6"/>
+
+              <circle cx="516" cy="86" r="2.6"/><circle cx="534" cy="78" r="2.6"/><circle cx="552" cy="92" r="2.6"/>
+              <circle cx="570" cy="82" r="2.6"/><circle cx="588" cy="88" r="2.6"/><circle cx="606" cy="76" r="2.6"/>
+              <circle cx="624" cy="92" r="2.6"/><circle cx="642" cy="84" r="2.6"/><circle cx="660" cy="80" r="2.6"/>
+              <circle cx="678" cy="90" r="2.6"/><circle cx="696" cy="84" r="2.6"/>
+
+              <circle cx="744" cy="82" r="2.6"/><circle cx="762" cy="90" r="2.6"/><circle cx="780" cy="78" r="2.6"/>
+              <circle cx="798" cy="92" r="2.6"/><circle cx="816" cy="84" r="2.6"/><circle cx="834" cy="88" r="2.6"/>
+              <circle cx="852" cy="76" r="2.6"/><circle cx="870" cy="92" r="2.6"/><circle cx="888" cy="84" r="2.6"/>
+              <circle cx="906" cy="80" r="2.6"/><circle cx="924" cy="90" r="2.6"/><circle cx="942" cy="84" r="2.6"/>
+            </g>
+          </g>
+
+          <!-- 切段线 -->
+          <g stroke="#F59E0B" stroke-width="1.6" stroke-dasharray="4 4" opacity=".9">
+            <line x1="270" y1="40" x2="270" y2="124"/>
+            <line x1="500" y1="40" x2="500" y2="124"/>
+            <line x1="730" y1="40" x2="730" y2="124"/>
+          </g>
+          <text x="270" y="36" fill="#F0B14A" font-size="9.5" text-anchor="middle">间隔 &gt; 12h</text>
+          <text x="500" y="36" fill="#F0B14A" font-size="9.5" text-anchor="middle">间隔 &gt; 12h</text>
+          <text x="730" y="36" fill="#F0B14A" font-size="9.5" text-anchor="middle">间隔 &gt; 12h</text>
+
+          <!-- 现在的结果：4 段 -->
+          <g stroke="#F59E0B" stroke-width="1.2" fill="none" opacity=".85">
+            <path d="M40 130 v6 H262 v-6"/><path d="M278 130 v6 H492 v-6"/>
+            <path d="M508 130 v6 H722 v-6"/><path d="M738 130 v6 H960 v-6"/>
+          </g>
+          <g fill="#F0B14A" font-size="10.5" text-anchor="middle">
+            <text x="151" y="152">第 1 段</text><text x="385" y="152">第 2 段</text>
+            <text x="615" y="152">第 3 段</text><text x="849" y="152">第 4 段</text>
+          </g>
+
+          <!-- 应该的结果 -->
+          <g stroke="#22C55E" stroke-width="1.4" fill="none" opacity=".8">
+            <path d="M40 170 v6 H960 v-6"/>
+          </g>
+          <text x="40" y="196" fill="#4ADE80" font-size="11.5">应该是 1 趟 · 广州 → 阳朔 · 4 天 3 夜 · 386 张 · 5 站</text>
+
+          <!-- 第二个反例 -->
+          <line x1="40" y1="216" x2="960" y2="216" stroke="rgba(255,255,255,.08)"/>
+          <text x="40" y="238" fill="#9BA6B2" font-size="11.5">反例二：同一间客厅，周六 10:00 一张、周日 09:00 一张</text>
+          <circle cx="92" cy="266" r="3" fill="#8FB4F5"/>
+          <circle cx="300" cy="266" r="3" fill="#8FB4F5"/>
+          <line x1="196" y1="250" x2="196" y2="278" stroke="#F59E0B" stroke-width="1.6" stroke-dasharray="4 4"/>
+          <text x="196" y="246" fill="#F0B14A" font-size="9.5" text-anchor="middle">23h</text>
+          <text x="316" y="270" fill="#EF4444" font-size="10.5">→ 被判成两趟「旅行」，每趟只有 1 张</text>
+        </svg>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ② -->
+  <section id="goal">
+    <div class="sec-head">
+      <div>
+        <h2>② 目标：三条能验收的线</h2>
+        <p>避免「更好了」这种不可判定的说法。</p>
+      </div>
+      <div class="sec-no">GOALS</div>
+    </div>
+    <div class="goals">
+      <div class="goal">
+        <div class="n">验收 1 · 不用点进去</div>
+        <p>列表里任意一条卡，<b>标题就自带「从哪到哪 + 几天 + 几张」</b>。看不出起终点的条目视为不合格。</p>
+      </div>
+      <div class="goal">
+        <div class="n">验收 2 · 任意一秒可回答</div>
+        <p>播放中任意时刻，都能回答：<b>现在在哪个地点</b>、<b>这一天走了多远</b>、<b>这是第几张 / 共几张</b>。</p>
+      </div>
+      <div class="goal">
+        <div class="n">验收 3 · 7 天 ≤ 90 秒</div>
+        <p>一次 7 天旅行的完整回放<b>控制在 90 秒内</b>，且「坐车几小时」在时间轴上必须是可见的一段，而不是被抹平。</p>
+      </div>
+    </div>
+    <div class="sub">
+      <h3>非目标：这版明确不做的事 <em>写出来，免得评审时来回拉扯</em></h3>
+      <div class="panel tight" style="margin-top:6px">
+        <table class="t">
+          <thead><tr><th style="width:210px">不做</th><th>原因</th><th style="width:240px">什么条件下再看</th></tr></thead>
+          <tbody>
+            <tr><td><b>轨迹还原</b>（两点间插值曲线）</td><td>照片不是 GPS 记录仪，两张照片之间发生了什么没人知道；画曲线就是编造，且会被用户当成真轨迹。</td><td>用户能导入 GPX / 运动记录时，按真实轨迹画</td></tr>
+            <tr><td><b>POI 级地名</b>（「西街 12 号」）</td><td>要带 POI 库（体积、授权、离线更新），且本仓已有离线行政区划 + GeoNames 两条链路，够用。</td><td>接入在线逆地理（需网络与配额）</td></tr>
+            <tr><td><b>跨库合并</b></td><td><code>library_id</code> 是权限边界，跨库合并等于越权展示。</td><td>不做</td></tr>
+            <tr><td><b>多人同行识别</b></td><td>要人脸 + 关系推理，成本高，且和成长轨迹的人脸簇功能重叠。</td><td>成长轨迹已有稳定的人物轨道后复用</td></tr>
+            <tr><td><b>AI 日摘要 / 视频导出</b></td><td>先把「结构对不对」验证掉；摘要依赖本地模型是否就绪，导出依赖帧序列稳定。</td><td>P2，且 P0 的回放使用率达标</td></tr>
+            <tr><td><b>自动生成游记长文</b></td><td>没有证据表明用户要「文章」，回放本身是更轻的消费形态。</td><td>看分享/导出按钮的点击率</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>性能预算 <em>四条硬线，超了就是没做完</em></h3>
+      <div class="panel tight" style="margin-top:6px">
+        <table class="t">
+          <thead><tr><th style="width:230px">指标</th><th style="width:170px">目标</th><th>口径</th></tr></thead>
+          <tbody>
+            <tr><td><b>列表首屏</b></td><td class="num">≤ 300 ms</td><td>trips 接口耗时 + 首图解码，10 万张库（冷缓存）</td></tr>
+            <tr><td><b>详情骨架</b></td><td class="num">≤ 400 ms</td><td>detail 接口返回 stops/legs 后能画出地图与时间轴，不等照片</td></tr>
+            <tr><td><b>回放首帧</b></td><td class="num">≤ 600 ms</td><td>点「回放」到第一张大图出现（含一次 1024 缩略图请求）</td></tr>
+            <tr><td><b>单趟重算</b></td><td class="num">≤ 150 ms</td><td>骨架聚合 + 聚类 + 地名 + 装配，不含缩略图</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ③ -->
+  <section id="model">
+    <div class="sec-head">
+      <div>
+        <h2>③ 数据模型：三层结构</h2>
+        <p>保持「服务端算、客户端画」的既有分工（和 <code>photo_growth_stages</code> 一致），不在客户端做地理推断。</p>
+      </div>
+      <div class="sec-no">MODEL</div>
+    </div>
+
+    <div class="panel tight">
+      <div class="model">
+        <div class="layer t1">
+          <div class="tag">Trip</div>
+          <div class="fields">
+            <b>一趟出行</b>（不是一天） · <span class="mono">id, title, startAt, endAt, days, nights, km, photoCount</span><br>
+            <b>origin / destination</b>：起点、终点（地名 + 经纬度），卡片标题直接来自这两个字段<br>
+            <b>stops[] / legs[]</b>：有序子结构 · <span class="mono">coverPath, placeChain[], leaf</span>
+          </div>
+        </div>
+        <div class="layer t2">
+          <div class="tag">Stop</div>
+          <div class="fields">
+            <b>停留点</b>：一次「待着」· <span class="mono">id, name, lat, lng, arriveAt, leaveAt, dwellMin, photoCount, kind</span><br>
+            <b>kind</b>：<code>home</code> 常驻 / <code>lodging</code> 过夜 / <code>city</code> 城区 / <code>poi</code> 景区<br>
+            <b>name</b>：离线行政区划（市 + 区）+ 用户改名（P1 落库）
+          </div>
+        </div>
+        <div class="layer t3">
+          <div class="tag">Leg</div>
+          <div class="fields">
+            <b>移动段</b>：Stop 之间的位移 · <span class="mono">fromStopId, toStopId, departAt, arriveAt, km, straightKm, mode</span><br>
+            <b>mode</b>：<code>walk / bike / car / train / flight / unknown</code>，判不出来就 <code>unknown</code>，不猜<br>
+            <b>path[]</b>：两端点直线（照片不是 GPS 记录仪，不做插值曲线，见 ⑫-4）
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pts" style="margin-top:16px">
+      <div class="pt">
+        <b>Trip 与「一天」解耦</b>
+        <span>一次 6 天自驾是 <b>1 个 Trip</b>，不是 6 段。天只用来做时间轴泳道和「第 N 天」标签。</span>
+      </div>
+      <div class="pt">
+        <b>照片挂在 Stop / Leg 上</b>
+        <span>有 GPS 的直接归属；没 GPS 的按时间窗归入（标记 <code>inferred</code>），车厢照、路上随手拍落在 Leg 上，回放时有「移动中」的画面。</span>
+      </div>
+    </div>
+    <div class="sub">
+      <h3>字段表 <em>四个对象，逐字段定死</em></h3>
+      <p class="d">单位和空值是契约的一部分：<code>km</code> 用小数一位（不做整数四舍五入，否则 27.4 km 会显示成 27），
+        时间一律「秒」，地名解析失败给空串而不是 null —— 前端只需判空串，少一个分支。</p>
+
+      <div class="cols2">
+        <div class="panel tight">
+          <div style="font-size:11px;letter-spacing:1.5px;color:var(--text-3);margin-bottom:8px">TRIP</div>
+          <table class="t">
+            <thead><tr><th style="width:104px">字段</th><th style="width:78px">类型</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td><b>id</b></td><td class="num">string</td><td>稳定 id，规则见 ③.3</td></tr>
+              <tr><td><b>title</b></td><td class="num">string</td><td>命名模板生成，如「广州 → 阳朔」</td></tr>
+              <tr><td><b>startAt / endAt</b></td><td class="num">int</td><td>首 / 末张照片时间（秒）</td></tr>
+              <tr><td><b>days / nights</b></td><td class="num">int</td><td>覆盖天数 / 过夜数</td></tr>
+              <tr><td><b>km</b></td><td class="num">float</td><td>各 leg 累加，一位小数</td></tr>
+              <tr><td><b>photoCount</b></td><td class="num">int</td><td>含无 GPS 的归并照片</td></tr>
+              <tr><td><b>origin / destination</b></td><td class="num">object</td><td><code>{name, lat, lng}</code>，首 / 末 Stop</td></tr>
+              <tr><td><b>placeChain</b></td><td class="num">string[]</td><td>去重地名序列，≤ 8 个，供卡片</td></tr>
+              <tr><td><b>coverPath</b></td><td class="num">string</td><td>封面（打分最高的一张）</td></tr>
+              <tr><td><b>inferredCount</b></td><td class="num">int</td><td>位置靠推断的照片数</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="panel tight">
+          <div style="font-size:11px;letter-spacing:1.5px;color:var(--text-3);margin-bottom:8px">STOP</div>
+          <table class="t">
+            <thead><tr><th style="width:104px">字段</th><th style="width:78px">类型</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td><b>id</b></td><td class="num">string</td><td><code>${tripId}_s{seq}</code></td></tr>
+              <tr><td><b>name</b></td><td class="num">string</td><td>「市 · 区」；空串表示未解析</td></tr>
+              <tr><td><b>lat / lng</b></td><td class="num">float</td><td>成员照片按张数加权中心</td></tr>
+              <tr><td><b>arriveAt / leaveAt</b></td><td class="num">int</td><td>首 / 末张时间（秒）</td></tr>
+              <tr><td><b>dwellMin</b></td><td class="num">int</td><td>停留分钟，末张补 15 分钟</td></tr>
+              <tr><td><b>photoCount</b></td><td class="num">int</td><td>本处照片数（有 GPS + 归并）</td></tr>
+              <tr><td><b>kind</b></td><td class="num">enum</td><td><code>home / lodging / city / poi</code></td></tr>
+              <tr><td><b>coverPath</b></td><td class="num">string</td><td>本处打分最高</td></tr>
+              <tr><td><b>inferredCount</b></td><td class="num">int</td><td>靠时间窗归入的张数</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="cols2" style="margin-top:14px">
+        <div class="panel tight">
+          <div style="font-size:11px;letter-spacing:1.5px;color:var(--text-3);margin-bottom:8px">LEG</div>
+          <table class="t">
+            <thead><tr><th style="width:104px">字段</th><th style="width:78px">类型</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td><b>fromStopId / toStopId</b></td><td class="num">string</td><td>相邻两站</td></tr>
+              <tr><td><b>departAt / arriveAt</b></td><td class="num">int</td><td>前站末张 / 本站首张</td></tr>
+              <tr><td><b>km</b></td><td class="num">float</td><td>直线距离（不做路网）</td></tr>
+              <tr><td><b>straightKm</b></td><td class="num">float</td><td>与 km 同值，保留字段以备将来接路网</td></tr>
+              <tr><td><b>mode</b></td><td class="num">enum</td><td><code>walk / bike / car / train / flight / unknown</code></td></tr>
+              <tr><td><b>path</b></td><td class="num">Point[2]</td><td>只存两端点，客户端画直线虚线</td></tr>
+              <tr><td><b>photos</b></td><td class="num">string[]</td><td>落在这段车程里的照片（≤ 2 张）</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="panel tight">
+          <div style="font-size:11px;letter-spacing:1.5px;color:var(--text-3);margin-bottom:8px">FRAME（回放帧）</div>
+          <table class="t">
+            <thead><tr><th style="width:104px">字段</th><th style="width:78px">类型</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td><b>at</b></td><td class="num">int</td><td>拍摄时间（秒），排序键</td></tr>
+              <tr><td><b>lat / lng</b></td><td class="num">float</td><td>playhead 位置</td></tr>
+              <tr><td><b>path</b></td><td class="num">string?</td><td>无 GPS 的归并照片也能有（照抄锚点）</td></tr>
+              <tr><td><b>placeName</b></td><td class="num">string?</td><td>当前所处 Stop 名</td></tr>
+              <tr><td><b>stopId</b></td><td class="num">string?</td><td>落在哪一站；在 leg 上为 null</td></tr>
+              <tr><td><b>inferred</b></td><td class="num">bool</td><td>位置是否推断</td></tr>
+              <tr><td><b>mediaKind</b></td><td class="num">string</td><td><code>image / video</code>，视频取首帧</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>TypeBox 草稿 <em>和 map.ts 现有写法一致，直接可粘</em></h3>
+      <div class="code-t"><b>src/modules/photo/journey/schemas.ts</b></div>
+<pre class="code"><span class="k">const</span> JourneyStop = Type.Object({
+  id: Type.String(),
+  name: Type.String({ description: <span class="s">'市 · 区；解析不到给空串，不给 null'</span> }),
+  lat: Type.Number(), lng: Type.Number(),
+  arriveAt: Type.Integer(), leaveAt: Type.Integer(),
+  dwellMin: Type.Integer({ minimum: <span class="n">0</span> }),
+  photoCount: Type.Integer(),
+  kind: Type.Union([Type.Literal(<span class="s">'home'</span>), Type.Literal(<span class="s">'lodging'</span>),
+                    Type.Literal(<span class="s">'city'</span>), Type.Literal(<span class="s">'poi'</span>)]),
+  coverPath: Type.String(),
+  inferredCount: Type.Integer(),
+}, { $id: <span class="s">'PhotoJourneyStop'</span> });
+
+<span class="k">const</span> JourneyLeg = Type.Object({
+  fromStopId: Type.String(), toStopId: Type.String(),
+  departAt: Type.Integer(), arriveAt: Type.Integer(),
+  km: Type.Number(), straightKm: Type.Number(),
+  mode: Type.Union([<span class="s">'walk'</span>, <span class="s">'bike'</span>, <span class="s">'car'</span>, <span class="s">'train'</span>, <span class="s">'flight'</span>, <span class="s">'unknown'</span>]
+    .map((m) =&gt; Type.Literal(m))),
+  path: Type.Array(Type.Ref(<span class="s">'PhotoJourneyPoint'</span>), { minItems: <span class="n">2</span>, maxItems: <span class="n">2</span> }),
+  photos: Type.Array(Type.String()),
+}, { $id: <span class="s">'PhotoJourneyLeg'</span> });
+
+<span class="k">const</span> JourneyTrip = Type.Object({
+  id: Type.String(), title: Type.String(),
+  startAt: Type.Integer(), endAt: Type.Integer(),
+  days: Type.Integer(), nights: Type.Integer(),
+  km: Type.Number(), photoCount: Type.Integer(),
+  origin: Type.Ref(<span class="s">'PhotoJourneyPlace'</span>),
+  destination: Type.Ref(<span class="s">'PhotoJourneyPlace'</span>),
+  placeChain: Type.Array(Type.String(), { maxItems: <span class="n">8</span> }),
+  coverPath: Type.String(),
+  stops: Type.Array(Type.Ref(<span class="s">'PhotoJourneyStop'</span>)),
+  legs: Type.Array(Type.Ref(<span class="s">'PhotoJourneyLeg'</span>)),
+  inferredCount: Type.Integer(),
+}, { $id: <span class="s">'PhotoJourneyTrip'</span> });</pre>
+      <p class="d" style="margin-top:10px">列表接口只回 <b>TripSummary</b>（去掉 <code>stops / legs</code>，加 <code>stopCount</code>），
+        详情才回完整结构 —— 这是「骨架与帧分离」的第一层。</p>
+    </div>
+
+    <div class="sub">
+      <h3>ID 规则 <em>重算必须稳定，否则缓存和改名全废</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:150px">对象</th><th style="width:330px">规则</th><th>为什么这样定</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><b>tripId</b></td>
+              <td class="hit">{yyyymmdd(startAt)}_{origin.geohash5}_{yyyymmdd(endAt)}</td>
+              <td>用「时间 + 起点格」而不是自增序号：同一天同一批照片重算，id 不变，前端缓存、分享链接、用户改名才不会失效。</td>
+            </tr>
+            <tr>
+              <td><b>stopId</b></td>
+              <td class="hit">{tripId}_s{seq}</td>
+              <td>seq 按 arriveAt 升序，从 1 开始。合并两站时后面的 seq 顺延，允许 id 变化（合并本来就是破坏性操作）。</td>
+            </tr>
+            <tr>
+              <td><b>撞 id</b></td>
+              <td class="hit">追加 <code>_2</code>、<code>_3</code></td>
+              <td>同日两次往返同一地点（上午一趟、下午一趟）会撞；按 startAt 先后编号，保证顺序稳定。</td>
+            </tr>
+            <tr>
+              <td><b>落库后</b></td>
+              <td>id 冻结，用户拆 / 合生成新 id</td>
+              <td>P1 建表后 id 是外键；旧 id 写进 <code>alias</code> 字段，老链接仍能跳到合并后的行程。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ④ -->
+  <section id="rule">
+    <div class="sec-head">
+      <div>
+        <h2>④ 判据与阈值：三张表定死</h2>
+        <p>所有阈值都给默认值 + 可调 config key，先按这套跑，实测后再调。原则：<b>宁可少判一类，也不给人错误结论</b>。</p>
+      </div>
+      <div class="sec-no">RULES</div>
+    </div>
+
+    <div class="panel tight" style="margin-bottom:14px">
+      <table class="t">
+        <thead>
+          <tr><th style="width:150px">切 Trip（新行程）</th><th>条件（满足任一）</th><th style="width:220px">为什么</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>跨夜离城</b></td>
+            <td>距上一张 <span class="num">&gt; 8h</span> 且位置变化 <span class="num">&gt; 15km</span>，并且已经离开常驻圈</td>
+            <td>隔夜住酒店不能断；但「睡一觉又在同一个城市逛」要并回同一趟</td>
+          </tr>
+          <tr>
+            <td><b>离家往返</b></td>
+            <td>距常驻点 <span class="num">&gt; 40km</span> 期间中间没有回到常驻点 30km 内的照片</td>
+            <td>「出门—回家」是天然边界，比时间靠谱</td>
+          </tr>
+          <tr>
+            <td><b>长途</b></td>
+            <td>跨越 ≥ 1 个夜晚 且 空间跨度 <span class="num">&gt; 30km</span></td>
+            <td>兜底规则，防止常驻点没识别出来时全并成一坨</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel tight" style="margin-bottom:14px">
+      <table class="t">
+        <thead>
+          <tr><th style="width:150px">切 Stop（停留点）</th><th>默认值</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>空间半径</b></td><td class="num">400 m（城市）/ 1.5 km（点密度低时自适应放大）</td><td>景区一步一景，400m 会把一个景区切成 5 个点</td></tr>
+          <tr><td><b>最短停留</b></td><td class="num">≥ 25 分钟</td><td>开车路过、红绿灯不算停留</td></tr>
+          <tr><td><b>最少照片</b></td><td class="num">≥ 2 张；单张需停留 ≥ 2h</td><td>一张照片不足以下「我在这儿待过」的结论</td></tr>
+          <tr><td><b>合并</b></td><td class="num">两 Stop 中心距 &lt; 300m → 合并</td><td>同一商圈来回走，别拆成两个点</td></tr>
+          <tr><td><b>过夜点</b></td><td class="num">停留 &gt; 4h 且为当日最后一站 → kind=lodging</td><td>用来说「3 天 2 夜」里的「2 夜」</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel tight">
+      <table class="t">
+        <thead>
+          <tr><th style="width:150px">推断交通方式</th><th>平均速度 v（直线距离 / 耗时）</th><th>附加条件</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>步行</b></td><td class="num">v &lt; 6 km/h</td><td>距离 &lt; 30km</td></tr>
+          <tr><td><b>骑行</b></td><td class="num">6 – 22 km/h</td><td>—</td></tr>
+          <tr><td><b>自驾</b></td><td class="num">22 – 110 km/h</td><td>中途有停车/加油/服务区停留更可信</td></tr>
+          <tr><td><b>高铁</b></td><td class="num">120 – 300 km/h</td><td>200 km ≤ 位移 ≤ 800 km；中途无停留；两端 Stop 半径 500 m 内有车站 / 城区特征</td></tr>
+          <tr><td><b>飞机</b></td><td class="num">&gt; 300 km/h</td><td>位移 &gt; 800 km（两条同时满足）</td></tr>
+          <tr><td><b>不确定</b></td><td class="num">其余</td><td>显示「移动中 · 约 X km」，<b>不显示图标结论</b></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="d" style="margin:10px 0 18px">区间是重叠的：560 km / 2h20m 的一段，高铁与飞机都像。所以这张表只给「直觉区间」，
+      真正判定按 <b>⑤.5 的顺序逐条命中</b>（<code>train</code> 必须排在 <code>flight</code> 之前），不靠区间互斥。</p>
+
+    <div class="pts">
+      <div class="pt">
+        <b>先聚合，再聚类（性能关键）</b>
+        <span>不要在 10 万行原始照片上跑聚类。先用 <code>group by 天, geohash5(≈4.9km)</code> 把库压到几千行骨架（<code>count/min/max/avg</code>），聚类只在骨架上跑；停留点确定后，再按 <code>(stop 范围, 时间窗)</code> 回捞代表照片。顺带解决了诊断 3 的「先抽稀」问题。</span>
+      </div>
+      <div class="pt">
+        <b>常驻点（家 / 公司）识别</b>
+        <span>取 geohash5 出现天数 ≥ 5 天的格子，要求<b>夜间照片占比 &gt; 60%</b>，最多取 2 个（家 + 公司）。识别不出来就退化为纯空间规则，不硬猜——假的「旅行」比没有更糟。</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ⑤ -->
+  <section id="algo">
+    <div class="sec-head">
+      <div>
+        <h2>⑤ 算法流水线：五步，每步都能单独验收</h2>
+        <p>参数全部来自 ④ 的阈值表。核心取舍：<b>「先粗后细」</b>——先用 5 km 骨架把「哪些天在同一条路上」切出来，
+          再对每一趟的时间窗回捞原始点做 400 m 聚类。既不会在 10 万行上跑聚类，也不会像现在这样先抽稀把停留点抽掉。</p>
+      </div>
+      <div class="sec-no">ALGORITHM</div>
+    </div>
+
+    <div class="sub">
+      <h3>⑤.1 全景 <em>输入一次查询，输出一组 Trip</em></h3>
+      <div class="panel tight">
+        <div class="pipe">
+          <div class="st">
+            <div class="i">STEP 1</div><b>骨架聚合</b>
+            <span>按「天 × geohash5」把全库压成几千行，只回答「哪天在哪一片」</span>
+          </div>
+          <div class="st">
+            <div class="i">STEP 2</div><b>Trip 切分</b>
+            <span>在骨架上按「离圈 → 回圈」切；无常驻点时用时间 + 位移兜底</span>
+          </div>
+          <div class="st">
+            <div class="i">STEP 3</div><b>Stop 聚类</b>
+            <span>回捞单趟原始点，400 m 半径 + 时间连续性，贪心一遍</span>
+          </div>
+          <div class="st">
+            <div class="i">STEP 4</div><b>Leg 与方式</b>
+            <span>相邻 Stop 连直线，按速度 + 里程推断交通方式</span>
+          </div>
+          <div class="st">
+            <div class="i">STEP 5</div><b>命名与装配</b>
+            <span>地名、标题、地点链、无 GPS 归并、代表照片</span>
+          </div>
+        </div>
+
+        <table class="t" style="margin-top:16px">
+          <thead><tr><th style="width:60px">步</th><th style="width:210px">输入</th><th style="width:210px">输出</th><th>10 万张库耗时（估算，P0 实测后回填）</th></tr></thead>
+          <tbody>
+            <tr><td class="num">1</td><td>带 GPS 的 photo_items</td><td>3 000 – 6 000 行 <code>(day, cell)</code></td><td class="num">60 – 120 ms</td></tr>
+            <tr><td class="num">2</td><td>骨架行</td><td>0 – 2 个常驻格 + 5 – 40 个 Trip 区间</td><td class="num">&lt; 5 ms</td></tr>
+            <tr><td class="num">3</td><td>单趟时间窗内的原始点（1 – 2 千行）</td><td>每趟 2 – 12 个 Stop</td><td class="num">每趟 5 – 15 ms</td></tr>
+            <tr><td class="num">4</td><td>Stop 序列</td><td>Stop − 1 条 Leg</td><td class="num">&lt; 3 ms</td></tr>
+            <tr><td class="num">5</td><td>Trip + 地名库 + 全库时间轴</td><td>接口结构</td><td class="num">10 – 30 ms</td></tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0">只在列表接口里做 1、2、5；点进某一趟才做 3、4。所以列表首屏不受 Stop 聚类影响，
+          而单趟详情又能拿到 400 m 精度 —— 这是「骨架与帧分离」在服务端的对应做法。</p>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑤.2 第一步：骨架聚合 <em>一条 SQL，把 10 万行压到几千行</em></h3>
+      <p class="d">为什么不直接按 geohash5 聚：跨天的同一地点必须能拆开 —— 昨晚睡在这、今早还在这，是两段停留，中间夹着一夜。
+        加上 <code>day</code> 就有了时间分辨率。</p>
+      <div class="code-t"><b>src/modules/photo/journey/skeleton.ts</b> · 依赖索引 <code>photo_items(library_id, media_kind, taken_at desc)</code></div>
+<pre class="code"><span class="c">-- 输入：时间范围 + 库；输出：一行 = 某天在某个 5 km 格里的照片汇总</span>
+<span class="k">select</span>
+  cast(i.taken_at / <span class="n">86400</span> <span class="k">as</span> integer)  <span class="k">as</span> day,
+  i.geohash5                          <span class="k">as</span> cell,
+  count(*)                            <span class="k">as</span> n,
+  min(i.taken_at)                     <span class="k">as</span> first_at,
+  max(i.taken_at)                     <span class="k">as</span> last_at,
+  avg(i.latitude)                     <span class="k">as</span> lat,
+  avg(i.longitude)                    <span class="k">as</span> lng
+<span class="k">from</span> photo_items i
+<span class="k">where</span> <span class="c">/* notTrashed(i.id) —— state.ts 提供 */</span>
+      i.latitude <span class="k">is not null</span>
+  <span class="k">and</span> i.longitude <span class="k">is not null</span>
+  <span class="k">and</span> i.geohash5 <span class="k">is not null</span>
+  <span class="k">and</span> i.taken_at <span class="k">between</span> ? <span class="k">and</span> ?
+  <span class="k">and</span> i.library_id <span class="k">in</span> (<span class="k">select</span> id <span class="k">from</span> photo_library_scope <span class="k">where</span> owner_id = ?)
+<span class="k">group by</span> <span class="n">1</span>, <span class="n">2</span>
+<span class="k">order by</span> first_at <span class="k">asc</span>;</pre>
+      <p class="d" style="margin-top:10px">三件事要说清楚：<br>
+        ① <code>geohash5</code> ≈ 4.9 km × 4.9 km，比 Stop 半径大一个量级 —— 骨架只用于「哪天在哪一片」，<b>不用它判停留</b>；<br>
+        ② 格内用 <code>avg</code> 取中心够用（格内最大偏差 ~3.5 km），真正的停留中心在 ⑤.4 用原始点重算；<br>
+        ③ 若 <code>(library_id, taken_at)</code> 覆盖索引不存在，这一步会退化成回表扫描，P0 实测 &gt; 300 ms 就补索引。</p>
+    </div>
+
+    <div class="sub">
+      <h3>⑤.3 第二步：Trip 切分 <em>先「离圈 / 回圈」，再退回时间和位移</em></h3>
+      <p class="d">④ 那张表里的三条规则是「或」关系，直接照做会互相打架。真实优先级是下面这个：</p>
+      <div class="panel tight">
+        <table class="t" style="margin-bottom:12px">
+          <thead><tr><th style="width:150px">模式</th><th>适用</th><th style="width:300px">开关条件</th></tr></thead>
+          <tbody>
+            <tr><td><b>A · 离圈 / 回圈</b><br><span style="color:var(--text-3);font-size:11px">主模式</span></td>
+              <td>识别到常驻点（家 / 公司）</td>
+              <td>连续 3 张距常驻点 &gt; 40 km → 开一趟；距 &lt; 30 km → 收一趟</td></tr>
+            <tr><td><b>B · 时间 + 位移</b><br><span style="color:var(--text-3);font-size:11px">兜底</span></td>
+              <td>常驻点没识别出来</td>
+              <td>gap &gt; 8 h 且位移 &gt; 15 km，或 跨夜且跨度 &gt; 30 km</td></tr>
+          </tbody>
+        </table>
+<pre class="code"><span class="c">// 骨架已按 day 升序；cells 是 (day, cell, first_at, last_at, n)</span>
+<span class="k">let</span> trip: Trip | <span class="k">null</span> = <span class="k">null</span>;
+<span class="k">for</span> (<span class="k">const</span> c <span class="k">of</span> cells) {
+  <span class="k">if</span> (!home) {                        <span class="c">// 模式 B</span>
+    <span class="k">if</span> (!trip || shouldSplitByGap(trip, c)) { closeAndPush(trip); trip = open(c); }
+    <span class="k">else</span> trip.absorb(c);
+    <span class="k">continue</span>;
+  }
+  <span class="k">const</span> far = distanceKm(c, home) &gt; <span class="n">40</span>;   <span class="c">// 模式 A：40 / 30 双阈值做滞回</span>
+  <span class="k">const</span> back = distanceKm(c, home) &lt; <span class="n">30</span>;
+  <span class="k">if</span> (!trip &amp;&amp; far)      trip = open(c);
+  <span class="k">else if</span> (trip &amp;&amp; back) { closeAndPush(trip); trip = <span class="k">null</span>; }
+  <span class="k">else if</span> (trip)         trip.absorb(c);
+}
+<span class="k">if</span> (trip) closeAndPush(trip);</pre>
+        <p class="d" style="margin:12px 0 0">
+          <b>为什么「隔夜不断」放在最高优先级：</b>酒店不是家。一次 6 天自驾每天换酒店，如果按时间切就是 6 段，
+          按「离圈/回圈」切只有 1 段 —— 这正是要的结果。<br>
+          <b>为什么用 40 / 30 双阈值：</b>单阈值会让边界上的照片来回跳（今天在 39 km 处一张、明天 41 km 处一张），
+          行程被切成一串碎片。滞回是这类判定的常识做法。
+        </p>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑤.4 第三步：Stop 聚类 <em>回捞原始点，400 m 半径 + 时间连续</em></h3>
+      <p class="d">只回捞这一趟时间窗内的点（一次 6 天旅行约 1–2 千张），在这个规模上做精确聚类毫无压力。</p>
+      <div class="code-t"><b>src/modules/photo/journey/cluster.ts</b></div>
+<pre class="code"><span class="c">// 先回捞：只取这一趟窗内的原始点，按时间升序</span>
+<span class="k">select</span> id, rel_path, taken_at, latitude, longitude, geohash6, media_kind
+  <span class="k">from</span> photo_items
+ <span class="k">where</span> <span class="c">/* notTrashed */</span>
+   <span class="k">and</span> taken_at <span class="k">between</span> ? <span class="k">and</span> ?
+   <span class="k">and</span> latitude <span class="k">is not null</span> <span class="k">and</span> longitude <span class="k">is not null</span>
+ <span class="k">order by</span> taken_at <span class="k">asc</span>, id <span class="k">asc</span>;
+
+<span class="c">// 再聚类：贪心一遍，O(n)，天然带时间顺序</span>
+<span class="k">let</span> cur: Stop | <span class="k">null</span> = <span class="k">null</span>;
+<span class="k">for</span> (<span class="k">const</span> p <span class="k">of</span> points) {
+  <span class="k">if</span> (!cur) { cur = open(p); <span class="k">continue</span>; }
+  <span class="k">const</span> gapH = (p.takenAt - cur.lastAt) / <span class="n">3600</span>;
+  <span class="k">const</span> d    = haversineKm(cur.center, p);
+  <span class="c">// 拍得越多说明越可能是真停留，半径随之收紧（0.4 / 0.8 / 1.5 km）</span>
+  <span class="k">const</span> r    = cur.n &gt;= <span class="n">8</span> ? <span class="n">0.4</span> : cur.n &gt;= <span class="n">3</span> ? <span class="n">0.8</span> : <span class="n">1.5</span>;
+
+  <span class="k">if</span> (gapH &lt;= <span class="n">3</span> &amp;&amp; d &lt;= r) cur.absorb(p);      <span class="c">// 时间连续 + 空间相邻 → 同一站</span>
+  <span class="k">else</span> { stops.push(close(cur)); cur = open(p); }
+}
+<span class="k">if</span> (cur) stops.push(close(cur));</pre>
+      <div class="panel tight" style="margin-top:12px">
+        <table class="t">
+          <thead><tr><th style="width:170px">收尾判定</th><th>规则</th><th style="width:300px">理由</th></tr></thead>
+          <tbody>
+            <tr><td><b>停留时长</b></td><td class="hit">dwellMin = (lastAt − firstAt)/60 + 15</td><td>最后一张之后人不会立刻消失，补 15 分钟尾巴，避免「吃了 1 小时饭显示 40 分钟」</td></tr>
+            <tr><td><b>是否成站</b></td><td class="hit">n ≥ 2 或 dwellMin ≥ 120</td><td>单张照片不足以断言「我在这待过」；但停了 2 小时只拍一张（比如开会）要认</td></tr>
+            <tr><td><b>不成站怎么办</b></td><td>降级为「路过照片」，挂到相邻 leg</td><td>不丢照片，也不污染站点序列</td></tr>
+            <tr><td><b>合并</b></td><td class="hit">相邻两站中心距 &lt; 300 m 且间隔 &lt; 30 min</td><td>同一商圈来回走，别拆成两个点</td></tr>
+            <tr><td><b>过夜</b></td><td class="hit">dwellMin ≥ 240 且为当日最后一站 → lodging</td><td>「3 天 2 夜」里的「2 夜」由此得出</td></tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0"><b>为什么不用 DBSCAN：</b>它是纯空间的，会把「昨天下午的西湖」和「今天上午的西湖」聚成同一站 ——
+          坐标一样，但那是两次停留。停留必须<b>时间连续</b>，所以贪心一遍反而更对，复杂度还更低。</p>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑤.5 第四步：Leg 与交通方式 <em>判定是有顺序的，不是查表</em></h3>
+      <p class="d">④ 的速度表只是必要条件。真实数据里区间大量重叠（高铁 200 km/h、飞机 700 km/h，但一段 2 小时的 560 km 位移两者都像），
+        所以要按下面的顺序逐条判，第一条命中就返回。</p>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:60px">序</th><th style="width:90px">结论</th><th>条件（全部满足才命中）</th></tr></thead>
+          <tbody>
+            <tr><td class="num">1</td><td><b>flight</b></td><td><span class="mono">km &gt; 800</span> 且 <span class="mono">km / 小时 &gt; 300</span></td></tr>
+            <tr><td class="num">2</td><td><b>train</b></td><td><span class="mono">200 ≤ km ≤ 800</span> 且 <span class="mono">v &gt; 120</span> 且 两端 Stop 半径 500 m 内有车站/城区特征</td></tr>
+            <tr><td class="num">3</td><td><b>car</b></td><td><span class="mono">22 ≤ v ≤ 110</span></td></tr>
+            <tr><td class="num">4</td><td><b>bike</b></td><td><span class="mono">6 ≤ v &lt; 22</span></td></tr>
+            <tr><td class="num">5</td><td><b>walk</b></td><td><span class="mono">v &lt; 6</span> 且 <span class="mono">km &lt; 30</span></td></tr>
+            <tr><td class="num">6</td><td><b>unknown</b></td><td>其余</td></tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0">
+          <b>反例一（必须靠顺序解决）：</b>广州 → 长沙，直线 560 km、耗时 2 h 20 m，v ≈ 240 km/h —— 按纯速度表会判成飞机，
+          实际是高铁。所以 <code>train</code> 必须排在 <code>flight</code> 前面按「里程区间 + 端点」判。<br>
+          <b>反例二（接受不精确）：</b>市内 8 km / 12 min，v = 40 km/h，判 <code>car</code>，但实际是地铁。
+          地铁与驾车在照片上无法区分，<b>不做更细的推断</b>，UI 只显示「移动中 · 约 8 km」。<br>
+          <b>unknown 是合法结果：</b>宁可显示「移动中」，也不要给一个错图标 —— 用户对错结论的容忍度远低于对空白的。
+        </p>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑤.6 第五步：地名与命名 <em>三级回退，绝不给英文坐标</em></h3>
+      <p class="d">复用现成的两条链路，不新引入数据源：<code>geo/china.ts</code>（离线省市区，80 km 闸门）→
+        <code>geo/place-label.ts#describePlace</code>（GeoNames 最近地名 + 国家中文名）→ 空串。</p>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:180px">形态</th><th style="width:250px">判定</th><th>标题 / 文案产出</th></tr></thead>
+          <tbody>
+            <tr><td><b>跨城往返</b></td><td>origin ≈ destination，且最远站距家 &gt; 80 km</td><td>「广州 → 阳朔」；目的地取<b>最远的那一站</b>，不是最后一站</td></tr>
+            <tr><td><b>单程</b></td><td>origin ≠ destination</td><td>「广州 → 北京」</td></tr>
+            <tr><td><b>一日往返</b></td><td>同日 且 时长 &lt; 14 h</td><td>「广州 · 顺德一日」（不进跨城筛选）</td></tr>
+            <tr><td><b>单点</b></td><td>stops = 1</td><td>「广州 · 天河」；标 <code>dayTrip</code>，默认折叠</td></tr>
+            <tr><td><b>国外</b></td><td>省市区解析失败，GeoNames 命中且国家码 ≠ CN</td><td>「日本 · 京都」；城市名优先中文，取不到只留国家</td></tr>
+            <tr><td><b>全失败</b></td><td>三条链路都空</td><td>「2026 年 10 月 · 3 天」；<b>不显示经纬度</b></td></tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0">Stop 名一律「市 · 区」（区级取不到就只留市），不做 POI。
+          用户改名后写回 <code>place_name</code>，下次同一 <code>geohash5</code> 优先复用 —— 这是 P1 才有的能力，P0 只读。</p>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑤.7 无 GPS 照片归并 <em>让酒店自拍和合影回到旅程里</em></h3>
+      <p class="d">口径与 <code>growth.ts:266</code> 的 <code>fillGpsByNeighbor</code> 一致（24 小时窗口），但归属规则更严 ——
+        因为这里要决定的是「算哪一站」，不是「大概在哪个城市」。</p>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:190px">情形</th><th>处理</th><th style="width:260px">结果</th></tr></thead>
+          <tbody>
+            <tr><td><b>落在某 Stop 的时间窗内</b></td><td>直接归入该 Stop，坐标照抄该站中心</td><td><code>inferred: true</code>，计入 <code>inferredCount</code></td></tr>
+            <tr><td><b>落在两条 Stop 之间的 leg 窗内</b></td><td>按 |Δt| 最近的锚点插值，最多取 2 张</td><td>成为「移动中」的画面（车厢照、路上随手拍）</td></tr>
+            <tr><td><b>同时覆盖 Stop 与 leg</b></td><td><b>优先 Stop</b></td><td>人待着的时候才会拍合影，不会边开车边拍</td></tr>
+            <tr><td><b>24 h 内没有任何锚点</b></td><td>丢弃，不硬塞</td><td>不进旅程，仍在时间轴里可见</td></tr>
+            <tr><td><b>锚点在 24 h 内但属另一趟</b></td><td>丢弃</td><td>宁缺毋滥：跨城硬塞会把两趟搅在一起</td></tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0">UI 表达：这类照片在大图右下角给一个虚线胶囊「位置推测」，
+          点击进 viewer 时提示「这张没有 GPS，位置由前后照片推算」—— 说清楚，比装作没有更好。</p>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑤.8 代表照片与三种边界 <em>“不许出现空封面”</em></h3>
+      <div class="cols2">
+        <div class="panel tight">
+          <div style="font-size:11px;letter-spacing:1.5px;color:var(--text-3);margin-bottom:8px">打分公式</div>
+<pre class="code">score = <span class="n">0.35</span> * favorite
+      + <span class="n">0.25</span> * sharpness   <span class="c">// 分辨率归一化</span>
+      + <span class="n">0.20</span> * faceQuality <span class="c">// 无脸记 0</span>
+      + <span class="n">0.20</span> * timeSpread  <span class="c">// 与前一帧的时间间隔</span></pre>
+          <p class="d" style="margin:10px 0 0">每站取 <b>≤ 12 张</b>，且<b>至少 1 张无人脸</b>（否则整站都是合影，看不出在哪）；
+            每条 leg 只取 <b>2 张</b>。封面 = 全趟最高分。</p>
+        </div>
+        <div class="panel tight">
+          <div style="font-size:11px;letter-spacing:1.5px;color:var(--text-3);margin-bottom:8px">三种边界</div>
+          <table class="t">
+            <tbody>
+              <tr><td><b>视频</b></td><td>取首帧参与打分与展示，<code>mediaKind: video</code>；<b>不单独成站</b></td></tr>
+              <tr><td><b>&gt; 30 天</b></td><td>按 30 天切成「· 上 / · 下」两趟，避免一次出走塞满列表</td></tr>
+              <tr><td><b>只有 1 站</b></td><td>标 <code>dayTrip</code>，不进主列表、不计入「跨城」</td></tr>
+              <tr><td><b>时区</b></td><td>「天」一律按服务器本地时区切，与 growth 的 <code>DAY</code> 口径一致；跨时区飞行不修正</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑤.9 复杂度与耗时预算 <em>三档库规模</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:150px">库规模</th><th>骨架行数</th><th>Trip 数</th><th>完整重算（冷）</th><th>命中缓存</th></tr></thead>
+          <tbody>
+            <tr><td><b>1 000 张</b></td><td class="num">~60</td><td class="num">3 – 8</td><td class="num">&lt; 25 ms</td><td class="num">&lt; 3 ms</td></tr>
+            <tr><td><b>10 000 张</b></td><td class="num">~600</td><td class="num">15 – 40</td><td class="num">40 – 80 ms</td><td class="num">&lt; 5 ms</td></tr>
+            <tr><td><b>100 000 张</b></td><td class="num">3 000 – 6 000</td><td class="num">40 – 120</td><td class="num">150 – 300 ms</td><td class="num">&lt; 8 ms</td></tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0">列表接口只跑 1、2、5（不做 3、4），所以上表的「完整重算」是最坏情况；
+          实际首屏只要「骨架 + 切分 + 装配」，10 万张约 100 ms。三档数字是预算，P0 落地后用
+          <code>LOG_LEVEL=debug</code> 打点回填到这张表。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ⑥ -->
+  <section id="replay">
+    <div class="sec-head">
+      <div>
+        <h2>⑥ 回放页：一张图换成一个「有时间、有位置、有节奏」的画面</h2>
+        <p>下面是可点的示意（点播放，地图轨迹、站点、照片、时间轴会一起走）。它展示的是<b>联动关系</b>，不是最终视觉。</p>
+      </div>
+      <div class="sec-no">REPLAY</div>
+    </div>
+
+    <div class="mock">
+      <div class="mock-bar">
+        <i class="dot"></i><i class="dot"></i><i class="dot"></i>
+        <span class="ttl">相册 › 旅程回放 › 广州 → 阳朔 · 3 天 2 夜</span>
+        <span class="rt">1180 × 760</span>
+      </div>
+
+      <!-- 地图 -->
+      <div class="map-wrap">
+        <svg viewBox="0 0 1000 352" preserveAspectRatio="xMidYMid slice" id="mapSvg">
+          <defs>
+            <pattern id="grid" width="34" height="34" patternUnits="userSpaceOnUse">
+              <path d="M34 0H0V34" fill="none" stroke="rgba(255,255,255,.045)" stroke-width="1"/>
+            </pattern>
+            <linearGradient id="doneGrad" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0%" stop-color="#2F6FED"/>
+              <stop offset="60%" stop-color="#6E7BF2"/>
+              <stop offset="100%" stop-color="#8B5CF6"/>
+            </linearGradient>
+            <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+              <feGaussianBlur stdDeviation="6" result="b"/>
+              <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+
+          <rect width="1000" height="352" fill="#070A10"/>
+          <rect width="1000" height="352" fill="url(#grid)"/>
+
+          <!-- 陆地色块 -->
+          <path d="M-20,232 C120,196 210,236 300,206 C390,176 470,214 560,182 C650,150 760,164 860,120 C940,86 1010,96 1030,72 L1030,372 L-20,372 Z"
+                fill="rgba(46,64,92,.30)"/>
+          <path d="M-20,232 C120,196 210,236 300,206 C390,176 470,214 560,182 C650,150 760,164 860,120 C940,86 1010,96 1030,72"
+                fill="none" stroke="rgba(120,160,220,.20)" stroke-width="1.2"/>
+
+          <!-- 地形（只是给一点层次，不做真实底图） -->
+          <ellipse cx="180" cy="86" rx="150" ry="52" fill="rgba(64,86,120,.10)"/>
+          <ellipse cx="470" cy="66" rx="190" ry="46" fill="rgba(64,86,120,.08)"/>
+          <ellipse cx="880" cy="206" rx="180" ry="58" fill="rgba(52,74,104,.10)"/>
+          <path d="M700,352 C760,300 820,318 880,268 C930,226 980,240 1030,206"
+                fill="none" stroke="rgba(70,140,200,.20)" stroke-width="2.2" stroke-linecap="round"/>
+
+          <!-- 未走路径 -->
+          <path id="routeBase" d="M760,300 L560,190 L330,120 L250,200 L330,120 L760,300"
+                fill="none" stroke="rgba(255,255,255,.16)" stroke-width="2" stroke-dasharray="5 7" stroke-linecap="round"/>
+
+          <!-- 已走路径 -->
+          <path id="routeDone" d="M760,300 L560,190 L330,120 L250,200 L330,120 L760,300"
+                fill="none" stroke="url(#doneGrad)" stroke-width="3.4" stroke-linecap="round" filter="url(#glow)"/>
+
+          <!-- 站点 -->
+          <g class="mk" data-i="0" transform="translate(760,300)">
+            <circle r="13" fill="rgba(47,111,237,.16)"/><circle r="6" fill="#0A0E17" stroke="#5B8CF5" stroke-width="2.4"/>
+            <text x="16" y="5" fill="#C7D2E4" font-size="12.5">广州 · 天河</text>
+            <text x="16" y="21" fill="#67717F" font-size="10.5">第 1 天 08:10 出发</text>
+          </g>
+          <g class="mk" data-i="1" transform="translate(560,190)">
+            <circle r="13" fill="rgba(47,111,237,.16)"/><circle r="6" fill="#0A0E17" stroke="#5B8CF5" stroke-width="2.4"/>
+            <text x="14" y="-10" fill="#C7D2E4" font-size="12.5">贺州 · 八步</text>
+          </g>
+          <g class="mk" data-i="2" transform="translate(330,120)">
+            <circle r="13" fill="rgba(139,92,246,.18)"/><circle r="6" fill="#0A0E17" stroke="#A78BFA" stroke-width="2.4"/>
+            <text x="-14" y="-8" fill="#C7D2E4" font-size="12.5" text-anchor="end">阳朔 · 西街</text>
+            <text x="-14" y="8" fill="#67717F" font-size="10.5" text-anchor="end">住宿 15 小时</text>
+          </g>
+          <g class="mk" data-i="3" transform="translate(250,200)">
+            <circle r="13" fill="rgba(6,182,212,.16)"/><circle r="6" fill="#0A0E17" stroke="#3FD0E0" stroke-width="2.4"/>
+            <text x="-14" y="4" fill="#C7D2E4" font-size="12.5" text-anchor="end">兴坪 · 漓江</text>
+          </g>
+
+          <!-- 每段里程 / 耗时 -->
+          <text x="672" y="238" fill="#8FA3BE" font-size="10.5" font-family="ui-monospace,Menlo,monospace">210 km · 5h30m</text>
+          <text x="462" y="134" fill="#8FA3BE" font-size="10.5" font-family="ui-monospace,Menlo,monospace">202 km · 3h50m</text>
+          <text x="200" y="176" fill="#8FA3BE" font-size="10.5" font-family="ui-monospace,Menlo,monospace" text-anchor="end">27 km · 40m</text>
+
+          <!-- playhead -->
+          <g id="head" transform="translate(760,300)">
+            <circle r="17" fill="rgba(255,255,255,.10)"/>
+            <circle r="9" fill="rgba(255,255,255,.16)"/>
+            <circle r="4.6" fill="#fff"/>
+          </g>
+        </svg>
+
+        <div class="map-legend">
+          <span><i style="width:16px;height:2.5px;background:linear-gradient(90deg,#2F6FED,#8B5CF6);border-radius:2px"></i>已走过</span>
+          <span><i style="width:16px;height:0;border-top:2px dashed rgba(255,255,255,.4)"></i>未走</span>
+          <span><i style="width:7px;height:7px;border-radius:50%;background:#5B8CF5"></i>停留点</span>
+        </div>
+        <div class="map-hud">
+          <b id="hudKm">0 km</b><br><span id="hudMode">广州 · 出发</span>
+        </div>
+      </div>
+
+      <!-- 站点条 -->
+      <div class="strip">
+        <span class="now" id="nowPlace">广州 · 天河</span>
+        <span class="badge" id="nowBadge">第 1 天 08:10</span>
+        <div class="meta">
+          <span>停留 <b id="nowDwell">—</b></span>
+          <span>本处 <b id="nowCount">24 张</b></span>
+          <span>全程 <b>386 张</b></span>
+        </div>
+      </div>
+
+      <!-- 大图 + 侧栏 -->
+      <div class="stage">
+        <div class="shot" id="shot">
+          <div class="ph v1" id="ph"></div>
+          <div class="ghost">缩略图占位</div>
+          <div class="infer" id="inferTag" style="display:none">位置推测</div>
+          <div class="cap">
+            <span class="t" id="shotTime">2026-10-02 08:10</span>
+            <span class="c" id="shotIdx">第 1 张 / 共 386 张</span>
+          </div>
+        </div>
+        <div class="side">
+          <div>
+            <h5>这一趟</h5>
+            <div class="kv"><span>里程</span><b>412 km</b></div>
+            <div class="kv"><span>时间</span><b>3 天 2 夜</b></div>
+            <div class="kv"><span>停留点</span><b>5 站</b></div>
+            <div class="kv"><span>单程最长</span><b>广州 → 贺州 210 km</b></div>
+          </div>
+          <div>
+            <h5>地点链</h5>
+            <ul class="stops-mini" id="miniList">
+              <li class="on"><i class="d"></i>广州 · 天河<span class="tm">D1 08:10</span></li>
+              <li><i class="d"></i>贺州 · 八步<span class="tm">D1 12:40</span></li>
+              <li><i class="d"></i>阳朔 · 西街<span class="tm">D1 16:30</span></li>
+              <li><i class="d"></i>兴坪 · 漓江<span class="tm">D2 10:20</span></li>
+              <li><i class="d"></i>广州 · 天河<span class="tm">D3 17:20</span></li>
+            </ul>
+          </div>
+          <div class="note">点击地点链任意一站可跳到该站第一帧；地图缩放在「市内 14 / 跨城 9」之间按 leg 距离自适应。</div>
+        </div>
+      </div>
+
+      <!-- 时间轴 -->
+      <div class="tl">
+        <div class="tl-days">
+          <span style="width:27.7%">第 1 天 · 广州 → 阳朔</span>
+          <span style="width:42%">第 2 天 · 阳朔 / 兴坪</span>
+          <span style="width:30.3%">第 3 天 · 返程</span>
+        </div>
+        <div class="tl-track" id="track">
+          <div class="tl-fill" id="tlFill"></div>
+          <div class="tl-stop" style="left:0%;width:2.2%"></div>
+          <div class="tl-stop" style="left:12.7%;width:2.7%"></div>
+          <div class="tl-stop s" style="left:22.8%;width:28.8%"></div>
+          <div class="tl-stop" style="left:53.8%;width:6%"></div>
+          <div class="tl-stop s" style="left:62%;width:26.8%"></div>
+          <div class="tl-play" id="tlPlay" style="left:0%"></div>
+        </div>
+        <div class="tl-labels">
+          <span class="first" style="left:0.5%">08:10 广州</span>
+          <span style="left:13.5%">12:40 贺州</span>
+          <span style="left:23.5%">16:30 阳朔</span>
+          <span style="left:56%">D2 10:20 兴坪</span>
+          <span style="left:88%">D3 17:20 到家</span>
+        </div>
+        <div class="tl-legend">
+          <span><i style="background:rgba(255,255,255,.22)"></i>停留（宽度 = 时长）</span>
+          <span><i style="background:rgba(139,92,246,.45)"></i>过夜（跨天，块会越过泳道线）</span>
+          <span><i style="background:rgba(255,255,255,.06)"></i>移动（宽度 = 车程）</span>
+        </div>
+      </div>
+
+      <div class="ctl">
+        <div class="btn" id="bPrev">◀◀</div>
+        <div class="btn main" id="bPlay">▶</div>
+        <div class="btn" id="bNext">▶▶</div>
+        <div class="speed"><span class="on">1×</span><span>2×</span><span>4×</span></div>
+        <div class="time" id="clock">00:00 / 01:26</div>
+      </div>
+    </div>
+
+    <div class="pts">
+      <div class="pt">
+        <b>1 · 按「行程时间」推进，不按张数</b>
+        <span>这是和现在最大的差别。现在是每 2 秒一张：一天 200 张要放 6 分钟，而「坐车 5 小时」被压缩成 0。改成把整趟压进 <code>min(90s, 天数×12s)</code> 的时间轴里，一天的照片在这一天的时间窗内铺开 —— 空白就是空白，节奏才是真的。</span>
+      </div>
+      <div class="pt">
+        <b>2 · 地图是主画面，照片是内容</b>
+        <span>轨迹高亮随进度增长，playhead 沿路径插值移动；每进一个 Stop，镜头拉近到 16 并浮出 1.5 秒的站点卡。当前位置永远是视觉焦点，人不跟丢。</span>
+      </div>
+      <div class="pt">
+        <b>3 · 时间轴可拖、可点、宽度即事实</b>
+        <span>停留块的宽度 = 时长，移动段就是细线。用户一眼能看出「这家店待了 3 小时」「这段开了 5 个半」。拖动即 seek，照片 / 地图 / 地名三者同步。</span>
+      </div>
+      <div class="pt">
+        <b>4 · 结尾给一张总结卡</b>
+        <span>总里程、天数、停留点、最远点、最常出镜的地点，可导出长图。这是「旅程被整合在一起」的最后一口气，而不是播完就黑屏。</span>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑥.1 时间压缩与帧定位 <em>核心就两个函数</em></h3>
+      <div class="code-t"><b>apps/colanas_os/lib/features/photo/journey_player.dart</b></div>
+<pre class="code"><span class="c">/// 整趟压进多少秒：3 天 → 36s，7 天 → 84s，再长封顶 90s</span>
+<span class="k">int</span> travelSeconds(Trip t) =&gt; (t.days * <span class="n">12</span>).clamp(<span class="n">20</span>, <span class="n">90</span>);
+
+<span class="c">/// 进度 p ∈ [0,1] → 目标帧下标（二分定位，O(log n)）</span>
+<span class="k">int</span> frameIndexAt(List&lt;Frame&gt; f, <span class="k">int</span> startAt, <span class="k">int</span> endAt, <span class="k">double</span> p) {
+  <span class="k">final</span> target = startAt + (p * (endAt - startAt)).round();
+  <span class="k">var</span> lo = <span class="n">0</span>, hi = f.length - <span class="n">1</span>;
+  <span class="k">while</span> (lo &lt; hi) {
+    <span class="k">final</span> mid = (lo + hi + <span class="n">1</span>) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (f[mid].at &lt;= target) lo = mid; <span class="k">else</span> hi = mid - <span class="n">1</span>;
+  }
+  <span class="k">return</span> lo;
+}</pre>
+      <p class="d" style="margin-top:10px">两个容易踩的点：① 拖时间轴<b>只改 p</b>，不要重建帧列表（重建会让正在加载的图全部作废）；
+        ② 一个 Stop 里可能有 40 张照片，它们共享同一个坐标 —— <b>playhead 要在站内也缓慢移动</b>（按站半径做微小抖动），
+        否则会有几秒钟地图完全静止，看起来像卡死。</p>
+    </div>
+
+    <div class="sub">
+      <h3>⑥.2 播放状态机 <em>六个状态，按钮行为写死</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:110px">状态</th><th style="width:280px">进入条件</th><th style="width:110px">主按钮</th><th>画面</th></tr></thead>
+          <tbody>
+            <tr><td><b>idle</b></td><td>进入页面、骨架已画完</td><td>▶</td><td>停在第 1 帧，地图显示完整虚线路径</td></tr>
+            <tr><td><b>buffering</b></td><td>点播放，但当前帧大图未就绪</td><td>⏸（微光）</td><td>保留上一帧 + 骨架占位，不黑屏</td></tr>
+            <tr><td><b>playing</b></td><td>当前帧图就绪</td><td>⏸</td><td>轨迹增长、playhead 前进、时间轴同步</td></tr>
+            <tr><td><b>paused</b></td><td>点暂停 / 拖动结束</td><td>▶</td><td>停在当前帧，站点卡保持显示</td></tr>
+            <tr><td><b>seeking</b></td><td>拖动时间轴中</td><td>▶</td><td><b>先换位置再加图</b>，地图立即跟手</td></tr>
+            <tr><td><b>ended</b></td><td>p ≥ 1</td><td>↻</td><td>浮出总结卡（⑥.6）</td></tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0">buffering 是必须有的一档：照片是走网络/磁盘的，直接在 playing 里等图会让进度条走、画面不动，
+          用户会以为播放坏了。</p>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑥.3 地图相机 <em>四档 zoom，别每帧都动镜头</em></h3>
+      <div class="cols2">
+        <div class="panel tight">
+          <table class="t">
+            <thead><tr><th style="width:170px">场景</th><th style="width:70px">zoom</th><th>动画</th></tr></thead>
+            <tbody>
+              <tr><td><b>Stop 内停留</b></td><td class="num">16</td><td rowspan="4">600 ms<br>easeInOut</td></tr>
+              <tr><td><b>市内移动</b>（&lt; 30 km）</td><td class="num">14</td></tr>
+              <tr><td><b>跨城</b>（30–500 km）</td><td class="num">9</td></tr>
+              <tr><td><b>跨国</b>（&gt; 500 km）</td><td class="num">5</td></tr>
+            </tbody>
+          </table>
+          <p class="d" style="margin:10px 0 0">只在<b>跨 Stop</b> 时调镜头，站内不动 —— 每帧动镜头会晕。</p>
+        </div>
+        <div class="panel tight">
+          <div style="font-size:11px;letter-spacing:1.5px;color:var(--text-3);margin-bottom:8px">FLUTTER_MAP 的坑</div>
+          <p class="d" style="margin:0">相机在首帧渲染前调用 <code>move()</code> 会抛
+            「You need to have the FlutterMap widget rendered at least once」。
+            <code>photo_geo_page.dart:45</code> 已经踩过并给出了排队写法（<code>_mapReady</code> + <code>_pendingMapCenter</code>），
+            <b>直接照抄，不要自己再发明一遍</b>。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑥.4 预取与内存 <em>±15 帧，40 张上限</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:190px">项</th><th style="width:200px">值</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><b>预取窗口</b></td><td class="num">当前帧 ±15（≈30 张）</td><td>1024 长边；到窗口边缘再取下一页 30 帧</td></tr>
+            <tr><td><b>内存上限</b></td><td class="num">40 张 1024 缩略图</td><td>LRU，超出即 <code>evict</code> 最旧的（约 80–120 MB）</td></tr>
+            <tr><td><b>离开页面</b></td><td class="num">逐张 evict</td><td>不要调 <code>ImageCache.clear()</code>，会误伤其他页面的图</td></tr>
+            <tr><td><b>弱网降级</b></td><td class="num">320 → 1024 两级</td><td>先贴 320 占位，大图到了再替换，不阻塞播放</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑥.5 交互全集 <em>桌面与手机各一套，不要互相借</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:210px">操作</th><th style="width:170px">桌面</th><th>手机</th></tr></thead>
+          <tbody>
+            <tr><td><b>播放 / 暂停</b></td><td class="mono">空格、点主按钮</td><td>点主按钮、单指轻点画面</td></tr>
+            <tr><td><b>逐帧</b></td><td class="mono">← / →</td><td>左右滑（每次一帧）</td></tr>
+            <tr><td><b>跳站</b></td><td class="mono">Shift + ← / →</td><td>点地点链</td></tr>
+            <tr><td><b>seek</b></td><td class="mono">拖时间轴</td><td>拖时间轴（吸底）</td></tr>
+            <tr><td><b>看原图</b></td><td class="mono">双击大图 → viewer</td><td>双击 / 双指放大</td></tr>
+            <tr><td><b>退出</b></td><td class="mono">Esc</td><td>系统返回手势</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑥.6 结束态：旅程总结卡 <em>播完之后不能黑屏</em></h3>
+      <div class="panel tight" style="background:linear-gradient(150deg, rgba(47,111,237,.16), rgba(139,92,246,.10) 60%, rgba(255,255,255,.02))">
+        <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap">
+          <div style="font-size:11px;letter-spacing:2px;color:#9FC0FF">这趟旅程</div>
+          <div style="margin-left:auto;font-size:11.5px;color:var(--text-3)">2026-10-02 → 10-04</div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:14px">
+          <div><div style="font-size:26px;font-weight:700;letter-spacing:-.5px">412<span style="font-size:13px;font-weight:500;color:var(--text-2)"> km</span></div>
+            <div style="font-size:11px;color:var(--text-3);margin-top:2px">总里程</div></div>
+          <div><div style="font-size:26px;font-weight:700;letter-spacing:-.5px">3<span style="font-size:13px;font-weight:500;color:var(--text-2)"> 天 2 夜</span></div>
+            <div style="font-size:11px;color:var(--text-3);margin-top:2px">时长</div></div>
+          <div><div style="font-size:26px;font-weight:700;letter-spacing:-.5px">5<span style="font-size:13px;font-weight:500;color:var(--text-2)"> 站</span></div>
+            <div style="font-size:11px;color:var(--text-3);margin-top:2px">停留点</div></div>
+          <div><div style="font-size:26px;font-weight:700;letter-spacing:-.5px">386<span style="font-size:13px;font-weight:500;color:var(--text-2)"> 张</span></div>
+            <div style="font-size:11px;color:var(--text-3);margin-top:2px">照片</div></div>
+        </div>
+        <div style="display:flex;gap:26px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px dashed var(--border-2);font-size:12.5px;color:var(--text-2)">
+          <span>单程最长 <b style="color:var(--text)">广州 → 贺州 210 km</b></span>
+          <span>最常出镜 <b style="color:var(--text)">阳朔 · 西街 210 张</b></span>
+          <span>最远一点 <b style="color:var(--text)">兴坪 · 漓江</b></span>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:16px">
+          <div style="font-size:12px;padding:8px 16px;border-radius:9px;border:1px solid var(--border);background:var(--panel-2)">导出长图</div>
+          <div style="font-size:12px;padding:8px 16px;border-radius:9px;background:linear-gradient(140deg,rgba(47,111,237,.9),rgba(91,75,224,.9));font-weight:600">↻ 再播一次</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑥.7 移动端 <em>同一套数据，布局换一版</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:170px">区域</th><th style="width:250px">桌面</th><th>手机（&lt; 760 dp）</th></tr></thead>
+          <tbody>
+            <tr><td><b>地图</b></td><td>高 352，占屏 ~40%</td><td>高 45%（竖屏约 360），player 区域另算</td></tr>
+            <tr><td><b>大图</b></td><td>16:9 左侧，侧栏 300 宽</td><td>4:3 满宽，侧栏内容<b>折到地图下方</b>（只留「这一趟」四项）</td></tr>
+            <tr><td><b>地点链</b></td><td>竖排 5 行</td><td>横向滚动 chip，当前站居中</td></tr>
+            <tr><td><b>时间轴</b></td><td>常规高度 26</td><td>吸底 34（拇指区），左右留 12 内边距</td></tr>
+            <tr><td><b>总结卡</b></td><td>4 列数字</td><td>2 × 2 网格，按钮通栏</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="sub">
+      <h3>⑥.8 布局与帧轴（v0.7 重做） <em>「按时间放」改成「按张放」</em></h3>
+      <div class="panel tight">
+        <p class="d" style="margin:0 0 10px">P1.5 落地后用户实测两条硬问题：① 进页只有路线没有底图；② 一张停很久、一张来不及看。
+          第 ② 条是模型问题：进度 = 行程时间，景区 40 张挤在 1 秒里、开车 300 秒只有 1 帧。改成<b>帧轴</b>就自然线性了。</p>
+        <table class="t">
+          <thead><tr><th style="width:150px">层</th><th style="width:330px">旧</th><th>新（v0.7）</th></tr></thead>
+          <tbody>
+            <tr><td><b>进度含义</b></td><td>行程时间归一化（`clamp(days×12, 20, 90)` 秒）</td><td><b>第几帧 / 总帧数</b>；1× 每帧 0.6~1.0s（按张数分档）</td></tr>
+            <tr><td><b>时间轴</b></td><td>站块宽度 = 停留时长占比（景区几像素点不到）</td><td>站块宽度 = 该站<b>帧数</b>占比；游标、站块、照片条同一坐标</td></tr>
+            <tr><td><b>左列</b></td><td>整列地图</td><td><b>上=地图 / 下=照片条</b>（横向缩略图流，点一张即跳）</td></tr>
+            <tr><td><b>右列</b></td><td>大图 + 时间轴 + 控制</td><td>不变；控制条改显示「第几张 · 拍摄时间」而不是播放秒数</td></tr>
+            <tr><td><b>镜头</b></td><td>切站就 `move()` + 换 zoom（11/13 来回）</td><td>缩放固定 12；<b>只在点照片 / 初次进入时硬聚焦</b>，播放中只在气泡出画面时追（1.2s 节流）</td></tr>
+            <tr><td><b>瓦片</b></td><td>每次 build 新建 `NetworkTileProvider`</td><td>下载器建一次；失败瓦片滚出视野即清（`notVisibleRespectMargin`）；失败 3 张给「底图没加载出来 · 重试」</td></tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0">镜头那两条是「只有路线没有底图」的真正原因：内核日志里一分钟 1000+ 次瓦片请求、
+          同一张重复 4~5 次、z=10/12/13 反复切，全部 200 —— 瓦片拿得到，但图层一直被重载，永远画不完。</p>
+      </div>
+    </div>
+    <div class="sub">
+      <h3>⑥.9 底图为什么还是灰的（v0.8 重判）+ 3 行照片条 + 倍速滑块 <em>三个真因，一次拆完</em></h3>
+      <div class="panel tight">
+        <p class="d" style="margin:0 0 10px">v0.7 交付后用户第二次截图<b>还是「一片浅灰 + 只有路线」</b>。这一轮不猜服务端了，
+          直接在页面上读事实（瓦片计数、相机状态、浏览器 resource timing），把三个叠在一起的原因分开：</p>
+        <table class="t">
+          <thead><tr><th style="width:186px">真因</th><th style="width:330px">证据</th><th>修法（v0.8）</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><b>错误被吞</b></td>
+              <td><code>silenceExceptions: true</code> 下 flutter_map 对失败瓦片返回透明图、<b>不回调</b> <code>errorTileCallback</code></td>
+              <td>自己写 <code>ProxyTileProvider</code>（<code>NetworkImage(url, headers:)</code>，与缩略图同通道），URL 带 <code>?token=</code>，内核放行 query token</td>
+            </tr>
+            <tr>
+              <td><b>图层零请求</b></td>
+              <td><code>performance</code> 里 <code>map/tile</code> 计数 = 0；角标 <code>req=0 fail=0</code></td>
+              <td><code>_ensureTilesLoaded()</code>：<code>onMapReady</code> 后若一张都没请求过就换 <code>TileLayer.key</code> 重建（最多 3 次）</td>
+            </tr>
+            <tr>
+              <td><b>父瓦片盖在上面</b></td>
+              <td><code>initialZoom: 8</code> 先给概览，那批 z=8 被 16 倍放大盖住 z=12 → <b>糊的假灰</b></td>
+              <td><code>initialZoom: _focusZoom</code>（直接 12 级），不再先下概览层</td>
+            </tr>
+            <tr>
+              <td><b>照片条 1 行</b></td>
+              <td>单行横滑，一屏只能看见 5~6 张，11 张的行程也要来回横拖</td>
+              <td>3 行网格 <code>GridView</code>（正方形格、列数按宽度反推、纵向滚动）；高度 38%→46%；几何变化即按新列数重新对位</td>
+            </tr>
+            <tr>
+              <td><b>多张时太快</b></td>
+              <td><code>dwellSeconds</code> 按张数偷偷缩短（1.0 / 0.8 / 0.6），界面上看不出来</td>
+              <td>固定 1.0 秒/张；1×/2×/4× chip 换成 <b>0.5×–4× 滑块</b>（0.5 一档、默认 1×、宽度自适应）</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0">冷进页面实测：<code>req≈35 fail=0 z=12</code>，荔波的小七孔景区 / S206 / G243 / 荔波站全部标得出来；
+          照片条 3 行 × 12 列、点第 5 张大图与地图气泡同步；播放 4 秒推进 4 帧（1 帧/秒）；滑块拖到 2.5× 标签即时变 <code>2.5×</code>。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ⑦ -->
+  <section id="list">
+    <div class="sec-head">
+      <div>
+        <h2>⑦ 列表页：卡片承载「起终点 + 地点链」</h2>
+        <p>列表解决的是「让我一眼认出这是哪次旅行」，不是「让我挑第几段」。</p>
+      </div>
+      <div class="sec-no">LIST</div>
+    </div>
+
+    <div class="cards">
+      <div class="jcard">
+        <div class="cover">
+          <div class="ph v3"></div>
+          <div class="ghost" style="position:absolute;inset:0;display:grid;place-items:center;font-size:11px;letter-spacing:3px;color:rgba(255,255,255,.3)">封面占位</div>
+          <span class="ypill">2026</span>
+          <div class="stack">
+            <i style="background:linear-gradient(160deg,#1F5A54,#0B2420)"></i>
+            <i style="background:linear-gradient(160deg,#3E6B7A,#0F2028)"></i>
+            <i style="background:linear-gradient(160deg,#7A4B63,#1B0F18)"></i>
+          </div>
+        </div>
+        <div class="body">
+          <h4>广州 <span class="arrow">→</span> 阳朔</h4>
+          <div class="sub">2026-10-02 08:10 — 10-04 17:20</div>
+          <div class="stats"><span><b>3</b> 天 2 夜</span><span><b>412</b> km</span><span><b>386</b> 张</span></div>
+          <div class="chain">
+            <span>广州</span><em></em><span>贺州</span><em></em><span>阳朔</span><em></em><span>兴坪</span><em></em><span class="more">+1</span>
+          </div>
+          <div class="act"><div class="b pri">▶ 回放 01:26</div><div class="b">386 张照片</div></div>
+        </div>
+      </div>
+
+      <div class="jcard">
+        <div class="cover">
+          <div class="ph v6"></div>
+          <div class="ghost" style="position:absolute;inset:0;display:grid;place-items:center;font-size:11px;letter-spacing:3px;color:rgba(255,255,255,.3)">封面占位</div>
+          <span class="ypill">2026</span>
+          <div class="stack">
+            <i style="background:linear-gradient(160deg,#3A3F5E,#141726)"></i>
+            <i style="background:linear-gradient(160deg,#5A4A3A,#1C1410)"></i>
+          </div>
+        </div>
+        <div class="body">
+          <h4>广州 <span class="arrow">→</span> 顺德</h4>
+          <div class="sub">2026-11-16 09:40 — 21:10 · 一日往返</div>
+          <div class="stats"><span><b>1</b> 天</span><span><b>78</b> km</span><span><b>92</b> 张</span></div>
+          <div class="chain"><span>广州</span><em></em><span>顺德 · 大良</span><em></em><span>广州</span></div>
+          <div class="act"><div class="b pri">▶ 回放 00:48</div><div class="b">92 张照片</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fold">
+      <div class="ic">▤</div>
+      <p><b>另有 208 段本地短行</b>（同一城市、停留 &lt; 2 站）已折叠 · 按「只看跨城」过滤</p>
+      <div class="btn2">展开</div>
+    </div>
+
+    <div class="pts">
+      <div class="pt">
+        <b>折叠规则直接解决「碎」</b>
+        <span>Stop &lt; 2 的 Trip（同城一日逛两次街）默认不进主列表，折叠成一行「208 段本地短行」。要让 212 条变成 5 条，靠的是这个规则，不是 UI 排序。</span>
+      </div>
+      <div class="pt">
+        <b>筛选与排序</b>
+        <span>全部 / 本年 / 按年份 / 按地点；排序：时间倒序（默认）、里程、照片数。「只看跨城」是默认开启的开关。</span>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑦.1 状态矩阵 <em>五种状态都要有对应画面</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:110px">状态</th><th style="width:230px">触发</th><th>画面</th><th style="width:170px">恢复</th></tr></thead>
+          <tbody>
+            <tr><td><b>loading</b></td><td>首次进入</td><td><b>4 张骨架卡</b>（渐变占位，不做全屏转圈），顶部筛选条已可点</td><td>—</td></tr>
+            <tr><td><b>empty</b></td><td>库内无带 GPS 的照片</td><td>说明「需要有 GPS 的照片才能串成行程」+ 「去足迹地图看看」入口</td><td>扫描补齐后重进</td></tr>
+            <tr><td><b>error</b></td><td>trips 接口失败</td><td>错误卡 + 重试按钮 + 错误码（不显示堆栈）</td><td>点重试</td></tr>
+            <tr><td><b>partial</b></td><td>trips 成功，但某张封面 404</td><td>该卡封面退化为渐变 + 图标，<b>不整页报错</b></td><td>下次拉取自愈</td></tr>
+            <tr><td><b>offline</b></td><td>网络断开</td><td>顶部细条「离线 · 显示上次结果」，列表用本地缓存</td><td>恢复后自动刷新一次</td></tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0">骨架卡而不是转圈：这个列表的数据量足够预测版式，先给结构能让等待感减半。</p>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑦.2 筛选与分页 <em>和 ⑧ 的参数一一对齐</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:130px">控件</th><th style="width:180px">取值</th><th>行为</th></tr></thead>
+          <tbody>
+            <tr><td><b>时间范围</b></td><td>全部 / 本年 / 按年（下拉）/ 按月</td><td>直接映射 <code>from / to</code>，切换即重新请求第 1 页</td></tr>
+            <tr><td><b>只看跨城</b></td><td>开（默认）/ 关</td><td>映射 <code>crossCity=true</code>；关掉后本地短行也进主列表</td></tr>
+            <tr><td><b>排序</b></td><td>时间倒序 / 里程 / 照片数</td><td>映射 <code>sort</code>；切换不回顶部，保持滚动位置</td></tr>
+            <tr><td><b>分页</b></td><td>每页 20，滚动到底加载</td><td><code>cursor</code> 取上一页最后一条 <code>tripId</code>；不显示页码</td></tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0">折叠行（「另有 208 段本地短行」）是<b>服务端计数</b>，不是前端过滤剩下的：
+          10 万张库前端过滤不动，也数不对。</p>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑦.3 卡片信息优先级 <em>按「认不认得出」排序，不按好看排序</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:60px">序</th><th style="width:150px">元素</th><th>为什么在这个位置</th></tr></thead>
+          <tbody>
+            <tr><td class="num">1</td><td><b>标题</b>（广州 → 阳朔）</td><td>「认哪次旅行」80% 靠标题，这也是 ②-验收 1 的落点</td></tr>
+            <tr><td class="num">2</td><td><b>日期范围</b></td><td>标题相同（同城多次）时靠日期区分</td></tr>
+            <tr><td class="num">3</td><td><b>天数 / 里程 / 张数</b></td><td>佐证规模；里程是「这次跑得远」的直觉锚点</td></tr>
+            <tr><td class="num">4</td><td><b>地点链</b></td><td>记忆钩子：「哦对，还去了兴坪」</td></tr>
+            <tr><td class="num">5</td><td><b>回放 / 照片</b></td><td>操作放最后：先认出，再决定要不要看</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑦.4 移动端 <em>单列，操作通栏</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:150px">项</th><th style="width:230px">桌面</th><th>手机</th></tr></thead>
+          <tbody>
+            <tr><td><b>列数</b></td><td>2 列</td><td>1 列</td></tr>
+            <tr><td><b>封面</b></td><td>196 高</td><td>16:9 满宽</td></tr>
+            <tr><td><b>操作按钮</b></td><td>并排两个</td><td>两个等宽通栏（回放在左，主色）</td></tr>
+            <tr><td><b>筛选条</b></td><td>一行铺开</td><td>横向滚动 chip，右侧留渐变遮罩提示可滑</td></tr>
+            <tr><td><b>地点链</b></td><td>最多 5 个 + 「+1」</td><td>最多 3 个 + 「+2」，超出换行不省略</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ⑧ -->
+  <section id="api">
+    <div class="sec-head">
+      <div>
+        <h2>⑧ 接口：骨架与帧分离</h2>
+        <p>老的 <code>/photo/map/journey</code> 保持不动（足迹地图还在用），新开一组按 Trip 组织的接口。</p>
+      </div>
+      <div class="sec-no">API</div>
+    </div>
+
+    <div class="panel tight" style="margin-bottom:14px">
+      <table class="t">
+        <thead><tr><th style="width:330px">接口</th><th>返回</th><th style="width:190px">用途</th></tr></thead>
+        <tbody>
+          <tr>
+            <td class="mono">GET /photo/journey/trips</td>
+            <td>TripSummary 列表 + <code>nextCursor</code>；参数 <code>from / to / minStops / limit / cursor</code></td>
+            <td>列表卡片，一屏只要 4KB</td>
+          </tr>
+          <tr>
+            <td class="mono">GET /photo/journey/trips/{id}</td>
+            <td>骨架：stops[] + legs[] + 起终点 + 地名链，<b>不含全部照片</b></td>
+            <td>详情首屏（地图可先画）</td>
+          </tr>
+          <tr>
+            <td class="mono">GET /photo/journey/trips/{id}/frames</td>
+            <td>Frame[] 每页 30 条：<code>at, lat, lng, path?, placeName?, stopId?, inferred?</code></td>
+            <td>回放流式取图，控制首帧时间</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+<pre class="json">{
+  <span class="k">"id"</span>: <span class="s">"2026-10-02_gz-yangshuo"</span>,
+  <span class="k">"title"</span>: <span class="s">"广州 → 阳朔"</span>,
+  <span class="k">"startAt"</span>: <span class="n">1790039000</span>, <span class="k">"endAt"</span>: <span class="n">1790238000</span>,
+  <span class="k">"days"</span>: <span class="n">3</span>, <span class="k">"nights"</span>: <span class="n">2</span>, <span class="k">"km"</span>: <span class="n">412.3</span>, <span class="k">"photoCount"</span>: <span class="n">386</span>,
+  <span class="k">"origin"</span>:      { <span class="k">"name"</span>: <span class="s">"广州 · 天河"</span>, <span class="k">"lat"</span>: <span class="n">23.13</span>, <span class="k">"lng"</span>: <span class="n">113.32</span> },
+  <span class="k">"destination"</span>: { <span class="k">"name"</span>: <span class="s">"广州 · 天河"</span>, <span class="k">"lat"</span>: <span class="n">23.13</span>, <span class="k">"lng"</span>: <span class="n">113.32</span> },
+  <span class="k">"placeChain"</span>: [<span class="s">"广州"</span>, <span class="s">"贺州"</span>, <span class="s">"阳朔"</span>, <span class="s">"兴坪"</span>, <span class="s">"广州"</span>],
+  <span class="k">"coverPath"</span>: <span class="s">"2026/10/IMG_2041.jpg"</span>,
+  <span class="k">"stops"</span>: [
+    { <span class="k">"id"</span>: <span class="s">"s1"</span>, <span class="k">"name"</span>: <span class="s">"广州 · 天河"</span>, <span class="k">"kind"</span>: <span class="s">"home"</span>,
+      <span class="k">"arriveAt"</span>: <span class="n">1790039000</span>, <span class="k">"leaveAt"</span>: <span class="n">1790040600</span>, <span class="k">"dwellMin"</span>: <span class="n">27</span>, <span class="k">"photoCount"</span>: <span class="n">24</span> },
+    { <span class="k">"id"</span>: <span class="s">"s3"</span>, <span class="k">"name"</span>: <span class="s">"阳朔 · 西街"</span>, <span class="k">"kind"</span>: <span class="s">"lodging"</span>,
+      <span class="k">"arriveAt"</span>: <span class="n">1790056200</span>, <span class="k">"leaveAt"</span>: <span class="n">1790110200</span>, <span class="k">"dwellMin"</span>: <span class="n">900</span>, <span class="k">"photoCount"</span>: <span class="n">152</span> }
+  ],
+  <span class="k">"legs"</span>: [
+    { <span class="k">"fromStopId"</span>: <span class="s">"s1"</span>, <span class="k">"toStopId"</span>: <span class="s">"s2"</span>, <span class="k">"departAt"</span>: <span class="n">1790040600</span>, <span class="k">"arriveAt"</span>: <span class="n">1790056800</span>,
+      <span class="k">"km"</span>: <span class="n">210.4</span>, <span class="k">"straightKm"</span>: <span class="n">196.2</span>, <span class="k">"mode"</span>: <span class="s">"car"</span> }
+  ],
+  <span class="c">// 无 GPS 但落在这段时间窗里、且被邻居插值定位的照片，用 inferred 标出</span>
+  <span class="k">"inferredCount"</span>: <span class="n">63</span>
+}</pre>
+
+    <div class="pts">
+      <div class="pt">
+        <b>为什么要把 frames 拆出去</b>
+        <span>骨架（stops + legs）通常 &lt; 3KB，能一帧画完地图；照片路径几百 KB，按需翻页。这样「点开就有画面」，不需要等整个行程的照片列表。</span>
+      </div>
+      <div class="pt">
+        <b>P0 可以先不落库</b>
+        <span>第一版就现算（带 5 分钟内存 LRU），够验证聚类是否靠谱；确认规则稳了再落表 + 增量重算，避免一开始就维护一套需要迁移的表结构。</span>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑧.1 参数表 <em>三个接口，全部参数</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:150px">接口</th><th style="width:110px">参数</th><th style="width:80px">类型</th><th style="width:90px">默认</th><th style="width:80px">范围</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td rowspan="6"><b>GET /trips</b></td><td class="mono">from</td><td class="num">int</td><td class="num">now−3y</td><td>秒</td><td>起始时间（含）</td></tr>
+            <tr><td class="mono">to</td><td class="num">int</td><td class="num">now</td><td>秒</td><td>结束时间（含）</td></tr>
+            <tr><td class="mono">minStops</td><td class="num">int</td><td class="num">2</td><td>1–20</td><td>少于这个站数的行程只计数、不返回（折叠行用）</td></tr>
+            <tr><td class="mono">crossCity</td><td class="num">bool</td><td class="num">true</td><td>—</td><td>只看跨城；false 时本地短行也返回</td></tr>
+            <tr><td class="mono">sort</td><td class="num">enum</td><td class="num">time</td><td>time / km / photos</td><td>排序键，均倒序</td></tr>
+            <tr><td class="mono">cursor</td><td class="num">string?</td><td class="num">—</td><td>—</td><td>上一页最后一条的 <code>tripId</code></td></tr>
+
+            <tr><td rowspan="2"><b>GET /trips/{id}</b></td><td class="mono">id</td><td class="num">path</td><td>—</td><td>—</td><td>见 ③.3 的 tripId 规则</td></tr>
+            <tr><td class="mono">withFrames</td><td class="num">bool</td><td class="num">false</td><td>—</td><td>true 时顺带返回第一页帧（省一次往返）</td></tr>
+
+            <tr><td rowspan="3"><b>GET /trips/{id}/frames</b></td><td class="mono">id</td><td class="num">path</td><td>—</td><td>—</td><td>同上</td></tr>
+            <tr><td class="mono">cursor</td><td class="num">int?</td><td class="num">—</td><td>秒</td><td>上一页最后一帧的 <code>at + 1</code></td></tr>
+            <tr><td class="mono">limit</td><td class="num">int</td><td class="num">30</td><td>1–60</td><td>页大小</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑧.2 错误码 <em>前端只需处理这五个</em></h3>
+      <div class="cols2">
+        <div class="panel tight">
+          <table class="t">
+            <thead><tr><th style="width:90px">码</th><th style="width:150px">error</th><th>触发</th></tr></thead>
+            <tbody>
+              <tr><td class="num">400</td><td class="mono">invalid-range</td><td><code>from &gt; to</code> 或跨度 &gt; 20 年</td></tr>
+              <tr><td class="num">404</td><td class="mono">trip-not-found</td><td>id 不存在，或重算后被合并（返回 <code>alias</code> 指向新 id）</td></tr>
+              <tr><td class="num">409</td><td class="mono">recomputing</td><td>该 owner 正在增量重算（P1 才有），前端退到旧结果</td></tr>
+              <tr><td class="num">503</td><td class="mono">journey-unavailable</td><td>存储不可用；<b>地名库缺失不算错误</b>，降级成空地名</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="panel tight">
+          <div style="font-size:11px;letter-spacing:1.5px;color:var(--text-3);margin-bottom:8px">降级原则</div>
+          <p class="d" style="margin:0">凡「少一点信息」能继续跑的，一律不报错：<br>
+            地名库没装 → <code>name</code> 空串，标题退化成「2026 年 10 月 · 3 天」；<br>
+            打分算不出来（无 phash / 无人脸模型）→ 按时间均匀取代表照片；<br>
+            帧图 404 → 该帧显示占位，播放不中断。<br>
+            <b>只有结构算不出来才 5xx。</b></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑧.3 缓存 <em>键要包含「照片指纹」，否则删了照片还显示旧行程</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:150px">项</th><th>内容</th></tr></thead>
+          <tbody>
+            <tr><td><b>key</b></td><td class="hit">sha1(owner | libraryId | from | to | lastScanAt | gpsPhotoCount)</td></tr>
+            <tr><td><b>TTL</b></td><td>5 分钟（内存 LRU，上限 200 个 key）</td></tr>
+            <tr><td><b>主动失效</b></td><td>扫描 / 删除 / 回收站变化后，清掉该 owner 命名空间下的全部 key</td></tr>
+            <tr><td><b>命中</b></td><td class="num">&lt; 8 ms</td></tr>
+            <tr><td><b>未命中</b></td><td class="num">150 – 300 ms（10 万张库）</td></tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0">把 <code>lastScanAt</code> 与 <code>gpsPhotoCount</code> 放进 key，是因为「删掉一批照片」不会改变时间范围参数，
+          但结果必须变 —— 只按参数缓存是这类功能最常见的线上 bug。</p>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑧.4 权限与老接口的保留期 <em>别顺手删掉别人还在用的东西</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:170px">项</th><th>约定</th></tr></thead>
+          <tbody>
+            <tr><td><b>权限</b></td><td><code>secured('photo:read')</code>，且查询里必须再走一次库范围过滤：
+              <code>library_id in (select id from photo_library_scope where owner_id = ?)</code>（与 <code>map.ts</code> 同口径，不能只靠路由权限）</td></tr>
+            <tr><td><b>老接口</b></td><td><code>/photo/map/journey</code> <b>保持不动</b>：足迹地图还在用它画折线，两边的口径（12h 切段）不需要一致</td></tr>
+            <tr><td><b>删除判据</b></td><td>连续 3 个客户端版本无调用 + <code>photo-smoke.js</code> 不再断言 + 文档标注 deprecated，三者同时满足才删</td></tr>
+            <tr><td><b>契约生成</b></td><td>新 schema 进 <code>app.addSchema</code>，走仓库现有 openapi 生成流程，<b>不手改</b> <code>contracts/openapi.json</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑧.5 frames 分页细节 <em>回放是流式的</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:170px">行为</th><th>返回</th></tr></thead>
+          <tbody>
+            <tr><td><b>排序</b></td><td>固定 <code>at asc</code>；同 <code>at</code> 按 <code>id asc</code>，保证翻页不重不漏</td></tr>
+            <tr><td><b>下一页</b></td><td><code>nextCursor = 本页最后一帧.at + 1</code>（用秒级游标，不用偏移量，插入新照片也不会跳帧）</td></tr>
+            <tr><td><b>末页</b></td><td><code>items: []</code> + <code>nextCursor: null</code>；不返回 404</td></tr>
+            <tr><td><b>越界</b></td><td><code>cursor &gt; trip.endAt</code> 直接按末页处理</td></tr>
+            <tr><td><b>首屏优化</b></td><td>detail 带 <code>withFrames=true</code> 时顺带返回前 30 帧，点「回放」不用等第二次往返</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ⑨ -->
+  <section id="files">
+    <div class="sec-head">
+      <div>
+        <h2>⑨ 实现清单：改哪些文件、加哪些文案</h2>
+        <p>P0 的全部改动面。行数是估算，用来判断「这一批能不能一次做完」，不是承诺。</p>
+      </div>
+      <div class="sec-no">FILES</div>
+    </div>
+
+    <div class="sub">
+      <h3>⑨.0 施工状态（v0.4 · 2026-12-10 落地）<em>P0 + P1 已完成，四个纠错动作可实机点</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:250px">项</th><th style="width:80px">状态</th><th>实测 / 说明</th></tr></thead>
+          <tbody>
+            <tr><td>服务端 <code>journey/*.ts</code> 五件套 + 注册</td><td><b>已完成</b></td><td>tsc / eslint / verify:fast 全绿</td></tr>
+            <tr><td>三接口 <code>/journey/trips · /trips/:id · /trips/:id/frames</code></td><td><b>已完成</b></td><td>造数样本：1 趟、7 站、6 段、283.5 km、31 帧；<code>minStops</code> / <code>crossCity</code> / <code>sort</code> / 游标翻页均通</td></tr>
+            <tr><td>契约 → 客户端模型</td><td><b>已完成</b></td><td><code>PhotoJourney*</code> 10 个模型 + 3 个 client 方法</td></tr>
+            <tr><td>列表页（封面 + 起终点标题 + 统计 + 地点链 + 折叠条）</td><td><b>已完成</b></td><td><code>photo_journey_page.dart</code> 重写；1/2/3 列自适应</td></tr>
+            <tr><td>回放页（地图跟随 + 时间轴 + 播放器 + 总结卡）</td><td><b>已完成</b></td><td><code>journey_detail_page.dart</code>、<code>journey_player.dart</code> 新增；时间轴宽度=停留时长占比</td></tr>
+            <tr><td>文案</td><td><b>已完成</b></td><td>P0 新增 29 个 <code>photo.journey.*</code>；P1 再补 29 个（含 <code>rebuild.failed</code>）；<code>gen:i18n</code> 后 key 数 4008</td></tr>
+            <tr><td>smoke</td><td><b>已完成</b></td><td>P0 的 4 条仍在 <code>photo-smoke</code>（92/92）；P1 单独 <code>smoke:photo-journey</code> 11/11</td></tr>
+            <tr><td colspan="3" style="background:rgba(255,255,255,.05)"><b>P1 · 结果落库与纠错动作</b></td></tr>
+            <tr><td>迁移 <code>201_photo_journey</code>（7 张表）</td><td><b>已完成</b></td><td>trips / stops / <b>frames</b> / trip_ops / trip_alias / place_names / state；必须在 <code>kernel/migrations/manifest.ts</code> 登记，漏登记内核启动直接报 <code>unregistered migrations</code></td></tr>
+            <tr><td><code>journey/store.ts</code>（新建）</td><td><b>已完成</b></td><td>两层指纹 <code>count:max(taken_at)</code> + <code>fingerprint</code>；同 key Promise 去重；写失败只记 <code>last_error</code> 不冒泡</td></tr>
+            <tr><td>6 个写端点 + <code>GET /journey/state</code></td><td><b>已完成</b></td><td>rename / hide / merge / split / stops/:stopId/rename / state，全走 <code>photo:write</code>；错误码 <code>trip-not-found · stop-not-found · merge-not-adjacent · merge-failed · split-at-edge · split-no-anchor · split-failed</code></td></tr>
+            <tr><td>列表页纠错交互</td><td><b>已完成</b></td><td>长按进多选 → 合并（可选标题，间隔超 36h 弹 force 确认）；卡片 <code>⋯</code> = 改名 / 隐藏 / 拆开（刀口默认最长一段移动的中点）；「显示已隐藏」开关；重算失败窄提示</td></tr>
+            <tr><td>回放页纠错交互</td><td><b>已完成</b></td><td>AppBar 菜单 = 改名 / 隐藏 / 拆开（刀口=当前播放时刻）；长按时间轴站块弹小卡（站名 / 到达离开 / 张数 / 改名 / 跳到这一刻）；改名就地换标题，不重载播放器</td></tr>
+            <tr><td>P1.5-A 人脸质量分</td><td><b>已完成</b></td><td><code>exists(... photo_faces.quality&gt;=55)</code> 作 <code>hasFace</code>；有脸 <code>0.4 收藏 / 0.35 分辨率 / 0.25 人脸</code>，无脸归一 <code>0.53/0.47</code></td></tr>
+            <tr><td>P1.5-C 时区粗算</td><td><b>已完成</b></td><td><code>tzOffsetOfLng(lng)=round(lng/15)*3600</code>，只参与「天数 / 夜数 / 一日往返」，不动时间轴</td></tr>
+            <tr><td>P1.5-B 地图「在动」</td><td><b>已完成</b></td><td>新增 <code>journey_trail.dart</code>：气泡沿移动段按进度插值、拖尾跟着长（末点 == 气泡）、照片真实 GPS 另标小圆点；镜头「出安全区才追 + 1s 节流」；<code>test/journey_trail_test.dart</code> 11/11</td></tr>
+            <tr><td>P1.5-D 跨库合并</td><td><b>已完成</b></td><td>迁移 <code>202_photo_journey_libraries</code>：Trip 记 <code>libraryIds</code>（合并取并集 / 拆分按各自时间窗重算）、state 记 <code>droppedTrips</code>；<code>?libraryId=</code> 先查 <code>photo_library_scope</code>，不可见返回空列表（不回 403/404）；列表目录筛选条（共享库标「共享」）+ 卡片「N 个目录」徽标 + 撤销共享提示；<code>smoke:photo-journey</code> 17/17</td></tr>
+            <tr><td>P1 未做（按计划留口）</td><td>未做</td><td>AI 日摘要、导出长图 / 短视频、地点页「我来过 3 次」、跨库重复照片去重、真实路网路径（服务端 <code>leg.path</code> 仍只有两端点）</td></tr>
+          </tbody>
+        </table>
+        <p class="note" style="margin-top:10px">与 ③⑧ 的偏差（都是落地时发现的真问题）：<b>①</b> Trip 的 <code>mode</code> 改成按公里加权（原来按段数，2 段 car 会输给 4 段 unknown）；<b>②</b> <code>modeOf</code> 加了「<code>耗时 &gt; 距离/4 + 2h</code> 直接判 unknown」的前置否决，否则「西街 → 1.3 km 外的酒店、隔 5 小时」会被算成步行；<b>③</b> <code>subtitle</code> 从契约删掉、改由客户端用 i18n 组合（服务端拼中文等于绕过文案契约）；<b>④</b> 缓存指纹用 <code>count(*):max(taken_at)</code>，不用 <code>lastScanAt</code>。</p>
+        <p class="note" style="margin-top:8px"><b>P1 的偏差与原因</b>：<b>⑤</b> 比计划多一张 <code>photo_journey_frames</code> —— 单窗口重算会被「家锚点」判据误判成「一直在家」，挑不出帧，帧必须跟 trip 一起落库；<b>⑥</b> legs 不落库、由相邻站现推，因此 leg 的 <code>photoCount</code> 归 0；<b>⑦</b> 拆分的右半段 id 是 <code>&lt;原id&gt;_&lt;at 的 base36&gt;</code>（计划写的是「新建 id」），左半段沿用原 id，保证老链接不失效；<b>⑧</b> 自然键唯一索引 + 原地改键会撞 <code>UNIQUE</code>，写入改成三阶段（先 <code>tmp#&lt;id&gt;</code> 让位 → 落选老行转 alias 后删 → upsert）；<b>⑨</b> op 重放排序从 <code>created_at, id</code> 改成 <code>created_at, rowid</code>（同一秒的合并与拆分曾乱序）；<b>⑩</b> 匹配判据从「overlap / 较短跨度」改成 <code>coverageOf</code>（overlap / 窗宽，同分取跨度更大，阈值 0.5；拆开额外要求覆盖度 ≥0.98 以保证幂等）；<b>⑪</b> 契约里 state 只有 <code>built / lastError</code>、没有 <code>building</code> —— <code>ensureBuilt</code> 在读路径同步完成，画不出「正在重建」，那条窄提示改成「上次重建失败」；<b>⑫</b> P1 的 smoke 没能塞进 <code>photo-smoke</code>（那份样本无 GPS，团数恒为 0），另起 <code>tool/check/photo-journey-smoke.js</code> 并注册 <code>smoke:photo-journey</code>。</p>
+        <p class="note" style="margin-top:8px"><b>P1.5-B 的三个口径</b>（都已按默认落地）：<b>①</b> 气泡代表「人走到哪了」——位置取自 <code>TripTrail.at()</code> 的插值结果，照片真实的 GPS 另画一个 10px 白点单独标出（两者重合时不画），这样不会出现「把用户照片钉在不准确的位置」的错觉；<b>②</b> 镜头只在气泡离开画面内缩 10% 的安全区时才 <code>move</code>，且 1 秒最多一次，站切换仍硬聚焦；<b>③</b> 服务端 <code>leg.path</code> 只有两端点，所以「沿路径」= 沿这条线段按 <b>长度</b> 插值；将来服务端给出多点路网时，<code>TrailPath</code> 本来就是多点折线，客户端不用改。</p>
+        <p class="note" style="margin-top:8px"><b>P1.5-D 的四个口径</b>：<b>①</b> 结构升级不靠 <code>state.version</code>（它是「重建次数」计数器）—— 改成给指纹加后缀 <code>|v2</code>，旧行首读自然全部重算一次；<b>②</b> <code>libraryIds</code> 只从「站里的照片」取，不看帧（帧抽稀过会漏库）；<b>③</b> <code>droppedTrips</code> 只统计「这趟涉及的库现在看不见了」的行，普通合并 / 重算删行不算，所以它出现就一定是共享撤销或库被删；<b>④</b> <code>library_id</code> 单值列还写着（给直接查表的人一个近似），但筛选只认 <code>json_each(library_ids_json)</code>，避免前缀 id 误匹配。</p>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑨.1 服务端与契约 <em>新增 5 个文件，改 1 处注册</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:330px">文件</th><th style="width:70px">类型</th><th style="width:60px">行数</th><th>内容 / 风险</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">src/modules/photo/journey/index.ts</td><td>新增</td><td class="num">~480</td><td>三个路由 + Trip 装配 + 内存 LRU；<b>注意</b>别把重算放进请求路径的同步段</td></tr>
+            <tr><td class="mono">src/modules/photo/journey/skeleton.ts</td><td>新增</td><td class="num">~120</td><td>骨架聚合 SQL + 常驻点识别</td></tr>
+            <tr><td class="mono">src/modules/photo/journey/cluster.ts</td><td>新增</td><td class="num">~190</td><td>Stop 聚类 + Leg 生成 + 交通方式判定</td></tr>
+            <tr><td class="mono">src/modules/photo/journey/naming.ts</td><td>新增</td><td class="num">~100</td><td>地名三级回退 + 标题模板</td></tr>
+            <tr><td class="mono">src/modules/photo/journey/schemas.ts</td><td>新增</td><td class="num">~150</td><td>TypeBox（③ 已给草稿）</td></tr>
+            <tr><td class="mono">src/modules/photo/index.ts</td><td>修改</td><td class="num">+6</td><td>注册 <code>registerPhotoJourney</code></td></tr>
+            <tr><td class="mono">contracts/openapi.json</td><td>生成</td><td>—</td><td>走仓库现有生成流程，<b>不手改</b></td></tr>
+            <tr><td class="mono">sdk/typescript · sdk/python</td><td>生成</td><td>—</td><td>同上；若生成器不认新 tag，先补 tag 再生成</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑨.2 客户端 <em>重写 1 个页面，新增 3 个</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:390px">文件</th><th style="width:70px">类型</th><th style="width:60px">行数</th><th>内容 / 风险</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">packages/nas_core/…/api/client.dart</td><td>修改</td><td class="num">+70</td><td><code>photoJourneyTrips / TripDetail / TripFrames</code> 三个方法</td></tr>
+            <tr><td class="mono">packages/nas_core/…/models/photo_journey.dart</td><td>新增</td><td class="num">~130</td><td>TripSummary / Trip / Stop / Leg / Frame</td></tr>
+            <tr><td class="mono">apps/…/features/photo/photo_journey_page.dart</td><td>重写</td><td class="num">~380</td><td>列表：卡片 / 折叠行 / 筛选 / 骨架态</td></tr>
+            <tr><td class="mono">apps/…/features/photo/journey_detail_page.dart</td><td>新增</td><td class="num">~640</td><td>地图 + 大图 + 侧栏 + 时间轴；<b>相机排队照抄 photo_geo_page.dart:45</b></td></tr>
+            <tr><td class="mono">apps/…/features/photo/journey_player.dart</td><td>新增</td><td class="num">~420</td><td>播放状态机 + 预取 + 键盘/手势</td></tr>
+            <tr><td class="mono">apps/…/features/photo/journey_summary.dart</td><td>新增</td><td class="num">~120</td><td>总结卡（⑥.6）</td></tr>
+            <tr><td class="mono">contracts/i18n.json · messages/*.json</td><td>修改</td><td class="num">+30</td><td>见 ⑨.3；改完跑 <code>npm run gen:i18n</code></td></tr>
+            <tr><td class="mono">tool/check/photo-smoke.js</td><td>修改</td><td class="num">+3</td><td>断言 trips 非空 / trip 含 stops / frames 分页可翻</td></tr>
+            <tr><td class="mono">docs/进度与下一步.md</td><td>修改</td><td>一节</td><td>记实测耗时与阈值调整</td></tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0">缩略图沿用现有 <code>_media.thumbnail(path, size: 1024)</code>（老页面已经在用 1024），
+          <b>不需要改 thumbs 路由</b>。</p>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑨.3 文案：新增 30 个 key <em>复用 3 个旧 key</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:290px">key（<code>photo.journey.</code> 前缀）</th><th style="width:250px">中文</th><th>用在</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">subtitle</td><td>{trips} 趟 · {photos} 张</td><td>列表页副标题</td></tr>
+            <tr><td class="mono">oneDay</td><td>一日往返</td><td>卡片日期后缀</td></tr>
+            <tr><td class="mono">daysNights</td><td>{days} 天 {nights} 夜</td><td>卡片统计</td></tr>
+            <tr><td class="mono">stops</td><td>{count} 站</td><td>卡片统计 / 总结卡</td></tr>
+            <tr><td class="mono">photos</td><td>{count} 张</td><td>卡片统计 / 大图角标</td></tr>
+            <tr><td class="mono">distance</td><td>{km} km</td><td>卡片统计</td></tr>
+            <tr><td class="mono">replayLen</td><td>回放 {duration}</td><td>卡片按钮（时长由 travelSeconds 算）</td></tr>
+            <tr><td class="mono">stopDwell</td><td>停留 {duration}</td><td>站点条</td></tr>
+            <tr><td class="mono">inferred</td><td>位置推测</td><td>大图右上胶囊</td></tr>
+            <tr><td class="mono">dayHeader</td><td>第 {day} 天</td><td>时间轴泳道 / 站点条</td></tr>
+            <tr><td class="mono">moving</td><td>移动中 · 约 {km} km</td><td>leg 阶段的地名位</td></tr>
+            <tr><td class="mono">mode.walk</td><td>步行</td><td rowspan="6">leg 图标 tooltip</td></tr>
+            <tr><td class="mono">mode.bike</td><td>骑行</td></tr>
+            <tr><td class="mono">mode.car</td><td>自驾</td></tr>
+            <tr><td class="mono">mode.train</td><td>高铁</td></tr>
+            <tr><td class="mono">mode.flight</td><td>飞机</td></tr>
+            <tr><td class="mono">mode.unknown</td><td>移动中</td></tr>
+            <tr><td class="mono">foldOthers</td><td>另有 {count} 段本地短行</td><td>折叠行</td></tr>
+            <tr><td class="mono">foldHint</td><td>同一城市、停留少于 2 站</td><td>折叠行副文案</td></tr>
+            <tr><td class="mono">filter.crossCity</td><td>只看跨城</td><td>筛选条</td></tr>
+            <tr><td class="mono">sort.time</td><td>按时间</td><td rowspan="3">排序下拉</td></tr>
+            <tr><td class="mono">sort.km</td><td>按里程</td></tr>
+            <tr><td class="mono">sort.photos</td><td>按照片数</td></tr>
+            <tr><td class="mono">summary.title</td><td>这趟旅程</td><td>总结卡标题</td></tr>
+            <tr><td class="mono">summary.farthest</td><td>单程最长</td><td>总结卡</td></tr>
+            <tr><td class="mono">summary.topPlace</td><td>最常出镜</td><td>总结卡</td></tr>
+            <tr><td class="mono">summary.export</td><td>导出长图</td><td>总结卡按钮</td></tr>
+            <tr><td class="mono">error.load</td><td>旅程加载失败：{error}</td><td>错误态</td></tr>
+            <tr><td class="mono">retry</td><td>重试</td><td>错误态</td></tr>
+            <tr><td class="mono">notFound</td><td>这趟旅程已不存在</td><td>404（被合并时显示「已并入另一趟」）</td></tr>
+          </tbody>
+        </table>
+        <p class="d" style="margin:12px 0 0">复用：<code>title</code> / <code>empty</code> / <code>emptyHint</code>。
+          旧 key <code>segment / segments / points / days / speed / noMap / prev / next / play / pause</code>
+          <b>保留一版</b>（老页面还在引用），下个版本再清理。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ⑩ -->
+  <section id="accept">
+    <div class="sec-head">
+      <div>
+        <h2>⑩ 验收用例：六个场景，结果可判定</h2>
+        <p>不写「看着像不像」，只写「应该输出什么」。每个场景都能用一条 smoke 断言或一次人工核对收口。</p>
+      </div>
+      <div class="sec-no">ACCEPTANCE</div>
+    </div>
+
+    <div class="panel tight">
+      <table class="t case">
+        <thead>
+          <tr><th style="width:150px">场景</th><th style="width:250px">输入特征</th><th>期望输出</th><th style="width:150px">判定方式</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>① 6 天自驾</b><br><span style="color:var(--text-3);font-size:11px">往返阳朔</span></td>
+            <td>带 GPS 约 300 张，跨 3 个城市，中间 5 晚不同酒店</td>
+            <td>1 个 Trip；标题「广州 → 阳朔」；nights = 2–3；Stop 5–8 个；里程误差 &lt; 8%（对比手工累加）</td>
+            <td><span class="ok">smoke</span> trips 长度 = 1<br>标题字符串比对</td>
+          </tr>
+          <tr>
+            <td><b>② 一日往返</b><br><span style="color:var(--text-3);font-size:11px">广州 → 顺德</span></td>
+            <td>同一天出发与返回，2–3 个停留点，里程 &lt; 100 km</td>
+            <td>1 个 Trip；标 <code>oneDay</code>；<b>不进折叠</b>（Stop ≥ 2）；<code>crossCity</code> 筛选下可见</td>
+            <td><span class="ok">smoke</span> 折叠计数不包含它</td>
+          </tr>
+          <tr>
+            <td><b>③ 跨城出差</b><br><span style="color:var(--text-3);font-size:11px">北京 3 天</span></td>
+            <td>到达当晚与离开当天各一批，中间白天在客户处</td>
+            <td>1 个 Trip；至少 1 个 <code>lodging</code>；<b>不与同月的探亲行程合并</b></td>
+            <td><span class="ok">人工</span> 看 stops 的 kind 与 Trip 边界</td>
+          </tr>
+          <tr>
+            <td><b>④ 出国</b><br><span style="color:var(--text-3);font-size:11px">日本 5 天</span></td>
+            <td>无国内行政区划命中，GeoNames 有城市</td>
+            <td>地名形如「日本 · 京都」；<b>不出现英文串</b>；取不到城市时只留国家</td>
+            <td><span class="ok">smoke</span> name 不含 /[A-Za-z]{3,}/</td>
+          </tr>
+          <tr>
+            <td><b>⑤ 无 GPS 占四成</b></td>
+            <td>相机拍风景有 GPS，手机拍人像没有</td>
+            <td><code>inferredCount &gt; 0</code>；行程总张数 = 窗内全部非视频照片；<code>inferred</code> 帧在图上有胶囊标记</td>
+            <td><span class="ok">smoke</span> 总数与 SQL 直查一致</td>
+          </tr>
+          <tr>
+            <td><b>⑥ 极端：全库 1 张 GPS</b></td>
+            <td>只有一张带坐标的照片</td>
+            <td>不崩；<b>不生成 1 段「假行程」</b>；走 <code>empty</code> 态并给出补 GPS 入口</td>
+            <td><span class="ok">smoke</span> trips = 0，HTTP 200</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pts">
+      <div class="pt">
+        <b>为什么只有六个</b>
+        <span>这六条覆盖了 Trip 切分（①②③）、命名与回退（④）、无 GPS 归并（⑤）、极端空态（⑥）四个最容易错的点。多写场景不会提高信心，只会拖延。</span>
+      </div>
+      <div class="pt">
+        <b>回归时要重跑哪三个</b>
+        <span>改阈值 → 重跑 ①③；改地名逻辑 → 重跑 ④；改归并窗口 → 重跑 ⑤。其余不动。</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ⑪ -->
+  <section id="plan">
+    <div class="sec-head">
+      <div>
+        <h2>⑪ 分期落地：每期的完成定义</h2>
+        <p>按「先验证规则，再固化数据，最后加料」排。</p>
+      </div>
+      <div class="sec-no">PLAN</div>
+    </div>
+
+    <div class="phases">
+      <div class="phase p0">
+        <div class="p-tag">P0<small>约 1.5 天</small></div>
+        <div class="p-body">
+          <b>能看：行程聚合 + 新列表 + 能放的回放页</b>
+          <ul>
+            <li>服务端新增 <code>src/modules/photo/journey.ts</code>：骨架聚合（天 × geohash5）→ Stop 聚类 → Trip 切分 → 地名 → 无 GPS 时间窗归并</li>
+            <li>三个接口（trips / detail / frames），带 5 分钟内存缓存</li>
+            <li>前端 <code>photo_journey_page.dart</code> 重写为「列表 + 详情」两态；详情页复用 <code>flutter_map</code>（footprint 页已有 Polyline 写法可抄）</li>
+            <li>i18n 新增 ~18 个 key，旧 <code>photo.journey.*</code> 保留兼容</li>
+          </ul>
+        </div>
+      </div>
+      <div class="phase p1">
+        <div class="p-tag">P1<small>约 1 天</small></div>
+        <div class="p-body">
+          <b>能改：落库 + 用户纠正</b>
+          <ul>
+            <li>建 <code>photo_journey_trips</code> / <code>photo_journey_stops</code>（照 <code>photo_growth_stages</code> 的形态：owner / 时间窗 / place_key / reason_json / version）</li>
+            <li>扫描完成后按「最新拍摄时间 + 照片数」做增量重算，不整库重跑</li>
+            <li>改名 / 隐藏 / 合并两趟 / 拆开一趟（<b>这一条必须有</b>：聚类一定会把某次出差和探亲并成一趟）</li>
+            <li>用户改过的名字写回 <code>place_name</code>，下次同 geohash 优先复用</li>
+          </ul>
+        </div>
+      </div>
+      <div class="phase p2">
+        <div class="p-tag">P2<small>看收益</small></div>
+        <div class="p-body">
+          <b>加料：摘要、分享、跨模块</b>
+          <ul>
+            <li>每天一句 AI 摘要（复用现有 vision/assistant 通道，无模型时退化为「第 2 天 · 阳朔 · 48 张」）</li>
+            <li>导出分享长图 / 15 秒短视频（帧序列已有，只差合成）</li>
+            <li>地点页接「我来过 3 次」；年度回顾与成长轨迹共用同一份 Trip 数据，别再各算一遍</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>⑪.1 每期的完成定义 <em>「做完」要能当场验，不靠感觉</em></h3>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:60px">期</th><th>DoD（三条全满足才算完）</th><th style="width:230px">影响面</th><th style="width:230px">回滚</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><b>P0</b></td>
+              <td>① ⑩ 的用例 ① ② ④ ⑥ 通过；② 10 万张库列表首屏 ≤ 300 ms；③ 足迹地图与 <code>/map/journey</code> 零回归</td>
+              <td>photo 模块新增 5 个文件、1 处注册；客户端重写 1 页、新增 3 个</td>
+              <td><b>删 1 行注册即可整体下线</b>：无表、无迁移、无数据变更</td>
+            </tr>
+            <tr>
+              <td><b>P1</b></td>
+              <td>① 改名 / 隐藏 / 合并 / 拆分四操作可用，重启后仍在；② 增量重算只跑变化的那几趟；③ 旧 tripId 有 <code>alias</code>，老链接能跳到合并后的行程</td>
+              <td>新增 2 张表 + 扫描完成回调；列表读取从「现算」切到「读表 + 现算兜底」</td>
+              <td>开关切回 P0 现算路径；表可 <code>drop</code>，不影响照片数据</td>
+            </tr>
+            <tr>
+              <td><b>P2</b></td>
+              <td>① 无本地模型时摘要能降级成「第 2 天 · 阳朔 · 48 张」；② 导出长图在 1×/2×/3× 三档不糊；③ 年度回顾与成长轨迹复用同一份 Trip，不重复计算</td>
+              <td>AI 通道、分享/导出、跨模块读</td>
+              <td>每项独立开关 + 独立入口，可单独关掉</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ⑫ -->
+  <section id="risk">
+    <div class="sec-head">
+      <div>
+        <h2>⑫ 风险、敏感性与待你拍板的问题</h2>
+        <p>写在这里，是为了让你在评审时直接否掉，而不是等做完才发现。</p>
+      </div>
+      <div class="sec-no">RISK</div>
+    </div>
+
+    <div class="panel tight">
+      <ul class="risk">
+        <li><div class="rk">1</div><div><b>阈值必然有误差。</b>家/公司识别错 → 出现假的「旅行」，或真旅行被并进日常。兜底：常驻点判不出来就<b>不区分</b>，退化为纯空间跨度规则；同时给用户「这不是一次旅行」的合并/拆分入口（P1）。</div></li>
+        <li><div class="rk">2</div><div><b>地名只有市 / 区，没有 POI。</b>不引 POI 库（体积和授权都麻烦），所以出现的是「阳朔 · 阳朔镇」而不是「西街 12 号」。缓解：用户改名写回、相同 geohash 复用；卡片上用市名，详情里用「市 + 区」。</div></li>
+        <li><div class="rk">3</div><div><b>大库性能。</b>骨架聚合走 <code>group by 天, geohash5</code>，依赖已有索引 <code>(library_id, media_kind, taken_at desc)</code>；先按 <code>library_id in (scope)</code> 收窄。10 万张实测若 &gt; 800ms，就再加 <code>(library_id, taken_at)</code> 覆盖索引并缓存结果。</div></li>
+        <li><div class="rk">4</div><div><b>不做「轨迹还原」。</b>照片不是 GPS 记录仪，两点之间画曲线是在骗人。leg 一律画直线虚线 + 「约 412 km」，真实感交给时间轴和照片。</div></li>
+        <li><div class="rk">5</div><div><b>和足迹地图的分工要守住。</b>足迹地图用老的 <code>/map/journey</code>（全库一条条线）；旅程回放只看单趟。两边共用聚类内核，但接口不合并，避免把地图页拖进 Trip 的重算里。</div></li>
+      </ul>
+    </div>
+
+    <div class="sub">
+      <h3>阈值敏感性 <em>哪个旋钮最危险</em></h3>
+      <p class="d">下表是「调这个参数会往哪边错」，不是实测结果。P0 落地后用真实库回填 Stop 数 / Trip 数两列。</p>
+      <div class="panel tight">
+        <table class="t">
+          <thead><tr><th style="width:150px">参数</th><th style="width:170px">候选</th><th>调大往哪错</th><th style="width:230px">本稿取值</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><b>Stop 半径</b></td><td class="num">400 / 800 / 1500 m</td>
+              <td>越大站越少：一个景区会被并成一站，「我在哪吃的饭」就没了</td>
+              <td>400 m 起，按已收张数自适应放大到 1.5 km</td>
+            </tr>
+            <tr>
+              <td><b>时间连续窗口</b></td><td class="num">3 h / 6 h</td>
+              <td>6 h 会把「午餐 → 下午景点」粘成一站，中间的车程消失</td>
+              <td>3 h（超过就断站）</td>
+            </tr>
+            <tr>
+              <td><b>成站门槛</b></td><td class="num">2 张 / 3 张</td>
+              <td>3 张更干净，但会丢掉「开会只拍一张、待了两小时」这类真停留</td>
+              <td>2 张，或停留 ≥ 2 h 也算</td>
+            </tr>
+            <tr>
+              <td><b>离圈阈值</b></td><td class="num">30/40 · 50/70 km</td>
+              <td>放太宽会把郊区一日游算成「在家」，行程直接消失</td>
+              <td>30 / 40 km（双阈值滞回）</td>
+            </tr>
+            <tr>
+              <td><b>折叠门槛</b></td><td class="num">minStops 2 / 3</td>
+              <td>调到 3，「两站的一日游」会被藏进折叠行</td>
+              <td>2（配合 ⑦ 的折叠行）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>待你拍板的六个问题 <em>答完就能开工，不答也能按默认走</em></h3>
+      <div class="panel tight">
+        <ul class="qlist">
+          <li>
+            <div class="qn">Q1</div>
+            <div><b>切分判据认不认「离圈 / 回圈」为主？</b><br>
+              这会把「常驻点识别准不准」变成整条链路的前置条件。识别不准时按兜底规则走，代价是偶发把两次短途合成一趟。
+              默认：<b>认</b>，兜底规则同时实现。</div>
+          </li>
+          <li>
+            <div class="qn">Q2</div>
+            <div><b>P0 能不能先不落库？</b><br>
+              现算 + 5 分钟缓存，省掉建表与迁移；代价是每次冷请求多 100–300 ms，且无法做用户改名/合并。
+              默认：<b>先不落库</b>，P1 再补。</div>
+          </li>
+          <li>
+            <div class="qn">Q3</div>
+            <div><b>折叠策略会不会把短途藏太深？</b><br>
+              「Stop &lt; 2 默认收起」解决了 212 条碎片刷屏，但一日游用户可能会觉得「我的旅行不见了」。
+              备选：按年分组、组内折叠，并在折叠行上写清「含 12 趟一日游」。默认：<b>保留折叠行 + 写清条数</b>。</div>
+          </li>
+          <li>
+            <div class="qn">Q4</div>
+            <div><b>视频在回放里怎么处理？</b><br>
+              本稿只取首帧当一张图。若要「播到这一段自动放 3 秒」，播放器要引入视频解码与缓冲，复杂度显著上升。
+              默认：<b>只取首帧</b>。</div>
+          </li>
+          <li>
+            <div class="qn">Q5</div>
+            <div><b>跨时区接受「一天不一定是 24 小时」吗？</b><br>
+              「天」统一按服务器本地时区切（与 growth 口径一致），飞日本那天在时间轴上会明显长于 24 小时。
+              备选：按行程起点的时区切。默认：<b>服务器时区</b>，实现最简且跨模块一致。</div>
+          </li>
+          <li>
+            <div class="qn">Q6</div>
+            <div><b>要不要允许跨库合并？</b><br>
+              目前 <code>library_id</code> 是权限边界，本稿明确不跨库。如果用户把「2026 旅行」单独建了一个库，
+              这趟行程就只在那个库里可见 —— 这是<b>符合权限模型</b>的，但可能不符合直觉。默认：<b>不跨库</b>。</div>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="foot">
+      <b>这份稿子刻意没做的事：</b>没有改任何代码、没有建表、没有动 <code>contracts/</code> 里的真文件、没有跑 <code>verify</code>。<br>
+      <b>已经写死的（不需要再讨论）：</b>三层模型、字段与单位、阈值默认值、接口形状、ID 规则、六个验收场景、30 个 i18n key。<br>
+      <b>还需要你点头的（⑫ 的 Q1–Q6）：</b>①「离圈 / 回圈」作为主判据；② P0 先不落库；③ 折叠策略；④ 视频只取首帧；
+      ⑤ 跨时区按服务器时区；⑥ 不跨库合并。<br>
+      这六条都给了默认值 —— 你不改，我就按默认值开工 P0。
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function(){
+  var frames = [
+    {p:0.00, place:'广州 · 天河', badge:'第 1 天 08:10', dwell:'27 分钟', count:'24 张',
+     time:'2026-10-02 08:10', idx:1,  shot:'v1', km:'0 km', mode:'出发 · 自驾', infer:false},
+    {p:0.19, place:'贺州 · 八步', badge:'第 1 天 12:40', dwell:'50 分钟', count:'18 张',
+     time:'2026-10-02 12:40', idx:112, shot:'v2', km:'210 km', mode:'自驾 · 5h30m', infer:true},
+    {p:0.38, place:'阳朔 · 西街', badge:'第 1 天 16:30', dwell:'15 小时', count:'152 张',
+     time:'2026-10-02 16:30', idx:168, shot:'v3', km:'412 km', mode:'到达 · 住宿', infer:false},
+    {p:0.52, place:'兴坪 · 漓江', badge:'第 2 天 10:20', dwell:'3 小时 10 分', count:'86 张',
+     time:'2026-10-03 10:20', idx:241, shot:'v4', km:'439 km', mode:'自驾 · 27 km', infer:false},
+    {p:0.68, place:'阳朔 · 西街', badge:'第 2 天 17:40', dwell:'14 小时', count:'58 张',
+     time:'2026-10-03 17:40', idx:327, shot:'v5', km:'466 km', mode:'回到西街', infer:false},
+    {p:1.00, place:'广州 · 天河', badge:'第 3 天 17:20', dwell:'到家', count:'—',
+     time:'2026-10-04 17:20', idx:386, shot:'v6', km:'878 km', mode:'返程 · 412 km', infer:false}
+  ];
+  // 站点索引（用于左侧地点链高亮）
+  var miniMap = [0,0,1,2,3,4];
+
+  var done = document.getElementById('routeDone');
+  var base = document.getElementById('routeBase');
+  var head = document.getElementById('head');
+  var L = done.getTotalLength();
+  done.style.strokeDasharray = L;
+  done.style.strokeDashoffset = L;
+
+  var shot = document.getElementById('shot');
+  var ph = document.getElementById('ph');
+  var inferTag = document.getElementById('inferTag');
+  var nowPlace = document.getElementById('nowPlace');
+  var nowBadge = document.getElementById('nowBadge');
+  var nowDwell = document.getElementById('nowDwell');
+  var nowCount = document.getElementById('nowCount');
+  var shotTime = document.getElementById('shotTime');
+  var shotIdx = document.getElementById('shotIdx');
+  var hudKm = document.getElementById('hudKm');
+  var hudMode = document.getElementById('hudMode');
+  var tlFill = document.getElementById('tlFill');
+  var tlPlay = document.getElementById('tlPlay');
+  var clock = document.getElementById('clock');
+  var miniItems = document.querySelectorAll('#miniList li');
+  var marks = document.querySelectorAll('.mk');
+
+  function frameAt(p){
+    var cur = frames[0];
+    for (var i=0;i<frames.length;i++){ if (p >= frames[i].p - 1e-6) cur = frames[i]; }
+    return cur;
+  }
+
+  var last = -1;
+  function apply(p){
+    p = Math.max(0, Math.min(1, p));
+    done.style.strokeDashoffset = L * (1 - p);
+    var pt = done.getPointAtLength(L * p);
+    head.setAttribute('transform','translate(' + pt.x.toFixed(1) + ',' + pt.y.toFixed(1) + ')');
+
+    tlFill.style.width = (p*100) + '%';
+    tlPlay.style.left = (p*100) + '%';
+    var total = 86;
+    var sec = Math.round(p * total);
+    clock.textContent = '00:' + String(sec).padStart(2,'0') + ' / 01:26';
+
+    var f = frameAt(p);
+    var fi = frames.indexOf(f);
+    if (fi !== last){
+      last = fi;
+      ph.className = 'ph ' + f.shot;
+      nowPlace.textContent = f.place;
+      nowBadge.textContent = f.badge;
+      nowDwell.textContent = f.dwell;
+      nowCount.textContent = f.count;
+      shotTime.textContent = f.time;
+      shotIdx.textContent = '第 ' + f.idx + ' 张 / 共 386 张';
+      hudKm.textContent = f.km;
+      hudMode.textContent = f.mode;
+      inferTag.style.display = f.infer ? 'block' : 'none';
+      miniItems.forEach(function(li,i){ li.classList.toggle('on', i === fi); });
+      marks.forEach(function(m,i){ m.style.opacity = (i <= fi) ? '1' : '.45'; });
+    }
+  }
+
+  var playing = false, raf = null, t0 = 0, startP = 0, DUR = 20000, speed = 1;
+
+  function tick(ts){
+    if (!t0) t0 = ts;
+    var p = startP + ((ts - t0) / (DUR / speed));
+    if (p >= 1){ apply(1); stop(); return; }
+    apply(p);
+    raf = requestAnimationFrame(tick);
+  }
+  function play(){
+    if (playing) return;
+    playing = true;
+    document.getElementById('bPlay').textContent = '❚❚';
+    startP = parseFloat(done.style.strokeDashoffset) >= L - 1 ? 0 : 1 - (parseFloat(done.style.strokeDashoffset) / L);
+    if (startP >= 0.999) startP = 0;
+    t0 = 0;
+    raf = requestAnimationFrame(tick);
+  }
+  function stop(){
+    playing = false;
+    if (raf) cancelAnimationFrame(raf);
+    raf = null;
+    document.getElementById('bPlay').textContent = '▶';
+  }
+  document.getElementById('bPlay').addEventListener('click', function(){ playing ? stop() : play(); });
+  document.getElementById('bPrev').addEventListener('click', function(){
+    stop();
+    var p = 1 - (parseFloat(done.style.strokeDashoffset) / L);
+    var f = frameAt(p), i = frames.indexOf(f);
+    apply(i > 0 ? frames[i-1].p : 0);
+  });
+  document.getElementById('bNext').addEventListener('click', function(){
+    stop();
+    var p = 1 - (parseFloat(done.style.strokeDashoffset) / L);
+    var f = frameAt(p), i = frames.indexOf(f);
+    apply(i < frames.length - 1 ? frames[i+1].p : 1);
+  });
+  document.getElementById('track').addEventListener('click', function(e){
+    var r = this.getBoundingClientRect();
+    stop();
+    apply((e.clientX - r.left) / r.width);
+  });
+  document.querySelectorAll('.speed span').forEach(function(s){
+    s.addEventListener('click', function(){
+      document.querySelectorAll('.speed span').forEach(function(x){ x.classList.remove('on'); });
+      s.classList.add('on');
+      var map = {'1×':1,'2×':2,'4×':4};
+      speed = map[s.textContent] || 1;
+      if (playing){ stop(); play(); }
+    });
+  });
+  miniItems.forEach(function(li,i){
+    li.addEventListener('click', function(){
+      stop();
+      apply(frames[i].p);
+    });
+  });
+
+  apply(0);
+})();
+</script>
+</body>
+</html>

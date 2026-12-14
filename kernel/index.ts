@@ -110,6 +110,9 @@ const QUERY_TOKEN_PATHS = new Set([
   // 进度条缩略图预览：Flutter Web 的 Image 同样带不了 Authorization 头
   '/api/v1/video/trickplay/index',
   '/api/v1/video/trickplay/sprite',
+  // 地图底图瓦片：Flutter Web 上 `<img>` 发不了自定义请求头，瓦片只能把令牌放 query
+  // （2026-12-10 回放页「底图一片灰」的另一半原因）
+  '/api/v1/photo/map/tile',
   // 浏览器 WebSocket 不能自定义请求头，只能把会话 JWT 放 query
   '/api/v1/system/terminal/ws',
 ]);

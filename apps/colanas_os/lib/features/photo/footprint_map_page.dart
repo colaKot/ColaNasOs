@@ -452,10 +452,8 @@ class _FootprintMapPageState extends State<FootprintMapPage> {
                     TileLayer(
                       // 换底图后必须重建 TileLayer，否则旧源的瓦片会留在缓存里
                       key: ValueKey(_server?.id ?? 'default'),
-                      urlTemplate: tileProxyTemplate(serverId: _server?.id),
-                      tileProvider: NetworkTileProvider(
-                        headers: tileProxyHeaders(),
-                      ),
+                      urlTemplate: tileProxyTemplate(serverId: _server?.id, withToken: true),
+                      tileProvider: ProxyTileProvider(headers: tileProxyHeaders()),
                       userAgentPackageName: 'com.colanas.os',
                       maxNativeZoom: _server?.maxLevel ?? 19,
                     ),

@@ -78,6 +78,18 @@ function main() {
   );
   check('bootstrap_placeholders_filled', !boot.includes('{{'), '仍存在未替换的模板占位符');
 
+  // 模板源文件里的口径：canvaskit 的哈希目录只能由「构建号非空」（= 走过 stamp-web.js）门控。
+  // `flutter run`（5173）把同一份 web/ 交给 Flutter dev server，它只提供扁平 `canvaskit/`，
+  // 而 debug 的 build config 里同样有 wasmHashes —— 照搬哈希目录就是 404 + 整页白屏。
+  // 查模板而不是查产物：产物可能还没重建，这条要能在改完源码后立刻生效。
+  const tplPath = path.join(root, 'apps', 'colanas_os', 'web', 'flutter_bootstrap.js');
+  const tpl = fs.existsSync(tplPath) ? fs.readFileSync(tplPath, 'utf-8') : null;
+  check(
+    'bootstrap_kit_gated_by_build',
+    !!tpl && /var kit = BUILD \?/.test(tpl),
+    'canvaskit 哈希目录必须由构建号门控，否则 `flutter run`（5173）404 白屏',
+  );
+
   // 构建戳：`main.dart.js?v=<buildId>` 与 `canvaskit/<hash>/` 是缓存命中/升级不读旧产物的前提。
   const parseStamp = (raw) => {
     if (raw === null) return null;

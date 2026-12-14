@@ -259,6 +259,15 @@ export const MIGRATION_ORDER: readonly string[] = Object.freeze([
   '199_photo_labels_locked',
   // 补齐：只写了新标签、没有旧标签的照片同样锁定
   '200_photo_labels_locked_backfill',
+  // 旅程回放 P1：Trip / Stop / Frame 落库 + 用户纠正配方 + 老 id alias
+  '201_photo_journey',
+  // 旅程回放 P1.5-D：一趟横跨哪几个可见目录 + 上次重建删掉几趟
+  '202_photo_journey_libraries',
+  // 同步：NAS 端历史版本库（覆盖 / 删除前留底，存 dataDir/sync-versions）
+  '203_sync_versions',
+  // 影视字幕「尝试次数」：补字幕冷却改为按次数退避（1× / 2× / 3×… 封顶 30 天），
+  // 「立即下载」不再无视冷却反复重跑同一批已知无字幕的条目
+  '204_video_sub_fetch_tries',
 ]);
 
 export interface OrderCheck {

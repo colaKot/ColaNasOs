@@ -34,6 +34,7 @@ import { shouldSkipName, watchPolicyOf } from './scan-policy';
 import { registerPhotoUpload } from './routes/upload';
 import { registerPhotoMapTile } from './routes/map-tile';
 import { registerPhotoCaptions } from './captions';
+import { registerPhotoJourney } from './journey';
 
 /**
  * SP3-02 photo：库 / 时间轴 / 搜索 / 相册（一期）。
@@ -84,6 +85,10 @@ export const photo: ServerModule = {
       // 增量重扫同样要认视频：只判图片的话，往相册目录里丢个 mp4 永远不会被索引
       accept: (name) => isMediaFile(name) && !shouldSkipName(k, name),
       policy: () => watchPolicyOf(k),
+      // 相册库最大：几万张照片 + Windows 上缩略图读取 / 杀毒 / 索引都会触发 fs.watch。
+      // 冷却 10 分钟，避免同一批目录被反复重扫（added=0）把 CPU 和客户端刷新拖死；
+      // App 上传走 upload 路由自己的即时扫描，不受这个冷却影响。
+      watchCooldownMs: 10 * 60 * 1000,
     });
     // 订阅关系要 refresh() 才建立，bindLibraryWatch 只建空壳 + 定时校验。
     // 不调的话：fs.watch 根本不会订阅相册根目录，6 小时周期校验遍历的 libs
@@ -112,6 +117,9 @@ export const photo: ServerModule = {
     await registerPhotoUpload(app, k);
     await registerPhotoMapTile(app, k);
     await registerPhotoCaptions(app, k);
+    // 旅程回放（Trip → Stop → Leg）：与 /photo/map/journey 并存，
+    // 后者是足迹地图画线用的「按 12 小时间隔切段」，判据和结构都不是一回事。
+    await registerPhotoJourney(app, k);
     await registerPhotoDelete(app, k, h);
     await registerPhotoLive(app, k, h);
 

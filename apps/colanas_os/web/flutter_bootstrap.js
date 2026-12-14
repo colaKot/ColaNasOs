@@ -36,9 +36,14 @@
     if (b.mainWasmPath) b.mainWasmPath = withVersion(b.mainWasmPath);
   }
 
-  // CanvasKit 用 wasm 的内容哈希作目录（内核映射回 canvaskit/）：Flutter / 引擎升级时
-  // 哈希自动变，不必依赖构建号，也不会把旧引擎当新引擎长缓存下来。
-  var kit = (cfg.wasmHashes && cfg.wasmHashes['canvaskit.wasm']) || '';
+  // CanvasKit 用 wasm 的内容哈希作目录（内核 7788 映射回扁平的 canvaskit/）：Flutter / 引擎
+  // 升级时哈希自动变，不必依赖构建号，也不会把旧引擎当新引擎长缓存下来。
+  //
+  // 只在**已 stamp 的正式产物**里这么做：`flutter run`（5173）把同一份 web/ 交给 Flutter 的
+  // dev server，它只提供扁平的 `canvaskit/`，不认哈希目录；而 debug 构建的 build config 里
+  // 同样会带 wasmHashes —— 照搬就会 `canvaskit/<hash>/…` 404，整页白屏。
+  // BUILD 为空正好是「没走 stamp-web.js」的情形（dev / 裸 flutter build），此时退回扁平路径。
+  var kit = BUILD ? (cfg.wasmHashes && cfg.wasmHashes['canvaskit.wasm']) || '' : '';
   var canvasKitBaseUrl = /^[0-9a-f]{8,64}$/.test(kit)
     ? 'canvaskit/' + kit.slice(0, 8) + '/'
     : 'canvaskit/';

@@ -538,8 +538,8 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
                 ),
                 children: [
                   TileLayer(
-                    urlTemplate: tileProxyTemplate(),
-                    tileProvider: NetworkTileProvider(headers: tileProxyHeaders()),
+                    urlTemplate: tileProxyTemplate(withToken: true),
+                    tileProvider: ProxyTileProvider(headers: tileProxyHeaders()),
                     userAgentPackageName: 'com.colanas.os',
                     maxNativeZoom: 19,
                   ),
@@ -771,8 +771,8 @@ class _GpsPickerDialogState extends State<_GpsPickerDialog> {
                   ),
                   children: [
                     TileLayer(
-                      urlTemplate: tileProxyTemplate(),
-                      tileProvider: NetworkTileProvider(headers: tileProxyHeaders()),
+                      urlTemplate: tileProxyTemplate(withToken: true),
+                      tileProvider: ProxyTileProvider(headers: tileProxyHeaders()),
                       userAgentPackageName: 'com.colanas.os',
                       maxNativeZoom: 19,
                     ),

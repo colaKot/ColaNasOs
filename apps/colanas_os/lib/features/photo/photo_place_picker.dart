@@ -118,8 +118,8 @@ class _PlacePickerDialogState extends State<_PlacePickerDialog> {
                   ),
                   children: [
                     TileLayer(
-                      urlTemplate: tileProxyTemplate(),
-                      tileProvider: NetworkTileProvider(headers: tileProxyHeaders()),
+                      urlTemplate: tileProxyTemplate(withToken: true),
+                      tileProvider: ProxyTileProvider(headers: tileProxyHeaders()),
                       userAgentPackageName: 'com.colanas.os',
                       maxNativeZoom: 19,
                     ),

@@ -1243,4 +1243,182 @@ export const PHOTO_MIGRATIONS: Migration[] = [
         `.execute(db);
       },
     },
+    {
+      // 旅程回放 P1：把 P0 的现算结果落成表，并给用户「改名 / 隐藏 / 合并 / 拆开」留位置。
+      //
+      // 分层（与成长轨迹同形态，但语义不同）：
+      //   · trips / stops —— 骨架缓存，重算时按指纹只重写变化的行；
+      //   · trip_ops —— 用户的合并 / 拆分**配方**，重算后幂等重放，改动不会被新照片洗掉；
+      //   · trip_alias —— 老 id → 新 id，合并前的链接 / 收藏仍然能跳；
+      //   · place_names —— 用户改过的地名按 geohash5 记住，下次同格优先复用；
+      //   · state —— 每 owner 一行的指纹与构建状态，决定要不要重算。
+      //
+      // 为什么 frames 不落表：帧是「按当前照片重挑一次」的结果，一趟最多几百条，
+      // 存下来只会在照片变动后变成脏数据；详情页按 trip 时间窗现挑，5 分钟 LRU 兜住。
+      id: '201_photo_journey',
+      async up(db) {
+        await sql`
+          create table if not exists photo_journey_trips (
+            id text primary key,
+            natural_key text not null,
+            owner_id text not null,
+            library_id text not null default '',
+            start_at integer not null,
+            end_at integer not null,
+            days integer not null default 1,
+            nights integer not null default 0,
+            km real not null default 0,
+            photo_count integer not null default 0,
+            stop_count integer not null default 0,
+            mode text not null default 'unknown',
+            origin_json text not null default '{}',
+            destination_json text not null default '{}',
+            place_chain_json text not null default '[]',
+            cover_path text not null default '',
+            inferred_count integer not null default 0,
+            cross_city integer not null default 0,
+            one_day integer not null default 0,
+            title_auto text not null default '',
+            title_override text not null default '',
+            hidden integer not null default 0,
+            fingerprint text not null default '',
+            reason_json text not null default '{}',
+            version integer not null default 1,
+            created_at integer not null,
+            updated_at integer not null
+          )
+        `.execute(db);
+        await sql`
+          create index if not exists idx_photo_journey_trips_owner
+            on photo_journey_trips(owner_id, start_at)
+        `.execute(db);
+        // 同一 owner 的自然键唯一：撞号说明是同一趟被重算了一次，应该更新而不是插新行
+        await sql`
+          create unique index if not exists uq_photo_journey_trips_natural
+            on photo_journey_trips(owner_id, natural_key)
+        `.execute(db);
+
+        await sql`
+          create table if not exists photo_journey_stops (
+            trip_id text not null,
+            id text not null,
+            owner_id text not null,
+            seq integer not null,
+            name text not null default '',
+            name_override text not null default '',
+            place text not null default '',
+            latitude real not null,
+            longitude real not null,
+            arrive_at integer not null,
+            leave_at integer not null,
+            dwell_min integer not null default 0,
+            photo_count integer not null default 0,
+            kind text not null default 'city',
+            inferred integer not null default 0,
+            cover_path text not null default '',
+            primary key (trip_id, id)
+          )
+        `.execute(db);
+        await sql`
+          create index if not exists idx_photo_journey_stops_trip
+            on photo_journey_stops(trip_id, seq)
+        `.execute(db);
+
+        // 帧：P0 的「代表照片」结果直接落表。
+        // 本来想读时现挑，但一趟的帧要靠全局常驻点判据切段，单窗口重算会把
+        // 「七天都在阳朔」误判成「一直在家」→ 一张都挑不出来，所以干脆存下来。
+        await sql`
+          create table if not exists photo_journey_frames (
+            trip_id text not null,
+            id text not null,
+            owner_id text not null,
+            at integer not null,
+            path text not null default '',
+            latitude real,
+            longitude real,
+            stop_id text not null default '',
+            leg_seq integer not null default 0,
+            place_name text not null default '',
+            inferred integer not null default 0,
+            media_kind text not null default 'image',
+            width integer,
+            height integer,
+            primary key (trip_id, id)
+          )
+        `.execute(db);
+        await sql`
+          create index if not exists idx_photo_journey_frames_at
+            on photo_journey_frames(trip_id, at, id)
+        `.execute(db);
+
+        // 操作配方：按 created_at 升序重放；payload 用**时间窗**而不是 id，
+        // 这样重算后 id / 自然键漂移了也能重新命中。
+        await sql`
+          create table if not exists photo_journey_trip_ops (
+            id text primary key,
+            owner_id text not null,
+            kind text not null,
+            payload_json text not null default '{}',
+            result_trip_id text not null default '',
+            created_at integer not null
+          )
+        `.execute(db);
+        await sql`
+          create index if not exists idx_photo_journey_trip_ops_owner
+            on photo_journey_trip_ops(owner_id, created_at)
+        `.execute(db);
+
+        await sql`
+          create table if not exists photo_journey_trip_alias (
+            owner_id text not null,
+            alias_id text not null,
+            trip_id text not null,
+            created_at integer not null,
+            primary key (owner_id, alias_id)
+          )
+        `.execute(db);
+
+        await sql`
+          create table if not exists photo_journey_place_names (
+            owner_id text not null,
+            geohash5 text not null,
+            name text not null,
+            updated_at integer not null,
+            primary key (owner_id, geohash5)
+          )
+        `.execute(db);
+
+        await sql`
+          create table if not exists photo_journey_state (
+            owner_id text not null,
+            library_id text not null default '',
+            stamp text not null default '',
+            trip_count integer not null default 0,
+            built_at integer not null default 0,
+            version integer not null default 0,
+            last_error text not null default '',
+            primary key (owner_id, library_id)
+          )
+        `.execute(db);
+      },
+    },
+    {
+      // P1.5-D：一趟到底横跨哪几个**可见**目录。
+      //
+      // 为什么不在 201 里直接做：201 已经在用户机器上跑过了，只能新增列。
+      // 为什么不是一张关联表：读路径永远整趟读（列表 + 详情），
+      // 一个 JSON 数组就够，省一次 join；筛选时用 json_each 展开。
+      //
+      // 旧行会是 '[]'：靠 store 里的 STATE_VERSION 升到 2 触发一次全量重建。
+      id: '202_photo_journey_libraries',
+      async up(db) {
+        await sql`
+          alter table photo_journey_trips add column library_ids_json text not null default '[]'
+        `.execute(db);
+        // 上一次重建删掉了几趟（共享库被撤销后，客户端据此提示「不是静默消失」）
+        await sql`
+          alter table photo_journey_state add column dropped_trips integer not null default 0
+        `.execute(db);
+      },
+    },
 ];
