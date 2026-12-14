@@ -13,6 +13,7 @@ import '../../core/settings_store.dart';
 import '../../core/task_poll.dart';
 import 'detail/video_detail_router.dart';
 import 'actor_avatar.dart';
+import 'poster_scale_dialog.dart';
 import 'video_card.dart';
 import 'video_item_actions.dart';
 import 'video_jp_filters.dart';
@@ -283,6 +284,10 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
   bool _showFanart = false;
   bool _showMovies = false;
 
+  /// 演员作品网格的缩放（0.7~2.0）。**每台机器一份**：存在本地 SettingsStore，
+  /// 不跟账号同步 —— 4K 桌面调到 160，手机仍然是 100。
+  double _worksScale = 1.0;
+
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _actors = const [];
@@ -322,6 +327,9 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
   void initState() {
     super.initState();
     _showFanart = SettingsStore.instance.getBool(_k('fanart')) ?? false;
+    _worksScale =
+        (SettingsStore.instance.getInt(_k('worksScale')) ?? 100) / 100.0;
+    _worksScale = _worksScale.clamp(0.7, 2.0);
     _sortBy = SettingsStore.instance.getString(_k('sortBy')) ?? 'smart';
     _worksSortBy =
         SettingsStore.instance.getString(_k('worksSortBy')) ?? 'smart';
@@ -395,6 +403,14 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
   void _toggleFanart() {
     setState(() => _showFanart = !_showFanart);
     SettingsStore.instance.setBool(_k('fanart'), _showFanart);
+  }
+
+  /// 作品网格缩放：存在本地（每台机器一份），4K 桌面临时调到 160~200 不影响手机。
+  Future<void> _openWorksScale() async {
+    final next = await showPosterScaleDialog(context, value: _worksScale);
+    if (next == null || !mounted) return;
+    setState(() => _worksScale = next);
+    await SettingsStore.instance.setInt(_k('worksScale'), (next * 100).round());
   }
 
   Future<void> _load() async {
@@ -1067,7 +1083,11 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
       builder: (context, cons) {
         const spacing = 12.0;
         final compact = cons.maxWidth < 600;
-        final base = compact ? 112.0 : 168.0;
+        final base = compact
+            ? 112.0
+            : cons.maxWidth >= 1700
+            ? 200.0
+            : 168.0;
         final target = _showFanart ? base * 2.25 : base;
         final cols = ((cons.maxWidth - spacing * 2) / (target + spacing))
             .floor()
@@ -1355,6 +1375,18 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
                   color: fav ? const Color(0xFFF5B301) : null,
                 ),
               ),
+              // 4K 下作品网格默认偏小：宽屏给常驻缩放按钮，窄屏收进筛选行的「更多」
+              if (MediaQuery.sizeOf(context).width >= 600)
+                IconButton(
+                  tooltip: tr('video.list.posterSize'),
+                  onPressed: _openWorksScale,
+                  icon: Icon(
+                    Icons.aspect_ratio,
+                    color: (_worksScale - 1.0).abs() > 0.01
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
+                  ),
+                ),
               IconButton(
                 tooltip: _showFanart
                     ? tr('video.jp.poster')
@@ -1419,6 +1451,19 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
                 ),
               ),
               const Spacer(),
+              if (MediaQuery.sizeOf(context).width < 600)
+                PopupMenuButton<String>(
+                  tooltip: tr('common.more'),
+                  onSelected: (v) {
+                    if (v == 'scale') _openWorksScale();
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'scale',
+                      child: Text(tr('video.list.posterSize')),
+                    ),
+                  ],
+                ),
               if (_filter.isNotEmpty)
                 Text(
                   tr('video.jp.filterActiveCount', {
@@ -1467,7 +1512,13 @@ class _VideoJpActorPageState extends State<VideoJpActorPage> {
       builder: (context, cons) {
         const spacing = 12.0;
         final compact = cons.maxWidth < 600;
-        final base = compact ? 120.0 : 176.0;
+        // 4K 桌面（逻辑宽 2500+）基准放一档，再乘用户的缩放
+        final base = (compact
+                ? 120.0
+                : cons.maxWidth >= 1700
+                ? 220.0
+                : 176.0) *
+            _worksScale;
         final target = _showFanart ? base * 1.5 : base;
         final cols = ((cons.maxWidth - spacing * 2) / (target + spacing))
             .floor()

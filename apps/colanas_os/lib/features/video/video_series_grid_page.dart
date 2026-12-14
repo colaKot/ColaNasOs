@@ -6,6 +6,7 @@ import 'package:nas_ui/nas_ui.dart';
 
 import '../../core/session.dart';
 import '../../core/settings_store.dart';
+import 'poster_scale_dialog.dart';
 import 'video_card.dart';
 import 'series_display.dart';
 import 'video_collection_picker.dart';
@@ -69,7 +70,7 @@ class _VideoSeriesGridPageState extends State<VideoSeriesGridPage> {
       if (mounted) setState(() {});
     });
     final saved = SettingsStore.instance.getInt(_keyScale) ?? 100;
-    _scale = (saved / 100.0).clamp(0.7, 1.15);
+    _scale = (saved / 100.0).clamp(0.7, 2.0);
     _scroll.addListener(_onScroll);
     _load();
   }
@@ -203,6 +204,14 @@ class _VideoSeriesGridPageState extends State<VideoSeriesGridPage> {
                   tr('video.list.sort'),
                   _openSortSheet,
                   active: _sortBy != 'name' || _sortOrder != 'asc',
+                ),
+                // 4K 下剧集网格同样默认偏小：常驻缩放入口（窄屏仍收进「更多」）
+                _iconBtn(
+                  context,
+                  Icons.aspect_ratio,
+                  tr('video.list.posterSize'),
+                  _openScaleSheet,
+                  active: (_scale - 1.0).abs() > 0.01,
                 ),
               ],
               PopupMenuButton<String>(
@@ -471,7 +480,13 @@ class _VideoSeriesGridPageState extends State<VideoSeriesGridPage> {
         final maxWidth = c.maxWidth;
         final spacing = maxWidth < 480 ? 8.0 : 12.0;
         const textBlock = 42.0;
-        final baseWidth = (maxWidth < 480 ? 108.0 : 132.0) * _scale;
+        final baseWidth =
+            (maxWidth >= 1700
+                ? 168.0
+                : maxWidth < 480
+                ? 108.0
+                : 132.0) *
+            _scale;
         final columns = (maxWidth / baseWidth).floor().clamp(2, 9);
         final itemWidth =
             ((maxWidth - spacing * (columns - 1) - spacing) / columns)
@@ -525,118 +540,12 @@ class _VideoSeriesGridPageState extends State<VideoSeriesGridPage> {
   }
 
   Future<void> _openScaleSheet() async {
-    var value = _scale.clamp(0.7, 1.15);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => Dialog(
-        child: SizedBox(
-          width: 360,
-          height: 150,
-          child: StatefulBuilder(
-            builder: (ctx, setLocal) {
-              final pct = (value * 100).round();
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 12, 10),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.aspect_ratio, size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            tr('video.list.posterSize'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '$pct%',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: Theme.of(ctx).colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        TextButton(
-                          onPressed: () => setLocal(() => value = 1.0),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(0, 28),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          child: Text(
-                            tr('video.list.reset'),
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.photo_size_select_small,
-                            size: 18,
-                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                          ),
-                          Expanded(
-                            child: SliderTheme(
-                              data: SliderTheme.of(ctx).copyWith(
-                                trackHeight: 3,
-                                overlayShape: const RoundSliderOverlayShape(
-                                  overlayRadius: 12,
-                                ),
-                              ),
-                              child: Slider(
-                                value: value,
-                                min: 0.7,
-                                max: 1.15,
-                                divisions: 9,
-                                label: '$pct%',
-                                onChanged: (v) => setLocal(() => value = v),
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.photo_size_select_large,
-                            size: 18,
-                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: Text(tr('common.cancel')),
-                        ),
-                        const SizedBox(width: 6),
-                        FilledButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: Text(tr('common.ok')),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-    if (ok != true) return;
-    if (!mounted) return;
-    setState(() => _scale = value);
-    await SettingsStore.instance.setInt(_keyScale, (value * 100).round());
+    // 与影片列表 / 演员作品共用同一个紧凑弹窗；上限从 1.15 放到 2.0 ——
+    // 4K 显示器上 1.15 × 132 只有 ~152 px，用户反馈「看不清」。
+    final next = await showPosterScaleDialog(context, value: _scale);
+    if (next == null || !mounted) return;
+    setState(() => _scale = next);
+    await SettingsStore.instance.setInt(_keyScale, (next * 100).round());
   }
 }
 

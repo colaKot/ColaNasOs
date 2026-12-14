@@ -15,6 +15,7 @@ import 'video_genre_labels.dart';
 import 'video_item_actions.dart';
 import 'video_jp_filters.dart';
 import 'offline/offline_entry.dart';
+import 'poster_scale_dialog.dart';
 import 'video_region_labels.dart';
 import 'video_scrape_dialogs.dart';
 import 'video_search_page.dart' show VideoSearchBar;
@@ -133,7 +134,7 @@ class _VideoListViewState extends State<VideoListView> {
     _selection.addListener(_onSelectionChanged);
     // 只认本库自己的键：全局键会串库，不再回退
     final savedScale = SettingsStore.instance.getInt(_keyScale) ?? 100;
-    _scale = (savedScale / 100.0).clamp(0.7, 1.15);
+    _scale = (savedScale / 100.0).clamp(0.7, 2.0);
     _fanart = SettingsStore.instance.getBool(_keyFanart) ?? false;
     if ((widget.initialGenre ?? '').isNotEmpty) _genres.add(widget.initialGenre!);
     // 演员页切过来时沿用同一份筛选，避免两个视图口径不一致
@@ -306,7 +307,7 @@ class _VideoListViewState extends State<VideoListView> {
     }
   }
 
-  Future<void> _scrapeAll() async {
+  Future<void> _scrapeAll({bool retryFailed = false}) async {
     final count = _scraped == _total ? _total : _total - _scraped;
     final ok = await showDialog<bool>(
       context: context,
@@ -332,7 +333,10 @@ class _VideoListViewState extends State<VideoListView> {
       final res = await ApiSession.instance.client.videoScrapeBatch(
         body: VideoScrapeBatchBody(
           libraryId: widget.libraryId,
+          // 默认只刮「还没有元数据」的；retryFailed 额外忽略 7 天冷却，
+          // 用于「我知道源修好了，现在就重来一遍」（2026-12-13 反馈：日系刮削又不行了）
           scope: 'missing',
+          retryFailed: retryFailed,
           limit: 300,
         ),
       );
@@ -372,7 +376,7 @@ class _VideoListViewState extends State<VideoListView> {
         NasTokens.spaceXs,
       ),
       child: LayoutBuilder(
-        builder: (context, _) {
+        builder: (context, c) {
           final hasFilter =
               _years.isNotEmpty ||
               _genres.isNotEmpty ||
@@ -402,6 +406,16 @@ class _VideoListViewState extends State<VideoListView> {
                 tr('video.list.sort'),
                 _openSortSheet,
               ),
+              // 4K 下网格默认偏小，给一个常驻的缩放入口；
+              // 窄屏放不下就只留「更多」里的那一项（用户 2026-12-13 口径）
+              if (c.maxWidth >= 700)
+                _iconBtn(
+                  context,
+                  Icons.aspect_ratio,
+                  tr('video.list.posterSize'),
+                  _openScaleSheet,
+                  active: (_scale - 1.0).abs() > 0.01,
+                ),
               _iconBtn(
                 context,
                 _fanart ? Icons.crop_16_9 : Icons.crop_portrait,
@@ -421,6 +435,7 @@ class _VideoListViewState extends State<VideoListView> {
                 onSelected: (v) {
                   if (v == 'scale') _openScaleSheet();
                   if (v == 'scrape') _scrapeAll();
+                  if (v == 'retryScrape') _scrapeAll(retryFailed: true);
                   if (v == 'select') _selection.enter();
                 },
                 itemBuilder: (_) => [
@@ -436,6 +451,10 @@ class _VideoListViewState extends State<VideoListView> {
                   PopupMenuItem(
                     value: 'scrape',
                     child: Text(tr('video.home.scrapeAll')),
+                  ),
+                  PopupMenuItem(
+                    value: 'retryScrape',
+                    child: Text(tr('video.scrape.retryFailed')),
                   ),
                 ],
               ),
@@ -976,130 +995,13 @@ class _VideoListViewState extends State<VideoListView> {
     await _load();
   }
 
-  /// 海报大小：固定 150 高的紧凑弹窗。
-  ///
-  /// 为什么不用 `AlertDialog`：M3 的 AlertDialog 自带 title/content/actions 三段 padding
-  /// 与 IntrinsicWidth，在窄屏上会被撑成整屏高度，里面只有一个滑块，看着像"空面板"
-  /// （用户反馈「这个设置界面太大了」）。这里直接用 `Dialog` + 固定尺寸自己排版：
-  /// 标题行（含百分比 / 重置）、滑块行、按钮行，一共 150 高，宽度仍是 360。
+  /// 海报大小：固定 150 高的紧凑弹窗（公共实现见 `poster_scale_dialog.dart`）。
   Future<void> _openScaleSheet() async {
-    // 上限收窄：原来 1.8 倍会把海报撑到两百多像素，整页显得过大
-    var value = _scale.clamp(0.7, 1.15);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => Dialog(
-        child: SizedBox(
-          width: 360,
-          height: 150,
-          child: StatefulBuilder(
-            builder: (ctx, setLocal) {
-              final pct = (value * 100).round();
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 12, 10),
-                child: Column(
-                  children: [
-                    // 标题行：图标 + 标题 + 当前百分比 + 重置
-                    // 不写死行高：系统字号放大时由内容撑开，靠下面的 Expanded 吸收差额
-                    Row(
-                      children: [
-                        const Icon(Icons.aspect_ratio, size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            tr('video.list.posterSize'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '$pct%',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: Theme.of(ctx).colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        TextButton(
-                          onPressed: () => setLocal(() => value = 1.0),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(0, 28),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          child: Text(
-                            tr('video.list.reset'),
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ),
-                    // 滑块行：小图标 —— 滑轨 —— 大图标
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.photo_size_select_small,
-                            size: 18,
-                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                          ),
-                          Expanded(
-                            child: SliderTheme(
-                              data: SliderTheme.of(ctx).copyWith(
-                                trackHeight: 3,
-                                overlayShape: const RoundSliderOverlayShape(
-                                  overlayRadius: 12,
-                                ),
-                              ),
-                              child: Slider(
-                                value: value,
-                                min: 0.7,
-                                max: 1.15,
-                                divisions: 9,
-                                label: '$pct%',
-                                onChanged: (v) => setLocal(() => value = v),
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.photo_size_select_large,
-                            size: 18,
-                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                          ),
-                        ],
-                      ),
-                    ),
-                    // 按钮行
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: Text(tr('common.cancel')),
-                        ),
-                        const SizedBox(width: 6),
-                        FilledButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: Text(tr('common.ok')),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-    if (ok != true) return;
-    if (!mounted) return;
-    setState(() => _scale = value);
-    await SettingsStore.instance.setInt(_keyScale, (value * 100).round());
+    // 上限放到 2.0：4K 显示器上 1.15 × 132 只有 ~152 px，用户反馈「看不清」。
+    final next = await showPosterScaleDialog(context, value: _scale);
+    if (next == null || !mounted) return;
+    setState(() => _scale = next);
+    await SettingsStore.instance.setInt(_keyScale, (next * 100).round());
   }
 
   // ---------------------------------------------------------------- 网格
@@ -1113,7 +1015,13 @@ class _VideoListViewState extends State<VideoListView> {
         // 标题 + 副标题占的高度（两行 12/11 号字 + 间距），两种视图共用一个常量
         const textBlock = 42.0;
         // 列数由「海报大小 × 屏宽」算，不写死 2/4/6 —— 用户能调，屏越大越密
-        final baseWidth = (maxWidth < 480 ? 108.0 : 132.0) * _scale;
+        final baseWidth =
+            (maxWidth >= 1700
+                ? 168.0
+                : maxWidth < 480
+                ? 108.0
+                : 132.0) *
+            _scale;
 
         // 竖版海报：格子高 = 宽 × 1.5 + 文字区
         final posterTileHeight = baseWidth * 1.5 + textBlock;
