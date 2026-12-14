@@ -1,7 +1,7 @@
 # API 参考
 
 > 由 `tool/gen-api-doc.js` 从 `contracts/openapi.json` 生成，**请勿手改**；改契约后执行 `npm run api:doc`。
-> 当前：**465 个路径 / 499 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
+> 当前：**481 个路径 / 515 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
 
 ## 域索引
 
@@ -15,15 +15,15 @@
 - **音乐**（`music`）· 36 个操作 · [跳转](#music)
 - **offline**（`offline`）· 11 个操作 · [跳转](#offline)
 - **其他**（`other`）· 2 个操作 · [跳转](#other)
-- **相册**（`photo`）· 145 个操作 · [跳转](#photo)
+- **相册**（`photo`）· 154 个操作 · [跳转](#photo)
 - **player**（`player`）· 2 个操作 · [跳转](#player)
 - **pt**（`pt`）· 29 个操作 · [跳转](#pt)
-- **RSS 订阅**（`rss`）· 15 个操作 · [跳转](#rss)
-- **同步**（`sync`）· 18 个操作 · [跳转](#sync)
+- **RSS 订阅**（`rss`）· 16 个操作 · [跳转](#rss)
+- **同步**（`sync`）· 23 个操作 · [跳转](#sync)
 - **系统监控**（`system`）· 30 个操作 · [跳转](#system)
 - **tasks**（`tasks`）· 5 个操作 · [跳转](#tasks)
 - **transfer**（`transfer`）· 10 个操作 · [跳转](#transfer)
-- **影视**（`video`）· 82 个操作 · [跳转](#video)
+- **影视**（`video`）· 83 个操作 · [跳转](#video)
 
 ## accounts
 
@@ -1755,6 +1755,72 @@ GPS 视觉候选生成进度 · `photoGeoVisionStatus`
 - 参数：`id` · 查询 · string · **必填**
 - 响应：200 `PhotoItem` · 错误 404
 
+#### `GET /api/v1/photo/journey/state`
+
+旅程回放：落库状态（是否已建、上次构建时间、上次错误） · `photoJourneyState`
+
+- 响应：200 `PhotoJourneyState` · 错误 400
+
+#### `GET /api/v1/photo/journey/trips`
+
+旅程回放：出行列表（落库结果 + 用户纠正已生效） · `photoJourneyTrips`
+
+- 参数：`from` · 查询 · integer · 可选<br>`to` · 查询 · integer · 可选<br>`libraryId` · 查询 · string · 可选<br>`minStops` · 查询 · integer · 可选<br>`crossCity` · 查询 · boolean · 可选<br>`sort` · 查询 · string · 可选<br>`includeHidden` · 查询 · boolean · 可选<br>`cursor` · 查询 · string · 可选<br>`limit` · 查询 · integer · 可选
+- 响应：200 `PhotoJourneyTripList` · 错误 400
+
+#### `POST /api/v1/photo/journey/trips/merge`
+
+旅程回放：把相邻几趟并成一趟（存配方，重算后仍生效；老 id 留 alias） · `photoJourneyMerge`
+
+- 请求体：（空对象）
+- 响应：200 `PhotoJourneyTripOk` · 错误 400 / 404
+
+#### `GET /api/v1/photo/journey/trips/{id}`
+
+旅程回放：一趟的骨架（停靠点 + 移动段，不含照片；老 id 自动跳到新 id） · `photoJourneyTrip`
+
+- 参数：`id` · 路径 · string · **必填**
+- 响应：200 `PhotoJourneyTripDetail` · 错误 400 / 404
+
+#### `GET /api/v1/photo/journey/trips/{id}/frames`
+
+旅程回放：帧（按时间排，游标分页） · `photoJourneyFrames`
+
+- 参数：`from` · 查询 · integer · 可选<br>`to` · 查询 · integer · 可选<br>`libraryId` · 查询 · string · 可选<br>`cursor` · 查询 · string · 可选<br>`limit` · 查询 · integer · 可选<br>`stopId` · 查询 · string · 可选<br>`id` · 路径 · string · **必填**
+- 响应：200 `PhotoJourneyFrameList` · 错误 400 / 404
+
+#### `POST /api/v1/photo/journey/trips/{id}/hide`
+
+旅程回放：隐藏 / 取消隐藏一趟（隐藏后列表默认不带，重算不覆盖） · `photoJourneyHide`
+
+- 参数：`id` · 路径 · string · **必填**
+- 请求体：（空对象）
+- 响应：200 `PhotoJourneyTripOk` · 错误 400 / 404
+
+#### `POST /api/v1/photo/journey/trips/{id}/rename`
+
+旅程回放：给一趟改名（只写 title_override，永不参与重算） · `photoJourneyRename`
+
+- 参数：`id` · 路径 · string · **必填**
+- 请求体：（空对象）
+- 响应：200 `PhotoJourneyTripOk` · 错误 400 / 404
+
+#### `POST /api/v1/photo/journey/trips/{id}/split`
+
+旅程回放：在指定时刻把一趟拆成两趟（两侧各留原 id 与 `<key>_s`） · `photoJourneySplit`
+
+- 参数：`id` · 路径 · string · **必填**
+- 请求体：（空对象）
+- 响应：200 `PhotoJourneySplitOk` · 错误 400 / 404
+
+#### `POST /api/v1/photo/journey/trips/{id}/stops/{stopId}/rename`
+
+旅程回放：给站改名（并记住这一格 geohash5，下次重建自动复用） · `photoJourneyRenameStop`
+
+- 参数：`id` · 路径 · string · **必填**<br>`stopId` · 路径 · string · **必填**
+- 请求体：（空对象）
+- 响应：200 `PhotoJourneyStopOk` · 错误 400 / 404
+
 #### `GET /api/v1/photo/libraries`
 
 相册库列表 · `photoLibraryList`
@@ -2398,6 +2464,13 @@ Transmission 实时任务（下载中 / 暂停 / 做种） · `ptTorrents`
 - 请求体：`id` string · **必填**
 - 响应：200 object
 
+#### `POST /api/v1/rss/downloaded/redownload`
+
+按下载台账重新加种 · `rssDownloadedRedownload`
+
+- 请求体：`id` string · **必填**
+- 响应：200 object
+
 #### `POST /api/v1/rss/entries/action`
 
 确认 / 拒绝 RSS 条目（兼容 guid 或 feedId:guid） · `rssEntryAction`
@@ -2606,6 +2679,43 @@ RSS 自动下载规则（按账号隔离） · `rssRuleList`
 
 - 请求体：`id` string · 可选<br>`name` string · 可选<br>`deviceId` string · **必填**<br>`deviceName` string · 可选<br>`mode` enum(bidirectional, download_only, upload_only) · 可选<br>`localDir` string · **必填**<br>`remoteDir` string · **必填**<br>`include` array<string> · 可选<br>`exclude` array<string> · 可选<br>`includeRemote` array<string> · 可选<br>`excludeRemote` array<string> · 可选<br>`filterConfig` object · 可选<br>`syncConfig` object · 可选
 - 响应：200 object · 错误 400 / 404
+
+#### `GET /api/v1/sync/tasks/{taskId}/versions`
+
+历史版本列表（按路径过滤 / 搜索 / 分页） · `syncVersionList`
+
+- 参数：`path` · 查询 · string · 可选<br>`q` · 查询 · string · 可选<br>`limit` · 查询 · string · 可选<br>`cursor` · 查询 · string · 可选<br>`taskId` · 路径 · string · **必填**
+- 响应：200 object · 错误 403 / 404
+
+#### `POST /api/v1/sync/tasks/{taskId}/versions/clear`
+
+清空该任务的历史版本 · `syncVersionClear`
+
+- 参数：`taskId` · 路径 · string · **必填**
+- 响应：200 object · 错误 403 / 404
+
+#### `POST /api/v1/sync/tasks/{taskId}/versions/delete`
+
+删除若干历史版本 · `syncVersionDelete`
+
+- 参数：`taskId` · 路径 · string · **必填**
+- 请求体：`ids` array<string> · **必填**
+- 响应：200 object · 错误 403 / 404
+
+#### `POST /api/v1/sync/tasks/{taskId}/versions/prune`
+
+按当前上限立即清理一次（改小配置后手动收口） · `syncVersionPrune`
+
+- 参数：`taskId` · 路径 · string · **必填**
+- 响应：200 object · 错误 403 / 404
+
+#### `POST /api/v1/sync/tasks/{taskId}/versions/restore`
+
+恢复一条历史版本（当前内容会先存成新版本） · `syncVersionRestore`
+
+- 参数：`taskId` · 路径 · string · **必填**
+- 请求体：`id` string · **必填**<br>`toPath` string · 可选
+- 响应：200 object · 错误 403 / 404
 
 ## system
 
@@ -3147,6 +3257,13 @@ HTTPS 证书状态（用户上传证书方案） · `systemTlsInfo`
 日本片榜单（日/周/月），标出已在库 · `videoJpRankMovie`
 
 - 请求体：`period` enum(daily, weekly, monthly) · 可选
+- 响应：200 object
+
+#### `POST /api/v1/video/jp_sources/test`
+
+测试番号源连通性（逐个源各打一次） · `videoJpSourceTest`
+
+- 请求体：`code` string · 可选
 - 响应：200 object
 
 #### `GET /api/v1/video/libraries`

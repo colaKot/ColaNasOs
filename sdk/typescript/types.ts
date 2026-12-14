@@ -2886,6 +2886,181 @@ export type PhotoBackupStatusResponse = {
   "items": PhotoBackupJob[];
 };
 
+export type PhotoJourneyPlace = {
+  "name": string;
+  "city": string;
+  "province": string;
+  "latitude": number;
+  "longitude": number;
+};
+
+export type PhotoJourneyTripSummary = {
+  "id": string;
+  "title": string;
+  "startAt": number;
+  "endAt": number;
+  "days": number;
+  "nights": number;
+  "km": number;
+  "photoCount": number;
+  "stopCount": number;
+  "origin": PhotoJourneyPlace;
+  "destination": PhotoJourneyPlace;
+  "placeChain": string[];
+  "coverPath": string;
+  "mode": string;
+  "inferredCount": number;
+  "crossCity": boolean;
+  "oneDay": boolean;
+  "folded": boolean;
+  "hidden": boolean;
+  "libraryIds": string[];
+};
+
+export type PhotoJourneyStop = {
+  "id": string;
+  "seq": number;
+  "name": string;
+  "place": string;
+  "latitude": number;
+  "longitude": number;
+  "arriveAt": number;
+  "leaveAt": number;
+  "dwellMin": number;
+  "photoCount": number;
+  "kind": string;
+  "inferred": boolean;
+  "coverPath": string;
+};
+
+export type PhotoJourneyPoint = {
+  "latitude": number;
+  "longitude": number;
+};
+
+export type PhotoJourneyLeg = {
+  "seq": number;
+  "fromStopId": string;
+  "toStopId": string;
+  "departAt": number;
+  "arriveAt": number;
+  "km": number;
+  "mode": string;
+  "path": PhotoJourneyPoint[];
+  "photoCount": number;
+};
+
+export type PhotoJourneyFrame = {
+  "id": string;
+  "at": number;
+  "path": string;
+  "latitude"?: number;
+  "longitude"?: number;
+  "stopId": string;
+  "legSeq": number;
+  "placeName": string;
+  "inferred": boolean;
+  "mediaKind": string;
+  "width"?: number;
+  "height"?: number;
+};
+
+export type PhotoJourneyTripDetail = {
+  "trip": PhotoJourneyTripSummary;
+  "stops": PhotoJourneyStop[];
+  "legs": PhotoJourneyLeg[];
+  "frameCount": number;
+};
+
+export type PhotoJourneyTripsQuery = {
+  "from"?: number;
+  "to"?: number;
+  "libraryId"?: string;
+  "minStops"?: number;
+  "crossCity"?: boolean;
+  "sort"?: string;
+  "includeHidden"?: boolean;
+  "cursor"?: string;
+  "limit"?: number;
+};
+
+export type PhotoJourneyTripList = {
+  "items": PhotoJourneyTripSummary[];
+  "total": number;
+  "folded": number;
+  "nextCursor"?: string;
+  "generatedAt": number;
+};
+
+export type PhotoJourneyFramesQuery = {
+  "from"?: number;
+  "to"?: number;
+  "libraryId"?: string;
+  "cursor"?: string;
+  "limit"?: number;
+  "stopId"?: string;
+};
+
+export type PhotoJourneyFrameList = {
+  "items": PhotoJourneyFrame[];
+  "total": number;
+  "nextCursor"?: string;
+};
+
+export type PhotoJourneyError = {
+  "error": string;
+  "message"?: string;
+  "code"?: string;
+  "traceId"?: string;
+  "details"?: Record<string, unknown>;
+};
+
+export type PhotoJourneyRenameBody = {
+  "title": string;
+};
+
+export type PhotoJourneyHideBody = {
+  "hidden": boolean;
+};
+
+export type PhotoJourneyMergeBody = {
+  "tripIds": string[];
+  "title"?: string;
+  "force"?: boolean;
+};
+
+export type PhotoJourneySplitBody = {
+  "at": number;
+};
+
+export type PhotoJourneyStopRenameBody = {
+  "name": string;
+};
+
+export type PhotoJourneyTripOk = {
+  "ok": boolean;
+  "trip": PhotoJourneyTripSummary;
+};
+
+export type PhotoJourneySplitOk = {
+  "ok": boolean;
+  "trips": PhotoJourneyTripSummary[];
+};
+
+export type PhotoJourneyStopOk = {
+  "ok": boolean;
+  "stop": PhotoJourneyStop;
+};
+
+export type PhotoJourneyState = {
+  "stamp": string;
+  "tripCount": number;
+  "builtAt": number;
+  "built": boolean;
+  "lastError": string;
+  "droppedTrips": number;
+};
+
 export type PtDownloadSettings = {
   "movieLibraryId": string;
   "tvLibraryId": string;
@@ -3281,6 +3456,8 @@ export type VideoLibraryItem = {
   "autoScrape"?: number;
   "autoSubtitle"?: number;
   "sources"?: VideoSourceItem[];
+  "subPending"?: number;
+  "subRetry"?: number;
 };
 
 export type VideoLibraryUpdateBody = {
@@ -3520,6 +3697,7 @@ export type VideoDuplicateItem = {
   "path": string;
   "size": number;
   "mtime": number;
+  "btime"?: number;
   "durationMs": number;
   "width": number;
   "height": number;

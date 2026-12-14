@@ -10779,6 +10779,655 @@
           }
         }
       },
+      "PhotoJourneyPlace": {
+        "type": "object",
+        "required": [
+          "name",
+          "city",
+          "province",
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "name": {
+            "description": "展示名（市或区级）；解析不到给空串",
+            "type": "string"
+          },
+          "city": {
+            "description": "市级名（跨城判定用）；解析不到给空串",
+            "type": "string"
+          },
+          "province": {
+            "description": "省级名；国外给国家中文名",
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          }
+        }
+      },
+      "PhotoJourneyTripSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "startAt",
+          "endAt",
+          "days",
+          "nights",
+          "km",
+          "photoCount",
+          "stopCount",
+          "origin",
+          "destination",
+          "placeChain",
+          "coverPath",
+          "mode",
+          "inferredCount",
+          "crossCity",
+          "oneDay",
+          "folded",
+          "hidden",
+          "libraryIds"
+        ],
+        "properties": {
+          "id": {
+            "description": "`{yyyymmdd}_{geohash5}_{yyyymmdd}`，撞号追加 `_2`",
+            "type": "string"
+          },
+          "title": {
+            "description": "「广州 → 阳朔」这类可读标题；文案不做 i18n，属数据",
+            "type": "string"
+          },
+          "startAt": {
+            "type": "integer"
+          },
+          "endAt": {
+            "type": "integer"
+          },
+          "days": {
+            "description": "跨了几个日历日（≥1）",
+            "type": "integer"
+          },
+          "nights": {
+            "description": "过夜数 = days - 1（不猜住宿）",
+            "type": "integer"
+          },
+          "km": {
+            "description": "相邻 Stop 直线距离之和，一位小数",
+            "type": "number"
+          },
+          "photoCount": {
+            "type": "integer"
+          },
+          "stopCount": {
+            "type": "integer"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/PhotoJourneyPlace"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/PhotoJourneyPlace"
+          },
+          "placeChain": {
+            "description": "去重后的地点链，最多 4 个",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coverPath": {
+            "description": "封面照片相对路径；无可用照片给空串",
+            "type": "string"
+          },
+          "mode": {
+            "description": "主力交通方式 walk|bike|car|train|flight|unknown",
+            "type": "string"
+          },
+          "inferredCount": {
+            "description": "位置靠邻居推算的照片数",
+            "type": "integer"
+          },
+          "crossCity": {
+            "type": "boolean"
+          },
+          "oneDay": {
+            "type": "boolean"
+          },
+          "folded": {
+            "description": "未达 minStops，被折进「本地短行」",
+            "type": "boolean"
+          },
+          "hidden": {
+            "description": "用户隐藏了这一趟（默认列表不返回）",
+            "type": "boolean"
+          },
+          "libraryIds": {
+            "description": "这一趟的照片来自哪些「我能看见的库」（自己的 + 共享给我的），去重升序；跨库合并后会有多个",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PhotoJourneyStop": {
+        "type": "object",
+        "required": [
+          "id",
+          "seq",
+          "name",
+          "place",
+          "latitude",
+          "longitude",
+          "arriveAt",
+          "leaveAt",
+          "dwellMin",
+          "photoCount",
+          "kind",
+          "inferred",
+          "coverPath"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "seq": {
+            "description": "第几站，从 1 开始",
+            "type": "integer"
+          },
+          "name": {
+            "description": "站点名（市 · 区），取不到给空串",
+            "type": "string"
+          },
+          "place": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "arriveAt": {
+            "type": "integer"
+          },
+          "leaveAt": {
+            "type": "integer"
+          },
+          "dwellMin": {
+            "description": "停留分钟数，已补 15 分钟尾巴",
+            "type": "integer"
+          },
+          "photoCount": {
+            "type": "integer"
+          },
+          "kind": {
+            "description": "home|lodging|scenic|city|transit",
+            "type": "string"
+          },
+          "inferred": {
+            "type": "boolean"
+          },
+          "coverPath": {
+            "type": "string"
+          }
+        }
+      },
+      "PhotoJourneyPoint": {
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          }
+        }
+      },
+      "PhotoJourneyLeg": {
+        "type": "object",
+        "required": [
+          "seq",
+          "fromStopId",
+          "toStopId",
+          "departAt",
+          "arriveAt",
+          "km",
+          "mode",
+          "path",
+          "photoCount"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer"
+          },
+          "fromStopId": {
+            "type": "string"
+          },
+          "toStopId": {
+            "type": "string"
+          },
+          "departAt": {
+            "type": "integer"
+          },
+          "arriveAt": {
+            "type": "integer"
+          },
+          "km": {
+            "type": "number"
+          },
+          "mode": {
+            "description": "walk|bike|car|train|flight|unknown",
+            "type": "string"
+          },
+          "path": {
+            "description": "只有两端点：照片不是 GPS 记录仪，画曲线等于编造",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoJourneyPoint"
+            }
+          },
+          "photoCount": {
+            "type": "integer"
+          }
+        }
+      },
+      "PhotoJourneyFrame": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "path",
+          "stopId",
+          "legSeq",
+          "placeName",
+          "inferred",
+          "mediaKind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "stopId": {
+            "description": "在某一站给 stopId，在移动段给空串",
+            "type": "string"
+          },
+          "legSeq": {
+            "description": "移动段的序号；站内为 0",
+            "type": "integer"
+          },
+          "placeName": {
+            "type": "string"
+          },
+          "inferred": {
+            "type": "boolean"
+          },
+          "mediaKind": {
+            "description": "image|video",
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          }
+        }
+      },
+      "PhotoJourneyTripDetail": {
+        "type": "object",
+        "required": [
+          "trip",
+          "stops",
+          "legs",
+          "frameCount"
+        ],
+        "properties": {
+          "trip": {
+            "$ref": "#/components/schemas/PhotoJourneyTripSummary"
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoJourneyStop"
+            }
+          },
+          "legs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoJourneyLeg"
+            }
+          },
+          "frameCount": {
+            "type": "integer"
+          }
+        }
+      },
+      "PhotoJourneyTripsQuery": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "description": "起始秒（含）",
+            "type": "integer"
+          },
+          "to": {
+            "description": "结束秒（含）",
+            "type": "integer"
+          },
+          "libraryId": {
+            "description": "只看照片来自这个库的旅程（自己拍的 + 别人共享给我的都算）；不在可见范围内时返回空列表而不是报错",
+            "type": "string"
+          },
+          "minStops": {
+            "minimum": 1,
+            "maximum": 50,
+            "default": 2,
+            "type": "integer"
+          },
+          "crossCity": {
+            "description": "只看跨城（起终点市不同或跨度 ≥ 80km）",
+            "type": "boolean"
+          },
+          "sort": {
+            "description": "time（默认，新的在前）| km | photos",
+            "type": "string"
+          },
+          "includeHidden": {
+            "description": "把用户隐藏的趟也带回来（默认不带）",
+            "type": "boolean"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20,
+            "type": "integer"
+          }
+        }
+      },
+      "PhotoJourneyTripList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "folded",
+          "generatedAt"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoJourneyTripSummary"
+            }
+          },
+          "total": {
+            "description": "满足筛选的 Trip 数（折叠前）",
+            "type": "integer"
+          },
+          "folded": {
+            "description": "被折叠（Stop 不足）的趟数",
+            "type": "integer"
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "generatedAt": {
+            "type": "integer"
+          }
+        }
+      },
+      "PhotoJourneyFramesQuery": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "description": "与列表同一窗口；不传则用全库",
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "minimum": 1,
+            "maximum": 200,
+            "default": 60,
+            "type": "integer"
+          },
+          "stopId": {
+            "description": "只看某一站",
+            "type": "string"
+          }
+        }
+      },
+      "PhotoJourneyFrameList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoJourneyFrame"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        }
+      },
+      "PhotoJourneyError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        }
+      },
+      "PhotoJourneyRenameBody": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "新标题（自行命名，不再由地名拼）",
+            "type": "string"
+          }
+        }
+      },
+      "PhotoJourneyHideBody": {
+        "type": "object",
+        "required": [
+          "hidden"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PhotoJourneyMergeBody": {
+        "type": "object",
+        "required": [
+          "tripIds"
+        ],
+        "properties": {
+          "tripIds": {
+            "minItems": 2,
+            "maxItems": 8,
+            "description": "要并成一趟的 trips.id（老 id 也能传，内部走 alias）",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "maxLength": 60,
+            "type": "string"
+          },
+          "force": {
+            "description": "跳过「间隔 ≤ 36h」的合法性校验",
+            "type": "boolean"
+          }
+        }
+      },
+      "PhotoJourneySplitBody": {
+        "type": "object",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "description": "拆分时刻（秒）；必须落在两站之间",
+            "type": "integer"
+          }
+        }
+      },
+      "PhotoJourneyStopRenameBody": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          }
+        }
+      },
+      "PhotoJourneyTripOk": {
+        "type": "object",
+        "required": [
+          "ok",
+          "trip"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "trip": {
+            "$ref": "#/components/schemas/PhotoJourneyTripSummary"
+          }
+        }
+      },
+      "PhotoJourneySplitOk": {
+        "type": "object",
+        "required": [
+          "ok",
+          "trips"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "trips": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoJourneyTripSummary"
+            }
+          }
+        }
+      },
+      "PhotoJourneyStopOk": {
+        "type": "object",
+        "required": [
+          "ok",
+          "stop"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "stop": {
+            "$ref": "#/components/schemas/PhotoJourneyStop"
+          }
+        }
+      },
+      "PhotoJourneyState": {
+        "type": "object",
+        "required": [
+          "stamp",
+          "tripCount",
+          "builtAt",
+          "built",
+          "lastError",
+          "droppedTrips"
+        ],
+        "properties": {
+          "stamp": {
+            "description": "库指纹 `照片数:最新拍摄时间`",
+            "type": "string"
+          },
+          "tripCount": {
+            "type": "integer"
+          },
+          "builtAt": {
+            "type": "integer"
+          },
+          "built": {
+            "description": "表里已有可用结果；false 时读接口会退到现算",
+            "type": "boolean"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "droppedTrips": {
+            "description": "上一次重算里「因为库看不见了（共享被撤销 / 库被删）而消失」的旅程数，给客户端提示用",
+            "type": "integer"
+          }
+        }
+      },
       "PtDownloadSettings": {
         "type": "object",
         "required": [
@@ -12319,6 +12968,14 @@
             "items": {
               "$ref": "#/components/schemas/VideoSourceItem"
             }
+          },
+          "subPending": {
+            "description": "待补字幕条数（从未尝试）",
+            "type": "integer"
+          },
+          "subRetry": {
+            "description": "待重试字幕条数（已尝试未成功）",
+            "type": "integer"
           }
         }
       },
@@ -13414,6 +14071,10 @@
             "type": "integer"
           },
           "mtime": {
+            "type": "integer"
+          },
+          "btime": {
+            "description": "文件创建时间（毫秒，0 = 取不到）",
             "type": "integer"
           },
           "durationMs": {
@@ -33677,6 +34338,657 @@
         }
       }
     },
+    "/api/v1/photo/journey/trips": {
+      "get": {
+        "operationId": "photoJourneyTrips",
+        "summary": "旅程回放：出行列表（落库结果 + 用户纠正已生效）",
+        "tags": [
+          "photo"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "description": "起始秒（含）"
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "description": "结束秒（含）"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "libraryId",
+            "required": false,
+            "description": "只看照片来自这个库的旅程（自己拍的 + 别人共享给我的都算）；不在可见范围内时返回空列表而不是报错"
+          },
+          {
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 2,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "minStops",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "crossCity",
+            "required": false,
+            "description": "只看跨城（起终点市不同或跨度 ≥ 80km）"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "description": "time（默认，新的在前）| km | photos"
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "includeHidden",
+            "required": false,
+            "description": "把用户隐藏的趟也带回来（默认不带）"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyTripList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/journey/trips/{id}": {
+      "get": {
+        "operationId": "photoJourneyTrip",
+        "summary": "旅程回放：一趟的骨架（停靠点 + 移动段，不含照片；老 id 自动跳到新 id）",
+        "tags": [
+          "photo"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyTripDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/journey/trips/{id}/frames": {
+      "get": {
+        "operationId": "photoJourneyFrames",
+        "summary": "旅程回放：帧（按时间排，游标分页）",
+        "tags": [
+          "photo"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "description": "与列表同一窗口；不传则用全库"
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "to",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "libraryId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 60,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "stopId",
+            "required": false,
+            "description": "只看某一站"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyFrameList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/journey/trips/{id}/rename": {
+      "post": {
+        "operationId": "photoJourneyRename",
+        "summary": "旅程回放：给一趟改名（只写 title_override，永不参与重算）",
+        "tags": [
+          "photo"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoJourneyRenameBody"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyTripOk"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/journey/trips/{id}/hide": {
+      "post": {
+        "operationId": "photoJourneyHide",
+        "summary": "旅程回放：隐藏 / 取消隐藏一趟（隐藏后列表默认不带，重算不覆盖）",
+        "tags": [
+          "photo"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoJourneyHideBody"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyTripOk"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/journey/trips/merge": {
+      "post": {
+        "operationId": "photoJourneyMerge",
+        "summary": "旅程回放：把相邻几趟并成一趟（存配方，重算后仍生效；老 id 留 alias）",
+        "tags": [
+          "photo"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoJourneyMergeBody"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyTripOk"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/journey/trips/{id}/split": {
+      "post": {
+        "operationId": "photoJourneySplit",
+        "summary": "旅程回放：在指定时刻把一趟拆成两趟（两侧各留原 id 与 `<key>_s`）",
+        "tags": [
+          "photo"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoJourneySplitBody"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneySplitOk"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/journey/trips/{id}/stops/{stopId}/rename": {
+      "post": {
+        "operationId": "photoJourneyRenameStop",
+        "summary": "旅程回放：给站改名（并记住这一格 geohash5，下次重建自动复用）",
+        "tags": [
+          "photo"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoJourneyStopRenameBody"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "stopId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyStopOk"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/journey/state": {
+      "get": {
+        "operationId": "photoJourneyState",
+        "summary": "旅程回放：落库状态（是否已建、上次构建时间、上次错误）",
+        "tags": [
+          "photo"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/photo/delete": {
       "post": {
         "operationId": "photoDelete",
@@ -36808,6 +38120,67 @@
         }
       }
     },
+    "/api/v1/rss/downloaded/redownload": {
+      "post": {
+        "operationId": "rssDownloadedRedownload",
+        "summary": "按下载台账重新加种",
+        "tags": [
+          "rss"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "hash",
+                    "message"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "hash": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/rss/downloaded/clear": {
       "post": {
         "operationId": "rssDownloadedClear",
@@ -38071,6 +39444,29 @@
                       },
                       "deleteExtra": {
                         "type": "boolean"
+                      },
+                      "versioning": {
+                        "type": "object",
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "keepCount": {
+                            "minimum": 1,
+                            "maximum": 100,
+                            "type": "integer"
+                          },
+                          "keepDays": {
+                            "minimum": 0,
+                            "maximum": 3650,
+                            "type": "integer"
+                          },
+                          "maxTotalMB": {
+                            "minimum": 0,
+                            "maximum": 102400,
+                            "type": "integer"
+                          }
+                        }
                       }
                     }
                   }
@@ -38280,6 +39676,29 @@
                         },
                         "deleteExtra": {
                           "type": "boolean"
+                        },
+                        "versioning": {
+                          "type": "object",
+                          "properties": {
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "keepCount": {
+                              "minimum": 1,
+                              "maximum": 100,
+                              "type": "integer"
+                            },
+                            "keepDays": {
+                              "minimum": 0,
+                              "maximum": 3650,
+                              "type": "integer"
+                            },
+                            "maxTotalMB": {
+                              "minimum": 0,
+                              "maximum": 102400,
+                              "type": "integer"
+                            }
+                          }
                         }
                       }
                     },
@@ -38583,6 +40002,29 @@
                               },
                               "deleteExtra": {
                                 "type": "boolean"
+                              },
+                              "versioning": {
+                                "type": "object",
+                                "properties": {
+                                  "enabled": {
+                                    "type": "boolean"
+                                  },
+                                  "keepCount": {
+                                    "minimum": 1,
+                                    "maximum": 100,
+                                    "type": "integer"
+                                  },
+                                  "keepDays": {
+                                    "minimum": 0,
+                                    "maximum": 3650,
+                                    "type": "integer"
+                                  },
+                                  "maxTotalMB": {
+                                    "minimum": 0,
+                                    "maximum": 102400,
+                                    "type": "integer"
+                                  }
+                                }
                               }
                             }
                           },
@@ -40041,6 +41483,712 @@
                   "properties": {
                     "claimed": {
                       "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sync/tasks/{taskId}/versions": {
+      "get": {
+        "operationId": "syncVersionList",
+        "summary": "历史版本列表（按路径过滤 / 搜索 / 分页）",
+        "tags": [
+          "sync"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "path",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "q",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "usage",
+                    "next"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "path",
+                          "reason",
+                          "size",
+                          "mtimeMs",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "integer"
+                          },
+                          "mtimeMs": {
+                            "type": "integer"
+                          },
+                          "createdAt": {
+                            "description": "留底时间（毫秒时间戳）",
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "usage": {
+                      "type": "object",
+                      "required": [
+                        "count",
+                        "bytes"
+                      ],
+                      "properties": {
+                        "count": {
+                          "type": "integer"
+                        },
+                        "bytes": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "next": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "traceId": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "traceId": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sync/tasks/{taskId}/versions/restore": {
+      "post": {
+        "operationId": "syncVersionRestore",
+        "summary": "恢复一条历史版本（当前内容会先存成新版本）",
+        "tags": [
+          "sync"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "toPath": {
+                    "maxLength": 1024,
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "removed": {
+                      "type": "integer"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "snapshotId": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "traceId": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "traceId": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sync/tasks/{taskId}/versions/delete": {
+      "post": {
+        "operationId": "syncVersionDelete",
+        "summary": "删除若干历史版本",
+        "tags": [
+          "sync"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ids"
+                ],
+                "properties": {
+                  "ids": {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "removed": {
+                      "type": "integer"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "snapshotId": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "traceId": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "traceId": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sync/tasks/{taskId}/versions/clear": {
+      "post": {
+        "operationId": "syncVersionClear",
+        "summary": "清空该任务的历史版本",
+        "tags": [
+          "sync"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "removed": {
+                      "type": "integer"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "snapshotId": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "traceId": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "traceId": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sync/tasks/{taskId}/versions/prune": {
+      "post": {
+        "operationId": "syncVersionPrune",
+        "summary": "按当前上限立即清理一次（改小配置后手动收口）",
+        "tags": [
+          "sync"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "removed": {
+                      "type": "integer"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "snapshotId": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "traceId": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "traceId": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {}
                     }
                   }
                 }
@@ -46695,6 +48843,88 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VideoScrapeBatchResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/video/jp_sources/test": {
+      "post": {
+        "operationId": "videoJpSourceTest",
+        "summary": "测试番号源连通性（逐个源各打一次）",
+        "tags": [
+          "video"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "maxLength": 40,
+                    "description": "样例番号，缺省 MIDE-727",
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "items"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "source",
+                          "ok",
+                          "status",
+                          "ms"
+                        ],
+                        "properties": {
+                          "source": {
+                            "type": "string"
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "status": {
+                            "description": "hit / notfound / error / skipped",
+                            "type": "string"
+                          },
+                          "ms": {
+                            "type": "integer"
+                          },
+                          "note": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }

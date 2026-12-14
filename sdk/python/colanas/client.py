@@ -951,6 +951,42 @@ class ColanasClient:
         """单张照片详情"""
         return self._request("GET", "/api/v1/photo/item", params, "query")
 
+    def photo_journey_frames(self, **params):
+        """旅程回放：帧（按时间排，游标分页）"""
+        return self._request("GET", "/api/v1/photo/journey/trips/{id}/frames", params, "query")
+
+    def photo_journey_hide(self, **params):
+        """旅程回放：隐藏 / 取消隐藏一趟（隐藏后列表默认不带，重算不覆盖）"""
+        return self._request("POST", "/api/v1/photo/journey/trips/{id}/hide", params, "body")
+
+    def photo_journey_merge(self, **params):
+        """旅程回放：把相邻几趟并成一趟（存配方，重算后仍生效；老 id 留 alias）"""
+        return self._request("POST", "/api/v1/photo/journey/trips/merge", params, "body")
+
+    def photo_journey_rename(self, **params):
+        """旅程回放：给一趟改名（只写 title_override，永不参与重算）"""
+        return self._request("POST", "/api/v1/photo/journey/trips/{id}/rename", params, "body")
+
+    def photo_journey_rename_stop(self, **params):
+        """旅程回放：给站改名（并记住这一格 geohash5，下次重建自动复用）"""
+        return self._request("POST", "/api/v1/photo/journey/trips/{id}/stops/{stopId}/rename", params, "body")
+
+    def photo_journey_split(self, **params):
+        """旅程回放：在指定时刻把一趟拆成两趟（两侧各留原 id 与 `<key>_s`）"""
+        return self._request("POST", "/api/v1/photo/journey/trips/{id}/split", params, "body")
+
+    def photo_journey_state(self, **params):
+        """旅程回放：落库状态（是否已建、上次构建时间、上次错误）"""
+        return self._request("GET", "/api/v1/photo/journey/state", params, "query")
+
+    def photo_journey_trip(self, **params):
+        """旅程回放：一趟的骨架（停靠点 + 移动段，不含照片；老 id 自动跳到新 id）"""
+        return self._request("GET", "/api/v1/photo/journey/trips/{id}", params, "query")
+
+    def photo_journey_trips(self, **params):
+        """旅程回放：出行列表（落库结果 + 用户纠正已生效）"""
+        return self._request("GET", "/api/v1/photo/journey/trips", params, "query")
+
     def photo_library_create(self, **params):
         """新建相册库（目录须在 files 根内）"""
         return self._request("POST", "/api/v1/photo/libraries", params, "body")
@@ -1347,6 +1383,10 @@ class ColanasClient:
         """永久下载台账（按账号隔离）"""
         return self._request("GET", "/api/v1/rss/downloaded", params, "query")
 
+    def rss_downloaded_redownload(self, **params):
+        """按下载台账重新加种"""
+        return self._request("POST", "/api/v1/rss/downloaded/redownload", params, "body")
+
     def rss_entry_action(self, **params):
         """确认 / 拒绝 RSS 条目（兼容 guid 或 feedId:guid）"""
         return self._request("POST", "/api/v1/rss/entries/action", params, "body")
@@ -1474,6 +1514,26 @@ class ColanasClient:
     def sync_task_upsert(self, **params):
         """创建 / 更新同步任务（目录都在 files 根内）"""
         return self._request("POST", "/api/v1/sync/tasks/upsert", params, "body")
+
+    def sync_version_clear(self, **params):
+        """清空该任务的历史版本"""
+        return self._request("POST", "/api/v1/sync/tasks/{taskId}/versions/clear", params, "body")
+
+    def sync_version_delete(self, **params):
+        """删除若干历史版本"""
+        return self._request("POST", "/api/v1/sync/tasks/{taskId}/versions/delete", params, "body")
+
+    def sync_version_list(self, **params):
+        """历史版本列表（按路径过滤 / 搜索 / 分页）"""
+        return self._request("GET", "/api/v1/sync/tasks/{taskId}/versions", params, "query")
+
+    def sync_version_prune(self, **params):
+        """按当前上限立即清理一次（改小配置后手动收口）"""
+        return self._request("POST", "/api/v1/sync/tasks/{taskId}/versions/prune", params, "body")
+
+    def sync_version_restore(self, **params):
+        """恢复一条历史版本（当前内容会先存成新版本）"""
+        return self._request("POST", "/api/v1/sync/tasks/{taskId}/versions/restore", params, "body")
 
     def system_cache_clear(self, **params):
         """清理缩略图 / 封面 / PDF 渲染缓存并清零命中计数（不动媒体库文件）"""
@@ -1830,6 +1890,10 @@ class ColanasClient:
     def video_jp_rank_movie(self, **params):
         """日本片榜单（日/周/月），标出已在库"""
         return self._request("POST", "/api/v1/video/jp_rank/movie", params, "body")
+
+    def video_jp_source_test(self, **params):
+        """测试番号源连通性（逐个源各打一次）"""
+        return self._request("POST", "/api/v1/video/jp_sources/test", params, "body")
 
     def video_library_create(self, **params):
         """新建影视库（可一次给多个来源目录）"""

@@ -9818,6 +9818,622 @@ class PhotoBackupStatusResponse {
       };
 }
 
+class PhotoJourneyPlace {
+  final String name;
+  final String city;
+  final String province;
+  final double latitude;
+  final double longitude;
+
+  const PhotoJourneyPlace({
+    required this.name,
+    required this.city,
+    required this.province,
+    required this.latitude,
+    required this.longitude,
+  });
+
+  factory PhotoJourneyPlace.fromJson(Map<String, dynamic> json) => PhotoJourneyPlace(
+        name: json['name'] as String,
+        city: json['city'] as String,
+        province: json['province'] as String,
+        latitude: (json['latitude'] as num).toDouble(),
+        longitude: (json['longitude'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'name': name,
+        'city': city,
+        'province': province,
+        'latitude': latitude,
+        'longitude': longitude,
+      };
+}
+
+class PhotoJourneyTripSummary {
+  final String id;
+  final String title;
+  final int startAt;
+  final int endAt;
+  final int days;
+  final int nights;
+  final double km;
+  final int photoCount;
+  final int stopCount;
+  final PhotoJourneyPlace origin;
+  final PhotoJourneyPlace destination;
+  final List<String> placeChain;
+  final String coverPath;
+  final String mode;
+  final int inferredCount;
+  final bool crossCity;
+  final bool oneDay;
+  final bool folded;
+  final bool hidden;
+  final List<String> libraryIds;
+
+  const PhotoJourneyTripSummary({
+    required this.id,
+    required this.title,
+    required this.startAt,
+    required this.endAt,
+    required this.days,
+    required this.nights,
+    required this.km,
+    required this.photoCount,
+    required this.stopCount,
+    required this.origin,
+    required this.destination,
+    required this.placeChain,
+    required this.coverPath,
+    required this.mode,
+    required this.inferredCount,
+    required this.crossCity,
+    required this.oneDay,
+    required this.folded,
+    required this.hidden,
+    required this.libraryIds,
+  });
+
+  factory PhotoJourneyTripSummary.fromJson(Map<String, dynamic> json) => PhotoJourneyTripSummary(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        startAt: json['startAt'] as int,
+        endAt: json['endAt'] as int,
+        days: json['days'] as int,
+        nights: json['nights'] as int,
+        km: (json['km'] as num).toDouble(),
+        photoCount: json['photoCount'] as int,
+        stopCount: json['stopCount'] as int,
+        origin: PhotoJourneyPlace.fromJson(json['origin'] as Map<String, dynamic>),
+        destination: PhotoJourneyPlace.fromJson(json['destination'] as Map<String, dynamic>),
+        placeChain: (json['placeChain'] as List<dynamic>).cast<String>(),
+        coverPath: json['coverPath'] as String,
+        mode: json['mode'] as String,
+        inferredCount: json['inferredCount'] as int,
+        crossCity: json['crossCity'] as bool,
+        oneDay: json['oneDay'] as bool,
+        folded: json['folded'] as bool,
+        hidden: json['hidden'] as bool,
+        libraryIds: (json['libraryIds'] as List<dynamic>).cast<String>(),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'title': title,
+        'startAt': startAt,
+        'endAt': endAt,
+        'days': days,
+        'nights': nights,
+        'km': km,
+        'photoCount': photoCount,
+        'stopCount': stopCount,
+        'origin': origin.toJson(),
+        'destination': destination.toJson(),
+        'placeChain': placeChain,
+        'coverPath': coverPath,
+        'mode': mode,
+        'inferredCount': inferredCount,
+        'crossCity': crossCity,
+        'oneDay': oneDay,
+        'folded': folded,
+        'hidden': hidden,
+        'libraryIds': libraryIds,
+      };
+}
+
+class PhotoJourneyStop {
+  final String id;
+  final int seq;
+  final String name;
+  final String place;
+  final double latitude;
+  final double longitude;
+  final int arriveAt;
+  final int leaveAt;
+  final int dwellMin;
+  final int photoCount;
+  final String kind;
+  final bool inferred;
+  final String coverPath;
+
+  const PhotoJourneyStop({
+    required this.id,
+    required this.seq,
+    required this.name,
+    required this.place,
+    required this.latitude,
+    required this.longitude,
+    required this.arriveAt,
+    required this.leaveAt,
+    required this.dwellMin,
+    required this.photoCount,
+    required this.kind,
+    required this.inferred,
+    required this.coverPath,
+  });
+
+  factory PhotoJourneyStop.fromJson(Map<String, dynamic> json) => PhotoJourneyStop(
+        id: json['id'] as String,
+        seq: json['seq'] as int,
+        name: json['name'] as String,
+        place: json['place'] as String,
+        latitude: (json['latitude'] as num).toDouble(),
+        longitude: (json['longitude'] as num).toDouble(),
+        arriveAt: json['arriveAt'] as int,
+        leaveAt: json['leaveAt'] as int,
+        dwellMin: json['dwellMin'] as int,
+        photoCount: json['photoCount'] as int,
+        kind: json['kind'] as String,
+        inferred: json['inferred'] as bool,
+        coverPath: json['coverPath'] as String,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'seq': seq,
+        'name': name,
+        'place': place,
+        'latitude': latitude,
+        'longitude': longitude,
+        'arriveAt': arriveAt,
+        'leaveAt': leaveAt,
+        'dwellMin': dwellMin,
+        'photoCount': photoCount,
+        'kind': kind,
+        'inferred': inferred,
+        'coverPath': coverPath,
+      };
+}
+
+class PhotoJourneyPoint {
+  final double latitude;
+  final double longitude;
+
+  const PhotoJourneyPoint({
+    required this.latitude,
+    required this.longitude,
+  });
+
+  factory PhotoJourneyPoint.fromJson(Map<String, dynamic> json) => PhotoJourneyPoint(
+        latitude: (json['latitude'] as num).toDouble(),
+        longitude: (json['longitude'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'latitude': latitude,
+        'longitude': longitude,
+      };
+}
+
+class PhotoJourneyLeg {
+  final int seq;
+  final String fromStopId;
+  final String toStopId;
+  final int departAt;
+  final int arriveAt;
+  final double km;
+  final String mode;
+  final List<PhotoJourneyPoint> path;
+  final int photoCount;
+
+  const PhotoJourneyLeg({
+    required this.seq,
+    required this.fromStopId,
+    required this.toStopId,
+    required this.departAt,
+    required this.arriveAt,
+    required this.km,
+    required this.mode,
+    required this.path,
+    required this.photoCount,
+  });
+
+  factory PhotoJourneyLeg.fromJson(Map<String, dynamic> json) => PhotoJourneyLeg(
+        seq: json['seq'] as int,
+        fromStopId: json['fromStopId'] as String,
+        toStopId: json['toStopId'] as String,
+        departAt: json['departAt'] as int,
+        arriveAt: json['arriveAt'] as int,
+        km: (json['km'] as num).toDouble(),
+        mode: json['mode'] as String,
+        path: (json['path'] as List<dynamic>).map((e) => PhotoJourneyPoint.fromJson(e as Map<String, dynamic>)).toList(),
+        photoCount: json['photoCount'] as int,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'seq': seq,
+        'fromStopId': fromStopId,
+        'toStopId': toStopId,
+        'departAt': departAt,
+        'arriveAt': arriveAt,
+        'km': km,
+        'mode': mode,
+        'path': path.map((e) => e.toJson()).toList(),
+        'photoCount': photoCount,
+      };
+}
+
+class PhotoJourneyFrame {
+  final String id;
+  final int at;
+  final String path;
+  final double? latitude;
+  final double? longitude;
+  final String stopId;
+  final int legSeq;
+  final String placeName;
+  final bool inferred;
+  final String mediaKind;
+  final int? width;
+  final int? height;
+
+  const PhotoJourneyFrame({
+    required this.id,
+    required this.at,
+    required this.path,
+    this.latitude,
+    this.longitude,
+    required this.stopId,
+    required this.legSeq,
+    required this.placeName,
+    required this.inferred,
+    required this.mediaKind,
+    this.width,
+    this.height,
+  });
+
+  factory PhotoJourneyFrame.fromJson(Map<String, dynamic> json) => PhotoJourneyFrame(
+        id: json['id'] as String,
+        at: json['at'] as int,
+        path: json['path'] as String,
+        latitude: json['latitude'] == null ? null : (json['latitude'] as num).toDouble(),
+        longitude: json['longitude'] == null ? null : (json['longitude'] as num).toDouble(),
+        stopId: json['stopId'] as String,
+        legSeq: json['legSeq'] as int,
+        placeName: json['placeName'] as String,
+        inferred: json['inferred'] as bool,
+        mediaKind: json['mediaKind'] as String,
+        width: json['width'] == null ? null : json['width'] as int,
+        height: json['height'] == null ? null : json['height'] as int,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'at': at,
+        'path': path,
+        if (latitude != null) 'latitude': latitude!,
+        if (longitude != null) 'longitude': longitude!,
+        'stopId': stopId,
+        'legSeq': legSeq,
+        'placeName': placeName,
+        'inferred': inferred,
+        'mediaKind': mediaKind,
+        if (width != null) 'width': width!,
+        if (height != null) 'height': height!,
+      };
+}
+
+class PhotoJourneyTripDetail {
+  final PhotoJourneyTripSummary trip;
+  final List<PhotoJourneyStop> stops;
+  final List<PhotoJourneyLeg> legs;
+  final int frameCount;
+
+  const PhotoJourneyTripDetail({
+    required this.trip,
+    required this.stops,
+    required this.legs,
+    required this.frameCount,
+  });
+
+  factory PhotoJourneyTripDetail.fromJson(Map<String, dynamic> json) => PhotoJourneyTripDetail(
+        trip: PhotoJourneyTripSummary.fromJson(json['trip'] as Map<String, dynamic>),
+        stops: (json['stops'] as List<dynamic>).map((e) => PhotoJourneyStop.fromJson(e as Map<String, dynamic>)).toList(),
+        legs: (json['legs'] as List<dynamic>).map((e) => PhotoJourneyLeg.fromJson(e as Map<String, dynamic>)).toList(),
+        frameCount: json['frameCount'] as int,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'trip': trip.toJson(),
+        'stops': stops.map((e) => e.toJson()).toList(),
+        'legs': legs.map((e) => e.toJson()).toList(),
+        'frameCount': frameCount,
+      };
+}
+
+class PhotoJourneyTripList {
+  final List<PhotoJourneyTripSummary> items;
+  final int total;
+  final int folded;
+  final String? nextCursor;
+  final int generatedAt;
+
+  const PhotoJourneyTripList({
+    required this.items,
+    required this.total,
+    required this.folded,
+    this.nextCursor,
+    required this.generatedAt,
+  });
+
+  factory PhotoJourneyTripList.fromJson(Map<String, dynamic> json) => PhotoJourneyTripList(
+        items: (json['items'] as List<dynamic>).map((e) => PhotoJourneyTripSummary.fromJson(e as Map<String, dynamic>)).toList(),
+        total: json['total'] as int,
+        folded: json['folded'] as int,
+        nextCursor: json['nextCursor'] == null ? null : json['nextCursor'] as String,
+        generatedAt: json['generatedAt'] as int,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'items': items.map((e) => e.toJson()).toList(),
+        'total': total,
+        'folded': folded,
+        if (nextCursor != null) 'nextCursor': nextCursor!,
+        'generatedAt': generatedAt,
+      };
+}
+
+class PhotoJourneyFrameList {
+  final List<PhotoJourneyFrame> items;
+  final int total;
+  final String? nextCursor;
+
+  const PhotoJourneyFrameList({
+    required this.items,
+    required this.total,
+    this.nextCursor,
+  });
+
+  factory PhotoJourneyFrameList.fromJson(Map<String, dynamic> json) => PhotoJourneyFrameList(
+        items: (json['items'] as List<dynamic>).map((e) => PhotoJourneyFrame.fromJson(e as Map<String, dynamic>)).toList(),
+        total: json['total'] as int,
+        nextCursor: json['nextCursor'] == null ? null : json['nextCursor'] as String,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'items': items.map((e) => e.toJson()).toList(),
+        'total': total,
+        if (nextCursor != null) 'nextCursor': nextCursor!,
+      };
+}
+
+class PhotoJourneyError {
+  final String error;
+  final String? message;
+  final String? code;
+  final String? traceId;
+  final Map<String, dynamic>? details;
+
+  const PhotoJourneyError({
+    required this.error,
+    this.message,
+    this.code,
+    this.traceId,
+    this.details,
+  });
+
+  factory PhotoJourneyError.fromJson(Map<String, dynamic> json) => PhotoJourneyError(
+        error: json['error'] as String,
+        message: json['message'] == null ? null : json['message'] as String,
+        code: json['code'] == null ? null : json['code'] as String,
+        traceId: json['traceId'] == null ? null : json['traceId'] as String,
+        details: json['details'] == null ? null : json['details'] as Map<String, dynamic>,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'error': error,
+        if (message != null) 'message': message!,
+        if (code != null) 'code': code!,
+        if (traceId != null) 'traceId': traceId!,
+        if (details != null) 'details': details!,
+      };
+}
+
+class PhotoJourneyRenameBody {
+  final String title;
+
+  const PhotoJourneyRenameBody({
+    required this.title,
+  });
+
+  factory PhotoJourneyRenameBody.fromJson(Map<String, dynamic> json) => PhotoJourneyRenameBody(
+        title: json['title'] as String,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'title': title,
+      };
+}
+
+class PhotoJourneyHideBody {
+  final bool hidden;
+
+  const PhotoJourneyHideBody({
+    required this.hidden,
+  });
+
+  factory PhotoJourneyHideBody.fromJson(Map<String, dynamic> json) => PhotoJourneyHideBody(
+        hidden: json['hidden'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'hidden': hidden,
+      };
+}
+
+class PhotoJourneyMergeBody {
+  final List<String> tripIds;
+  final String? title;
+  final bool? force;
+
+  const PhotoJourneyMergeBody({
+    required this.tripIds,
+    this.title,
+    this.force,
+  });
+
+  factory PhotoJourneyMergeBody.fromJson(Map<String, dynamic> json) => PhotoJourneyMergeBody(
+        tripIds: (json['tripIds'] as List<dynamic>).cast<String>(),
+        title: json['title'] == null ? null : json['title'] as String,
+        force: json['force'] == null ? null : json['force'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'tripIds': tripIds,
+        if (title != null) 'title': title!,
+        if (force != null) 'force': force!,
+      };
+}
+
+class PhotoJourneySplitBody {
+  final int at;
+
+  const PhotoJourneySplitBody({
+    required this.at,
+  });
+
+  factory PhotoJourneySplitBody.fromJson(Map<String, dynamic> json) => PhotoJourneySplitBody(
+        at: json['at'] as int,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'at': at,
+      };
+}
+
+class PhotoJourneyStopRenameBody {
+  final String name;
+
+  const PhotoJourneyStopRenameBody({
+    required this.name,
+  });
+
+  factory PhotoJourneyStopRenameBody.fromJson(Map<String, dynamic> json) => PhotoJourneyStopRenameBody(
+        name: json['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'name': name,
+      };
+}
+
+class PhotoJourneyTripOk {
+  final bool ok;
+  final PhotoJourneyTripSummary trip;
+
+  const PhotoJourneyTripOk({
+    required this.ok,
+    required this.trip,
+  });
+
+  factory PhotoJourneyTripOk.fromJson(Map<String, dynamic> json) => PhotoJourneyTripOk(
+        ok: json['ok'] as bool,
+        trip: PhotoJourneyTripSummary.fromJson(json['trip'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'ok': ok,
+        'trip': trip.toJson(),
+      };
+}
+
+class PhotoJourneySplitOk {
+  final bool ok;
+  final List<PhotoJourneyTripSummary> trips;
+
+  const PhotoJourneySplitOk({
+    required this.ok,
+    required this.trips,
+  });
+
+  factory PhotoJourneySplitOk.fromJson(Map<String, dynamic> json) => PhotoJourneySplitOk(
+        ok: json['ok'] as bool,
+        trips: (json['trips'] as List<dynamic>).map((e) => PhotoJourneyTripSummary.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'ok': ok,
+        'trips': trips.map((e) => e.toJson()).toList(),
+      };
+}
+
+class PhotoJourneyStopOk {
+  final bool ok;
+  final PhotoJourneyStop stop;
+
+  const PhotoJourneyStopOk({
+    required this.ok,
+    required this.stop,
+  });
+
+  factory PhotoJourneyStopOk.fromJson(Map<String, dynamic> json) => PhotoJourneyStopOk(
+        ok: json['ok'] as bool,
+        stop: PhotoJourneyStop.fromJson(json['stop'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'ok': ok,
+        'stop': stop.toJson(),
+      };
+}
+
+class PhotoJourneyState {
+  final String stamp;
+  final int tripCount;
+  final int builtAt;
+  final bool built;
+  final String lastError;
+  final int droppedTrips;
+
+  const PhotoJourneyState({
+    required this.stamp,
+    required this.tripCount,
+    required this.builtAt,
+    required this.built,
+    required this.lastError,
+    required this.droppedTrips,
+  });
+
+  factory PhotoJourneyState.fromJson(Map<String, dynamic> json) => PhotoJourneyState(
+        stamp: json['stamp'] as String,
+        tripCount: json['tripCount'] as int,
+        builtAt: json['builtAt'] as int,
+        built: json['built'] as bool,
+        lastError: json['lastError'] as String,
+        droppedTrips: json['droppedTrips'] as int,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'stamp': stamp,
+        'tripCount': tripCount,
+        'builtAt': builtAt,
+        'built': built,
+        'lastError': lastError,
+        'droppedTrips': droppedTrips,
+      };
+}
+
 class PtDownloadSettings {
   final String movieLibraryId;
   final String tvLibraryId;
@@ -11052,6 +11668,8 @@ class VideoLibraryItem {
   final int? autoScrape;
   final int? autoSubtitle;
   final List<VideoSourceItem>? sources;
+  final int? subPending;
+  final int? subRetry;
 
   const VideoLibraryItem({
     required this.id,
@@ -11071,6 +11689,8 @@ class VideoLibraryItem {
     this.autoScrape,
     this.autoSubtitle,
     this.sources,
+    this.subPending,
+    this.subRetry,
   });
 
   factory VideoLibraryItem.fromJson(Map<String, dynamic> json) => VideoLibraryItem(
@@ -11091,6 +11711,8 @@ class VideoLibraryItem {
         autoScrape: json['autoScrape'] == null ? null : json['autoScrape'] as int,
         autoSubtitle: json['autoSubtitle'] == null ? null : json['autoSubtitle'] as int,
         sources: json['sources'] == null ? null : (json['sources'] as List<dynamic>).map((e) => VideoSourceItem.fromJson(e as Map<String, dynamic>)).toList(),
+        subPending: json['subPending'] == null ? null : json['subPending'] as int,
+        subRetry: json['subRetry'] == null ? null : json['subRetry'] as int,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -11111,6 +11733,8 @@ class VideoLibraryItem {
         if (autoScrape != null) 'autoScrape': autoScrape!,
         if (autoSubtitle != null) 'autoSubtitle': autoSubtitle!,
         if (sources != null) 'sources': sources!.map((e) => e.toJson()).toList(),
+        if (subPending != null) 'subPending': subPending!,
+        if (subRetry != null) 'subRetry': subRetry!,
       };
 }
 
@@ -11996,6 +12620,7 @@ class VideoDuplicateItem {
   final String path;
   final int size;
   final int mtime;
+  final int? btime;
   final int? durationMs;
   final int? width;
   final int? height;
@@ -12024,6 +12649,7 @@ class VideoDuplicateItem {
     required this.path,
     required this.size,
     required this.mtime,
+    this.btime,
     required this.durationMs,
     required this.width,
     required this.height,
@@ -12053,6 +12679,7 @@ class VideoDuplicateItem {
         path: json['path'] as String,
         size: json['size'] as int,
         mtime: json['mtime'] as int,
+        btime: json['btime'] == null ? null : json['btime'] as int,
         durationMs: json['durationMs'] as int?,
         width: json['width'] as int?,
         height: json['height'] as int?,
@@ -12082,6 +12709,7 @@ class VideoDuplicateItem {
         'path': path,
         'size': size,
         'mtime': mtime,
+        if (btime != null) 'btime': btime!,
         'durationMs': durationMs,
         'width': width,
         'height': height,

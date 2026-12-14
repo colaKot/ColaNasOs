@@ -1177,6 +1177,51 @@ export class ColanasClient {
     return this.request('GET', '/api/v1/photo/item', params, 'query');
   }
 
+  /** 旅程回放：帧（按时间排，游标分页） */
+  async photoJourneyFrames(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/photo/journey/trips/{id}/frames', params, 'query');
+  }
+
+  /** 旅程回放：隐藏 / 取消隐藏一趟（隐藏后列表默认不带，重算不覆盖） */
+  async photoJourneyHide(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/photo/journey/trips/{id}/hide', params, 'body');
+  }
+
+  /** 旅程回放：把相邻几趟并成一趟（存配方，重算后仍生效；老 id 留 alias） */
+  async photoJourneyMerge(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/photo/journey/trips/merge', params, 'body');
+  }
+
+  /** 旅程回放：给一趟改名（只写 title_override，永不参与重算） */
+  async photoJourneyRename(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/photo/journey/trips/{id}/rename', params, 'body');
+  }
+
+  /** 旅程回放：给站改名（并记住这一格 geohash5，下次重建自动复用） */
+  async photoJourneyRenameStop(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/photo/journey/trips/{id}/stops/{stopId}/rename', params, 'body');
+  }
+
+  /** 旅程回放：在指定时刻把一趟拆成两趟（两侧各留原 id 与 `<key>_s`） */
+  async photoJourneySplit(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/photo/journey/trips/{id}/split', params, 'body');
+  }
+
+  /** 旅程回放：落库状态（是否已建、上次构建时间、上次错误） */
+  async photoJourneyState(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/photo/journey/state', params, 'query');
+  }
+
+  /** 旅程回放：一趟的骨架（停靠点 + 移动段，不含照片；老 id 自动跳到新 id） */
+  async photoJourneyTrip(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/photo/journey/trips/{id}', params, 'query');
+  }
+
+  /** 旅程回放：出行列表（落库结果 + 用户纠正已生效） */
+  async photoJourneyTrips(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/photo/journey/trips', params, 'query');
+  }
+
   /** 新建相册库（目录须在 files 根内） */
   async photoLibraryCreate(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/photo/libraries', params, 'body');
@@ -1672,6 +1717,11 @@ export class ColanasClient {
     return this.request('GET', '/api/v1/rss/downloaded', params, 'query');
   }
 
+  /** 按下载台账重新加种 */
+  async rssDownloadedRedownload(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/rss/downloaded/redownload', params, 'body');
+  }
+
   /** 确认 / 拒绝 RSS 条目（兼容 guid 或 feedId:guid） */
   async rssEntryAction(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/rss/entries/action', params, 'body');
@@ -1830,6 +1880,31 @@ export class ColanasClient {
   /** 创建 / 更新同步任务（目录都在 files 根内） */
   async syncTaskUpsert(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/sync/tasks/upsert', params, 'body');
+  }
+
+  /** 清空该任务的历史版本 */
+  async syncVersionClear(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/sync/tasks/{taskId}/versions/clear', params, 'body');
+  }
+
+  /** 删除若干历史版本 */
+  async syncVersionDelete(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/sync/tasks/{taskId}/versions/delete', params, 'body');
+  }
+
+  /** 历史版本列表（按路径过滤 / 搜索 / 分页） */
+  async syncVersionList(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/sync/tasks/{taskId}/versions', params, 'query');
+  }
+
+  /** 按当前上限立即清理一次（改小配置后手动收口） */
+  async syncVersionPrune(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/sync/tasks/{taskId}/versions/prune', params, 'body');
+  }
+
+  /** 恢复一条历史版本（当前内容会先存成新版本） */
+  async syncVersionRestore(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/sync/tasks/{taskId}/versions/restore', params, 'body');
   }
 
   /** 清理缩略图 / 封面 / PDF 渲染缓存并清零命中计数（不动媒体库文件） */
@@ -2275,6 +2350,11 @@ export class ColanasClient {
   /** 日本片榜单（日/周/月），标出已在库 */
   async videoJpRankMovie(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/video/jp_rank/movie', params, 'body');
+  }
+
+  /** 测试番号源连通性（逐个源各打一次） */
+  async videoJpSourceTest(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/video/jp_sources/test', params, 'body');
   }
 
   /** 新建影视库（可一次给多个来源目录） */

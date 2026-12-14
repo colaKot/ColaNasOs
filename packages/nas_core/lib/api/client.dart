@@ -2292,6 +2292,79 @@ class ApiClient {
     return _asMap(_decode(res));
   }
 
+  /// 旅程回放：出行列表（落库结果 + 用户纠正已生效）
+  Future<PhotoJourneyTripList> photoJourneyTrips({int? from, int? to, String? libraryId, int? minStops, bool? crossCity, String? sort, bool? includeHidden, String? cursor, int? limit}) async {
+    final query = <String, String>{
+      if (from != null) 'from': '$from',
+      if (to != null) 'to': '$to',
+      if (libraryId != null) 'libraryId': libraryId,
+      if (minStops != null) 'minStops': '$minStops',
+      if (crossCity != null) 'crossCity': crossCity.toString(),
+      if (sort != null) 'sort': sort,
+      if (includeHidden != null) 'includeHidden': includeHidden.toString(),
+      if (cursor != null) 'cursor': cursor,
+      if (limit != null) 'limit': '$limit',
+    };
+    final res = await transport.send('GET', _uri('/api/v1/photo/journey/trips', query), headers: await _headers());
+    return PhotoJourneyTripList.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 旅程回放：一趟的骨架（停靠点 + 移动段，不含照片；老 id 自动跳到新 id）
+  Future<PhotoJourneyTripDetail> photoJourneyTrip({required String id}) async {
+    final res = await transport.send('GET', _uri('/api/v1/photo/journey/trips/${Uri.encodeComponent(id)}'), headers: await _headers());
+    return PhotoJourneyTripDetail.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 旅程回放：帧（按时间排，游标分页）
+  Future<PhotoJourneyFrameList> photoJourneyFrames({int? from, int? to, String? libraryId, String? cursor, int? limit, String? stopId, required String id}) async {
+    final query = <String, String>{
+      if (from != null) 'from': '$from',
+      if (to != null) 'to': '$to',
+      if (libraryId != null) 'libraryId': libraryId,
+      if (cursor != null) 'cursor': cursor,
+      if (limit != null) 'limit': '$limit',
+      if (stopId != null) 'stopId': stopId,
+    };
+    final res = await transport.send('GET', _uri('/api/v1/photo/journey/trips/${Uri.encodeComponent(id)}/frames', query), headers: await _headers());
+    return PhotoJourneyFrameList.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 旅程回放：给一趟改名（只写 title_override，永不参与重算）
+  Future<PhotoJourneyTripOk> photoJourneyRename({required String id, required PhotoJourneyRenameBody body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/photo/journey/trips/${Uri.encodeComponent(id)}/rename'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body.toJson())));
+    return PhotoJourneyTripOk.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 旅程回放：隐藏 / 取消隐藏一趟（隐藏后列表默认不带，重算不覆盖）
+  Future<PhotoJourneyTripOk> photoJourneyHide({required String id, required PhotoJourneyHideBody body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/photo/journey/trips/${Uri.encodeComponent(id)}/hide'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body.toJson())));
+    return PhotoJourneyTripOk.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 旅程回放：把相邻几趟并成一趟（存配方，重算后仍生效；老 id 留 alias）
+  Future<PhotoJourneyTripOk> photoJourneyMerge({required PhotoJourneyMergeBody body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/photo/journey/trips/merge'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body.toJson())));
+    return PhotoJourneyTripOk.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 旅程回放：在指定时刻把一趟拆成两趟（两侧各留原 id 与 `<key>_s`）
+  Future<PhotoJourneySplitOk> photoJourneySplit({required String id, required PhotoJourneySplitBody body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/photo/journey/trips/${Uri.encodeComponent(id)}/split'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body.toJson())));
+    return PhotoJourneySplitOk.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 旅程回放：给站改名（并记住这一格 geohash5，下次重建自动复用）
+  Future<PhotoJourneyStopOk> photoJourneyRenameStop({required String id, required String stopId, required PhotoJourneyStopRenameBody body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/photo/journey/trips/${Uri.encodeComponent(id)}/stops/${Uri.encodeComponent(stopId)}/rename'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body.toJson())));
+    return PhotoJourneyStopOk.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 旅程回放：落库状态（是否已建、上次构建时间、上次错误）
+  Future<PhotoJourneyState> photoJourneyState() async {
+    final res = await transport.send('GET', _uri('/api/v1/photo/journey/state'), headers: await _headers());
+    return PhotoJourneyState.fromJson(_asMap(_decode(res)));
+  }
+
   /// 批量删除（可选放入回收站）
   Future<PhotoDeleteResponse> photoDelete({required PhotoDeleteBody body}) async {
     final res = await transport.send('POST', _uri('/api/v1/photo/delete'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body.toJson())));
@@ -2543,6 +2616,12 @@ class ApiClient {
     return _asMap(_decode(res));
   }
 
+  /// 按下载台账重新加种
+  Future<Map<String, dynamic>> rssDownloadedRedownload({required Map<String, dynamic> body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/rss/downloaded/redownload'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
+    return _asMap(_decode(res));
+  }
+
   /// 清空当前账号的下载台账
   Future<Map<String, dynamic>> rssDownloadedClear() async {
     final res = await transport.send('POST', _uri('/api/v1/rss/downloaded/clear'), headers: await _headers());
@@ -2701,6 +2780,42 @@ class ApiClient {
   /// 迁移当前机器的旧同步任务到当前客户端标识
   Future<Map<String, dynamic>> syncClaimLegacy({required Map<String, dynamic> body}) async {
     final res = await transport.send('POST', _uri('/api/v1/sync/device/claimLegacy'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
+    return _asMap(_decode(res));
+  }
+
+  /// 历史版本列表（按路径过滤 / 搜索 / 分页）
+  Future<Map<String, dynamic>> syncVersionList({String? path, String? q, String? limit, String? cursor, required String taskId}) async {
+    final query = <String, String>{
+      if (path != null) 'path': path,
+      if (q != null) 'q': q,
+      if (limit != null) 'limit': limit,
+      if (cursor != null) 'cursor': cursor,
+    };
+    final res = await transport.send('GET', _uri('/api/v1/sync/tasks/${Uri.encodeComponent(taskId)}/versions', query), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// 恢复一条历史版本（当前内容会先存成新版本）
+  Future<Map<String, dynamic>> syncVersionRestore({required String taskId, required Map<String, dynamic> body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/sync/tasks/${Uri.encodeComponent(taskId)}/versions/restore'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
+    return _asMap(_decode(res));
+  }
+
+  /// 删除若干历史版本
+  Future<Map<String, dynamic>> syncVersionDelete({required String taskId, required Map<String, dynamic> body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/sync/tasks/${Uri.encodeComponent(taskId)}/versions/delete'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
+    return _asMap(_decode(res));
+  }
+
+  /// 清空该任务的历史版本
+  Future<Map<String, dynamic>> syncVersionClear({required String taskId}) async {
+    final res = await transport.send('POST', _uri('/api/v1/sync/tasks/${Uri.encodeComponent(taskId)}/versions/clear'), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// 按当前上限立即清理一次（改小配置后手动收口）
+  Future<Map<String, dynamic>> syncVersionPrune({required String taskId}) async {
+    final res = await transport.send('POST', _uri('/api/v1/sync/tasks/${Uri.encodeComponent(taskId)}/versions/prune'), headers: await _headers());
     return _asMap(_decode(res));
   }
 
@@ -3560,6 +3675,12 @@ class ApiClient {
   Future<VideoScrapeBatchResponse> videoScrapeBatch({required VideoScrapeBatchBody body}) async {
     final res = await transport.send('POST', _uri('/api/v1/video/scrape/batch'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body.toJson())));
     return VideoScrapeBatchResponse.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 测试番号源连通性（逐个源各打一次）
+  Future<Map<String, dynamic>> videoJpSourceTest({required Map<String, dynamic> body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/video/jp_sources/test'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
+    return _asMap(_decode(res));
   }
 
   /// 清空一条的刮削结果

@@ -918,6 +918,12 @@
       "total": {}
     },
     "discover_ledger_prev": {},
+    "discover_ledger_redownload": {},
+    "discover_ledger_redownload_dup": {},
+    "discover_ledger_redownload_fail": {
+      "message": {}
+    },
+    "discover_ledger_redownload_ok": {},
     "discover_ledger_title": {},
     "discover_media_search_empty": {},
     "discover_media_search_hint": {},
@@ -1582,6 +1588,7 @@
     "photo.about.licenses": {},
     "photo.about.tagline": {},
     "photo.ai.activities": {},
+    "photo.ai.activity": {},
     "photo.ai.allDone": {},
     "photo.ai.alreadyQueued": {},
     "photo.ai.autoHide": {},
@@ -1637,6 +1644,7 @@
     "photo.ai.ocr": {},
     "photo.ai.pause": {},
     "photo.ai.paused": {},
+    "photo.ai.people": {},
     "photo.ai.progressDoneTotal": {
       "done": {},
       "total": {},
@@ -1667,6 +1675,8 @@
       "compare": {}
     },
     "photo.ai.scenes": {},
+    "photo.ai.section": {},
+    "photo.ai.source": {},
     "photo.ai.startActivity": {},
     "photo.ai.startAll": {},
     "photo.ai.startFaceScene": {},
@@ -1680,8 +1690,10 @@
     "photo.ai.sub.pet": {},
     "photo.ai.sub.place": {},
     "photo.ai.sub.similar": {},
+    "photo.ai.tags": {},
     "photo.ai.taskProgress": {},
     "photo.ai.progressHint": {},
+    "photo.ai.text": {},
     "photo.ai.threads": {},
     "photo.ai.threadsHint": {},
     "photo.album.activity": {},
@@ -2410,26 +2422,105 @@
     "photo.info.software": {},
     "photo.info.takenAt": {},
     "photo.info.title": {},
-    "photo.journey.days": {},
-    "photo.journey.distance": {},
+    "photo.journey.action.cancel": {},
+    "photo.journey.action.hide": {},
+    "photo.journey.action.merge": {},
+    "photo.journey.action.more": {},
+    "photo.journey.action.rename": {},
+    "photo.journey.action.save": {},
+    "photo.journey.action.split": {},
+    "photo.journey.action.unhide": {},
+    "photo.journey.daysNights": {
+      "days": {},
+      "nights": {}
+    },
     "photo.journey.empty": {},
     "photo.journey.emptyHint": {},
+    "photo.journey.error.load": {
+      "error": {}
+    },
+    "photo.journey.error.write": {
+      "error": {}
+    },
+    "photo.journey.filter.crossCity": {},
+    "photo.journey.filter.allLibraries": {},
+    "photo.journey.frames.title": {},
+    "photo.journey.frames.loadMore": {},
+    "photo.journey.speed": {},
+    "photo.journey.tile.failed": {},
+    "photo.journey.tile.retry": {},
+    "photo.journey.libraries.badge": {
+      "count": {}
+    },
+    "photo.journey.libraries.dropNotice": {
+      "count": {}
+    },
+    "photo.journey.libraries.shared": {},
+    "photo.journey.folded": {
+      "count": {}
+    },
+    "photo.journey.hidden.badge": {},
+    "photo.journey.rebuild.failed": {},
+    "photo.journey.hidden.off": {},
+    "photo.journey.hidden.on": {},
     "photo.journey.hint": {},
+    "photo.journey.inferred": {},
+    "photo.journey.inferredCount": {
+      "count": {}
+    },
+    "photo.journey.loadMore": {},
+    "photo.journey.merge.done": {},
+    "photo.journey.merge.far": {},
+    "photo.journey.merge.force": {},
+    "photo.journey.merge.hint": {},
+    "photo.journey.merge.selected": {
+      "count": {}
+    },
+    "photo.journey.merge.title": {},
+    "photo.journey.mode.bike": {},
+    "photo.journey.mode.car": {},
+    "photo.journey.mode.flight": {},
+    "photo.journey.mode.train": {},
+    "photo.journey.mode.unknown": {},
+    "photo.journey.mode.walk": {},
     "photo.journey.next": {},
-    "photo.journey.noMap": {},
+    "photo.journey.oneDay": {},
     "photo.journey.pause": {},
+    "photo.journey.photos": {
+      "count": {}
+    },
     "photo.journey.play": {},
-    "photo.journey.points": {},
     "photo.journey.prev": {},
+    "photo.journey.rename.done": {},
+    "photo.journey.rename.hint": {},
+    "photo.journey.rename.title": {},
     "photo.journey.replay": {},
-    "photo.journey.segment": {
+    "photo.journey.retry": {},
+    "photo.journey.select.hint": {},
+    "photo.journey.sort.km": {},
+    "photo.journey.sort.photos": {},
+    "photo.journey.sort.time": {},
+    "photo.journey.sortLabel": {},
+    "photo.journey.split.done": {},
+    "photo.journey.split.failed": {},
+    "photo.journey.split.hint": {},
+    "photo.journey.split.title": {},
+    "photo.journey.stop.renameTitle": {},
+    "photo.journey.stop.renamed": {},
+    "photo.journey.stopIndex": {
       "index": {}
     },
-    "photo.journey.segments": {},
-    "photo.journey.speed": {
-      "seconds": {}
+    "photo.journey.stops": {
+      "count": {}
     },
+    "photo.journey.stopsLabel": {},
+    "photo.journey.summary.again": {},
+    "photo.journey.summary.longest": {},
+    "photo.journey.summary.title": {},
+    "photo.journey.summary.topPlace": {},
+    "photo.journey.tapHint": {},
     "photo.journey.title": {},
+    "photo.journey.tripsLabel": {},
     "photo.keepLabel": {
       "value": {}
     },
@@ -3425,6 +3516,16 @@
     "sync.picker.loadFailed": {
       "reason": {}
     },
+    "sync.picker.localTitle": {},
+    "sync.picker.more": {},
+    "sync.picker.nameExists": {},
+    "sync.picker.nameInvalid": {},
+    "sync.picker.nameLabel": {},
+    "sync.picker.newFolder": {},
+    "sync.picker.newFolderTitle": {},
+    "sync.picker.noPermission": {},
+    "sync.picker.rename": {},
+    "sync.picker.renameTitle": {},
     "sync.picker.root": {},
     "sync.picker.title": {},
     "sync.records": {},
@@ -3469,6 +3570,32 @@
     "sync.taskCount": {
       "count": {}
     },
+    "sync.version.clear": {},
+    "sync.version.clearConfirm": {},
+    "sync.version.clearDone": {},
+    "sync.version.delete": {},
+    "sync.version.desc": {},
+    "sync.version.empty": {},
+    "sync.version.history": {},
+    "sync.version.keepCount": {},
+    "sync.version.keepDays": {},
+    "sync.version.maxTotal": {},
+    "sync.version.reasonDelete": {},
+    "sync.version.reasonOverwrite": {},
+    "sync.version.restore": {},
+    "sync.version.restoreConfirm": {
+      "path": {}
+    },
+    "sync.version.restoreTitle": {},
+    "sync.version.restored": {},
+    "sync.version.search": {},
+    "sync.version.switch": {},
+    "sync.version.tip": {},
+    "sync.version.usage": {
+      "count": {},
+      "size": {}
+    },
+    "sync.version.zeroUnlimited": {},
     "sync.webUnsupported": {},
     "sync.wizard.advanced": {},
     "sync.wizard.comingSoon": {},
@@ -3524,6 +3651,7 @@
     "sync.wizard.step.filter": {},
     "sync.wizard.step.paths": {},
     "sync.wizard.step.rules": {},
+    "sync.wizard.step.versioning": {},
     "system.degraded": {},
     "system.health": {},
     "system.ready": {},
@@ -4285,10 +4413,31 @@
     "video.action.scrapeCleanup": {},
     "video.action.scrapeForce": {},
     "video.action.setActorCover": {},
+    "video.action.subtitleFetch": {},
     "video.action.unfavorite": {},
     "video.badge.chinese": {},
+    "video.badge.noSubtitle": {},
     "video.badge.subtitle": {},
     "video.badge.uncensored": {},
+    "video.subtitle.err.dailyLimit": {},
+    "video.subtitle.err.network": {},
+    "video.subtitle.err.noChinese": {},
+    "video.subtitle.err.noCode": {},
+    "video.subtitle.err.noSource": {},
+    "video.subtitle.err.notFound": {},
+    "video.subtitle.err.unknown": {
+      "reason": {}
+    },
+    "video.subtitle.err.writeFailed": {},
+    "video.subtitle.hint": {
+      "sec": {}
+    },
+    "video.subtitle.retry": {},
+    "video.subtitle.savedTo": {},
+    "video.subtitle.searching": {},
+    "video.subtitle.sourceLine": {},
+    "video.subtitle.success": {},
+    "video.subtitle.title": {},
     "video.browse.cover": {},
     "video.browse.deleteFolderBody": {
       "name": {}
@@ -4487,6 +4636,7 @@
     "video.dup.keep": {},
     "video.dup.keys": {},
     "video.dup.mtime": {},
+    "video.dup.btime": {},
     "video.dup.permanentHint": {},
     "video.dup.poster": {},
     "video.dup.selectRest": {},
@@ -4946,6 +5096,9 @@
     "video.scrape.batchConfirm": {
       "count": {}
     },
+    "video.scrape.retryFailed": {},
+    "video.scrape.jpTest": {},
+    "video.scrape.jpTestResult": {},
     "video.scrape.batchDone": {
       "scraped": {},
       "skipped": {},
@@ -5117,6 +5270,10 @@
     "video.sub.defaultLangHint": {},
     "video.sub.fetchDone": {},
     "video.sub.fetchNow": {},
+    "video.sub.countHint": {
+      "pending": {},
+      "retry": {}
+    },
     "video.sub.fetchStarted": {},
     "video.sub.group": {},
     "video.sub.javConfigured": {},
@@ -5202,6 +5359,12 @@
     },
     "video.watch.unmarked": {
       "count": {}
-    }
+    },
+    "player.tv.subtitleEmbeddedLabel": {
+      "name": {}
+    },
+    "player.tv.subtitleEmbeddedBitmap": {},
+    "player.tv.subtitleBitmapHint": {},
+    "player.tv.backAgainToExit": {}
   }
 }

@@ -868,6 +868,14 @@ class I18nKeys {
   static const discoverLedgerPageInfo = 'discover_ledger_page_info';
   // ---- discover_ledger_prev ----
   static const discoverLedgerPrev = 'discover_ledger_prev';
+  // ---- discover_ledger_redownload ----
+  static const discoverLedgerRedownload = 'discover_ledger_redownload';
+  // ---- discover_ledger_redownload_dup ----
+  static const discoverLedgerRedownloadDup = 'discover_ledger_redownload_dup';
+  // ---- discover_ledger_redownload_fail ----
+  static const discoverLedgerRedownloadFail = 'discover_ledger_redownload_fail';
+  // ---- discover_ledger_redownload_ok ----
+  static const discoverLedgerRedownloadOk = 'discover_ledger_redownload_ok';
   // ---- discover_ledger_title ----
   static const discoverLedgerTitle = 'discover_ledger_title';
   // ---- discover_media_search_empty ----
@@ -1738,6 +1746,7 @@ class I18nKeys {
   static const photoAboutLicenses = 'photo.about.licenses';
   static const photoAboutTagline = 'photo.about.tagline';
   static const photoAiActivities = 'photo.ai.activities';
+  static const photoAiActivity = 'photo.ai.activity';
   static const photoAiAllDone = 'photo.ai.allDone';
   static const photoAiAlreadyQueued = 'photo.ai.alreadyQueued';
   static const photoAiAutoHide = 'photo.ai.autoHide';
@@ -1787,6 +1796,7 @@ class I18nKeys {
   static const photoAiOcr = 'photo.ai.ocr';
   static const photoAiPause = 'photo.ai.pause';
   static const photoAiPaused = 'photo.ai.paused';
+  static const photoAiPeople = 'photo.ai.people';
   static const photoAiProgressDoneTotal = 'photo.ai.progressDoneTotal';
   static const photoAiProgressSuffix = 'photo.ai.progressSuffix';
   static const photoAiProgressWithPending = 'photo.ai.progressWithPending';
@@ -1805,6 +1815,8 @@ class I18nKeys {
   static const photoAiSaved = 'photo.ai.saved';
   static const photoAiScanCompare = 'photo.ai.scanCompare';
   static const photoAiScenes = 'photo.ai.scenes';
+  static const photoAiSection = 'photo.ai.section';
+  static const photoAiSource = 'photo.ai.source';
   static const photoAiStartActivity = 'photo.ai.startActivity';
   static const photoAiStartAll = 'photo.ai.startAll';
   static const photoAiStartFaceScene = 'photo.ai.startFaceScene';
@@ -1818,8 +1830,10 @@ class I18nKeys {
   static const photoAiSubPet = 'photo.ai.sub.pet';
   static const photoAiSubPlace = 'photo.ai.sub.place';
   static const photoAiSubSimilar = 'photo.ai.sub.similar';
+  static const photoAiTags = 'photo.ai.tags';
   static const photoAiTaskProgress = 'photo.ai.taskProgress';
   static const photoAiProgressHint = 'photo.ai.progressHint';
+  static const photoAiText = 'photo.ai.text';
   static const photoAiThreads = 'photo.ai.threads';
   static const photoAiThreadsHint = 'photo.ai.threadsHint';
   static const photoAlbumActivity = 'photo.album.activity';
@@ -2270,22 +2284,82 @@ class I18nKeys {
   static const photoInfoSoftware = 'photo.info.software';
   static const photoInfoTakenAt = 'photo.info.takenAt';
   static const photoInfoTitle = 'photo.info.title';
-  static const photoJourneyDays = 'photo.journey.days';
-  static const photoJourneyDistance = 'photo.journey.distance';
+  static const photoJourneyActionCancel = 'photo.journey.action.cancel';
+  static const photoJourneyActionHide = 'photo.journey.action.hide';
+  static const photoJourneyActionMerge = 'photo.journey.action.merge';
+  static const photoJourneyActionMore = 'photo.journey.action.more';
+  static const photoJourneyActionRename = 'photo.journey.action.rename';
+  static const photoJourneyActionSave = 'photo.journey.action.save';
+  static const photoJourneyActionSplit = 'photo.journey.action.split';
+  static const photoJourneyActionUnhide = 'photo.journey.action.unhide';
+  static const photoJourneyDaysNights = 'photo.journey.daysNights';
   static const photoJourneyEmpty = 'photo.journey.empty';
   static const photoJourneyEmptyHint = 'photo.journey.emptyHint';
-  static const photoJourneyHint = 'photo.journey.hint';
-  static const photoJourneyNext = 'photo.journey.next';
-  static const photoJourneyNoMap = 'photo.journey.noMap';
-  static const photoJourneyPause = 'photo.journey.pause';
-  static const photoJourneyPlay = 'photo.journey.play';
-  static const photoJourneyPoints = 'photo.journey.points';
-  static const photoJourneyPrev = 'photo.journey.prev';
-  static const photoJourneyReplay = 'photo.journey.replay';
-  static const photoJourneySegment = 'photo.journey.segment';
-  static const photoJourneySegments = 'photo.journey.segments';
+  static const photoJourneyErrorLoad = 'photo.journey.error.load';
+  static const photoJourneyErrorWrite = 'photo.journey.error.write';
+  static const photoJourneyFilterCrossCity = 'photo.journey.filter.crossCity';
+  static const photoJourneyFilterAllLibraries = 'photo.journey.filter.allLibraries';
+  static const photoJourneyFramesTitle = 'photo.journey.frames.title';
+  static const photoJourneyFramesLoadMore = 'photo.journey.frames.loadMore';
   static const photoJourneySpeed = 'photo.journey.speed';
+  static const photoJourneyTileFailed = 'photo.journey.tile.failed';
+  static const photoJourneyTileRetry = 'photo.journey.tile.retry';
+  static const photoJourneyLibrariesBadge = 'photo.journey.libraries.badge';
+  static const photoJourneyLibrariesDropNotice = 'photo.journey.libraries.dropNotice';
+  static const photoJourneyLibrariesShared = 'photo.journey.libraries.shared';
+  static const photoJourneyFolded = 'photo.journey.folded';
+  static const photoJourneyHiddenBadge = 'photo.journey.hidden.badge';
+  static const photoJourneyRebuildFailed = 'photo.journey.rebuild.failed';
+  static const photoJourneyHiddenOff = 'photo.journey.hidden.off';
+  static const photoJourneyHiddenOn = 'photo.journey.hidden.on';
+  static const photoJourneyHint = 'photo.journey.hint';
+  static const photoJourneyInferred = 'photo.journey.inferred';
+  static const photoJourneyInferredCount = 'photo.journey.inferredCount';
+  static const photoJourneyLoadMore = 'photo.journey.loadMore';
+  static const photoJourneyMergeDone = 'photo.journey.merge.done';
+  static const photoJourneyMergeFar = 'photo.journey.merge.far';
+  static const photoJourneyMergeForce = 'photo.journey.merge.force';
+  static const photoJourneyMergeHint = 'photo.journey.merge.hint';
+  static const photoJourneyMergeSelected = 'photo.journey.merge.selected';
+  static const photoJourneyMergeTitle = 'photo.journey.merge.title';
+  static const photoJourneyModeBike = 'photo.journey.mode.bike';
+  static const photoJourneyModeCar = 'photo.journey.mode.car';
+  static const photoJourneyModeFlight = 'photo.journey.mode.flight';
+  static const photoJourneyModeTrain = 'photo.journey.mode.train';
+  static const photoJourneyModeUnknown = 'photo.journey.mode.unknown';
+  static const photoJourneyModeWalk = 'photo.journey.mode.walk';
+  static const photoJourneyNext = 'photo.journey.next';
+  static const photoJourneyOneDay = 'photo.journey.oneDay';
+  static const photoJourneyPause = 'photo.journey.pause';
+  static const photoJourneyPhotos = 'photo.journey.photos';
+  static const photoJourneyPlay = 'photo.journey.play';
+  static const photoJourneyPrev = 'photo.journey.prev';
+  static const photoJourneyRenameDone = 'photo.journey.rename.done';
+  static const photoJourneyRenameHint = 'photo.journey.rename.hint';
+  static const photoJourneyRenameTitle = 'photo.journey.rename.title';
+  static const photoJourneyReplay = 'photo.journey.replay';
+  static const photoJourneyRetry = 'photo.journey.retry';
+  static const photoJourneySelectHint = 'photo.journey.select.hint';
+  static const photoJourneySortKm = 'photo.journey.sort.km';
+  static const photoJourneySortPhotos = 'photo.journey.sort.photos';
+  static const photoJourneySortTime = 'photo.journey.sort.time';
+  static const photoJourneySortLabel = 'photo.journey.sortLabel';
+  static const photoJourneySplitDone = 'photo.journey.split.done';
+  static const photoJourneySplitFailed = 'photo.journey.split.failed';
+  static const photoJourneySplitHint = 'photo.journey.split.hint';
+  static const photoJourneySplitTitle = 'photo.journey.split.title';
+  static const photoJourneyStopRenameTitle = 'photo.journey.stop.renameTitle';
+  static const photoJourneyStopRenamed = 'photo.journey.stop.renamed';
+  static const photoJourneyStopIndex = 'photo.journey.stopIndex';
+  static const photoJourneyStops = 'photo.journey.stops';
+  static const photoJourneyStopsLabel = 'photo.journey.stopsLabel';
+  static const photoJourneySummaryAgain = 'photo.journey.summary.again';
+  static const photoJourneySummaryLongest = 'photo.journey.summary.longest';
+  static const photoJourneySummaryTitle = 'photo.journey.summary.title';
+  static const photoJourneySummaryTopPlace = 'photo.journey.summary.topPlace';
+  static const photoJourneyTapHint = 'photo.journey.tapHint';
   static const photoJourneyTitle = 'photo.journey.title';
+  static const photoJourneyTripsLabel = 'photo.journey.tripsLabel';
   static const photoKeepLabel = 'photo.keepLabel';
   static const photoKeepSelected = 'photo.keepSelected';
   static const photoLongPressCopyLink = 'photo.longPress.copyLink';
@@ -3039,6 +3113,16 @@ class I18nKeys {
   static const syncPickerDrive = 'sync.picker.drive';
   static const syncPickerEmpty = 'sync.picker.empty';
   static const syncPickerLoadFailed = 'sync.picker.loadFailed';
+  static const syncPickerLocalTitle = 'sync.picker.localTitle';
+  static const syncPickerMore = 'sync.picker.more';
+  static const syncPickerNameExists = 'sync.picker.nameExists';
+  static const syncPickerNameInvalid = 'sync.picker.nameInvalid';
+  static const syncPickerNameLabel = 'sync.picker.nameLabel';
+  static const syncPickerNewFolder = 'sync.picker.newFolder';
+  static const syncPickerNewFolderTitle = 'sync.picker.newFolderTitle';
+  static const syncPickerNoPermission = 'sync.picker.noPermission';
+  static const syncPickerRename = 'sync.picker.rename';
+  static const syncPickerRenameTitle = 'sync.picker.renameTitle';
   static const syncPickerRoot = 'sync.picker.root';
   static const syncPickerTitle = 'sync.picker.title';
   static const syncRecords = 'sync.records';
@@ -3068,6 +3152,27 @@ class I18nKeys {
   static const syncSummaryRealtime = 'sync.summary.realtime';
   static const syncSummaryRemoteRules = 'sync.summary.remoteRules';
   static const syncTaskCount = 'sync.taskCount';
+  static const syncVersionClear = 'sync.version.clear';
+  static const syncVersionClearConfirm = 'sync.version.clearConfirm';
+  static const syncVersionClearDone = 'sync.version.clearDone';
+  static const syncVersionDelete = 'sync.version.delete';
+  static const syncVersionDesc = 'sync.version.desc';
+  static const syncVersionEmpty = 'sync.version.empty';
+  static const syncVersionHistory = 'sync.version.history';
+  static const syncVersionKeepCount = 'sync.version.keepCount';
+  static const syncVersionKeepDays = 'sync.version.keepDays';
+  static const syncVersionMaxTotal = 'sync.version.maxTotal';
+  static const syncVersionReasonDelete = 'sync.version.reasonDelete';
+  static const syncVersionReasonOverwrite = 'sync.version.reasonOverwrite';
+  static const syncVersionRestore = 'sync.version.restore';
+  static const syncVersionRestoreConfirm = 'sync.version.restoreConfirm';
+  static const syncVersionRestoreTitle = 'sync.version.restoreTitle';
+  static const syncVersionRestored = 'sync.version.restored';
+  static const syncVersionSearch = 'sync.version.search';
+  static const syncVersionSwitch = 'sync.version.switch';
+  static const syncVersionTip = 'sync.version.tip';
+  static const syncVersionUsage = 'sync.version.usage';
+  static const syncVersionZeroUnlimited = 'sync.version.zeroUnlimited';
   static const syncWebUnsupported = 'sync.webUnsupported';
   static const syncWizardAdvanced = 'sync.wizard.advanced';
   static const syncWizardComingSoon = 'sync.wizard.comingSoon';
@@ -3121,6 +3226,7 @@ class I18nKeys {
   static const syncWizardStepFilter = 'sync.wizard.step.filter';
   static const syncWizardStepPaths = 'sync.wizard.step.paths';
   static const syncWizardStepRules = 'sync.wizard.step.rules';
+  static const syncWizardStepVersioning = 'sync.wizard.step.versioning';
   // ---- system ----
   static const systemDegraded = 'system.degraded';
   static const systemHealth = 'system.health';
@@ -3783,10 +3889,27 @@ class I18nKeys {
   static const videoActionScrapeCleanup = 'video.action.scrapeCleanup';
   static const videoActionScrapeForce = 'video.action.scrapeForce';
   static const videoActionSetActorCover = 'video.action.setActorCover';
+  static const videoActionSubtitleFetch = 'video.action.subtitleFetch';
   static const videoActionUnfavorite = 'video.action.unfavorite';
   static const videoBadgeChinese = 'video.badge.chinese';
+  static const videoBadgeNoSubtitle = 'video.badge.noSubtitle';
   static const videoBadgeSubtitle = 'video.badge.subtitle';
   static const videoBadgeUncensored = 'video.badge.uncensored';
+  static const videoSubtitleErrDailyLimit = 'video.subtitle.err.dailyLimit';
+  static const videoSubtitleErrNetwork = 'video.subtitle.err.network';
+  static const videoSubtitleErrNoChinese = 'video.subtitle.err.noChinese';
+  static const videoSubtitleErrNoCode = 'video.subtitle.err.noCode';
+  static const videoSubtitleErrNoSource = 'video.subtitle.err.noSource';
+  static const videoSubtitleErrNotFound = 'video.subtitle.err.notFound';
+  static const videoSubtitleErrUnknown = 'video.subtitle.err.unknown';
+  static const videoSubtitleErrWriteFailed = 'video.subtitle.err.writeFailed';
+  static const videoSubtitleHint = 'video.subtitle.hint';
+  static const videoSubtitleRetry = 'video.subtitle.retry';
+  static const videoSubtitleSavedTo = 'video.subtitle.savedTo';
+  static const videoSubtitleSearching = 'video.subtitle.searching';
+  static const videoSubtitleSourceLine = 'video.subtitle.sourceLine';
+  static const videoSubtitleSuccess = 'video.subtitle.success';
+  static const videoSubtitleTitle = 'video.subtitle.title';
   static const videoBrowseCover = 'video.browse.cover';
   static const videoBrowseDeleteFolderBody = 'video.browse.deleteFolderBody';
   static const videoBrowseEmpty = 'video.browse.empty';
@@ -3927,6 +4050,7 @@ class I18nKeys {
   static const videoDupKeep = 'video.dup.keep';
   static const videoDupKeys = 'video.dup.keys';
   static const videoDupMtime = 'video.dup.mtime';
+  static const videoDupBtime = 'video.dup.btime';
   static const videoDupPermanentHint = 'video.dup.permanentHint';
   static const videoDupPoster = 'video.dup.poster';
   static const videoDupSelectRest = 'video.dup.selectRest';
@@ -4254,6 +4378,9 @@ class I18nKeys {
   static const videoScanDone = 'video.scanDone';
   static const videoScrapeApply = 'video.scrape.apply';
   static const videoScrapeBatchConfirm = 'video.scrape.batchConfirm';
+  static const videoScrapeRetryFailed = 'video.scrape.retryFailed';
+  static const videoScrapeJpTest = 'video.scrape.jpTest';
+  static const videoScrapeJpTestResult = 'video.scrape.jpTestResult';
   static const videoScrapeBatchDone = 'video.scrape.batchDone';
   static const videoScrapeBulkCleaned = 'video.scrape.bulkCleaned';
   static const videoScrapeBulkExcluded = 'video.scrape.bulkExcluded';
@@ -4369,6 +4496,7 @@ class I18nKeys {
   static const videoSubDefaultLangHint = 'video.sub.defaultLangHint';
   static const videoSubFetchDone = 'video.sub.fetchDone';
   static const videoSubFetchNow = 'video.sub.fetchNow';
+  static const videoSubCountHint = 'video.sub.countHint';
   static const videoSubFetchStarted = 'video.sub.fetchStarted';
   static const videoSubGroup = 'video.sub.group';
   static const videoSubJavConfigured = 'video.sub.javConfigured';
@@ -4438,7 +4566,12 @@ class I18nKeys {
   static const videoTrickplayTitle = 'video.trickplay.title';
   static const videoWatchMarked = 'video.watch.marked';
   static const videoWatchUnmarked = 'video.watch.unmarked';
+  // ---- player ----
+  static const playerTvSubtitleEmbeddedLabel = 'player.tv.subtitleEmbeddedLabel';
+  static const playerTvSubtitleEmbeddedBitmap = 'player.tv.subtitleEmbeddedBitmap';
+  static const playerTvSubtitleBitmapHint = 'player.tv.subtitleBitmapHint';
+  static const playerTvBackAgainToExit = 'player.tv.backAgainToExit';
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 3957;
+const int i18nKeyCount = 4085;
