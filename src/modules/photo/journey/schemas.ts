@@ -145,6 +145,7 @@ const TripList = Type.Object(
     items: Type.Array(Type.Ref(TripSummary)),
     total: Type.Integer({ description: '满足筛选的 Trip 数（折叠前）' }),
     folded: Type.Integer({ description: '被折叠（Stop 不足）的趟数' }),
+    hiddenByHome: Type.Integer({ description: '因「屏蔽家所在城市」被隐藏的本地旅程数（未开启屏蔽时为 0）' }),
     nextCursor: Type.Optional(Type.String()),
     generatedAt: Type.Integer(),
   },
@@ -247,6 +248,42 @@ const BuildState = Type.Object(
   { $id: 'PhotoJourneyState' },
 );
 
+/* ---------- P2：打散（撤销合并 / 普通趟拆分）+ 家城市 ---------- */
+
+const DissolveOk = Type.Object(
+  { ok: Type.Boolean(), trips: Type.Array(Type.Ref('PhotoJourneyTripSummary')), mode: Type.String({ description: 'unmerge（撤销合并）| split（普通拆分）' }) },
+  { $id: 'PhotoJourneyDissolveOk' },
+);
+
+const HomeState = Type.Object(
+  {
+    configured: Type.Boolean({ description: '是否已经设置过家' }),
+    province: Type.String({ description: '省级名；未设置给空串' }),
+    city: Type.String({ description: '市级名；未设置给空串' }),
+    block: Type.Boolean({ description: '是否屏蔽家所在城市的本地旅程' }),
+  },
+  { $id: 'PhotoJourneyHome' },
+);
+
+const HomeBody = Type.Object(
+  {
+    province: Type.String({ minLength: 1, maxLength: 40 }),
+    city: Type.String({ minLength: 1, maxLength: 40 }),
+    block: Type.Optional(Type.Boolean({ description: '缺省 true（首次设置后默认屏蔽）' })),
+  },
+  { $id: 'PhotoJourneyHomeBody' },
+);
+
+const Region = Type.Object(
+  { province: Type.String(), cities: Type.Array(Type.String()) },
+  { $id: 'PhotoJourneyRegion' },
+);
+
+const RegionList = Type.Object(
+  { items: Type.Array(Type.Ref(Region)) },
+  { $id: 'PhotoJourneyRegionList' },
+);
+
 export const PHOTO_JOURNEY_SCHEMAS = [
   Place,
   TripSummary,
@@ -269,4 +306,9 @@ export const PHOTO_JOURNEY_SCHEMAS = [
   SplitOk,
   StopOk,
   BuildState,
+  DissolveOk,
+  HomeState,
+  HomeBody,
+  Region,
+  RegionList,
 ];

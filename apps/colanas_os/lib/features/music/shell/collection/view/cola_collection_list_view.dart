@@ -1,7 +1,7 @@
 import '../../compat/ui_kit.dart';
 import '../../compat/cola_custom_colors.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../compat/getx.dart';
 import '../../sub_list/view/cola_sub_list_overlay.dart';

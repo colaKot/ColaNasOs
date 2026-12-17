@@ -268,6 +268,8 @@ export const MIGRATION_ORDER: readonly string[] = Object.freeze([
   // 影视字幕「尝试次数」：补字幕冷却改为按次数退避（1× / 2× / 3×… 封顶 30 天），
   // 「立即下载」不再无视冷却反复重跑同一批已知无字幕的条目
   '204_video_sub_fetch_tries',
+  // 旅程回放 P2：设置家（省 / 市）与是否屏蔽家所在城市的本地旅程
+  '205_photo_journey_home',
 ]);
 
 export interface OrderCheck {

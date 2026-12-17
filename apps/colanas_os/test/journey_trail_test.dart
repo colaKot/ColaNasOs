@@ -191,4 +191,112 @@ void main() {
       expect(calls, after, reason: '播放中不该再做坐标转换');
     });
   });
+
+  group('buildJourneyRoute：一条静态完整路线', () {
+    test('按停靠点顺序串成一条，相邻重复点去重', () {
+      final stops = <PhotoJourneyStop>[
+        stop('s1', 0, 24.4, 111.55, 100, 200),
+        stop('s2', 1, 24.9, 110.45, 500, 600),
+        stop('s3', 2, 23.1, 113.2, 700, 800),
+      ];
+      final legs = <PhotoJourneyLeg>[
+        leg(1, 's1', 's2', 200, 500, path: const [
+          PhotoJourneyPoint(latitude: 24.4, longitude: 111.55),
+          PhotoJourneyPoint(latitude: 24.6, longitude: 111.0),
+          PhotoJourneyPoint(latitude: 24.9, longitude: 110.45),
+        ]),
+        leg(2, 's2', 's3', 600, 700),
+      ];
+      final route = buildJourneyRoute(stops: stops, legs: legs, project: identity);
+      expect(route, const [
+        GeoPoint(24.4, 111.55),
+        GeoPoint(24.6, 111.0),
+        GeoPoint(24.9, 110.45),
+        GeoPoint(23.1, 113.2),
+      ]);
+      for (var i = 1; i < route.length; i += 1) {
+        expect(route[i], isNot(route[i - 1]), reason: '不能有连续重复点');
+      }
+    });
+
+    test('合并出来的多段旅程：中间没有 leg 也连成一条连续路线', () {
+      final stops = <PhotoJourneyStop>[
+        stop('a1', 0, 24.4, 111.55, 100, 200),
+        stop('a2', 1, 24.9, 110.45, 300, 400),
+        stop('b1', 2, 25.27, 110.29, 9000, 9100),
+        stop('b2', 3, 25.75, 110.13, 9200, 9300),
+      ];
+      final legs = <PhotoJourneyLeg>[
+        leg(1, 'a1', 'a2', 200, 300),
+        leg(2, 'b1', 'b2', 9100, 9200),
+      ];
+      final route = buildJourneyRoute(stops: stops, legs: legs, project: identity);
+      expect(route.length, 4);
+      expect(route.first, const GeoPoint(24.4, 111.55));
+      expect(route.last, const GeoPoint(25.75, 110.13));
+    });
+
+    test('没有停靠点但有 leg path 时从 leg 兜底；全空返回空', () {
+      final legs = <PhotoJourneyLeg>[
+        leg(1, 'x', 'y', 10, 20, path: const [
+          PhotoJourneyPoint(latitude: 1, longitude: 2),
+          PhotoJourneyPoint(latitude: 3, longitude: 4),
+        ]),
+      ];
+      expect(
+        buildJourneyRoute(stops: const [], legs: legs, project: identity),
+        const [GeoPoint(1, 2), GeoPoint(3, 4)],
+      );
+      expect(
+        buildJourneyRoute(stops: const [], legs: const [], project: identity),
+        isEmpty,
+      );
+    });
+  });
+
+  group('groupJourneyPhotos：地图照片点聚合', () {
+    PhotoJourneyFrame frame(
+      String id,
+      int at, {
+      String stopId = '',
+      double? lat,
+      double? lng,
+    }) =>
+        PhotoJourneyFrame(
+          id: id,
+          at: at,
+          path: '$id.jpg',
+          latitude: lat,
+          longitude: lng,
+          stopId: stopId,
+          legSeq: stopId.isEmpty ? 1 : 0,
+          placeName: '',
+          inferred: lat == null,
+          mediaKind: 'image',
+        );
+
+    test('同站合并、缺 GPS 落站坐标、移动段按坐标网格聚合、无位置跳过', () {
+      final stops = <PhotoJourneyStop>[
+        stop('s1', 0, 24.4, 111.55, 100, 200),
+        stop('s2', 1, 24.9, 110.45, 500, 600),
+      ];
+      final frames = <PhotoJourneyFrame>[
+        frame('f2', 20, stopId: 's1', lat: 24.4, lng: 111.55),
+        frame('f1', 10, stopId: 's1', lat: 24.4, lng: 111.55),
+        frame('f3', 30, stopId: 's2'), // 没 GPS → 用 s2 坐标
+        frame('f4', 40, lat: 24.5, lng: 111.0),
+        frame('f5', 50, lat: 24.50001, lng: 111.00001), // 与 f4 同一网格
+        frame('f6', 60), // 既没站也没 GPS → 不上图
+      ];
+      final points = groupJourneyPhotos(frames: frames, stops: stops, project: identity);
+      expect(points.length, 3);
+      expect(points[0].count, 2);
+      expect(points[0].cover.id, 'f1', reason: '封面取时间最早的一张');
+      expect(points[0].frames.map((f) => f.id), ['f1', 'f2']);
+      expect(points[1].position, const GeoPoint(24.9, 110.45));
+      expect(points[1].count, 1);
+      expect(points[2].count, 2);
+      expect(points[2].cover.id, 'f4');
+    });
+  });
 }

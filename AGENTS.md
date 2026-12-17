@@ -206,3 +206,10 @@ node tool/dist-signed.js --verify-only   # 只校验已有安装包，不重打�
 - 想「谁装都认」只能靠公共 CA：开源项目可申请 SignPath Foundation（免费，需审核，签名只能在他们服务里做，本地 `npm run dist` 仍是未签名）。
 - 校验签名时用 **`pwsh`**，不要用 `powershell`：这台机器上 5.1 加载 `Microsoft.PowerShell.Security` 会失败，`Get-AuthenticodeSignature` 会返回空状态（看着像没签名）。`tool/dist-signed.js` 已经做了 pwsh → powershell 回退。
 
+## 8. AI 接入 / colanas CLI
+
+- 旧 MCP（sidecars/mcp、相册 HTTP、mcp-dev、mcp-test）已删除，统一用 `colanas`（`tool/cli/`，纯 JS，`node tool/cli/colanas_cli.js`）。
+- 命令清单单一真源：`contracts/cli-commands.json`；改了命令先登记，再跑 `npm run cli:commands.check` 与 `npm run cli:smoke`。
+- 测试台实例状态落盘 `%LOCALAPPDATA%/ColaNasOs/cli/test-kernels.json`，停实例用 `colanas test kernel-stop --all`。
+- 设置页「设置 → AI 接入」的一键接入接口：`GET /api/v1/ai-access/status`、`POST /api/v1/ai-access/install`（管理员 `*`，服务端模块 `src/modules/ai-access`）。
+- 内容 / 相册命令走内核 REST + 标准 scoped API 令牌（`cnt_`）；AI 接入安装器在 `tool/cli/ai_install.js`，安装包把 `tool/cli` 放到 `resources/cli`。

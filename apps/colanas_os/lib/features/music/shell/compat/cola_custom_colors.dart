@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 音乐 / 发现等模块共用的主题色扩展。
 ///

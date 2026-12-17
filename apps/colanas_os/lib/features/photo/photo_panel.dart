@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 /// 相册 AI 洞察类页面共用的轻卡片：统一圆角、描边与标题排版。

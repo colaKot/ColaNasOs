@@ -107,6 +107,112 @@ class TrailPath {
       GeoPoint(a.lat + (b.lat - a.lat) * r, a.lng + (b.lng - a.lng) * r);
 }
 
+/// 一条完整的静态路线：按停靠点时间顺序把相邻站之间的 leg.path 串起来（没有 path 用两端站坐标），
+/// 去掉连续重复点。合并出来的多段旅程同样只得到这一条连续折线；与播放进度无关。
+List<GeoPoint> buildJourneyRoute({
+  required List<PhotoJourneyStop> stops,
+  required List<PhotoJourneyLeg> legs,
+  required GeoPoint Function(double lat, double lng) project,
+}) {
+  final out = <GeoPoint>[];
+  void add(GeoPoint p) {
+    if (out.isEmpty || out.last != p) out.add(p);
+  }
+
+  final sortedStops = stops.toList()..sort((a, b) => a.arriveAt.compareTo(b.arriveAt));
+  final sortedLegs = legs.toList()
+    ..sort((a, b) {
+      final c = a.departAt.compareTo(b.departAt);
+      return c != 0 ? c : a.seq.compareTo(b.seq);
+    });
+
+  for (var i = 0; i < sortedStops.length; i += 1) {
+    final cur = sortedStops[i];
+    add(project(cur.latitude, cur.longitude));
+    if (i + 1 >= sortedStops.length) continue;
+    final next = sortedStops[i + 1];
+    PhotoJourneyLeg? between;
+    for (final l in sortedLegs) {
+      if (l.fromStopId == cur.id && l.toStopId == next.id) {
+        between = l;
+        break;
+      }
+    }
+    if (between != null && between.path.length > 1) {
+      for (final p in between.path.skip(1)) {
+        add(project(p.latitude, p.longitude));
+      }
+    }
+    add(project(next.latitude, next.longitude));
+  }
+
+  if (out.isEmpty && sortedLegs.isNotEmpty) {
+    for (final l in sortedLegs) {
+      for (final p in l.path) {
+        add(project(p.latitude, p.longitude));
+      }
+    }
+  }
+  return out;
+}
+
+/// 地图上的一个「照片点」：同一点（同一站，或坐标约 11m 网格内）的照片聚成一组，封面是一张小图。
+class JourneyPhotoPoint {
+  JourneyPhotoPoint({required this.position, required this.frames});
+
+  final GeoPoint position;
+
+  /// 这个点上的帧，按拍摄时间排；第一张当缩略图封面
+  final List<PhotoJourneyFrame> frames;
+
+  PhotoJourneyFrame get cover => frames.first;
+
+  int get count => frames.length;
+}
+
+class _PhotoGroup {
+  _PhotoGroup(this.position);
+  final GeoPoint position;
+  final List<PhotoJourneyFrame> frames = <PhotoJourneyFrame>[];
+}
+
+/// 把有位置的帧聚合成照片点：站内帧按 stopId 合并（缺 GPS 时落站坐标），移动段帧按坐标网格（4 位小数）合并。
+List<JourneyPhotoPoint> groupJourneyPhotos({
+  required List<PhotoJourneyFrame> frames,
+  required List<PhotoJourneyStop> stops,
+  required GeoPoint Function(double lat, double lng) project,
+}) {
+  final stopById = <String, PhotoJourneyStop>{for (final s in stops) s.id: s};
+  final groups = <String, _PhotoGroup>{};
+  for (final f in frames) {
+    double? lat = f.latitude;
+    double? lng = f.longitude;
+    String? key;
+    if (f.stopId.isNotEmpty) {
+      key = 'stop:${f.stopId}';
+      final s = stopById[f.stopId];
+      if ((lat == null || lng == null) && s != null) {
+        lat = s.latitude;
+        lng = s.longitude;
+      }
+    } else if (lat != null && lng != null) {
+      key = 'geo:${lat.toStringAsFixed(4)},${lng.toStringAsFixed(4)}';
+    }
+    if (key == null || lat == null || lng == null) continue;
+    final la = lat;
+    final ln = lng;
+    final g = groups.putIfAbsent(key, () => _PhotoGroup(project(la, ln)));
+    g.frames.add(f);
+  }
+  final out = <JourneyPhotoPoint>[];
+  for (final g in groups.values) {
+    g.frames.sort((a, b) => a.at.compareTo(b.at));
+    out.add(JourneyPhotoPoint(position: g.position, frames: g.frames));
+  }
+  out.sort((a, b) => a.cover.at.compareTo(b.cover.at));
+  return out;
+}
+
 /// 某一刻的轨迹状态。
 class TrailState {
   const TrailState({this.position, this.walked = const <GeoPoint>[], this.legSeq = -1});

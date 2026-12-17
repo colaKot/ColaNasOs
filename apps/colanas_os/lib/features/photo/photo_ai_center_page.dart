@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_media/nas_media.dart';
 import 'package:nas_ui/nas_ui.dart';
@@ -237,7 +237,7 @@ class _PhotoAiCenterPageState extends State<PhotoAiCenterPage> {
                         ),
                       )
                     : NasCoverImage(
-                        url: _media.thumbnail(p.coverPath!, size: 160),
+                        url: _media.thumbnail(p.coverPath!, size: 320),
                         headers: _headers,
                         cacheWidth: 104,
                       ),

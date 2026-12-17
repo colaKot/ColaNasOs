@@ -82,6 +82,15 @@ const failed = new Map<string, number>();
 let limiter = createLimiter(8);
 let limiterLimit = 8;
 
+/** 最近一次前台缩略图请求时间：后台预热据此判断用户是否空闲 */
+let lastThumbRequestAt = 0;
+export function thumbLastRequestAt(): number {
+  return lastThumbRequestAt;
+}
+
+/** 后台预热专用限速：一次只跑 1 个 ffmpeg，不和前台请求抢并发/CPU */
+const bgLimiter = createLimiter(1);
+
 function throttle<T>(fn: () => Promise<T>, want: number): Promise<T> {
   if (want !== limiterLimit) {
     limiter = createLimiter(want);
@@ -95,6 +104,15 @@ export interface ThumbQuery {
   size?: number;
   /** 视频抽帧位置（秒）；缺省 0.5 */
   at?: number;
+  /** 业务分类：photo=相册（默认），video=影视 */
+  scope?: string;
+}
+
+export type ThumbScope = 'photo' | 'video';
+
+/** 新缓存层级：<scope>/<size>px/<key 前两位>/<key>.jpg */
+export function thumbCacheRelPath(scope: ThumbScope, size: number, key: string): string {
+  return path.join(scope, `${size}px`, key.slice(0, 2), `${key}.jpg`);
 }
 
 /** target 是否在 base 目录内（含 base 本身） */
@@ -119,6 +137,7 @@ async function generate(
   size: number,
   atSec: number,
   concurrency: number,
+  background = false,
 ): Promise<void> {
   const existing = inflight.get(out);
   if (existing) return existing;
@@ -126,7 +145,11 @@ async function generate(
   const job = (async () => {
     const tmp = `${out}.${process.pid}-${Date.now()}.tmp.jpg`;
     try {
-      await throttle(() => k.media.thumb(src, tmp, size, atSec), concurrency);
+      if (background) {
+        await bgLimiter(() => k.media.thumb(src, tmp, size, atSec));
+      } else {
+        await throttle(() => k.media.thumb(src, tmp, size, atSec), concurrency);
+      }
       await fsp.rename(tmp, out);
     } catch (err) {
       await fsp.rm(tmp, { force: true }).catch(() => undefined);
@@ -142,52 +165,70 @@ async function generate(
   }
 }
 
-export async function thumbHandler(
-  req: FastifyRequest,
-  reply: FastifyReply,
-  q: ThumbQuery,
-  k: KernelApi,
-): Promise<unknown> {
-  if (!q.path) throw httpError(400, 'path required');
+export interface ThumbTarget {
+  abs: string;
+  rel: string;
+  key: string;
+  out: string;
+  /** 旧平铺缓存路径 <dir>/<key>.jpg（兼容读取） */
+  legacyFlat: string;
+  /** 已迁移旧缓存路径 <dir>/legacy/<key 前两位>/<key>.jpg */
+  legacySharded: string;
+  dir: string;
+  scope: ThumbScope;
+  size: number;
+  atSec: number;
+  settings: ReturnType<typeof readThumbsSettings>;
+}
 
-  const size = clampThumbSize(q.size);
+export function existingThumbPath(target: Pick<ThumbTarget, 'out' | 'legacyFlat' | 'legacySharded'>): string | null {
+  if (fs.existsSync(target.out)) return target.out;
+  if (fs.existsSync(target.legacyFlat)) return target.legacyFlat;
+  if (fs.existsSync(target.legacySharded)) return target.legacySharded;
+  return null;
+}
+
+/**
+ * 解析缩略图请求的源文件与缓存路径（前台 handler 与后台预热共用）。
+ * 路径越界 / 不支持的扩展名 / 文件不存在时抛出与原来一致的 HttpError。
+ */
+export async function thumbTarget(
+  k: KernelApi,
+  inputPath: string | undefined,
+  rawSize: unknown,
+  rawAt: unknown,
+  rawScope?: unknown,
+): Promise<ThumbTarget> {
+  if (!inputPath) throw httpError(400, 'path required');
+
+  const scope: ThumbScope = rawScope === 'video' ? 'video' : 'photo';
+  const size = clampThumbSize(rawSize);
   const root = filesRoot();
-  // 越界 403、"没有指向文件" 400 由 relativeInRoot 统一给出；
-  // 相册来源可以登记 filesRoot 之外的目录，这里再兜一次白名单
   let abs: string;
   let rel: string;
-  /** 是否服务端自己的缓存文件（扩展名不可信：TMDB 图缓存是 `<hash>.img`） */
   let ownCache = false;
   try {
-    ({ abs, rel } = relativeInRoot(root, q.path));
+    ({ abs, rel } = relativeInRoot(root, inputPath));
   } catch (err) {
-    if (!isAbsoluteInput(q.path)) throw err;
-    const direct = path.resolve(absoluteInput(q.path));
-    // 服务端**自己写的缓存**（视频抽帧 / 刮削海报 `dataDir/video-art`、音乐封面、
-    // 相册缓存）既不在 filesRoot 也不在来源白名单里 —— 以前这里直接走
-    // resolveAnyPath，结果 `?size=` 一传就 403 `path outside allowed root`，
-    // 表现是影视列表整片裂图。这些路径由本进程落盘，直接放行；
-    // 其它绝对路径仍然走白名单（相册来源 / SMB 共享根），越界照旧 403。
+    if (!isAbsoluteInput(inputPath)) throw err;
+    const direct = path.resolve(absoluteInput(inputPath));
     ownCache = isInsideDir(k.paths.dataDir, direct);
     if (!ownCache) {
-      resolveAnyPath(root, q.path);
+      resolveAnyPath(root, inputPath);
     }
     abs = direct;
     rel = path.relative(root, abs).split(path.sep).join('/');
   }
 
   const ext = path.extname(abs).slice(1).toLowerCase();
-  // 自建缓存不按扩展名卡（`w500/<hash>.img` 实际是 jpg）；真的不是图片时
-  // ffmpeg 会失败并返回 503，不会读出错内容。
   if (!ownCache && !IMAGE_EXT.has(ext) && !VIDEO_EXT.has(ext)) {
     throw httpError(400, `unsupported thumbnail source: .${ext || 'unknown'}`);
   }
   const isVideo = VIDEO_EXT.has(ext);
-  // `at` 只对视频生效；夹到 3 小时以内，避免被当成离谱的 seek 目标
-  const rawAt = Number(q.at);
+  const rawAtNum = Number(rawAt);
   const atSec = isVideo
-    ? Number.isFinite(rawAt) && rawAt > 0
-      ? Math.min(rawAt, 10800)
+    ? Number.isFinite(rawAtNum) && rawAtNum > 0
+      ? Math.min(rawAtNum, 10800)
       : DEFAULT_VIDEO_AT
     : 0;
 
@@ -208,12 +249,105 @@ export async function thumbHandler(
     .digest('hex');
   const settings = readThumbsSettings(k);
   const dir = settings.dir;
-  const out = path.join(dir, `${key}.jpg`);
+  return {
+    abs,
+    rel,
+    key,
+    out: path.join(dir, thumbCacheRelPath(scope, size, key)),
+    legacyFlat: path.join(dir, `${key}.jpg`),
+    legacySharded: path.join(dir, 'legacy', key.slice(0, 2), `${key}.jpg`),
+    dir,
+    scope,
+    size,
+    atSec,
+    settings,
+  };
+}
+
+/** 后台预热：只负责把某个源文件指定尺寸的缩略图生成到磁盘缓存 */
+export async function warmThumbCache(
+  k: KernelApi,
+  inputPath: string,
+  size: number,
+): Promise<'cached' | 'generated' | 'skipped'> {
+  let target: ThumbTarget;
+  try {
+    target = await thumbTarget(k, inputPath, size, 0, 'photo');
+  } catch {
+    return 'skipped';
+  }
+  if (existingThumbPath(target)) return 'cached';
+  if (!k.media.available()) return 'skipped';
+  const failUntil = failed.get(target.key);
+  if (failUntil && failUntil > Date.now()) return 'skipped';
+  try {
+    await fsp.mkdir(path.dirname(target.out), { recursive: true });
+    await generate(
+      k,
+      target.abs,
+      target.out,
+      target.size,
+      target.atSec,
+      target.settings.concurrency,
+      true,
+    );
+    failed.delete(target.key);
+    scheduleEvict(k, target.settings);
+    return 'generated';
+  } catch {
+    if (failed.size > 5000) failed.clear();
+    failed.set(target.key, Date.now() + FAIL_TTL_MS);
+    return 'skipped';
+  }
+}
+
+/**
+ * 把缓存根目录里的旧平铺 `<32位hex>.jpg` 移到 legacy/<前两位>/ 下。
+ * 只移动不删除、失败跳过；可在后台反复调用。
+ */
+export async function migrateLegacyFlatThumbs(k: KernelApi): Promise<number> {
+  const { dir } = readThumbsSettings(k);
+  let entries: fs.Dirent[];
+  try {
+    entries = await fsp.readdir(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  let moved = 0;
+  for (const e of entries) {
+    if (!e.isFile() || !/^[0-9a-f]{32}\.jpg$/i.test(e.name)) continue;
+    const sub = e.name.slice(0, 2);
+    const destDir = path.join(dir, 'legacy', sub);
+    const dest = path.join(destDir, e.name);
+    try {
+      if (fs.existsSync(dest)) continue;
+      await fsp.mkdir(destDir, { recursive: true });
+      await fsp.rename(path.join(dir, e.name), dest);
+      moved += 1;
+    } catch {
+      /* 并发请求或权限问题：保持原处，兼容读取仍能命中 */
+    }
+  }
+  return moved;
+}
+
+export async function thumbHandler(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  q: ThumbQuery,
+  k: KernelApi,
+): Promise<unknown> {
+  if (!q.path) throw httpError(400, 'path required');
+  lastThumbRequestAt = Date.now();
+
+  const target = await thumbTarget(k, q.path, q.size, q.at, q.scope);
+  const { abs, rel, key, out, dir, size, atSec, settings } = target;
   const etag = `"${key}"`;
 
   reply.header('ETag', etag).header('Cache-Control', 'private, max-age=86400');
 
-  const cached = fs.existsSync(out);
+  let cachedPath = existingThumbPath(target);
+  const cached = cachedPath !== null;
   k.cache.record('files.thumb', cached);
 
   const ifNoneMatch = req.headers['if-none-match'];
@@ -221,10 +355,10 @@ export async function thumbHandler(
     return reply.code(304).send();
   }
 
-  if (cached) {
+  if (cached && cachedPath) {
     // 命中就当「最近用过」：配额淘汰按 mtime 挑最旧的删，不刷新会把常看的那批删掉
     const now = new Date();
-    void fsp.utimes(out, now, now).catch(() => undefined);
+    void fsp.utimes(cachedPath, now, now).catch(() => undefined);
   }
 
   if (!cached) {
@@ -239,9 +373,10 @@ export async function thumbHandler(
       return reply.code(503).send({ error: Err.unavailable, message: '缩略图生成失败（已缓存失败结果）' });
     }
     try {
-      await fsp.mkdir(dir, { recursive: true });
+      await fsp.mkdir(path.dirname(out), { recursive: true });
       await generate(k, abs, out, size, atSec, settings.concurrency);
       failed.delete(key);
+      cachedPath = out;
       scheduleEvict(k, settings);
     } catch (err) {
       const message = String((err as Error).message || err);
@@ -253,9 +388,10 @@ export async function thumbHandler(
     }
   }
 
+  const finalPath = cachedPath ?? out;
   let outStat;
   try {
-    outStat = await fsp.stat(out);
+    outStat = await fsp.stat(finalPath);
   } catch {
     return reply.code(503).send({ error: Err.unavailable, message: '缩略图生成失败' });
   }
@@ -264,5 +400,5 @@ export async function thumbHandler(
     .code(200)
     .header('Content-Type', 'image/jpeg')
     .header('Content-Length', String(outStat.size));
-  return reply.send(fs.createReadStream(out));
+  return reply.send(fs.createReadStream(finalPath));
 }

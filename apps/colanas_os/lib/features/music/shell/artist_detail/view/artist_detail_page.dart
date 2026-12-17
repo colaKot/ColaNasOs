@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 import '../../compat/cola_device_utils.dart';

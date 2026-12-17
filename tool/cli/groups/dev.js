@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 /**
- * ColaNasOs 工程台 MCP server（stdio JSON-RPC，只读本地仓库）。
+ * colanas CLI · dev 工程台（只读本地仓库）。
  *
- * 与产品侧 `sidecars/mcp` 的区别：
- * - 只在**源码仓库**里跑（`npm run mcp:dev`），不进安装包（打包时 tool/ 只带两个下载脚本）；
+ * 只在**源码仓库**里跑（`npm run cli -- dev ...`），产品侧的 colanas CLI 调用内核 REST；
  * - 不连内核、不要 token，直接读 contracts/ + docs/ + 各端 pubspec；
  * - 只暴露「查工程信息」的只读工具，不做任何写操作。
  *
- * 协议：MCP 2024-11-05，按行分隔 JSON-RPC 2.0；stdout 只写协议帧，日志一律走 stderr。
- * 工具清单以 contracts/mcp-tools.json 的 dev server 为准，由 tool/check/mcp-tools.js 校验。
+ * 命令清单以 contracts/cli-commands.json 为准，由 tool/check/cli-commands.js 校验。
  */
 'use strict';
 
@@ -17,13 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const PROTOCOL_VERSION = '2024-11-05';
-const ROOT = path.join(__dirname, '..', '..');
-
-const send = (obj) => {
-  if (process.stdout.writable) process.stdout.write(JSON.stringify(obj) + '\n');
-};
-const log = (msg) => process.stderr.write(`[colanas-dev] ${msg}\n`);
+const ROOT = path.join(__dirname, '..', '..', '..');
 
 const SKIP_DIRS = new Set([
   'node_modules',
@@ -227,10 +219,10 @@ function projectFacts() {
     glossary: countJson('contracts/glossary.json', (m) => (m.terms || []).length),
   };
 
-  let mcp = null;
+  let cli = null;
   try {
-    const servers = Object.entries(readJson('contracts/mcp-tools.json').servers || {});
-    mcp = { servers: servers.length, tools: servers.reduce((n, [, s]) => n + (s.tools || []).length, 0) };
+    const cmds = readJson('contracts/cli-commands.json').commands || [];
+    cli = { commands: cmds.length, groups: [...new Set(cmds.map((c) => c.group))].length };
   } catch {
     /* ignore */
   }
@@ -240,7 +232,7 @@ function projectFacts() {
     apps,
     modules: listDirs('src/modules'),
     contracts,
-    mcp,
+    cli,
     docs: {
       textFiles: walkText(path.join(ROOT, 'docs')).length,
       wikiPages: (() => {
@@ -356,7 +348,7 @@ function diagDigest(args) {
 
 const STATIC_CHECKS = [
   'errors.check',
-  'mcp.tools.check',
+  'cli.commands.check',
   'gen:errors.check',
   'gen:apps.check',
   'gen:i18n.check',
@@ -459,7 +451,7 @@ const TOOLS = [
   },
   {
     name: 'project_facts',
-    description: '工程元信息：版本 / 各端版本 / 模块清单 / 契约计数 / MCP 工具数 / 文档数',
+    description: '工程元信息：版本 / 各端版本 / 模块清单 / 契约计数 / CLI 命令数 / 文档数',
     inputSchema: { type: 'object', properties: {} },
     handler: projectFacts,
   },
@@ -514,124 +506,4 @@ const TOOLS = [
   },
 ];
 
-const TOOL_MAP = new Map(TOOLS.map((t) => [t.name, t]));
-
-async function handleToolsCall(msg) {
-  const name = msg.params && msg.params.name;
-  const args = (msg.params && msg.params.arguments) || {};
-  const tool = TOOL_MAP.get(name);
-  if (!tool) {
-    throw Object.assign(new Error(`unknown tool: ${name}`), { rpcCode: -32602, rpc: true });
-  }
-  const result = await tool.handler(args || {});
-  const text = JSON.stringify(result ?? null);
-  return {
-    content: [{ type: 'text', text: text.length > 200_000 ? text.slice(0, 200_000) + '…' : text }],
-    isError: false,
-  };
-}
-
-async function handle(msg) {
-  const id = msg.id;
-  const method = msg.method;
-
-  if (id === undefined || id === null) {
-    log(`notification: ${method}`);
-    return;
-  }
-
-  switch (method) {
-    case 'initialize':
-      send({
-        jsonrpc: '2.0',
-        id,
-        result: {
-          protocolVersion: PROTOCOL_VERSION,
-          capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: 'colanas-dev', version: '1.0.0' },
-        },
-      });
-      return;
-    case 'ping':
-      send({ jsonrpc: '2.0', id, result: {} });
-      return;
-    case 'tools/list':
-      send({
-        jsonrpc: '2.0',
-        id,
-        result: {
-          tools: TOOLS.map((t) => ({
-            name: t.name,
-            description: t.description,
-            inputSchema: t.inputSchema,
-          })),
-        },
-      });
-      return;
-    case 'tools/call':
-      try {
-        send({ jsonrpc: '2.0', id, result: await handleToolsCall(msg) });
-      } catch (e) {
-        if (e && e.rpc) {
-          send({ jsonrpc: '2.0', id, error: { code: e.rpcCode, message: e.message } });
-        } else {
-          send({
-            jsonrpc: '2.0',
-            id,
-            result: {
-              content: [{ type: 'text', text: `调用失败：${String((e && e.message) || e)}` }],
-              isError: true,
-            },
-          });
-        }
-      }
-      return;
-    default:
-      send({ jsonrpc: '2.0', id, error: { code: -32601, message: `method not found: ${method}` } });
-  }
-}
-
-let buf = '';
-let pending = 0;
-let stdinEnded = false;
-
-/** stdin 关了也不能立刻退：diag_static 这类慢工具还在跑，退早了响应就丢了 */
-function maybeExit() {
-  if (stdinEnded && pending === 0) process.exit(0);
-}
-
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => {
-  buf += chunk;
-  let idx = buf.indexOf('\n');
-  while (idx >= 0) {
-    const line = buf.slice(0, idx).trim();
-    buf = buf.slice(idx + 1);
-    if (line) {
-      try {
-        const msg = JSON.parse(line);
-        pending += 1;
-        handle(msg)
-          .catch((e) =>
-            send({
-              jsonrpc: '2.0',
-              id: msg && msg.id,
-              error: { code: -32603, message: String((e && e.message) || e) },
-            }),
-          )
-          .finally(() => {
-            pending -= 1;
-            maybeExit();
-          });
-      } catch {
-        send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } });
-      }
-    }
-    idx = buf.indexOf('\n');
-  }
-});
-process.stdin.on('end', () => {
-  stdinEnded = true;
-  maybeExit();
-});
-log(`ready (root=${ROOT})`);
+module.exports = { TOOLS };

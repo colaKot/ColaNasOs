@@ -1,0 +1,475 @@
+{
+  "version": 1,
+  "description": "colanas CLI 命令清单单一真源。tool/check/cli-commands.js 校验 cli 实现（schema 输出）与本清单一致；新增 / 改名 / 删除命令必须先在这里登记。group：content=内容与相册查询（连接内核）；dev=工程信息（源码仓库）；test=测试台（源码仓库，可起隔离内核）；utility=通用命令。",
+  "cliVersion": "1.0.0",
+  "commands": [
+    {
+      "name": "files list",
+      "group": "content",
+      "legacy": "files_list",
+      "description": "列出 files 根内某个目录（相对路径），返回名称与是否为目录",
+      "args": [
+        "path"
+      ],
+      "parameters": [
+        "path",
+        "limit"
+      ],
+      "required": []
+    },
+    {
+      "name": "photo timeline",
+      "group": "content",
+      "legacy": "photo_timeline",
+      "description": "相册时间轴（按拍摄时间倒序）",
+      "args": [],
+      "parameters": [
+        "libraryId",
+        "limit"
+      ],
+      "required": []
+    },
+    {
+      "name": "photo recent",
+      "group": "content",
+      "legacy": "photo_recent",
+      "description": "最近拍摄的照片",
+      "args": [],
+      "parameters": [
+        "limit"
+      ],
+      "required": []
+    },
+    {
+      "name": "photo search",
+      "group": "content",
+      "legacy": "photo_search",
+      "description": "按关键词 / 时间范围搜索照片",
+      "args": [],
+      "parameters": [
+        "q",
+        "from",
+        "to",
+        "libraryId",
+        "limit"
+      ],
+      "required": []
+    },
+    {
+      "name": "photo similar",
+      "group": "content",
+      "legacy": "photo_similar",
+      "description": "以图搜图：给一张照片找相似照片",
+      "args": [
+        "photoId"
+      ],
+      "parameters": [
+        "photoId",
+        "limit"
+      ],
+      "required": [
+        "photoId"
+      ]
+    },
+    {
+      "name": "photo scenes",
+      "group": "content",
+      "legacy": "photo_scenes",
+      "description": "场景标签分布，或某个场景下的照片",
+      "args": [],
+      "parameters": [
+        "label",
+        "limit"
+      ],
+      "required": []
+    },
+    {
+      "name": "photo faces",
+      "group": "content",
+      "legacy": "photo_faces",
+      "description": "人物相册列表（人脸簇）",
+      "args": [],
+      "parameters": [
+        "limit"
+      ],
+      "required": []
+    },
+    {
+      "name": "photo stats",
+      "group": "content",
+      "legacy": "photo_stats",
+      "description": "照片总量 / 年份分布 / 活跃天数",
+      "args": [],
+      "parameters": [],
+      "required": []
+    },
+    {
+      "name": "video list",
+      "group": "content",
+      "legacy": "video_list",
+      "description": "影视列表（可关键词搜索；series=none 只看影片）",
+      "args": [],
+      "parameters": [
+        "q",
+        "series",
+        "limit"
+      ],
+      "required": []
+    },
+    {
+      "name": "music list",
+      "group": "content",
+      "legacy": "music_list",
+      "description": "音乐曲目列表（可关键词 / 艺术家 / 专辑过滤）",
+      "args": [],
+      "parameters": [
+        "q",
+        "artist",
+        "album",
+        "limit"
+      ],
+      "required": []
+    },
+    {
+      "name": "system monitor",
+      "group": "content",
+      "legacy": "system_monitor",
+      "description": "整机监控：CPU 采样、内存、磁盘、负载、运行时长",
+      "args": [],
+      "parameters": [],
+      "required": []
+    },
+    {
+      "name": "libraries",
+      "group": "content",
+      "legacy": "media_libraries",
+      "description": "各媒体库概况（相册 / 影视 / 音乐）",
+      "args": [],
+      "parameters": [],
+      "required": []
+    },
+    {
+      "name": "dev doc-search",
+      "group": "dev",
+      "legacy": "doc_search",
+      "description": "在 docs/ 与 AGENTS.md 等工程文档里按关键词检索，返回文件:行号 + 片段",
+      "args": [
+        "q"
+      ],
+      "parameters": [
+        "q",
+        "scope",
+        "limit"
+      ],
+      "required": [
+        "q"
+      ]
+    },
+    {
+      "name": "dev contract",
+      "group": "dev",
+      "legacy": "contract_lookup",
+      "description": "查契约：error 错误码 / api 路由 / i18n 键 / app 应用 / glossary 术语",
+      "args": [
+        "kind"
+      ],
+      "parameters": [
+        "kind",
+        "q"
+      ],
+      "required": [
+        "kind"
+      ]
+    },
+    {
+      "name": "dev api",
+      "group": "dev",
+      "legacy": "api_endpoint",
+      "description": "按 path 或 operationId 查端点：method / 权限 / 参数 / 响应码",
+      "args": [
+        "path"
+      ],
+      "parameters": [
+        "path",
+        "operationId"
+      ],
+      "required": []
+    },
+    {
+      "name": "dev facts",
+      "group": "dev",
+      "legacy": "project_facts",
+      "description": "工程元信息：版本 / 各端版本 / 模块清单 / 契约计数 / CLI 命令数 / 文档数",
+      "args": [],
+      "parameters": [],
+      "required": []
+    },
+    {
+      "name": "dev diag-digest",
+      "group": "dev",
+      "legacy": "diag_digest",
+      "description": "读 dist/verify-report.json，返回结构化摘要：是否通过、失败步骤、最慢步骤",
+      "args": [],
+      "parameters": [
+        "topSlow"
+      ],
+      "required": []
+    },
+    {
+      "name": "dev diag-static",
+      "group": "dev",
+      "legacy": "diag_static",
+      "description": "跑一组轻量只读检查（错误码 / 契约一致性 / i18n / sbom 等），不 build、不跑 smoke",
+      "args": [],
+      "parameters": [
+        "checks",
+        "timeoutMs"
+      ],
+      "required": []
+    },
+    {
+      "name": "dev logs",
+      "group": "dev",
+      "legacy": "log_query",
+      "description": "查内核日志（%APPDATA%/colanas_os_server/logs），按级别 / 关键字过滤，只读尾部",
+      "args": [],
+      "parameters": [
+        "file",
+        "level",
+        "q",
+        "limit"
+      ],
+      "required": []
+    },
+    {
+      "name": "test kernel-boot",
+      "group": "test",
+      "legacy": "kernel_boot",
+      "description": "起一个隔离测试内核（独立 dataDir，Electron ABI），等 /health 就绪后返回 baseUrl 与 pid",
+      "args": [],
+      "parameters": [
+        "port",
+        "dataDir",
+        "seed",
+        "waitMs"
+      ],
+      "required": [
+        "port"
+      ]
+    },
+    {
+      "name": "test kernel-stop",
+      "group": "test",
+      "legacy": "kernel_stop",
+      "description": "结束测试内核（整棵进程树，含 sidecar 子进程）",
+      "args": [],
+      "parameters": [
+        "pid",
+        "port",
+        "all"
+      ],
+      "required": []
+    },
+    {
+      "name": "test auth-bootstrap",
+      "group": "test",
+      "legacy": "auth_bootstrap",
+      "description": "首次安装：在空库里创建第一个管理员（有账号时返回 409 提示）",
+      "args": [],
+      "parameters": [
+        "baseUrl",
+        "username",
+        "password"
+      ],
+      "required": [
+        "baseUrl"
+      ]
+    },
+    {
+      "name": "test token-issue",
+      "group": "test",
+      "legacy": "token_issue",
+      "description": "用 /auth/dev-token 签一个短期令牌（内核需 COLANAS_DEV_TOKEN=1，kernel_boot 默认开启）",
+      "args": [],
+      "parameters": [
+        "baseUrl",
+        "scopes",
+        "sub"
+      ],
+      "required": [
+        "baseUrl"
+      ]
+    },
+    {
+      "name": "test api",
+      "group": "test",
+      "legacy": "api_call",
+      "description": "发任意接口请求（只允许本机地址），返回状态码 / traceId / JSON，可断言期望状态码",
+      "args": [
+        "method",
+        "path"
+      ],
+      "parameters": [
+        "baseUrl",
+        "method",
+        "path",
+        "body",
+        "token",
+        "expectStatus",
+        "timeoutMs"
+      ],
+      "required": [
+        "baseUrl",
+        "path"
+      ]
+    },
+    {
+      "name": "test smoke",
+      "group": "test",
+      "legacy": "smoke_run",
+      "description": "跑 package.json 里的任意 script（含全部 smoke:*），返回退出码、摘要行、失败行与输出尾巴",
+      "args": [
+        "script"
+      ],
+      "parameters": [
+        "script",
+        "timeoutMs"
+      ],
+      "required": [
+        "script"
+      ]
+    },
+    {
+      "name": "test verify-report",
+      "group": "test",
+      "legacy": "verify_report",
+      "description": "读 dist/verify-report.json：是否通过、失败步骤（含输出尾巴）、最慢步骤",
+      "args": [],
+      "parameters": [
+        "topSlow"
+      ],
+      "required": []
+    },
+    {
+      "name": "test logs",
+      "group": "test",
+      "legacy": "log_tail",
+      "description": "读指定 dataDir 下的内核日志尾部，按级别 / 关键字过滤（测试实例与正式实例都能读）",
+      "args": [],
+      "parameters": [
+        "dataDir",
+        "baseUrl",
+        "file",
+        "level",
+        "q",
+        "limit"
+      ],
+      "required": []
+    },
+    {
+      "name": "test ui-shot",
+      "group": "test",
+      "legacy": "ui_shot",
+      "description": "用 Electron 打开页面（可带 token 自动登录、按文案点导航）并截图，返回本地文件路径",
+      "args": [],
+      "parameters": [
+        "baseUrl",
+        "route",
+        "width",
+        "height",
+        "token",
+        "username",
+        "nav",
+        "dismiss",
+        "settleMs",
+        "out"
+      ],
+      "required": [
+        "baseUrl"
+      ]
+    },
+    {
+      "name": "test ui-probe",
+      "group": "test",
+      "legacy": "ui_probe",
+      "description": "同 ui_shot，但返回语义节点树（文本/角色/坐标）与横向溢出项，用于排版检查",
+      "args": [],
+      "parameters": [
+        "baseUrl",
+        "route",
+        "width",
+        "height",
+        "token",
+        "username",
+        "nav",
+        "dismiss",
+        "settleMs",
+        "out"
+      ],
+      "required": [
+        "baseUrl"
+      ]
+    },
+    {
+      "name": "version",
+      "group": "utility",
+      "legacy": null,
+      "description": "打印 colanas CLI 版本与运行环境",
+      "args": [],
+      "parameters": [],
+      "required": []
+    },
+    {
+      "name": "schema",
+      "group": "utility",
+      "legacy": null,
+      "description": "列出全部 CLI 命令、参数与说明（供 AI 自查）",
+      "args": [],
+      "parameters": [],
+      "required": []
+    },
+    {
+      "name": "connect",
+      "group": "utility",
+      "legacy": null,
+      "description": "保存内核地址与只读令牌（--url / --token）",
+      "args": [],
+      "parameters": [
+        "url",
+        "token"
+      ],
+      "required": []
+    },
+    {
+      "name": "status",
+      "group": "utility",
+      "legacy": null,
+      "description": "查看 CLI 连接状态、内核可达性与测试实例",
+      "args": [],
+      "parameters": [],
+      "required": []
+    },
+    {
+      "name": "doctor",
+      "group": "utility",
+      "legacy": null,
+      "description": "环境自检：仓库、配置、内核连接、令牌、AI 技能安装状态",
+      "args": [],
+      "parameters": [],
+      "required": []
+    },
+    {
+      "name": "install-skill",
+      "group": "utility",
+      "legacy": null,
+      "description": "把 colanas 技能装进检测到的 AI 工具，并生成 colanas.cmd 加入用户 PATH",
+      "args": [],
+      "parameters": [
+        "status",
+        "all",
+        "tools"
+      ],
+      "required": []
+    }
+  ]
+}

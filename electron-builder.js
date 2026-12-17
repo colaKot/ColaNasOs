@@ -32,6 +32,12 @@ const extraResources = [
     filter: ['tts-model.js', 'mt-model.js'],
   },
   {
+    // colanas CLI（AI 接入一键安装与设置页「一键接入」调用）：安装态位于 resources/cli
+    from: 'tool/cli',
+    to: 'cli',
+    filter: ['**/*', '!**/__pycache__/**'],
+  },
+  {
     // 内置 transmission-daemon（Windows 官方 MSI 里取出的二进制 + 4 个 DLL）：
     // 内核会拉起它当默认下载器，见 src/modules/pt/daemon.ts
     from: 'vendor/transmission-win',

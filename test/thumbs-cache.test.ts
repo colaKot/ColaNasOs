@@ -10,6 +10,7 @@ import {
   writeThumbsSettings,
 } from '../src/modules/files/thumbs-cache';
 import { thumbsCachePayload } from '../src/modules/photo/routes/thumbs-cache';
+import { thumbCacheRelPath } from '../src/modules/files/thumb';
 import type { KernelApi } from '../kernel/types';
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-thumbs-'));
@@ -23,12 +24,12 @@ after(() => {
 });
 
 describe('缩略图缓存配置', () => {
-  test('默认：数据目录下的 thumbs，并发 8，配额 2GB', () => {
+  test('默认：数据目录下的 thumbs，并发 8，配额 10GB', () => {
     const s = readThumbsSettings(k);
     assert.equal(s.dir, path.join(dataDir, 'thumbs'));
     assert.equal(s.customDir, '');
     assert.equal(s.concurrency, 8);
-    assert.equal(s.maxBytes, 2 * 1024 * 1024 * 1024);
+    assert.equal(s.maxBytes, 10 * 1024 * 1024 * 1024);
     assert.ok(fs.existsSync(s.dir));
   });
 
@@ -57,7 +58,7 @@ describe('缩略图缓存配置', () => {
   test('并发夹到 1~16，配额不允许负数', () => {
     assert.equal(writeThumbsSettings(k, { concurrency: 99 }).concurrency, 16);
     assert.equal(writeThumbsSettings(k, { concurrency: 0 }).concurrency, 1);
-    assert.equal(writeThumbsSettings(k, { maxBytes: -5 }).maxBytes, 2 * 1024 * 1024 * 1024);
+    assert.equal(writeThumbsSettings(k, { maxBytes: -5 }).maxBytes, 10 * 1024 * 1024 * 1024);
   });
 
   test('统计与清空：只删文件，目录本身留着', () => {
@@ -71,6 +72,34 @@ describe('缩略图缓存配置', () => {
     assert.equal(freed.bytes, 150);
     assert.ok(fs.existsSync(s.dir), '目录要保留，用户可能就指着这个路径');
     assert.deepEqual(thumbsStats(s.dir), { files: 0, bytes: 0 });
+  });
+
+  test('嵌套分层目录：递归统计、清空，保留根目录', () => {
+    const nested = path.join(dataDir, 'nested');
+    const p1 = path.join(nested, 'photo', '320px', 'ab', 'k1.jpg');
+    const p2 = path.join(nested, 'video', '720px', 'cd', 'k2.jpg');
+    fs.mkdirSync(path.dirname(p1), { recursive: true });
+    fs.mkdirSync(path.dirname(p2), { recursive: true });
+    fs.writeFileSync(p1, Buffer.alloc(100));
+    fs.writeFileSync(p2, Buffer.alloc(50));
+    assert.deepEqual(thumbsStats(nested), { files: 2, bytes: 150 });
+    const freed = clearThumbs(nested);
+    assert.equal(freed.files, 2);
+    assert.equal(freed.bytes, 150);
+    assert.ok(fs.existsSync(nested));
+    assert.deepEqual(thumbsStats(nested), { files: 0, bytes: 0 });
+  });
+
+  test('路径分层：业务分类 / 分辨率 / 哈希前两位', () => {
+    const key = 'abcdef0123456789abcdef0123456789';
+    assert.equal(
+      thumbCacheRelPath('photo', 320, key),
+      path.join('photo', '320px', 'ab', `${key}.jpg`),
+    );
+    assert.equal(
+      thumbCacheRelPath('video', 720, key),
+      path.join('video', '720px', 'ab', `${key}.jpg`),
+    );
   });
 
   test('接口视图：非管理员拿不到目录，只给占用', () => {

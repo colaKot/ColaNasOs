@@ -343,29 +343,39 @@ export async function registerPhotoHome(
       const photoById = new Map<string, { row: PhotoItemRow; year: number }>();
       for (const r of rows.rows) photoById.set(r.id, { row: r, year: Number(r.y) });
 
-      const faceRows = (
-        await sql<{
-          id: string;
-          photo_id: string;
-          cluster_id: string | null;
-          name: string | null;
-          score: number;
-          quality: number | null;
-          box_width: number | null;
-          box_height: number | null;
-          img_width: number | null;
-          img_height: number | null;
-        }>`
-          select f.id, f.photo_id, f.cluster_id, c.name, f.score, f.quality,
-                 f.box_width, f.box_height, f.img_width, f.img_height
-            from photo_faces f
-            join photo_items i on i.id = f.photo_id
-            left join photo_face_clusters c on c.id = f.cluster_id
-           where ${notTrashed('i.id', uid)}
-             and i.library_id in (select id from photo_library_scope where owner_id = ${uid})
-             and strftime('%m-%d', i.taken_at, 'unixepoch', 'localtime') = ${dayKey}
-        `.execute(k.db)
-      ).rows;
+      // 这一天的照片已经在 rows 里筛好（可见库 + 未删 + 媒体类型 + 日期）：
+      // 直接按 photo_id 批量取人脸。以前用 `strftime('%m-%d', i.taken_at) = ...` 再
+      // 关联 photo_items，会把 7 万行 photo_faces 全扫一遍（实测 ~700ms）。
+      const dayIds = rows.rows.map((r) => r.id);
+      type FaceRow = {
+        id: string;
+        photo_id: string;
+        cluster_id: string | null;
+        name: string | null;
+        score: number;
+        quality: number | null;
+        box_width: number | null;
+        box_height: number | null;
+        img_width: number | null;
+        img_height: number | null;
+      };
+      const faceRows: FaceRow[] = [];
+      for (let i = 0; i < dayIds.length; i += 400) {
+        const batch = dayIds.slice(i, i + 400);
+        const part = (
+          await sql<FaceRow>`
+            select f.id, f.photo_id, f.cluster_id, c.name, f.score, f.quality,
+                   f.box_width, f.box_height, f.img_width, f.img_height
+              from photo_faces f
+              left join photo_face_clusters c on c.id = f.cluster_id
+             where f.photo_id in (${sql.join(
+               batch.map((id) => sql`${id}`),
+               sql`, `,
+             )})
+          `.execute(k.db)
+        ).rows;
+        faceRows.push(...part);
+      }
 
       type FaceInfo = (typeof faceRows)[number] & { area: number; weight: number };
       const facesByPhoto = new Map<string, FaceInfo[]>();

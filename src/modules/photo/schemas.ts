@@ -418,30 +418,6 @@ export const AiResetBody = Type.Object(
   { $id: 'PhotoAiResetBody' },
 );
 
-export const McpStatusResponse = Type.Object(
-  {
-    enabled: Type.Boolean(),
-    tokenMasked: Type.String(),
-    uid: Type.String(),
-    tools: Type.Array(Type.String()),
-    baseUrl: Type.String(),
-  },
-  { $id: 'PhotoMcpStatus' },
-);
-
-export const McpConfigBody = Type.Object(
-  {
-    enabled: Type.Optional(Type.Boolean()),
-    uid: Type.Optional(Type.String()),
-  },
-  { $id: 'PhotoMcpConfigBody' },
-);
-
-export const McpTokenResponse = Type.Object(
-  { token: Type.String() },
-  { $id: 'PhotoMcpTokenResponse' },
-);
-
 /** 记忆（人生章节 / 每日发现） */
 export const MemoryItem = Type.Object(
   {
@@ -1522,9 +1498,6 @@ export const PHOTO_SCHEMAS = [
   AiQueuePauseBody,
   AiOpResponse,
   AiResetBody,
-  McpStatusResponse,
-  McpConfigBody,
-  McpTokenResponse,
   MemoryItem,
   MemoryChapter,
   MemoryListResponse,

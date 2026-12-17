@@ -3,7 +3,7 @@ import 'package:colanas_os/features/music/shell/compat/host.dart';
 import 'package:colanas_os/features/music/shell/play_service/play_ctrl_fullscreen/parts/cola_stage_body.dart';
 import 'package:colanas_os/features/music/shell/play_service/play_ctrl_fullscreen/parts/cola_stage_disc_block.dart';
 import 'package:colanas_os/features/music/shell/play_service/play_ctrl_fullscreen/parts/cola_stage_lyric_block.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 歌词舞台的布局分档。

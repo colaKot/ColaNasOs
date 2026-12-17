@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_media/nas_media.dart';
 import 'package:nas_ui/nas_ui.dart';
@@ -76,7 +76,7 @@ class _FacePickDialog extends StatelessWidget {
                             clipBehavior: Clip.antiAlias,
                             child: Image.network(
                               '${ApiSession.instance.baseUrl}/api/v1/photo/face/image'
-                              '?id=${Uri.encodeComponent(c.coverFaceId!)}&size=200',
+                              '?id=${Uri.encodeComponent(c.coverFaceId!)}&size=320',
                               headers: ApiSession.instance.authHeaders,
                               fit: BoxFit.cover,
                               errorBuilder: (_, _, _) => Icon(
@@ -222,7 +222,7 @@ class _TagPickDialog extends StatelessWidget {
                                     ),
                                   )
                                 : Image.network(
-                                    media.thumbnail(path, size: 256),
+                                    media.thumbnail(path, size: 320),
                                     headers: ApiSession.instance.authHeaders,
                                     fit: BoxFit.cover,
                                     width: double.infinity,

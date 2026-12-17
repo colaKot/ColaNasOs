@@ -1,7 +1,7 @@
 import 'package:colanas_os/core/session.dart';
 import 'package:colanas_os/features/tv/tv_focus.dart';
 import 'package:colanas_os/features/tv/tv_search_section.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

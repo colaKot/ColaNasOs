@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:colanas_os/core/settings_store.dart';
 import 'package:colanas_os/features/login/login_page.dart';
 import 'package:colanas_os/main.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';

@@ -2,7 +2,7 @@
 
 > 在一台 Windows 主机上自托管的 NAS OS：相册、影视、音乐、文件、下载、同步与本地 AI 收进同一个服务端；桌面 / 手机 / Web / Android TV / Apple TV / 鸿蒙共用一套 Flutter 界面。数据只留在本机。
 
-**当前版本：[v1.12.0](https://github.com/colaKot/ColaNasOs/releases/tag/v1.12.0)**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.12.0)）　·　[官网](https://cola.gexuan.net/)　·　[源码](https://github.com/colaKot/ColaNasOs)　·　许可 GPL-3.0
+**当前版本：[v1.13.0](https://github.com/colaKot/ColaNasOs/releases/tag/v1.13.0)**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.13.0)）　·　[官网](https://cola.gexuan.net/)　·　[源码](https://github.com/colaKot/ColaNasOs)　·　许可 GPL-3.0
 
 ---
 
@@ -16,22 +16,19 @@ ColaNasOs 把「一台常开的 Windows 电脑」变成一台 NAS：
 
 ## 快速开始
 
-1. 下载并安装 **服务端**（`ColaNasOs-Server-1.12.0-Setup.exe`）→ 装完右下角只有一个托盘图标。
+1. 下载并安装 **服务端**（`ColaNasOs-Server-1.13.0-Setup.exe`）→ 装完右下角只有一个托盘图标。
 2. 在「设置」里登记**相册库 / 影视库 / 音乐库**（都是「文件」根下的子目录）。
 3. 想在别的电脑上用，装 **客户端**（Windows / Android / Android TV 各一个包），填服务端地址登录。
 
 → 详见 [快速开始](Getting-Started)
 
-## 最新变化（v1.12.0）
+## 最新变化（v1.13.0）
 
-- **相册旅程回放**：按 GPS 自动串成行程，回放页左列地图 + 3 行照片条、右列大图，帧轴等时播放（每张 1 秒）配 0.5×–4× 倍速；改名 / 隐藏 / 合并 / 拆开，合并前的链接经 alias 仍能跳；跨库合并与共享库筛选，没共享给你的库看不到。
-- **相册 AI 描述落盘**：描述 / 标签 / 活动 / 人物写成照片旁的 XMP 旁车（`<原文件名>.xmp`），不改照片字节、判重口径不变；查看器「属性」面板直接显示，导入按批次备份、可整批回滚。
-- **同步历史版本**：覆盖 / 删除 NAS 端文件前先留一份（份数 / 天数 / 总量三道上限，默认关闭），任务卡可查看 / 恢复 / 删除；本地选目录改成逐层浏览，可在远端新建文件夹。
-- **歌单首屏秒开**：第一页走本地缓存 + 预取，点进去立刻出曲目；服务端首包精简到约 380 B/行。
-- **在线搜字幕**：详情页搜字幕、无字幕标记、待补 / 待重试计数；候选冷却改按失败次数退避。
-- **TV / 安卓播放页**：字幕弹窗列出原声字幕（含 PGS 图形字幕）；小窗返回只关窗，播放中连按两次才退出。
-- **其它**：海报 / 网格大小可调、RSS 台账重新加种、日本电影刮削候选口径修正与番号源诊断、相册搜索结果不再被时间轴顶掉、库扫描加冷却、AI 新闻源补足。
-- **升级说明**：服务端可从 **1.11.0** 增量升级（变化 52 个文件、约 3.57 MB）；首次安装或跨版本请用全量包。安卓三个包沿用 1.11.0 起的正式签名，可直接覆盖安装；相册独立端（`com.colanas.photo`）与主客户端可并存。
+- **相册旅程回放**：家城市（如广州日常）自动屏蔽与跨市切分，支持打散后真正重新识别并清除旧合并结果；合并后的路线统一为一条，拖动帧轴不再跳变；点击地图照片点直接联动下方照片列表、右侧大图与进度条到该节点第一张；聚焦只移动镜头、不改变当前缩放，并修复 Windows 地图缩放崩溃与点击小点/切换旅程的卡顿。
+- **缩略图缓存重构**：媒体缩略图统一为 320 / 640 / 1024 / 1600 四档（人脸头像统一 320）；全库 320px 后台预热（单并发、空闲启动、最近照片优先、视频排最后），默认配额提升到 **10GB**；缓存按 `photo|video / <size>px / <哈希前两位>` 分桶存放，旧平铺缓存自动迁移到 `legacy/` 兼容读取，统计 / 清空 / 配额淘汰递归子目录。
+- **AI 接入收口为 colanas CLI**：原 MCP 工具集合并为 35 条命令的 `colanas` 命令行，stdout 单行 JSON；设置 → AI 接入支持一键生成只读令牌、写本机 CLI 配置、给已检测到的 AI 工具写入 `SKILL.md`，并生成 `colanas.cmd` 加入 PATH。
+- **客户端与稳定性**：客户端升级 Flutter 3.50.3 与配套依赖（material_ui / cupertino_ui 拆分迁移），同步修复相册、影视、音乐与桌面端多项兼容、交互与性能问题。
+- **升级说明**：服务端可从 **1.12.0** 增量升级（变化 84 个文件、约 25.72 MB）；首次安装或跨版本请用全量包。新增相册旅程家城市迁移 205，老库原地升级；三个安卓包沿用正式 release keystore，可直接覆盖安装；相册独立端（`com.colanas.photo`）可与主客户端并存。
 
 ## Wiki 导航
 
@@ -65,7 +62,7 @@ ColaNasOs 把「一台常开的 Windows 电脑」变成一台 NAS：
 │ photo │ video │ music │ files │ discover │ sync │ blog …   │
 ├──────────────────────────────────────────────────────────┤
 │ Sidecars（独立进程，NDJSON over named pipe）               │
-│ ai-infer(ONNX) │ media(ffmpeg) │ indexer │ photo-ai │ mcp  │
+│ ai-infer(ONNX) │ media(ffmpeg) │ indexer │ photo-ai │      │
 ├──────────────────────────────────────────────────────────┤
 │ Flutter 单栈客户端（桌面 / 手机 / Web / TV / 鸿蒙 / 相册独立端）│
 │ packages/nas_core · nas_ui · nas_media                    │

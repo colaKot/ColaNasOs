@@ -3,7 +3,7 @@ import 'dart:async';
 import '../../shell/app_widgets.dart';
 import '../../shell/shell_back.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
@@ -1316,7 +1316,7 @@ class _VideoImageLibraryPageState extends State<VideoImageLibraryPage> {
   ) {
     final theme = Theme.of(context);
     final url = item.mediaType == 'image'
-        ? '${ApiSession.instance.baseUrl}/api/v1/files/thumb?path=${Uri.encodeComponent(item.path)}&size=${(width * 2).round()}'
+        ? '${ApiSession.instance.baseUrl}/api/v1/files/thumb?path=${Uri.encodeComponent(item.path)}&size=${(width * 2).round()}&scope=video'
         // 视频条目同样要缩略图：不带 size 就是原图直出（SMB 上一张 1~2MB）
         : videoPosterUrl(item, size: (width * 2).round());
     final isImage = item.mediaType == 'image';

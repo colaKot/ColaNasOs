@@ -5,7 +5,7 @@
 /// 只是枚举类型与文案不同。这里用泛型 + 声明式 spec 表替代。
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../compat/getx.dart';
 import '../compat/host.dart';

@@ -94,7 +94,7 @@ interface ApiError {
 
 - **Webhook**：`integration` 域，投递带 `x-colanas-signature: sha256=<hex>` 签名头，接收方必须验签。
 - **SDK**：由契约生成的 TypeScript / Python 客户端，位于 `sdk/`。
-- **MCP**：`sidecars/mcp` 提供接入。
+- **AI 接入**：`colanas` CLI（`tool/cli`）+ `/api/v1/ai-access/*`（设置页一键接入）。
 
 ## 版本化与弃用
 

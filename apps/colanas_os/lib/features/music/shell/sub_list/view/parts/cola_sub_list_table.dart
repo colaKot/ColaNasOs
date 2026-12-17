@@ -2,7 +2,7 @@ import '../../../compat/ui_kit.dart';
 
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_context_menu/flutter_context_menu.dart';
 
 import '../../../compat/spinkit.dart';

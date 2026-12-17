@@ -4,7 +4,7 @@
 /// 底部栏、全屏栏、悬浮条与两个入口文件里；这里收成可单独验证的纯函数。
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../compat/host.dart';
 import '../play_service/controller/cola_player_controller.dart';

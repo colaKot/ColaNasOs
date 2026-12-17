@@ -1421,4 +1421,19 @@ export const PHOTO_MIGRATIONS: Migration[] = [
         `.execute(db);
       },
     },
+    {
+      // P2：用户设置的家（省 / 市）+ 是否屏蔽家所在城市的本地旅程。每个账号一行。
+      id: '205_photo_journey_home',
+      async up(db) {
+        await sql`
+          create table if not exists photo_journey_home (
+            owner_id text primary key,
+            province text not null default '',
+            city text not null default '',
+            block integer not null default 1,
+            updated_at integer not null default 0
+          )
+        `.execute(db);
+      },
+    },
 ];

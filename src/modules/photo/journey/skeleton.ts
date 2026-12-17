@@ -24,9 +24,13 @@ export interface RawPhoto {
   mediaKind: string;
   /** 有一张「够清楚」的人脸（quality ≥ 55）：挑帧时优先放有人的合影 */
   hasFace: boolean;
+  /** 截屏 / 录屏（按路径识别）：跟旅程无关，不进站、不进回放 */
+  screenshot: boolean;
   /** 来源库：一趟可能横跨多个可见库（自己的 + 别人共享给我的），P1.5-D 靠它记账 */
   libraryId: string;
 }
+
+const SCREENSHOT_PATH = /screenshot|截屏|截图|screen[_-]?record|录屏/i;
 
 export interface LoadOptions {
   uid: string;
@@ -94,6 +98,7 @@ export async function loadPhotos(k: KernelApi, opts: LoadOptions): Promise<RawPh
       favorite: Number(r.favorite) === 1,
       mediaKind: r.media_kind === 'video' ? 'video' : 'image',
       hasFace: Number(r.has_face) === 1,
+      screenshot: SCREENSHOT_PATH.test(String(r.rel_path || '')),
       libraryId: String(r.library_id || ''),
     });
   }

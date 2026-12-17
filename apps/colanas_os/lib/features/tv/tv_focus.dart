@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// TV 版面尺寸：以 1920×1080 设计稿为基准**等比**缩放。
 ///

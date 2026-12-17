@@ -6,7 +6,7 @@ import '../controller/cola_player_controller.dart';
 import '../play_ctrl_fullscreen/parts/cola_stage_playlist_drawer.dart';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_ui/nas_ui.dart' show NasStyleContext;
 
 import '../../compat/getx.dart';

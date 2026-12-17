@@ -26,7 +26,6 @@ import { purgeExpiredTrash } from './delete';
 import { registerPhotoGeo } from './routes/geo';
 import { registerPhotoGrowth } from './routes/growth';
 import { registerPhotoHome } from './routes/home';
-import { registerPhotoMcp } from './mcp';
 import { registerPhotoPhash } from './phash';
 import { registerPhotoScanPolicy } from './routes/scan-policy';
 import { registerPhotoThumbsCache } from './routes/thumbs-cache';
@@ -110,7 +109,6 @@ export const photo: ServerModule = {
     await registerPhotoGeo(app, k, h);
     await registerPhotoGrowth(app, k, h);
     await registerPhotoHome(app, k, h);
-    await registerPhotoMcp(app, k);
     await registerPhotoPhash(app, k);
     await registerPhotoScanPolicy(app, k, h, libWatch);
     await registerPhotoThumbsCache(app, k, h);

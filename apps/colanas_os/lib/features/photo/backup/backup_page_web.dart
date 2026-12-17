@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 /// Web 端占位页：浏览器没有系统相册可读，备份只能在手机 App 里跑。

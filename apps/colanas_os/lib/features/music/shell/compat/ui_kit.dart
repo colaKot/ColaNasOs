@@ -6,7 +6,7 @@
 /// 底层仍复用项目既有的带边框按钮与空态视图，视觉保持一致。
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'base_components.dart';
 import 'getx.dart';

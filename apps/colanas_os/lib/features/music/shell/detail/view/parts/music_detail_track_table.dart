@@ -1,6 +1,6 @@
 import '../../../compat/ui_kit.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_context_menu/flutter_context_menu.dart';
 
 import '../../../compat/cola_api_controller.dart';

@@ -1,7 +1,8 @@
 import 'dart:async';
+
 import '../../shell/app_widgets.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:nas_core/nas_core.dart';
@@ -53,7 +54,8 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
 
   MediaUrls get _media => MediaUrls(ApiSession.instance.baseUrl);
 
-  String _thumb(String path, {int size = 320}) => _media.thumbnail(path, size: size);
+  String _thumb(String path, {int size = 320}) =>
+      _media.thumbnail(path, size: size);
 
   @override
   void initState() {
@@ -149,7 +151,10 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
         ),
       );
       if (!mounted) return;
-      NasSnack.show(context, tr('photo.geo.batchDone', {'count': '${_selected.length}'}));
+      NasSnack.show(
+        context,
+        tr('photo.geo.batchDone', {'count': '${_selected.length}'}),
+      );
       await _load();
     } catch (e) {
       if (!mounted) return;
@@ -189,11 +194,15 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
       _poll?.cancel();
       _poll = Timer.periodic(const Duration(seconds: 2), (timer) async {
         final status = await ApiSession.instance.client.photoGeoVisionStatus();
-        if (!mounted) { timer.cancel(); return; }
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
         setState(() => _visionStatus = status);
         if (!status.running) {
           timer.cancel();
-          final list = await ApiSession.instance.client.photoGeoVisionCandidates(limit: 30);
+          final list = await ApiSession.instance.client
+              .photoGeoVisionCandidates(limit: 30);
           if (!mounted) return;
           setState(() {
             _vision = list;
@@ -259,7 +268,9 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
     if (_loading) return const NasLoading();
     if (_error != null) return NasErrorState(message: _error!, onRetry: _load);
     final batch = _batch;
-    if (batch.isEmpty && _references.isEmpty && (_vision?.items.isEmpty ?? true)) {
+    if (batch.isEmpty &&
+        _references.isEmpty &&
+        (_vision?.items.isEmpty ?? true)) {
       return ListView(
         padding: const EdgeInsets.all(24),
         children: [
@@ -297,7 +308,10 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr('photo.geo.workbench'), style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                tr('photo.geo.workbench'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               const SizedBox(height: 3),
               Text(
                 batch.isEmpty
@@ -306,7 +320,10 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
                         'count': '${batch.length}',
                         'selected': '${_selected.length}',
                       }),
-                style: TextStyle(fontSize: NasTokens.fontCaption, color: context.nasTextSecondary),
+                style: TextStyle(
+                  fontSize: NasTokens.fontCaption,
+                  color: context.nasTextSecondary,
+                ),
               ),
               if (status != null && status.running) ...[
                 const SizedBox(height: 6),
@@ -331,7 +348,10 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: Theme.of(context).textTheme.titleSmall),
-              Text(hint, style: TextStyle(fontSize: 11, color: context.nasTextSecondary)),
+              Text(
+                hint,
+                style: TextStyle(fontSize: 11, color: context.nasTextSecondary),
+              ),
             ],
           ),
         ),
@@ -400,9 +420,13 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
                                 top: 4,
                                 left: 4,
                                 child: Icon(
-                                  picked ? Icons.check_circle : Icons.radio_button_unchecked,
+                                  picked
+                                      ? Icons.check_circle
+                                      : Icons.radio_button_unchecked,
                                   size: 18,
-                                  color: picked ? Theme.of(context).colorScheme.primary : Colors.white,
+                                  color: picked
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Colors.white,
                                 ),
                               ),
                             ],
@@ -411,7 +435,10 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
                         const SizedBox(height: 4),
                         Text(
                           formatDateTimeSec(item.takenAt),
-                          style: TextStyle(fontSize: 10, color: context.nasTextSecondary),
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: context.nasTextSecondary,
+                          ),
                         ),
                       ],
                     ),
@@ -430,10 +457,16 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle(tr('photo.geo.references'), tr('photo.geo.referencesHint')),
+          _sectionTitle(
+            tr('photo.geo.references'),
+            tr('photo.geo.referencesHint'),
+          ),
           const SizedBox(height: 10),
           if (_references.isEmpty)
-            Text(tr('photo.geo.noReference'), style: TextStyle(color: context.nasTextSecondary))
+            Text(
+              tr('photo.geo.noReference'),
+              style: TextStyle(color: context.nasTextSecondary),
+            )
           else
             SizedBox(
               height: 96,
@@ -472,14 +505,20 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
                             bottom: 0,
                             child: Container(
                               color: Colors.black54,
-                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 2,
+                              ),
                               child: Text(
                                 ref.place.isEmpty
                                     ? '${ref.latitude.toStringAsFixed(3)}, ${ref.longitude.toStringAsFixed(3)}'
                                     : ref.place,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.white, fontSize: 10),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                ),
                               ),
                             ),
                           ),
@@ -517,55 +556,63 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
             borderRadius: BorderRadius.circular(10),
             child: SizedBox(
               height: 320,
-              child: FlutterMap(
-                mapController: _map,
-                options: MapOptions(
-                  initialCenter: LatLng(lat ?? 34.0, lng ?? 108.0),
-                  initialZoom: 9,
-                  minZoom: 2,
-                  maxZoom: 18,
-                  // 地图挂在 ListView 里：keepAlive 避免往下滚看视觉候选时
-                  // 被回收重建（会丢视野 + 控制器解绑），onMapReady 之后才补居中。
-                  keepAlive: true,
-                  onMapReady: _onMapReady,
-                  interactionOptions: const InteractionOptions(
-                    flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+              child: ExcludeSemantics(
+                child: FlutterMap(
+                  mapController: _map,
+                  options: MapOptions(
+                    initialCenter: LatLng(lat ?? 34.0, lng ?? 108.0),
+                    initialZoom: 9,
+                    minZoom: 2,
+                    maxZoom: 18,
+                    // 地图挂在 ListView 里：keepAlive 避免往下滚看视觉候选时
+                    // 被回收重建（会丢视野 + 控制器解绑），onMapReady 之后才补居中。
+                    keepAlive: true,
+                    onMapReady: _onMapReady,
+                    interactionOptions: const InteractionOptions(
+                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                    ),
+                    onTap: (_, point) => setState(() {
+                      _lat = point.latitude;
+                      _lng = point.longitude;
+                    }),
                   ),
-                  onTap: (_, point) => setState(() {
-                    _lat = point.latitude;
-                    _lng = point.longitude;
-                  }),
-                ),
-                children: [
-                  TileLayer(
-                    urlTemplate: tileProxyTemplate(withToken: true),
-                    tileProvider: ProxyTileProvider(headers: tileProxyHeaders()),
-                    userAgentPackageName: 'com.colanas.os',
-                    maxNativeZoom: 19,
-                  ),
-                  MarkerLayer(
-                    markers: [
-                      for (final ref in _references)
-                        Marker(
-                          point: LatLng(ref.latitude, ref.longitude),
-                          width: 24,
-                          height: 24,
-                          child: const Icon(Icons.place, color: Colors.orange, size: 22),
-                        ),
-                      if (lat != null && lng != null)
-                        Marker(
-                          point: LatLng(lat, lng),
-                          width: 34,
-                          height: 34,
-                          child: Icon(
-                            Icons.location_on,
-                            color: Theme.of(context).colorScheme.error,
-                            size: 32,
+                  children: [
+                    TileLayer(
+                      urlTemplate: tileProxyTemplate(withToken: true),
+                      tileProvider: ProxyTileProvider(
+                        headers: tileProxyHeaders(),
+                      ),
+                      userAgentPackageName: 'com.colanas.os',
+                      maxNativeZoom: 19,
+                    ),
+                    MarkerLayer(
+                      markers: [
+                        for (final ref in _references)
+                          Marker(
+                            point: LatLng(ref.latitude, ref.longitude),
+                            width: 24,
+                            height: 24,
+                            child: const Icon(
+                              Icons.place,
+                              color: Colors.orange,
+                              size: 22,
+                            ),
                           ),
-                        ),
-                    ],
-                  ),
-                ],
+                        if (lat != null && lng != null)
+                          Marker(
+                            point: LatLng(lat, lng),
+                            width: 34,
+                            height: 34,
+                            child: Icon(
+                              Icons.location_on,
+                              color: Theme.of(context).colorScheme.error,
+                              size: 32,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -578,7 +625,8 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
               ),
               const Spacer(),
               FilledButton.icon(
-                onPressed: _applying || _selected.isEmpty || lat == null || lng == null
+                onPressed:
+                    _applying || _selected.isEmpty || lat == null || lng == null
                     ? null
                     : _apply,
                 icon: _applying
@@ -591,7 +639,9 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
                 label: Text(
                   _applying
                       ? tr('photo.geo.applying')
-                      : tr('photo.geo.applyBatch', {'count': '${_selected.length}'}),
+                      : tr('photo.geo.applyBatch', {
+                          'count': '${_selected.length}',
+                        }),
                 ),
               ),
             ],
@@ -622,7 +672,9 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
                   : const Icon(Icons.auto_awesome, size: 16),
               label: Text(
                 status != null && status.running
-                    ? tr('photo.geo.visionRunning', {'count': '${status.done}/${status.total}'})
+                    ? tr('photo.geo.visionRunning', {
+                        'count': '${status.done}/${status.total}',
+                      })
                     : tr('photo.geo.visionScan'),
               ),
             ),
@@ -665,14 +717,20 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
                                 top: 4,
                                 right: 4,
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: Colors.black54,
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
                                     '${(item.similarity * 100).toStringAsFixed(0)}%',
-                                    style: const TextStyle(color: Colors.white, fontSize: 10),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -684,7 +742,10 @@ class _PhotoGeoPageState extends State<PhotoGeoPage> {
                           item.anchorPath.split('/').last,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 10, color: context.nasTextSecondary),
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: context.nasTextSecondary,
+                          ),
                         ),
                         Row(
                           children: [
@@ -757,40 +818,44 @@ class _GpsPickerDialogState extends State<_GpsPickerDialog> {
             Expanded(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: FlutterMap(
-                  mapController: _map,
-                  options: MapOptions(
-                    initialCenter: _point,
-                    initialZoom: 13,
-                    minZoom: 2,
-                    maxZoom: 18,
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                child: ExcludeSemantics(
+                  child: FlutterMap(
+                    mapController: _map,
+                    options: MapOptions(
+                      initialCenter: _point,
+                      initialZoom: 13,
+                      minZoom: 2,
+                      maxZoom: 18,
+                      interactionOptions: const InteractionOptions(
+                        flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                      ),
+                      onTap: (_, p) => setState(() => _point = p),
                     ),
-                    onTap: (_, p) => setState(() => _point = p),
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate: tileProxyTemplate(withToken: true),
-                      tileProvider: ProxyTileProvider(headers: tileProxyHeaders()),
-                      userAgentPackageName: 'com.colanas.os',
-                      maxNativeZoom: 19,
-                    ),
-                    MarkerLayer(
-                      markers: [
-                        Marker(
-                          point: _point,
-                          width: 34,
-                          height: 34,
-                          child: Icon(
-                            Icons.location_on,
-                            color: Theme.of(context).colorScheme.error,
-                            size: 32,
-                          ),
+                    children: [
+                      TileLayer(
+                        urlTemplate: tileProxyTemplate(withToken: true),
+                        tileProvider: ProxyTileProvider(
+                          headers: tileProxyHeaders(),
                         ),
-                      ],
-                    ),
-                  ],
+                        userAgentPackageName: 'com.colanas.os',
+                        maxNativeZoom: 19,
+                      ),
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: _point,
+                            width: 34,
+                            height: 34,
+                            child: Icon(
+                              Icons.location_on,
+                              color: Theme.of(context).colorScheme.error,
+                              size: 32,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

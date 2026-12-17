@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { KernelApi } from '../../../kernel/types';
 
@@ -15,7 +16,7 @@ import type { KernelApi } from '../../../kernel/types';
  */
 
 const CONFIG_FILE = 'photo-thumbs.json';
-export const DEFAULT_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+export const DEFAULT_MAX_BYTES = 10 * 1024 * 1024 * 1024;
 export const DEFAULT_CONCURRENCY = 8;
 const MIN_CONCURRENCY = 1;
 const MAX_CONCURRENCY = 16;
@@ -166,45 +167,58 @@ export function writeThumbsSettings(k: KernelApi, patch: ThumbsPatch): ThumbsSet
 export function thumbsStats(dir: string): ThumbsStats {
   let files = 0;
   let bytes = 0;
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return { files, bytes };
-  }
-  for (const e of entries) {
-    if (!e.isFile()) continue;
+  const walk = (d: string): void => {
+    let entries: fs.Dirent[];
     try {
-      bytes += fs.statSync(path.join(dir, e.name)).size;
-      files += 1;
+      entries = fs.readdirSync(d, { withFileTypes: true });
     } catch {
-      /* 正在被替换的文件，跳过 */
+      return;
     }
-  }
+    for (const e of entries) {
+      const abs = path.join(d, e.name);
+      if (e.isDirectory()) {
+        walk(abs);
+      } else if (e.isFile()) {
+        try {
+          bytes += fs.statSync(abs).size;
+          files += 1;
+        } catch {
+          /* 正在被替换的文件，跳过 */
+        }
+      }
+    }
+  };
+  walk(dir);
   return { files, bytes };
 }
 
-/** 清空缓存目录（只删文件，不删目录本身：目录可能是用户自己的路径）。 */
+/** 清空缓存目录（递归删除子目录文件，只保留根目录结构）。 */
 export function clearThumbs(dir: string): ThumbsStats {
   const freed: ThumbsStats = { files: 0, bytes: 0 };
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return freed;
-  }
-  for (const e of entries) {
-    if (!e.isFile()) continue;
-    const abs = path.join(dir, e.name);
+  const walk = (d: string): void => {
+    let entries: fs.Dirent[];
     try {
-      const size = fs.statSync(abs).size;
-      fs.rmSync(abs, { force: true });
-      freed.files += 1;
-      freed.bytes += size;
+      entries = fs.readdirSync(d, { withFileTypes: true });
     } catch {
-      /* 占用中，下次再清 */
+      return;
     }
-  }
+    for (const e of entries) {
+      const abs = path.join(d, e.name);
+      if (e.isDirectory()) {
+        walk(abs);
+      } else if (e.isFile()) {
+        try {
+          const size = fs.statSync(abs).size;
+          fs.rmSync(abs, { force: true });
+          freed.files += 1;
+          freed.bytes += size;
+        } catch {
+          /* 占用中，下次再清 */
+        }
+      }
+    }
+  };
+  walk(dir);
   return freed;
 }
 
@@ -212,43 +226,76 @@ let evicting = false;
 let lastEvict = 0;
 
 /**
+ * 异步递归列出目录下所有文件（含 size/mtime）。
+ * 预热后缓存可能有几万个文件且位于 SMB 目录，不能用同步 readdir/stat 把 Node 卡住。
+ */
+async function listThumbFilesAsync(
+  dir: string,
+): Promise<Array<{ abs: string; size: number; mtime: number }>> {
+  const out: Array<{ abs: string; size: number; mtime: number }> = [];
+  const CONCURRENCY = 32;
+  const statBatch = async (files: string[]): Promise<void> => {
+    for (let i = 0; i < files.length; i += CONCURRENCY) {
+      const batch = files.slice(i, i + CONCURRENCY);
+      const got = await Promise.all(
+        batch.map(async (abs) => {
+          try {
+            const st = await fsp.stat(abs);
+            return st.isFile() ? { abs, size: st.size, mtime: st.mtimeMs } : null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      for (const g of got) if (g) out.push(g);
+    }
+  };
+  const walk = async (d: string): Promise<void> => {
+    let entries: fs.Dirent[];
+    try {
+      entries = await fsp.readdir(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const files: string[] = [];
+    const dirs: string[] = [];
+    for (const e of entries) {
+      if (e.isDirectory()) dirs.push(path.join(d, e.name));
+      else if (e.isFile()) files.push(path.join(d, e.name));
+    }
+    await statBatch(files);
+    for (const sub of dirs) await walk(sub);
+  };
+  await walk(dir);
+  return out;
+}
+
+/**
  * 配额淘汰：超了就从最旧的删到配额的 90%。
  *
- * 节流 60s、失败不冒泡 —— 这是后台保洁，不该影响缩略图响应。
+ * 节流 5 分钟、失败不冒泡 —— 这是后台保洁，不该影响缩略图响应。
  * 用 mtime 当 LRU 依据：命中缓存时会 `utimes` 刷新（见 thumb.ts），
- * 所以「最近打开过的相册」不会被淘汰掉。
+ * 所以「最近打开过的相册」不会被淘汰掉。递归处理伪分层目录。
  */
 export function scheduleEvict(k: KernelApi, settings: ThumbsSettings): void {
   if (settings.maxBytes <= 0) return;
   const now = Date.now();
-  if (evicting || now - lastEvict < 60_000) return;
+  if (evicting || now - lastEvict < 5 * 60_000) return;
   lastEvict = now;
   evicting = true;
   void (async () => {
     try {
-      const { bytes } = thumbsStats(settings.dir);
+      const entries = await listThumbFilesAsync(settings.dir);
+      const bytes = entries.reduce((sum, e) => sum + e.size, 0);
       if (bytes <= settings.maxBytes) return;
       const target = Math.floor(settings.maxBytes * 0.9);
-      const entries = fs
-        .readdirSync(settings.dir, { withFileTypes: true })
-        .filter((e) => e.isFile())
-        .map((e) => {
-          const abs = path.join(settings.dir, e.name);
-          try {
-            const st = fs.statSync(abs);
-            return { abs, size: st.size, mtime: st.mtimeMs };
-          } catch {
-            return null;
-          }
-        })
-        .filter((x): x is { abs: string; size: number; mtime: number } => !!x)
-        .sort((a, b) => a.mtime - b.mtime);
+      entries.sort((a, b) => a.mtime - b.mtime);
       let total = bytes;
       let removed = 0;
       for (const e of entries) {
         if (total <= target) break;
         try {
-          fs.rmSync(e.abs, { force: true });
+          await fsp.rm(e.abs, { force: true });
           total -= e.size;
           removed += 1;
         } catch {

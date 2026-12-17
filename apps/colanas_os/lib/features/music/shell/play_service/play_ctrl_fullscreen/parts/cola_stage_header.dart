@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 全屏舞台顶栏：只承担「收起」入口，高度与顶部留白由调用方按屏幕宽度给定。
 class ColaMusicStageHeader extends StatelessWidget {

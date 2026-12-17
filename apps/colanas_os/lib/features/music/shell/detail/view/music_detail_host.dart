@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../album_detail/view/album_detail_page.dart';
 import '../../artist_detail/view/artist_detail_page.dart';

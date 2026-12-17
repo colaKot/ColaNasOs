@@ -70,7 +70,7 @@ const STEPS = [
   { script: 'build', label: '编译 TypeScript', est: 2500, layer: 'build' },
   { script: 'lint', label: 'ESLint', est: 6700 },
   { script: 'errors.check', label: '错误码一致性（Err 常量 / 契约登记）', est: 470 },
-  { script: 'mcp.tools.check', label: 'MCP 工具清单（contracts ↔ 两套 server）', est: 300 },
+  { script: 'cli:commands.check', label: 'CLI 命令清单（contracts ↔ colanas）', est: 400 },
   { script: 'test', label: 'node:test 单测', est: 21700 },
   { script: 'gen.check', label: 'OpenAPI 与代码一致', est: 11100 },
   { script: 'gen:errors.check', label: '错误码表与契约一致', est: 520 },
@@ -148,8 +148,7 @@ const STEPS = [
   { script: 'fonts:check', label: 'Web 中文字体本地镜像', est: 520 },
   { script: 'migrate:verify', label: '迁移顺序清单（未登记即失败）', est: 950 },
   { script: 'sdk.check', label: 'SDK（TypeScript / Python）与契约一致', est: 520 },
-  { script: 'smoke:mcp', label: 'MCP server（stdio JSON-RPC 只读工具）', est: 5210 },
-  { script: 'smoke:mcp-test', label: 'MCP 测试台（起内核 / 登录 / 截图 / 停实例）', est: 22000 },
+  { script: 'cli:smoke', label: 'colanas CLI（连接 / 内容 / 相册 / dev / test 测试台 / 技能自愈）', est: 60000 },
   { script: 'behavior', label: '行为用例（DSL：四角色 / 越权 / 业务链路）', est: 148000 },
   { script: 'behavior:matrix.check', label: '行为用例覆盖矩阵（域 × 四角色）未过期', est: 760 },
 ];
@@ -162,6 +161,7 @@ const STEPS = [
  */
 const MODULE_RULES = [
   { dir: 'auth', steps: ['smoke:api', 'smoke:auth', 'smoke:bootstrap', 'smoke:auth-secret'], domains: ['auth'] },
+  { dir: 'ai-access', steps: ['smoke:api', 'cli:smoke'], domains: [] },
   { dir: 'blog', steps: ['smoke:blog'], domains: [] },
   { dir: 'discover', steps: ['smoke:pt', 'smoke:catalog', 'smoke:catalog-live', 'smoke:discover-shell'], domains: [] },
   { dir: 'files', steps: ['smoke:upload', 'smoke:download', 'smoke:thumb', 'smoke:indexer', 'smoke:files-index', 'smoke:files-op', 'smoke:watch'], domains: [] },
@@ -190,7 +190,7 @@ const FULL_TRIGGERS = [
 
 const CONTRACT_STEPS = [
   'errors.check',
-  'mcp.tools.check',
+  'cli:commands.check',
   'gen.check',
   'gen:errors.check',
   'gen:play-quality.check',

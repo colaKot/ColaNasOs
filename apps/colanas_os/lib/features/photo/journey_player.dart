@@ -130,6 +130,7 @@ class JourneyPlayer extends ChangeNotifier {
   }
 
   void pause() {
+    if (!_playing && _timer == null) return;
     _playing = false;
     _timer?.cancel();
     _timer = null;

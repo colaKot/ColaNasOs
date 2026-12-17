@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "cola.nas.os.photo",
     "vendor": "colanas",
-    "versionCode": 92,
-    "versionName": "1.7.0",
+    "versionCode": 168,
+    "versionName": "1.12.5",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }

@@ -3,7 +3,7 @@
 /// 统一使用 Material 3 主题与项目色板，构造参数保持简洁，页面按需组合。
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_ui/nas_ui.dart' show NasStyleContext;
 
 import '../../../../core/session.dart';

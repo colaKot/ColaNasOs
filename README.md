@@ -19,18 +19,15 @@
 - **可验证的交付**：错误码登记、i18n 缺键检查、权限域清单、迁移顺序对账、行为用例覆盖矩阵，全部纳入本地门禁。
 - **电视端按遥控器设计**：TV 独立入口用顶部 tab + D-pad 逐行焦点；返回键先回当前栏目 tab、在 tab 上连按两次才退出；播放器把操作栏与快进/暂停拆成独立键位。大屏按视口等比缩放，4K 电视也能一屏看到多行海报。
 
-## 最新变化（v1.12.0 正式版）
+## 最新变化（v1.13.0 正式版）
 
-当前公开安装包是 **v1.12.0**，完整更新记录见官网与 Release 页面。本版要点：
+当前公开安装包是 **v1.13.0**，完整更新记录见官网与 Release 页面。本版要点：
 
-- **相册旅程回放**：按 GPS 自动串成行程（Trip → Stop → Leg），回放页左列地图 + 3 行照片条、右列大图，帧轴等时播放（每张 1 秒）配 0.5×–4× 倍速滑块；列表页与回放页都支持改名 / 隐藏 / 合并 / 拆开，合并前的链接经 alias 仍然能跳。跨库合并与共享库筛选，别人没共享给你的库不会出现。
-- **相册 AI 描述落盘**：描述 / 标签 / 活动 / 人物写成照片旁的 XMP 旁车（`<原文件名>.xmp`），不改照片字节、判重口径不变；查看器「属性」面板直接显示，导入按批次备份、可整批回滚。
-- **同步历史版本**：覆盖 / 删除 NAS 端文件前先留一份，份数 / 天数 / 总量三道上限谁先到按谁清，默认关闭；任务卡「版本历史」可查看 / 恢复 / 删除，恢复前把当前内容再存一版。本地选目录改成与远端一样的逐层浏览，可在远端新建文件夹 / 改名。
-- **歌单首屏秒开**：歌单第一页走本地缓存 + 预取，点进去立刻出曲目（顶部一条细进度条），网络回来静默替换；服务端首包支持精简字段，795 B/行降到约 380 B/行。
-- **在线搜字幕**：详情页可搜索并下载外挂字幕，没有外挂也读不到内嵌中文字幕时标「无字幕」，设置页显示待补 / 待重试条数；候选冷却从固定 7 天改成按失败次数退避。
-- **TV / 安卓播放页**：字幕弹窗列出「原声字幕」（含 PGS / DVD 图形字幕）；任何小窗打开时按返回只关窗，播放中连按两次才退出。
-- **其它**：海报 / 网格大小可调（0.7–2.0 倍，每台机器一份）、RSS 下载台账支持重新加种、日本电影刮削候选口径修正并新增番号源诊断、相册搜索结果不再被时间轴顶掉、库扫描加冷却窗口不再反复重扫、AI 新闻源补足。
-- **升级说明**：服务端可从 **1.11.0** 增量升级（变化 52 个文件、增量约 3.57 MB）；首次安装或跨版本请用全量包。安卓三包沿用 1.11.0 起的正式签名，可直接覆盖安装；PC 客户端装新版即可，相册独立端与主客户端可并存。
+- **相册旅程回放**：家城市（如广州日常）自动屏蔽与跨市切分，支持打散后真正重新识别并清除旧合并结果；合并后的路线统一为一条，拖动帧轴不再跳变；点击地图照片点直接联动下方照片列表、右侧大图与进度条到该节点第一张；聚焦只移动镜头、不改变当前缩放，并修复 Windows 地图缩放崩溃与点击小点 / 切换旅程的卡顿。
+- **缩略图缓存重构**：媒体缩略图统一为 320 / 640 / 1024 / 1600 四档（人脸头像统一 320）；全库 320px 后台预热，默认配额提升到 10GB；缓存按 `photo|video / <size>px / <哈希前两位>` 分桶存放，旧平铺缓存自动迁移到 `legacy/` 兼容读取，统计 / 清空 / 配额淘汰递归子目录。
+- **AI 接入收口为 colanas CLI**：原 MCP 工具集合并为 35 条命令的 `colanas` 命令行，设置 → AI 接入支持一键生成只读令牌、写本机 CLI 配置、给已检测到的 AI 工具写入 `SKILL.md` 并生成 `colanas.cmd`。
+- **客户端与稳定性**：升级 Flutter 3.50.3 与配套依赖，修复相册、影视、音乐与桌面端多项兼容、交互与性能问题。
+- **升级说明**：服务端可从 **1.12.0** 增量升级（变化 84 个文件、增量约 25.72 MB）；首次安装或跨版本请用全量包。安卓三包沿用 1.12.0 起的正式签名，可直接覆盖安装；相册独立端与主客户端可并存。
 
 ## 功能模块
 
@@ -58,6 +55,19 @@ Electron 44.9.3（外壳）+ `utilityProcess` 内核（TypeScript / Fastify / Ky
 - **客户端**：`packages/nas_core`（API / 模型 / i18n）+ `packages/nas_ui`（主题 / 组件）+ `apps/colanas_os`（各功能模块），导航来自 `contracts/apps.json#nav`。
 - **Sidecar**：ONNX 推理、FFmpeg 抽帧与转码、索引与同步进程，由内核统一管理启动与心跳。
 
+## AI 接入（colanas）
+
+设置 → **AI 接入** → **一键接入**：自动生成只读令牌、保存 CLI 连接配置、给本机检测到的 AI 工具（豆包工作 / Trae CN / Codex / Claude Code / Cursor 等）写入 `SKILL.md`，并生成 `%LOCALAPPDATA%\ColaNasOs\bin\colanas.cmd` 加入用户 PATH。之后 AI 工具直接运行命令行即可查询文件 / 相册 / 影视 / 音乐 / 监控，或在源码仓库里做工程诊断与端到端测试：
+
+```bash
+colanas status
+colanas photo search "生日" --limit 20
+colanas dev contract error --q notFound
+colanas test kernel-boot --port 7901
+```
+
+源码用户也可以双击仓库根目录的 `安装 AI 接入.bat` 或运行 `colanas install-skill --all`；旧 MCP 连接器可以直接删除。命令清单：`colanas schema`（单一真源 `contracts/cli-commands.json`）。
+
 ## 文档
 
 Wiki（公开）：**<https://github.com/colaKot/ColaNasOs/wiki>** —— 安装使用、架构、契约、开发、发版、运维。
@@ -81,16 +91,16 @@ Wiki 的源文件在 [`docs/wiki/`](docs/wiki)，改完跑 `node tool/sync-wiki.
 
 ## 快速开始
 
-下载安装（当前版本 **1.12.0**）：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.12.0)，GitHub 备份 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v1.12.0)。官网下载页：<https://cola.gexuan.net/#download>。
+下载安装（当前版本 **1.13.0**）：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.13.0)，GitHub 备份 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v1.13.0)。官网下载页：<https://cola.gexuan.net/#download>。
 
 | 平台 | 产物 | 说明 |
 | --- | --- | --- |
-| Windows 服务端 | `ColaNasOs-Server-1.12.0-Setup.exe` | 安装版：托盘 + 内核 + Web 界面 + 本地 AI 运行时 |
-| Windows 客户端 | `ColaNasOs-Client-1.12.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
-| Windows 客户端便携 | `ColaNasOs-Client-1.12.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
-| Android 客户端 | `ColaNasOs-Client-1.12.0-android-arm64.apk` | arm64 手机 / 平板 |
-| Android TV 客户端 | `ColaNasOs-Client-1.12.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
-| Android 相册独立端 | `ColaNasOs-Photo-1.12.0-android-arm64.apk` | 只做相册（`com.colanas.photo`），可与主客户端并存；更新通道与主包分开 |
+| Windows 服务端 | `ColaNasOs-Server-1.13.0-Setup.exe` | 安装版：托盘 + 内核 + Web 界面 + 本地 AI 运行时 |
+| Windows 客户端 | `ColaNasOs-Client-1.13.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
+| Windows 客户端便携 | `ColaNasOs-Client-1.13.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
+| Android 客户端 | `ColaNasOs-Client-1.13.0-android-arm64.apk` | arm64 手机 / 平板 |
+| Android TV 客户端 | `ColaNasOs-Client-1.13.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
+| Android 相册独立端 | `ColaNasOs-Photo-1.13.0-android-arm64.apk` | 只做相册（`com.colanas.photo`），可与主客户端并存；更新通道与主包分开 |
 
 本版未构建鸿蒙安装包；1.7.0 的相册独立端鸿蒙包仍可继续使用。
 

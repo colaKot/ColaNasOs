@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 /// 海报 / 网格大小滑块弹窗（影视列表、日本演员作品、剧集网格共用）。

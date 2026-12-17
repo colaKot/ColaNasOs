@@ -162,10 +162,24 @@ function widthOf(file) {
     `status=${r.statusCode} type=${r.headers['content-type']} w=${widthOf(path.join(dataDir, 'out256.jpg'))} bytes=${raw.length}`,
   );
 
-  // 3. 缓存：同一 key 只落一个文件，第二次带 If-None-Match 走 304
+  // 3. 缓存：同一 key 只落一个文件（新分层 photo/<size>px/<2hex>/<key>.jpg），第二次带 If-None-Match 走 304
   const thumbsDir = path.join(dataDir, 'thumbs');
-  const cached = fs.existsSync(thumbsDir) ? fs.readdirSync(thumbsDir) : [];
-  check('cache_single_file', cached.length === 1, 'files=' + JSON.stringify(cached));
+  const listFiles = (d) => {
+    if (!fs.existsSync(d)) return [];
+    const out = [];
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const abs = path.join(d, e.name);
+      if (e.isDirectory()) out.push(...listFiles(abs));
+      else if (e.isFile()) out.push(path.relative(thumbsDir, abs).split(path.sep).join('/'));
+    }
+    return out;
+  };
+  const cached = listFiles(thumbsDir);
+  check(
+    'cache_layered_file',
+    cached.length === 1 && /^photo\/256px\/[0-9a-f]{2}\/[0-9a-f]{40}\.jpg$/.test(cached[0]),
+    'files=' + JSON.stringify(cached),
+  );
 
   r = await get('path=%2Fphotos%2Fwide.jpg&size=256', {
     ...reader,
@@ -173,15 +187,26 @@ function widthOf(file) {
   });
   check('etag_304', r.statusCode === 304, 'status=' + r.statusCode + ' etag=' + etag1);
 
-  // 4. 自定义尺寸：128 → 独立缓存条目；越界尺寸按契约 400（32..2048）
+  // 4. 自定义尺寸：128 → 独立分辨率目录；越界尺寸按契约 400（32..2048）
   r = await get('path=%2Fphotos%2Fwide.jpg&size=128');
   fs.writeFileSync(path.join(dataDir, 'out128.jpg'), r.rawPayload);
   const mid = widthOf(path.join(dataDir, 'out128.jpg'));
-  const keys = fs.readdirSync(thumbsDir);
+  const keys = listFiles(thumbsDir);
+  const has128 = keys.some((f) => /^photo\/128px\/[0-9a-f]{2}\/[0-9a-f]{40}\.jpg$/.test(f));
   check(
     'thumb_128_ok',
-    r.statusCode === 200 && mid === 128 && keys.length === 2,
-    `status=${r.statusCode} w=${mid} cached=${keys.length}`,
+    r.statusCode === 200 && mid === 128 && keys.length === 2 && has128,
+    `status=${r.statusCode} w=${mid} cached=${keys.length} files=${JSON.stringify(keys)}`,
+  );
+
+  // 4b. scope=video：同样走缩略图，但落到独立 video 分类目录
+  r = await get('path=%2Fphotos%2Fwide.jpg&size=256&scope=video');
+  const afterVideo = listFiles(thumbsDir);
+  const hasVideo = afterVideo.some((f) => /^video\/256px\/[0-9a-f]{2}\/[0-9a-f]{40}\.jpg$/.test(f));
+  check(
+    'scope_video_layered',
+    r.statusCode === 200 && hasVideo && afterVideo.length === 3,
+    `status=${r.statusCode} files=${JSON.stringify(afterVideo)}`,
   );
 
   r = await get('path=%2Fphotos%2Fwide.jpg&size=4096');

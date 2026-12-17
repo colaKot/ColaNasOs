@@ -6,7 +6,7 @@ import 'package:colanas_os/features/files/files_page.dart';
 import 'package:colanas_os/features/music/music_page.dart';
 import 'package:colanas_os/features/photo/photo_page.dart';
 import 'package:colanas_os/features/video/video_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:nas_core/nas_core.dart';
@@ -59,7 +59,6 @@ class _FootprintMapPageState extends State<FootprintMapPage> {
   String _lastKey = '';
 
   static const double _clusterGapK = 1.15;
-
 
   MediaUrls get _media => MediaUrls(ApiSession.instance.baseUrl);
   String _thumbUrl(String path, {int size = 320}) =>
@@ -361,7 +360,6 @@ class _FootprintMapPageState extends State<FootprintMapPage> {
     return out;
   }
 
-
   LatLng _mapPoint(double lat, double lng) {
     if (!_isGcj) return LatLng(lat, lng);
     final (gLat, gLng) = wgsToGcj(lat, lng);
@@ -371,124 +369,135 @@ class _FootprintMapPageState extends State<FootprintMapPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: widget.embedded ? null : AppBar(
-        title: Text(tr('ui.photo.021')),
-        actions: [
-          IconButton(
-            tooltip: tr('photo.map.journey'),
-            icon: Icon(
-              _showJourney ? Icons.timeline : Icons.timeline_outlined,
-              color: _showJourney ? Theme.of(context).colorScheme.primary : null,
-            ),
-            onPressed: _toggleJourney,
-          ),
-          IconButton(
-            tooltip: tr('ui.photo.022'),
-            icon: const Icon(Icons.layers_outlined),
-            onPressed: _servers.isEmpty
-                ? null
-                : () async {
-                    final picked =
-                        await showModalBottomSheet<PhotoMapTileServer>(
-                          context: context,
-                          showDragHandle: true,
-                          builder: (ctx) => SafeArea(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                for (final s in _servers)
-                                  ListTile(
-                                    leading: Icon(
-                                      s.isCurrent
-                                          ? Icons.radio_button_checked
-                                          : Icons.radio_button_off,
-                                    ),
-                                    title: Text(s.name),
-                                    subtitle: Text(
-                                      s.url,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    onTap: () => Navigator.pop(ctx, s),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: Text(tr('ui.photo.021')),
+              actions: [
+                IconButton(
+                  tooltip: tr('photo.map.journey'),
+                  icon: Icon(
+                    _showJourney ? Icons.timeline : Icons.timeline_outlined,
+                    color: _showJourney
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
+                  ),
+                  onPressed: _toggleJourney,
+                ),
+                IconButton(
+                  tooltip: tr('ui.photo.022'),
+                  icon: const Icon(Icons.layers_outlined),
+                  onPressed: _servers.isEmpty
+                      ? null
+                      : () async {
+                          final picked =
+                              await showModalBottomSheet<PhotoMapTileServer>(
+                                context: context,
+                                showDragHandle: true,
+                                builder: (ctx) => SafeArea(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      for (final s in _servers)
+                                        ListTile(
+                                          leading: Icon(
+                                            s.isCurrent
+                                                ? Icons.radio_button_checked
+                                                : Icons.radio_button_off,
+                                          ),
+                                          title: Text(s.name),
+                                          subtitle: Text(
+                                            s.url,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          onTap: () => Navigator.pop(ctx, s),
+                                        ),
+                                    ],
                                   ),
-                              ],
-                            ),
-                          ),
-                        );
-                    if (picked != null) await _switchServer(picked);
+                                ),
+                              );
+                          if (picked != null) await _switchServer(picked);
+                        },
+                ),
+                IconButton(
+                  tooltip: tr('ui.photo.023'),
+                  icon: const Icon(Icons.public),
+                  onPressed: () {
+                    _map.move(const LatLng(34.0, 108.0), 5);
                   },
-          ),
-          IconButton(
-            tooltip: tr('ui.photo.023'),
-            icon: const Icon(Icons.public),
-            onPressed: () {
-              _map.move(const LatLng(34.0, 108.0), 5);
-            },
-          ),
-        ],
-      ),
+                ),
+              ],
+            ),
       body: _loading
           ? const NasLoading()
           : Stack(
               children: [
-                FlutterMap(
-                  mapController: _map,
-                  options: MapOptions(
-                    initialCenter: const LatLng(34.0, 108.0),
-                    initialZoom: 5,
-                    minZoom: 2,
-                    maxZoom: 18,
-                    // 关掉旋转：双指放大时地图跟着转是误触重灾区，
-                    // 足迹只需要「拖动 + 缩放」两个手势。
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                ExcludeSemantics(
+                  child: FlutterMap(
+                    mapController: _map,
+                    options: MapOptions(
+                      initialCenter: const LatLng(34.0, 108.0),
+                      initialZoom: 5,
+                      minZoom: 2,
+                      maxZoom: 18,
+                      // 关掉旋转：双指放大时地图跟着转是误触重灾区，
+                      // 足迹只需要「拖动 + 缩放」两个手势。
+                      interactionOptions: const InteractionOptions(
+                        flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                      ),
+                      // 首屏必须自己取一次：`onPositionChanged` 只在位置**真的变了**
+                      // 时回调，刚进页面不动鼠标就永远没有数据（2026-11-04 反馈）。
+                      onMapReady: () => _onMapChanged(_map.camera, false),
+                      onPositionChanged: _onMapChanged,
                     ),
-                    // 首屏必须自己取一次：`onPositionChanged` 只在位置**真的变了**
-                    // 时回调，刚进页面不动鼠标就永远没有数据（2026-11-04 反馈）。
-                    onMapReady: () => _onMapChanged(_map.camera, false),
-                    onPositionChanged: _onMapChanged,
+                    children: [
+                      TileLayer(
+                        // 换底图后必须重建 TileLayer，否则旧源的瓦片会留在缓存里
+                        key: ValueKey(_server?.id ?? 'default'),
+                        urlTemplate: tileProxyTemplate(
+                          serverId: _server?.id,
+                          withToken: true,
+                        ),
+                        tileProvider: ProxyTileProvider(
+                          headers: tileProxyHeaders(),
+                        ),
+                        userAgentPackageName: 'com.colanas.os',
+                        maxNativeZoom: _server?.maxLevel ?? 19,
+                      ),
+                      if (_showJourney)
+                        PolylineLayer(polylines: _journeyLines()),
+                      MarkerLayer(
+                        markers: [
+                          for (final cluster in _clusters)
+                            Marker(
+                              point: _mapPoint(
+                                cluster.seed.latitude,
+                                cluster.seed.longitude,
+                              ),
+                              width: _markerDiameterForTier(_tier),
+                              height: _markerDiameterForTier(_tier),
+                              child: _ClusterMarker(
+                                count: cluster.photoCount,
+                                // 之前 zoom<6 一律不给图，而初始 zoom 正好是 5 ——
+                                // 只平移不缩放时整页都是灰色占位（2026-11-04 反馈）。
+                                // 小倍率用更小的缩略图控制流量。
+                                photoUrl: cluster.seed.path.isEmpty
+                                    ? null
+                                    : _thumbUrl(
+                                        cluster.seed.path,
+                                        size: 320,
+                                      ),
+                                takenAt: cluster.seed.takenAt,
+                                size: _markerDiameterForTier(_tier),
+                                headers: ApiSession.instance.authHeaders,
+                                onTap: () => _openCluster(cluster),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
-                  children: [
-                    TileLayer(
-                      // 换底图后必须重建 TileLayer，否则旧源的瓦片会留在缓存里
-                      key: ValueKey(_server?.id ?? 'default'),
-                      urlTemplate: tileProxyTemplate(serverId: _server?.id, withToken: true),
-                      tileProvider: ProxyTileProvider(headers: tileProxyHeaders()),
-                      userAgentPackageName: 'com.colanas.os',
-                      maxNativeZoom: _server?.maxLevel ?? 19,
-                    ),
-                    if (_showJourney)
-                      PolylineLayer(polylines: _journeyLines()),
-                    MarkerLayer(
-                      markers: [
-                        for (final cluster in _clusters)
-                          Marker(
-                            point: _mapPoint(
-                              cluster.seed.latitude,
-                              cluster.seed.longitude,
-                            ),
-                            width: _markerDiameterForTier(_tier),
-                            height: _markerDiameterForTier(_tier),
-                            child: _ClusterMarker(
-                              count: cluster.photoCount,
-                              // 之前 zoom<6 一律不给图，而初始 zoom 正好是 5 ——
-                              // 只平移不缩放时整页都是灰色占位（2026-11-04 反馈）。
-                              // 小倍率用更小的缩略图控制流量。
-                              photoUrl: cluster.seed.path.isEmpty
-                                  ? null
-                                  : _thumbUrl(
-                                      cluster.seed.path,
-                                      size: _zoom < 6 ? 120 : 200,
-                                    ),
-                              takenAt: cluster.seed.takenAt,
-                              size: _markerDiameterForTier(_tier),
-                              headers: ApiSession.instance.authHeaders,
-                              onTap: () => _openCluster(cluster),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
                 ),
                 if (widget.embedded)
                   Positioned(
@@ -503,7 +512,9 @@ class _FootprintMapPageState extends State<FootprintMapPage> {
                           child: IconButton(
                             tooltip: tr('photo.map.journey'),
                             icon: Icon(
-                              _showJourney ? Icons.timeline : Icons.timeline_outlined,
+                              _showJourney
+                                  ? Icons.timeline
+                                  : Icons.timeline_outlined,
                               color: _showJourney
                                   ? Theme.of(context).colorScheme.primary
                                   : null,
@@ -529,7 +540,8 @@ class _FootprintMapPageState extends State<FootprintMapPage> {
                     bottom: NasTokens.spaceMd,
                     child: IgnorePointer(
                       child: Material(
-                        color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.9),
+                        color: Theme.of(context).colorScheme.surface
+                            .withValues(alpha: 0.9),
                         borderRadius: BorderRadius.circular(NasTokens.radiusSm),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -586,7 +598,10 @@ class _FootprintMapPageState extends State<FootprintMapPage> {
                         borderRadius: BorderRadius.circular(NasTokens.radiusSm),
                       ),
                       child: Text(
-                        tr('photo.footprintSummary', {'places': '${_clusters.length}', 'cells': '${_markers.length}'}),
+                        tr('photo.footprintSummary', {
+                          'places': '${_clusters.length}',
+                          'cells': '${_markers.length}',
+                        }),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: NasTokens.fontCaption,
@@ -666,7 +681,8 @@ class _ClusterMarker extends StatelessWidget {
                       )
                     else
                       ColoredBox(
-                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+                        color: Theme.of(context).colorScheme.primary
+                            .withValues(alpha: 0.12),
                         child: const Icon(Icons.photo_outlined, size: 18),
                       ),
                     Positioned(
@@ -674,7 +690,10 @@ class _ClusterMarker extends StatelessWidget {
                       right: 0,
                       bottom: 0,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 3,
+                          vertical: 1,
+                        ),
                         color: Colors.black54,
                         child: Text(
                           _dateText,
@@ -704,7 +723,11 @@ class _ClusterMarker extends StatelessWidget {
                   borderRadius: BorderRadius.circular(badgeHeight / 2),
                   border: Border.all(color: Colors.white, width: 1.5),
                   boxShadow: const [
-                    BoxShadow(color: Colors.black26, blurRadius: 4, offset: Offset(0, 1)),
+                    BoxShadow(
+                      color: Colors.black26,
+                      blurRadius: 4,
+                      offset: Offset(0, 1),
+                    ),
                   ],
                 ),
                 child: Text(
@@ -899,7 +922,9 @@ class _ClusterSheetState extends State<_ClusterSheet> {
                       itemBuilder: (context, i) {
                         final item = _items[i];
                         final tile = InkWell(
-                          borderRadius: BorderRadius.circular(NasTokens.radiusSm),
+                          borderRadius: BorderRadius.circular(
+                            NasTokens.radiusSm,
+                          ),
                           onTap: () => _openViewer(i),
                           child: Stack(
                             fit: StackFit.expand,

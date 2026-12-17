@@ -54,6 +54,8 @@ export default [
       // 统一按 `ohos*` 目录忽略，避免把第三方 minify JS 扫进 lint。
       'apps/**/ohos*/**',
       'vendor/**',
+      // 独立 Remotion 视频工程（自带 package.json / tsconfig，不属服务端 lint 范围）
+      'tool/demo-video/**',
     ],
   },
 

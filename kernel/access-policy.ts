@@ -32,7 +32,7 @@ export const APP_API_PREFIXES: Record<string, string[]> = {
   settings: ['/api/v1/accounts', '/api/v1/security', '/api/v1/tasks'],
 };
 
-/** 基础通道：登录、健康检查、契约、MCP 独立令牌通道 */
+/** 基础通道：登录、健康检查、契约、公开分享 */
 export const PUBLIC_API_PREFIXES = [
   '/health',
   '/ready',
@@ -40,7 +40,6 @@ export const PUBLIC_API_PREFIXES = [
   '/api/v1/auth',
   '/api/v1/share/info',
   '/api/v1/share/download',
-  '/api/mcp',
 ];
 
 /**

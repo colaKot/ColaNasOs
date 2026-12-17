@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
@@ -1202,13 +1202,13 @@ class _VideoMediaBrowserPageState extends State<VideoMediaBrowserPage> {
     final String url;
     if (it.mediaType == 'video') {
       url = cover != null
-          ? '$base/api/v1/files/thumb?path=${Uri.encodeComponent(_joinPath(_rootPath, cover.path))}&size=$size'
+          ? '$base/api/v1/files/thumb?path=${Uri.encodeComponent(_joinPath(_rootPath, cover.path))}&size=$size&scope=video'
           : item != null
               ? videoPosterUrl(item, size: size)
-              : '$base/api/v1/files/thumb?path=${Uri.encodeComponent(_joinPath(_rootPath, it.path))}&size=$size';
+              : '$base/api/v1/files/thumb?path=${Uri.encodeComponent(_joinPath(_rootPath, it.path))}&size=$size&scope=video';
     } else {
       url =
-          '$base/api/v1/files/thumb?path=${Uri.encodeComponent(_joinPath(_rootPath, it.path))}&size=$size';
+          '$base/api/v1/files/thumb?path=${Uri.encodeComponent(_joinPath(_rootPath, it.path))}&size=$size&scope=video';
     }
     return InkWell(
       borderRadius: BorderRadius.circular(10),

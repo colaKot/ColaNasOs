@@ -64,7 +64,7 @@ Sidecar 是**独立进程 + NDJSON over named pipe（Windows）**，由 `kernel/
 | `sidecars/ai-infer` | ONNX 推理（人脸 / 场景 / CLIP / OCR / 活动识别） |
 | `sidecars/photo-ai` | 相册域的 AI 编排（人脸聚类、场景融合、语义检索、OCR） |
 | `sidecars/indexer` | 媒体库索引扫描 |
-| `sidecars/mcp` | MCP 接入 |
+| `tool/cli`（colanas） | AI 接入 CLI（内容 / 相册 / dev / test） |
 | `sidecars/gpu` | GPU 能力探测（`gpu-probe.ps1`） |
 
 协议要点：NDJSON 一行一个 JSON、有超时、心跳、崩溃自动重启；**sidecar 脚本必须以独立进程运行**（GPL 组件的合规要求，见[贡献与许可](Contributing)）。

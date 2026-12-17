@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * 测试台内核宿主：给 `tool/mcp-test` 起一个**隔离**内核用（不是用户正在跑的那个）。
+ * 测试台内核宿主：给 `colanas test kernel-boot` 起一个**隔离**内核用。
  *
  * 必须用 Electron 运行时启动（better-sqlite3 是 Electron ABI）：
- *   ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron.exe tool/mcp-test/kernel-host.js
+ *   ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron.exe tool/cli/hosts/kernel-host.js
  *
  * 环境变量：
  *   COLANAS_TEST_PORT       必填，监听端口（会写进 PORT，否则被设置页 httpPort 覆盖）
@@ -19,7 +19,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const ROOT = path.join(__dirname, '..', '..');
+const ROOT = path.join(__dirname, '..', '..', '..');
 const PORT = Number(process.env.COLANAS_TEST_PORT || 0);
 if (!PORT) {
   console.error('[kernel-host] 缺少 COLANAS_TEST_PORT');

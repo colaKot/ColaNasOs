@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
 
@@ -44,7 +44,7 @@ String videoPosterUrl(VideoItem item, {String kind = 'poster', int size = 0}) {
   final base = ApiSession.instance.baseUrl;
   // 图片库 / 混合库：图片条目直接用服务端缩略图，不能走视频海报接口
   if (item.mediaType == 'image') {
-    return '$base/api/v1/files/thumb?path=${Uri.encodeComponent(item.path)}&size=720';
+    return '$base/api/v1/files/thumb?path=${Uri.encodeComponent(item.path)}&size=720&scope=video';
   }
   final id = Uri.encodeComponent(item.id);
   final sizeQ = size > 0 ? '&size=$size' : '';
@@ -73,7 +73,7 @@ Map<String, String> get videoArtHeaders {
 String videoFrameUrl(VideoItem item) {
   final base = ApiSession.instance.baseUrl;
   if (item.mediaType == 'image') {
-    return '$base/api/v1/files/thumb?path=${Uri.encodeComponent(item.path)}&size=1080';
+    return '$base/api/v1/files/thumb?path=${Uri.encodeComponent(item.path)}&size=1080&scope=video';
   }
   return '$base/api/v1/video/poster?id=${Uri.encodeComponent(item.id)}';
 }

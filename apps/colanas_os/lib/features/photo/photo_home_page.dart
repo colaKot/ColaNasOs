@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import '../../shell/app_widgets.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_media/nas_media.dart';
 import 'package:nas_ui/nas_ui.dart';
@@ -36,7 +36,7 @@ class _PhotoHomePageState extends State<PhotoHomePage> {
 
   MediaUrls get _media => MediaUrls(ApiSession.instance.baseUrl);
 
-  String _thumb(String path, {int size = 480}) => _media.thumbnail(path, size: size);
+  String _thumb(String path, {int size = 640}) => _media.thumbnail(path, size: size);
 
 Map<String, String> get _imageHeaders {
   final token = ApiSession.instance.token;
@@ -174,7 +174,7 @@ Map<String, String> get _imageHeaders {
                   return SizedBox(
                     width: 176,
                     child: NasCoverImage(
-                      url: _thumb(item.path, size: 360),
+                      url: _thumb(item.path, size: 320),
                       headers: _imageHeaders,
                       cacheWidth: 360,
                       fit: BoxFit.cover,
@@ -463,7 +463,7 @@ Map<String, String> get _imageHeaders {
                 child: ImageFiltered(
                   imageFilter: ui.ImageFilter.blur(sigmaX: 26, sigmaY: 26),
                   child: NasCoverImage(
-                    url: _thumb(path, size: 240),
+                    url: _thumb(path, size: 320),
                     headers: _imageHeaders,
                     fit: BoxFit.cover,
                   ),
@@ -475,7 +475,7 @@ Map<String, String> get _imageHeaders {
                 child: Padding(
                   padding: const EdgeInsets.all(2),
                   child: NasCoverImage(
-                    url: _thumb(path, size: 720),
+                    url: _thumb(path, size: 640),
                     headers: _imageHeaders,
                     fit: BoxFit.contain,
                   ),

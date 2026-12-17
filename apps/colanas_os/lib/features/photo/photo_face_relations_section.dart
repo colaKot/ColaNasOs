@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/api/face_paging.dart';
 import 'package:nas_core/api/models.dart';
 import 'package:nas_media/nas_media.dart';
@@ -147,7 +147,7 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
           : NasCoverImage(
               url:
                   '${ApiSession.instance.baseUrl}/api/v1/photo/face/image'
-                  '?id=${Uri.encodeComponent(faceId)}&size=${(size * 2).round()}',
+                  '?id=${Uri.encodeComponent(faceId)}&size=320',
               headers: ApiSession.instance.authHeaders,
               cacheWidth: (size * 2).round(),
               icon: Icons.person_outline,
@@ -501,7 +501,7 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
                                         NasTokens.radiusSm,
                                       ),
                                       child: NasCoverImage(
-                                        url: media.thumbnail(p.path, size: 280),
+                                        url: media.thumbnail(p.path, size: 320),
                                         headers: headers,
                                         cacheWidth: 280,
                                         icon: Icons.photo_outlined,
@@ -827,7 +827,7 @@ class _RelAvatar extends StatelessWidget {
           : NasCoverImage(
               url:
                   '${ApiSession.instance.baseUrl}/api/v1/photo/face/image'
-                  '?id=${Uri.encodeComponent(faceId)}&size=${(size * 2).round()}',
+                  '?id=${Uri.encodeComponent(faceId)}&size=320',
               headers: ApiSession.instance.authHeaders,
               cacheWidth: (size * 2).round(),
               icon: Icons.person_outline,

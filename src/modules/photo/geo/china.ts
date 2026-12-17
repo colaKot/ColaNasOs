@@ -32,7 +32,12 @@ export interface ChinaLocation {
 
 const MAX_DISTANCE_KM = 80;
 
-let loaded: { items: ChinaDivision[]; byCode: Map<number, ChinaDivision> } | null = null;
+let loaded: {
+  items: ChinaDivision[];
+  districts: ChinaDivision[];
+  cities: ChinaDivision[];
+  byCode: Map<number, ChinaDivision>;
+} | null = null;
 let loadFailed = false;
 
 function candidates(): string[] {
@@ -55,7 +60,12 @@ function open() {
       if (items.length === 0) continue;
       const byCode = new Map<number, ChinaDivision>();
       for (const item of items) byCode.set(Number(item.adcode), item);
-      loaded = { items, byCode };
+      loaded = {
+        items,
+        districts: items.filter((i) => i.level === 'district'),
+        cities: items.filter((i) => i.level === 'city'),
+        byCode,
+      };
       return loaded;
     } catch {
       /* 尝试下一个候选 */
@@ -111,7 +121,7 @@ export function locateInChina(lat: number, lng: number): ChinaLocation | null {
     return null;
   }
 
-  const districts = data.items.filter((i) => i.level === 'district');
+  const districts = data.districts;
   let best: ChinaDivision | null = null;
   let bestKm = Infinity;
   // 区县优先：命中多个时取中心点最近
@@ -125,7 +135,7 @@ export function locateInChina(lat: number, lng: number): ChinaLocation | null {
   }
   if (!best) {
     // 边界/海外邻区没有区县 bbox 命中：退到「市」级中心点，避免只剩省名
-    for (const item of data.items.filter((i) => i.level === 'city')) {
+    for (const item of data.cities) {
       const km = haversineKm(lat, lng, item.lat, item.lng);
       if (km < bestKm) {
         best = item;
@@ -144,6 +154,28 @@ export function locateInChina(lat: number, lng: number): ChinaLocation | null {
   }
   if (!best || bestKm > MAX_DISTANCE_KM) return null;
   return toLocation(best, bestKm);
+}
+
+export interface ChinaRegion {
+  province: string;
+  cities: string[];
+}
+
+/**
+ * 省级 + 地级市清单（给「选择家所在城市」用）。
+ * 与 `locateInChina` 同一份数据、同一套名字口径，保证保存的城市名和旅程里的 city 字段能直接相等比较。
+ * 直辖市 / 港澳台没有地级市：城市列表就是省名本身（与 toLocation 的 province = city 一致）。
+ */
+export function listChinaRegions(): ChinaRegion[] {
+  const data = open();
+  if (!data) return [];
+  const provinces = data.items.filter((i) => i.level === 'province');
+  return provinces.map((p) => {
+    const cities = data.items
+      .filter((i) => i.level === 'city' && i.parent === p.adcode)
+      .map((i) => i.name);
+    return { province: p.name, cities: cities.length > 0 ? cities : [p.name] };
+  });
 }
 
 /** 「广东省 深圳市 南山区」；直辖市自动去重 */

@@ -51,6 +51,14 @@ class ColanasClient:
             raw = err.read().decode("utf-8")
             raise RuntimeError("HTTP %d %s %s: %s" % (err.code, method, path, raw)) from err
 
+    def ai_access_install(self, **params):
+        """一键接入：保存 CLI 连接配置 + 给检测到的 AI 工具安装 SKILL.md + 生成 colanas.cmd 并加入用户 PATH"""
+        return self._request("POST", "/api/v1/ai-access/install", params, "body")
+
+    def ai_access_status(self, **params):
+        """AI 接入状态：AI 工具技能 / launcher / PATH / CLI 连接配置"""
+        return self._request("GET", "/api/v1/ai-access/status", params, "query")
+
     def api_token_create(self, **params):
         """创建长期访问令牌（明文只返回一次）"""
         return self._request("POST", "/api/v1/accounts/tokens", params, "body")
@@ -951,6 +959,10 @@ class ColanasClient:
         """单张照片详情"""
         return self._request("GET", "/api/v1/photo/item", params, "query")
 
+    def photo_journey_dissolve(self, **params):
+        """旅程回放：打散（合并出来的趟还原成合并前各趟；普通趟按最长一段拆成两趟）"""
+        return self._request("POST", "/api/v1/photo/journey/trips/{id}/dissolve", params, "body")
+
     def photo_journey_frames(self, **params):
         """旅程回放：帧（按时间排，游标分页）"""
         return self._request("GET", "/api/v1/photo/journey/trips/{id}/frames", params, "query")
@@ -959,9 +971,21 @@ class ColanasClient:
         """旅程回放：隐藏 / 取消隐藏一趟（隐藏后列表默认不带，重算不覆盖）"""
         return self._request("POST", "/api/v1/photo/journey/trips/{id}/hide", params, "body")
 
+    def photo_journey_home(self, **params):
+        """旅程回放：当前账号设置的家（省 / 市）与是否屏蔽家所在城市的旅程"""
+        return self._request("GET", "/api/v1/photo/journey/home", params, "query")
+
     def photo_journey_merge(self, **params):
         """旅程回放：把相邻几趟并成一趟（存配方，重算后仍生效；老 id 留 alias）"""
         return self._request("POST", "/api/v1/photo/journey/trips/merge", params, "body")
+
+    def photo_journey_rebuild(self, **params):
+        """旅程回放：真正重新识别（打散已合并的旅程、清旧结果，按原始照片全量重算；排除截图与在家城市的日常照）"""
+        return self._request("POST", "/api/v1/photo/journey/rebuild", params, "body")
+
+    def photo_journey_regions(self, **params):
+        """旅程回放：可选的省份与城市（来自离线行政区划，与旅程地名解析同源）"""
+        return self._request("GET", "/api/v1/photo/journey/regions", params, "query")
 
     def photo_journey_rename(self, **params):
         """旅程回放：给一趟改名（只写 title_override，永不参与重算）"""
@@ -970,6 +994,10 @@ class ColanasClient:
     def photo_journey_rename_stop(self, **params):
         """旅程回放：给站改名（并记住这一格 geohash5，下次重建自动复用）"""
         return self._request("POST", "/api/v1/photo/journey/trips/{id}/stops/{stopId}/rename", params, "body")
+
+    def photo_journey_set_home(self, **params):
+        """旅程回放：设置 / 更换家的城市，并开关「屏蔽当前城市」"""
+        return self._request("PUT", "/api/v1/photo/journey/home", params, "body")
 
     def photo_journey_split(self, **params):
         """旅程回放：在指定时刻把一趟拆成两趟（两侧各留原 id 与 `<key>_s`）"""
@@ -1034,18 +1062,6 @@ class ColanasClient:
     def photo_map_tile_server_set(self, **params):
         """切换底图源（内置或自定义 URL 模板）"""
         return self._request("POST", "/api/v1/photo/map/tile-servers/current", params, "body")
-
-    def photo_mcp_config_set(self, **params):
-        """保存 MCP 配置（开关 / 挂载用户）"""
-        return self._request("POST", "/api/v1/photo/ai/mcp/config", params, "body")
-
-    def photo_mcp_status(self, **params):
-        """MCP 开放平台状态"""
-        return self._request("GET", "/api/v1/photo/ai/mcp/status", params, "query")
-
-    def photo_mcp_token_rotate(self, **params):
-        """轮换 MCP 访问令牌（明文只返回一次）"""
-        return self._request("POST", "/api/v1/photo/ai/mcp/token/rotate", params, "body")
 
     def photo_memories(self, **params):
         """记忆：候选 / 已确认 / 已忽略 + 年度章节"""

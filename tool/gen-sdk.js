@@ -257,7 +257,7 @@ print(c.book_list(limit=20))
 
 ## 说明
 
-- 只覆盖契约里的 HTTP 路由；MCP（stdio）与 sidecar 协议不在 SDK 范围；
+- 只覆盖契约里的 HTTP 路由；colanas CLI 与 sidecar 协议不在 SDK 范围；
 - 公开路由（分享下载、HLS 分片）同样生成方法，但 token 为空即可调用。
 `;
 }

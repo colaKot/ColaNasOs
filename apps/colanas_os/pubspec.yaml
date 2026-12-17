@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.12.0+163
+version: 1.13.0+175
 
 environment:
   sdk: '>=3.13.5 <4.0.0'
@@ -33,7 +33,7 @@ dependencies:
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
+  cupertino_icons: 2.0.0
 
   # 内部包（monorepo path 依赖）
   nas_core:
@@ -64,7 +64,7 @@ dependencies:
   # nas_core 的 IoTransport 依赖 dart:io，在浏览器里会抛 Unsupported operation。
   http: ^1.6.0
   # 地图：flutter_map 8.x + latlong2
-  flutter_map: ^8.3.2
+  flutter_map: 8.4.0
   latlong2: ^0.10.1
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
@@ -78,8 +78,8 @@ dependencies:
   qr_flutter: ^4.1.0
   # 笔记 Markdown 预览（flutter_markdown 的维护分支；原包已标记 discontinued）
   flutter_markdown_plus: ^1.0.3
-  tray_manager: ^0.8.2
-  window_manager: ^0.6.0
+  tray_manager: 0.9.2
+  window_manager: 0.7.2
   archive: ^4.6.0
   # 后台续播（Android 前台服务 + MediaSession）：Web 用浏览器自带的实现，
   # 桌面不需要；条件导入保证这两端完全不编译它。
@@ -90,6 +90,8 @@ dependencies:
   get: ^4.7.2
   flutter_context_menu: ^0.4.0
   url_launcher: ^6.3.2
+  material_ui: ^1.14.0
+  cupertino_ui: ^1.1.8
 dev_dependencies:
   flutter_test:
     sdk: flutter

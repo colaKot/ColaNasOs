@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_media/nas_media.dart';
 import 'package:nas_ui/nas_ui.dart';
 
@@ -270,7 +270,7 @@ class _PhotoTrashPageState extends State<PhotoTrashPage> {
                         : ClipRRect(
                             borderRadius: BorderRadius.circular(NasTokens.radiusSm),
                             child: NasCoverImage(
-                              url: _media.thumbnail(batch.coverPath!, size: 96),
+                              url: _media.thumbnail(batch.coverPath!, size: 320),
                               headers: _imageHeaders,
                               cacheWidth: 96,
                               icon: Icons.broken_image_outlined,

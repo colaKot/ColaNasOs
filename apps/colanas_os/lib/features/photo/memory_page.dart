@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_media/nas_media.dart';
@@ -717,7 +717,7 @@ Map<String, String> _authHeaders() {
   return token == null ? const {} : {'Authorization': 'Bearer $token'};
 }
 
-String _thumb(String path, {int size = 480}) =>
+String _thumb(String path, {int size = 640}) =>
     _mediaUrls().thumbnail(path, size: size);
 
 /// 章节接口只给 id + path，没有 media_kind；视频按扩展名认。
@@ -1241,7 +1241,7 @@ class _LeftPage extends StatelessWidget {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(NasTokens.radiusMd),
                     child: NasCoverImage(
-                      url: _thumb(current.path, size: 1200),
+                      url: _thumb(current.path, size: 1024),
                       headers: _authHeaders(),
                       cacheWidth: 1200,
                       icon: Icons.broken_image_outlined,
@@ -1289,7 +1289,7 @@ class _LeftPage extends StatelessWidget {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(NasTokens.radiusSm),
                     child: NasCoverImage(
-                      url: _thumb(pick.path, size: 200),
+                      url: _thumb(pick.path, size: 320),
                       headers: _authHeaders(),
                       cacheWidth: 200,
                       icon: Icons.broken_image_outlined,

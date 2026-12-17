@@ -568,7 +568,7 @@ export async function registerVideoScrape(
       // 交给缩略图出口后，第一次生成、之后全部命中 dataDir/thumbs 本地缓存。
       const wantSize = Number((req.query as { size?: unknown }).size) || 0;
       if (wantSize > 0) {
-        return thumbHandler(req, reply, { path: target, size: wantSize }, k);
+        return thumbHandler(req, reply, { path: target, size: wantSize, scope: 'video' }, k);
       }
       if (String(req.headers['if-none-match'] || '') === etag) return reply.code(304).send();
       const ext = path.extname(target).toLowerCase();

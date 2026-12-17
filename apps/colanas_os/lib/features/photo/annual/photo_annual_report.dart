@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_media/nas_media.dart';
@@ -17,7 +17,7 @@ Map<String, String> _headers() {
   return token == null ? const {} : {'Authorization': 'Bearer $token'};
 }
 
-String _thumb(String path, {int size = 480}) =>
+String _thumb(String path, {int size = 640}) =>
     _urls().thumbnail(path, size: size);
 
 /// 年度代表作（服务端已保证：前 5 个命名人物各一张 + 其余按时间分散）
@@ -445,7 +445,7 @@ class _PhotoAnnualReportState extends State<PhotoAnnualReport> {
           child: SizedBox(
             width: 100,
             child: NasCoverImage(
-              url: _thumb(picks[i].path, size: 400),
+              url: _thumb(picks[i].path, size: 640),
               headers: _headers(),
               icon: Icons.image_outlined,
               cacheWidth: 320,
@@ -937,7 +937,7 @@ class _PhotoAnnualReportState extends State<PhotoAnnualReport> {
                   itemBuilder: (context, i) => ClipRRect(
                     borderRadius: BorderRadius.circular(6),
                     child: NasCoverImage(
-                      url: _thumb(picks[i].path, size: 440),
+                      url: _thumb(picks[i].path, size: 640),
                       headers: _headers(),
                       icon: Icons.image_outlined,
                       cacheWidth: 360,

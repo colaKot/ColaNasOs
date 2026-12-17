@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { sql } from 'kysely';
 
 /**
- * 长期访问令牌（Scoped Token）：给外部脚本 / 播放器 / MCP 客户端用，
+ * 长期访问令牌（Scoped Token）：给外部脚本 / 播放器 / colanas CLI 客户端用，
  * 与登录 JWT 分离——JWT 无法单独撤销，这里可以。
  *
  * 约束：

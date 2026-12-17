@@ -1,7 +1,7 @@
 /// 分页列表的通用骨架：Footer 三态、首屏状态机、卡片网格、触底加载、遮罩宿主。
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../compat/getx.dart';
 import '../compat/paged_list.dart';

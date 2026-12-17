@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:colanas_os/core/session.dart';
 import 'package:colanas_os/features/video/video_settings_pages.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nas_core/nas_core.dart';
 

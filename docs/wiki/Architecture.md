@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | `main` | 外壳、托盘、更新、生命周期 | 退出应用 |
 | `kernel`（`utilityProcess`） | Fastify + 内核 + 域模块 | **只影响服务**，外壳可以重新拉起它 |
-| `ai-infer` / `media` / `indexer` / `photo-ai` / `mcp` | 重活 | 仅该 sidecar，任务重投 |
+| `ai-infer` / `media` / `indexer` / `photo-ai` | 重活 | 仅该 sidecar，任务重投 |
 
 收益：API 与 UI 互不拖累；内核崩溃可独立重启；外壳先起、服务并行就绪。
 
@@ -82,7 +82,7 @@ ColaNasOs/
 │  └─ llm/  tts/  cache-stats.ts  catalog-store.ts  transfer-store.ts …
 ├─ src/modules/            # 16 个服务端域模块（目录即模块）
 │  └─ <domain>/{routes,services,repo,migrations,i18n,index.ts}
-├─ sidecars/               # ai-infer / media / indexer / photo-ai / mcp / gpu
+├─ sidecars/               # ai-infer / media / indexer / photo-ai / gpu
 ├─ contracts/              # TypeBox → OpenAPI → 生成产物；locales/errors/apps/i18n 单一真源
 ├─ electron/               # 外壳：main / preload / tray / installer / updater
 ├─ packages/               # 客户端共享包：nas_core / nas_ui / nas_media

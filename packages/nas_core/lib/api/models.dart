@@ -6194,74 +6194,6 @@ class PhotoAiResetBody {
       };
 }
 
-class PhotoMcpStatus {
-  final bool enabled;
-  final String tokenMasked;
-  final String uid;
-  final List<String> tools;
-  final String baseUrl;
-
-  const PhotoMcpStatus({
-    required this.enabled,
-    required this.tokenMasked,
-    required this.uid,
-    required this.tools,
-    required this.baseUrl,
-  });
-
-  factory PhotoMcpStatus.fromJson(Map<String, dynamic> json) => PhotoMcpStatus(
-        enabled: json['enabled'] as bool,
-        tokenMasked: json['tokenMasked'] as String,
-        uid: json['uid'] as String,
-        tools: (json['tools'] as List<dynamic>).cast<String>(),
-        baseUrl: json['baseUrl'] as String,
-      );
-
-  Map<String, dynamic> toJson() => <String, dynamic>{
-        'enabled': enabled,
-        'tokenMasked': tokenMasked,
-        'uid': uid,
-        'tools': tools,
-        'baseUrl': baseUrl,
-      };
-}
-
-class PhotoMcpConfigBody {
-  final bool? enabled;
-  final String? uid;
-
-  const PhotoMcpConfigBody({
-    this.enabled,
-    this.uid,
-  });
-
-  factory PhotoMcpConfigBody.fromJson(Map<String, dynamic> json) => PhotoMcpConfigBody(
-        enabled: json['enabled'] == null ? null : json['enabled'] as bool,
-        uid: json['uid'] == null ? null : json['uid'] as String,
-      );
-
-  Map<String, dynamic> toJson() => <String, dynamic>{
-        if (enabled != null) 'enabled': enabled!,
-        if (uid != null) 'uid': uid!,
-      };
-}
-
-class PhotoMcpTokenResponse {
-  final String token;
-
-  const PhotoMcpTokenResponse({
-    required this.token,
-  });
-
-  factory PhotoMcpTokenResponse.fromJson(Map<String, dynamic> json) => PhotoMcpTokenResponse(
-        token: json['token'] as String,
-      );
-
-  Map<String, dynamic> toJson() => <String, dynamic>{
-        'token': token,
-      };
-}
-
 class PhotoMemoryItem {
   final String date;
   final int photoCount;
@@ -10166,6 +10098,7 @@ class PhotoJourneyTripList {
   final List<PhotoJourneyTripSummary> items;
   final int total;
   final int folded;
+  final int hiddenByHome;
   final String? nextCursor;
   final int generatedAt;
 
@@ -10173,6 +10106,7 @@ class PhotoJourneyTripList {
     required this.items,
     required this.total,
     required this.folded,
+    required this.hiddenByHome,
     this.nextCursor,
     required this.generatedAt,
   });
@@ -10181,6 +10115,7 @@ class PhotoJourneyTripList {
         items: (json['items'] as List<dynamic>).map((e) => PhotoJourneyTripSummary.fromJson(e as Map<String, dynamic>)).toList(),
         total: json['total'] as int,
         folded: json['folded'] as int,
+        hiddenByHome: json['hiddenByHome'] as int,
         nextCursor: json['nextCursor'] == null ? null : json['nextCursor'] as String,
         generatedAt: json['generatedAt'] as int,
       );
@@ -10189,6 +10124,7 @@ class PhotoJourneyTripList {
         'items': items.map((e) => e.toJson()).toList(),
         'total': total,
         'folded': folded,
+        'hiddenByHome': hiddenByHome,
         if (nextCursor != null) 'nextCursor': nextCursor!,
         'generatedAt': generatedAt,
       };
@@ -10431,6 +10367,118 @@ class PhotoJourneyState {
         'built': built,
         'lastError': lastError,
         'droppedTrips': droppedTrips,
+      };
+}
+
+class PhotoJourneyDissolveOk {
+  final bool ok;
+  final List<PhotoJourneyTripSummary> trips;
+  final String mode;
+
+  const PhotoJourneyDissolveOk({
+    required this.ok,
+    required this.trips,
+    required this.mode,
+  });
+
+  factory PhotoJourneyDissolveOk.fromJson(Map<String, dynamic> json) => PhotoJourneyDissolveOk(
+        ok: json['ok'] as bool,
+        trips: (json['trips'] as List<dynamic>).map((e) => PhotoJourneyTripSummary.fromJson(e as Map<String, dynamic>)).toList(),
+        mode: json['mode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'ok': ok,
+        'trips': trips.map((e) => e.toJson()).toList(),
+        'mode': mode,
+      };
+}
+
+class PhotoJourneyHome {
+  final bool configured;
+  final String province;
+  final String city;
+  final bool block;
+
+  const PhotoJourneyHome({
+    required this.configured,
+    required this.province,
+    required this.city,
+    required this.block,
+  });
+
+  factory PhotoJourneyHome.fromJson(Map<String, dynamic> json) => PhotoJourneyHome(
+        configured: json['configured'] as bool,
+        province: json['province'] as String,
+        city: json['city'] as String,
+        block: json['block'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'configured': configured,
+        'province': province,
+        'city': city,
+        'block': block,
+      };
+}
+
+class PhotoJourneyHomeBody {
+  final String province;
+  final String city;
+  final bool? block;
+
+  const PhotoJourneyHomeBody({
+    required this.province,
+    required this.city,
+    this.block,
+  });
+
+  factory PhotoJourneyHomeBody.fromJson(Map<String, dynamic> json) => PhotoJourneyHomeBody(
+        province: json['province'] as String,
+        city: json['city'] as String,
+        block: json['block'] == null ? null : json['block'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'province': province,
+        'city': city,
+        if (block != null) 'block': block!,
+      };
+}
+
+class PhotoJourneyRegion {
+  final String province;
+  final List<String> cities;
+
+  const PhotoJourneyRegion({
+    required this.province,
+    required this.cities,
+  });
+
+  factory PhotoJourneyRegion.fromJson(Map<String, dynamic> json) => PhotoJourneyRegion(
+        province: json['province'] as String,
+        cities: (json['cities'] as List<dynamic>).cast<String>(),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'province': province,
+        'cities': cities,
+      };
+}
+
+class PhotoJourneyRegionList {
+  final List<PhotoJourneyRegion> items;
+
+  const PhotoJourneyRegionList({
+    required this.items,
+  });
+
+  factory PhotoJourneyRegionList.fromJson(Map<String, dynamic> json) => PhotoJourneyRegionList(
+        items: (json['items'] as List<dynamic>).map((e) => PhotoJourneyRegion.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'items': items.map((e) => e.toJson()).toList(),
       };
 }
 

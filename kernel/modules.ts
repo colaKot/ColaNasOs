@@ -15,6 +15,7 @@ import { videoPlayer } from '../src/modules/videoPlayer';
 import { offlineDownload } from '../src/modules/offline-download';
 import { discover } from '../src/modules/discover';
 import { pt } from '../src/modules/pt';
+import { aiAccess } from '../src/modules/ai-access';
 
 /**
  * 域模块的**唯一装配清单**。
@@ -39,6 +40,7 @@ export function moduleList(): ServerModule[] {
     offlineDownload,
     discover,
     pt,
+    aiAccess,
   ];
 }
 

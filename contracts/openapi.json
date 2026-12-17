@@ -6921,58 +6921,6 @@
           }
         }
       },
-      "PhotoMcpStatus": {
-        "type": "object",
-        "required": [
-          "enabled",
-          "tokenMasked",
-          "uid",
-          "tools",
-          "baseUrl"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "tokenMasked": {
-            "type": "string"
-          },
-          "uid": {
-            "type": "string"
-          },
-          "tools": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "baseUrl": {
-            "type": "string"
-          }
-        }
-      },
-      "PhotoMcpConfigBody": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "uid": {
-            "type": "string"
-          }
-        }
-      },
-      "PhotoMcpTokenResponse": {
-        "type": "object",
-        "required": [
-          "token"
-        ],
-        "properties": {
-          "token": {
-            "type": "string"
-          }
-        }
-      },
       "PhotoMemoryItem": {
         "type": "object",
         "required": [
@@ -11173,6 +11121,7 @@
           "items",
           "total",
           "folded",
+          "hiddenByHome",
           "generatedAt"
         ],
         "properties": {
@@ -11188,6 +11137,10 @@
           },
           "folded": {
             "description": "被折叠（Stop 不足）的趟数",
+            "type": "integer"
+          },
+          "hiddenByHome": {
+            "description": "因「屏蔽家所在城市」被隐藏的本地旅程数（未开启屏蔽时为 0）",
             "type": "integer"
           },
           "nextCursor": {
@@ -11425,6 +11378,111 @@
           "droppedTrips": {
             "description": "上一次重算里「因为库看不见了（共享被撤销 / 库被删）而消失」的旅程数，给客户端提示用",
             "type": "integer"
+          }
+        }
+      },
+      "PhotoJourneyDissolveOk": {
+        "type": "object",
+        "required": [
+          "ok",
+          "trips",
+          "mode"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "trips": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoJourneyTripSummary"
+            }
+          },
+          "mode": {
+            "description": "unmerge（撤销合并）| split（普通拆分）",
+            "type": "string"
+          }
+        }
+      },
+      "PhotoJourneyHome": {
+        "type": "object",
+        "required": [
+          "configured",
+          "province",
+          "city",
+          "block"
+        ],
+        "properties": {
+          "configured": {
+            "description": "是否已经设置过家",
+            "type": "boolean"
+          },
+          "province": {
+            "description": "省级名；未设置给空串",
+            "type": "string"
+          },
+          "city": {
+            "description": "市级名；未设置给空串",
+            "type": "string"
+          },
+          "block": {
+            "description": "是否屏蔽家所在城市的本地旅程",
+            "type": "boolean"
+          }
+        }
+      },
+      "PhotoJourneyHomeBody": {
+        "type": "object",
+        "required": [
+          "province",
+          "city"
+        ],
+        "properties": {
+          "province": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          },
+          "city": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          },
+          "block": {
+            "description": "缺省 true（首次设置后默认屏蔽）",
+            "type": "boolean"
+          }
+        }
+      },
+      "PhotoJourneyRegion": {
+        "type": "object",
+        "required": [
+          "province",
+          "cities"
+        ],
+        "properties": {
+          "province": {
+            "type": "string"
+          },
+          "cities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PhotoJourneyRegionList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoJourneyRegion"
+            }
           }
         }
       },
@@ -20819,6 +20877,450 @@
         }
       }
     },
+    "/api/v1/ai-access/status": {
+      "get": {
+        "operationId": "aiAccessStatus",
+        "summary": "AI 接入状态：AI 工具技能 / launcher / PATH / CLI 连接配置",
+        "tags": [
+          "system"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "cliVersion",
+                    "cliScript",
+                    "connected",
+                    "baseUrl",
+                    "tokenConfigured",
+                    "configPath",
+                    "tools",
+                    "summary",
+                    "launcher",
+                    "manifestPath",
+                    "platform",
+                    "node"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "cliVersion": {
+                      "type": "string"
+                    },
+                    "cliScript": {
+                      "type": "string"
+                    },
+                    "connected": {
+                      "type": "boolean"
+                    },
+                    "baseUrl": {
+                      "type": "string"
+                    },
+                    "tokenConfigured": {
+                      "type": "boolean"
+                    },
+                    "configPath": {
+                      "type": "string"
+                    },
+                    "tools": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "detected",
+                          "state",
+                          "skillPath",
+                          "skillsDir",
+                          "foundVersion"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "detected": {
+                            "type": "boolean"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "skillPath": {
+                            "type": "string"
+                          },
+                          "skillsDir": {
+                            "type": "string"
+                          },
+                          "foundVersion": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "summary": {
+                      "type": "object",
+                      "required": [
+                        "installed",
+                        "outdated",
+                        "missing",
+                        "toolMissing"
+                      ],
+                      "properties": {
+                        "installed": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "outdated": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "missing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "toolMissing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "launcher": {
+                      "type": "object",
+                      "required": [
+                        "path",
+                        "exists",
+                        "inPath",
+                        "binDir"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "exists": {
+                          "type": "boolean"
+                        },
+                        "inPath": {
+                          "type": "boolean"
+                        },
+                        "binDir": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "manifestPath": {
+                      "type": "string"
+                    },
+                    "platform": {
+                      "type": "string"
+                    },
+                    "node": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai-access/install": {
+      "post": {
+        "operationId": "aiAccessInstall",
+        "summary": "一键接入：保存 CLI 连接配置 + 给检测到的 AI 工具安装 SKILL.md + 生成 colanas.cmd 并加入用户 PATH",
+        "tags": [
+          "system"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "baseUrl": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "configSaved",
+                    "configPath",
+                    "installed",
+                    "skipped",
+                    "launcher",
+                    "launcherWritten",
+                    "pathUpdated",
+                    "pathUnchanged",
+                    "cliVersion",
+                    "tools",
+                    "summary",
+                    "manifestPath",
+                    "hint",
+                    "connected",
+                    "baseUrl",
+                    "tokenConfigured"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "configSaved": {
+                      "type": "boolean"
+                    },
+                    "configPath": {
+                      "type": "string"
+                    },
+                    "installed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "skipped": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      }
+                    },
+                    "launcher": {
+                      "type": "object",
+                      "required": [
+                        "path",
+                        "exists",
+                        "inPath",
+                        "binDir"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "exists": {
+                          "type": "boolean"
+                        },
+                        "inPath": {
+                          "type": "boolean"
+                        },
+                        "binDir": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "launcherWritten": {
+                      "type": "string"
+                    },
+                    "pathUpdated": {
+                      "type": "boolean"
+                    },
+                    "pathUnchanged": {
+                      "type": "boolean"
+                    },
+                    "cliVersion": {
+                      "type": "string"
+                    },
+                    "tools": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "detected",
+                          "state",
+                          "skillPath",
+                          "skillsDir",
+                          "foundVersion"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "detected": {
+                            "type": "boolean"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "skillPath": {
+                            "type": "string"
+                          },
+                          "skillsDir": {
+                            "type": "string"
+                          },
+                          "foundVersion": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "summary": {
+                      "type": "object",
+                      "required": [
+                        "installed",
+                        "outdated",
+                        "missing",
+                        "toolMissing"
+                      ],
+                      "properties": {
+                        "installed": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "outdated": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "missing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "toolMissing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "manifestPath": {
+                      "type": "string"
+                    },
+                    "hint": {
+                      "type": "string"
+                    },
+                    "connected": {
+                      "type": "boolean"
+                    },
+                    "baseUrl": {
+                      "type": "string"
+                    },
+                    "tokenConfigured": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/blog/local/sources": {
       "get": {
         "operationId": "blogLocalSources",
@@ -28877,94 +29379,6 @@
         }
       }
     },
-    "/api/v1/photo/ai/mcp/status": {
-      "get": {
-        "operationId": "photoMcpStatus",
-        "summary": "MCP 开放平台状态",
-        "tags": [
-          "photo"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PhotoMcpStatus"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/photo/ai/mcp/config": {
-      "post": {
-        "operationId": "photoMcpConfigSet",
-        "summary": "保存 MCP 配置（开关 / 挂载用户）",
-        "tags": [
-          "photo"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PhotoMcpConfigBody"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PhotoMcpStatus"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/photo/ai/mcp/token/rotate": {
-      "post": {
-        "operationId": "photoMcpTokenRotate",
-        "summary": "轮换 MCP 访问令牌（明文只返回一次）",
-        "tags": [
-          "photo"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PhotoMcpTokenResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/photo/ai/model-api": {
       "get": {
         "operationId": "photoAiModelApi",
@@ -33814,22 +34228,6 @@
         }
       }
     },
-    "/api/mcp": {
-      "post": {
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          }
-        }
-      },
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          }
-        }
-      }
-    },
     "/api/v1/photo/cleanup/phash/status": {
       "get": {
         "operationId": "photoPhashStatus",
@@ -34957,6 +35355,194 @@
       "get": {
         "operationId": "photoJourneyState",
         "summary": "旅程回放：落库状态（是否已建、上次构建时间、上次错误）",
+        "tags": [
+          "photo"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/journey/trips/{id}/dissolve": {
+      "post": {
+        "operationId": "photoJourneyDissolve",
+        "summary": "旅程回放：打散（合并出来的趟还原成合并前各趟；普通趟按最长一段拆成两趟）",
+        "tags": [
+          "photo"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyDissolveOk"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/journey/regions": {
+      "get": {
+        "operationId": "photoJourneyRegions",
+        "summary": "旅程回放：可选的省份与城市（来自离线行政区划，与旅程地名解析同源）",
+        "tags": [
+          "photo"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyRegionList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/journey/home": {
+      "get": {
+        "operationId": "photoJourneyHome",
+        "summary": "旅程回放：当前账号设置的家（省 / 市）与是否屏蔽家所在城市的旅程",
+        "tags": [
+          "photo"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyHome"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "photoJourneySetHome",
+        "summary": "旅程回放：设置 / 更换家的城市，并开关「屏蔽当前城市」",
+        "tags": [
+          "photo"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoJourneyHomeBody"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyHome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJourneyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo/journey/rebuild": {
+      "post": {
+        "operationId": "photoJourneyRebuild",
+        "summary": "旅程回放：真正重新识别（打散已合并的旅程、清旧结果，按原始照片全量重算；排除截图与在家城市的日常照）",
         "tags": [
           "photo"
         ],

@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { sql } from 'kysely';
@@ -22,40 +21,6 @@ import { phashScanState } from '../phash';
 import { faceIndex, fromBuffer, toBuffer, mergeClusterPair } from './face';
 import { ensureSidecar, aiAvailable } from './sidecar';
 import { filesRoot, resolveAnyPath } from '../../files/fs-root';
-
-interface McpStored {
-  enabled: boolean;
-  uid: string;
-  token: string;
-}
-
-const MCP_KEY = 'mcp';
-
-function mcpStored(k: KernelApi): McpStored {
-  const raw = (k.config.get<Partial<McpStored>>(MCP_KEY) || {}) as Partial<McpStored>;
-  return {
-    enabled: raw.enabled === true,
-    uid: String(raw.uid || ''),
-    token: String(raw.token || ''),
-  };
-}
-
-async function ensureMcpToken(k: KernelApi): Promise<McpStored> {
-  const cur = mcpStored(k);
-  if (cur.token) return cur;
-  const token = crypto.randomBytes(24).toString('base64url');
-  await k.config.set(MCP_KEY, { ...cur, token });
-  return { ...cur, token };
-}
-
-export const MCP_TOOLS = [
-  'photo_search',
-  'photo_similar',
-  'photo_recent',
-  'photo_scenes',
-  'photo_faces',
-  'photo_stats',
-];
 
 /** `photo/ai/config` 的统计结果（12 个 count 的合并查询，一条语句跑 100ms+） */
 type AiStatsRow = {
@@ -757,87 +722,4 @@ export async function registerPhotoAiSettings(app: FastifyInstance, k: KernelApi
     },
   );
 
-  // ---------------------------------------------------------------- MCP 开放平台
-
-  app.get(
-    '/api/v1/photo/ai/mcp/status',
-    secured('photo:read', {
-      schema: {
-        operationId: 'photoMcpStatus',
-        tags: ['photo'],
-        summary: 'MCP 开放平台状态',
-        response: { 200: ref('PhotoMcpStatus') },
-      },
-    }),
-    async (req: FastifyRequest) => {
-      const stored = await ensureMcpToken(k);
-      const host = String(req.headers.host || '127.0.0.1:7788');
-      const token = stored.token;
-      return {
-        enabled: stored.enabled,
-        tokenMasked: token ? `****${token.slice(-4)}` : '',
-        uid: stored.uid,
-        tools: MCP_TOOLS,
-        baseUrl: `http://${host}/api/mcp`,
-      };
-    },
-  );
-
-  app.post(
-    '/api/v1/photo/ai/mcp/config',
-    secured('photo:write', {
-      schema: {
-        operationId: 'photoMcpConfigSet',
-        tags: ['photo'],
-        summary: '保存 MCP 配置（开关 / 挂载用户）',
-        body: ref('PhotoMcpConfigBody'),
-        response: { 200: ref('PhotoMcpStatus') },
-      },
-    }),
-    async (req: FastifyRequest) => {
-      const body = (req.body || {}) as { enabled?: boolean; uid?: string };
-      const cur = await ensureMcpToken(k);
-      const next: McpStored = {
-        enabled: typeof body.enabled === 'boolean' ? body.enabled : cur.enabled,
-        uid: typeof body.uid === 'string' ? body.uid : cur.uid,
-        token: cur.token,
-      };
-      await k.config.set(MCP_KEY, next);
-      const host = String(req.headers.host || '127.0.0.1:7788');
-      return {
-        enabled: next.enabled,
-        tokenMasked: next.token ? `****${next.token.slice(-4)}` : '',
-        uid: next.uid,
-        tools: MCP_TOOLS,
-        baseUrl: `http://${host}/api/mcp`,
-      };
-    },
-  );
-
-  app.post(
-    '/api/v1/photo/ai/mcp/token/rotate',
-    secured('photo:write', {
-      schema: {
-        operationId: 'photoMcpTokenRotate',
-        tags: ['photo'],
-        summary: '轮换 MCP 访问令牌（明文只返回一次）',
-        response: { 200: ref('PhotoMcpTokenResponse') },
-      },
-    }),
-    async () => {
-      const cur = mcpStored(k);
-      const token = crypto.randomBytes(24).toString('base64url');
-      await k.config.set(MCP_KEY, { ...cur, token });
-      return { token };
-    },
-  );
-}
-
-export function mcpAccess(k: KernelApi, token: string): { ok: boolean; uid: string } {
-  const cur = mcpStored(k);
-  if (!cur.enabled || !cur.token || !token) return { ok: false, uid: '' };
-  const a = Buffer.from(cur.token);
-  const b = Buffer.from(token);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { ok: false, uid: '' };
-  return { ok: true, uid: cur.uid };
-}
+  }

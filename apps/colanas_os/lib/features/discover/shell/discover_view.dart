@@ -3,7 +3,7 @@ import 'dart:async';
 // 以下 lint 属于本仓源码风格，保持 1:1 不改写。
 // ignore_for_file: use_null_aware_elements, unnecessary_underscores, use_build_context_synchronously, unused_element, dead_code, dead_null_aware_expression
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_context_menu/flutter_context_menu.dart';
 import 'package:nas_ui/nas_ui.dart';
 

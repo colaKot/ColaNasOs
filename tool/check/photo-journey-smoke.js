@@ -101,6 +101,12 @@ shot('10', 15, 15, 5, A.hezhou);
 shot('10', 15, 15, 20, A.hezhou);
 shot('10', 15, 19, 40, HOME);
 shot('10', 15, 19, 50, HOME);
+// 本地短途：10-25 广州从化（离常驻点 ~55km，起终点都在广州市 → 用于验证「屏蔽家所在城市」）
+const GZ_FAR = { lat: 23.55, lng: 113.59 };
+shot('10', 25, 10, 0, GZ_FAR);
+shot('10', 25, 10, 30, GZ_FAR);
+shot('10', 25, 14, 0, { lat: 23.29, lng: 113.81 });
+shot('10', 25, 14, 20, { lat: 23.29, lng: 113.81 });
 // 第二趟：11-05 ~ 11-07 桂林 / 龙脊
 shot('11', 5, 11, 30, B.guilin);
 shot('11', 5, 11, 45, B.guilin);
@@ -290,22 +296,48 @@ async function dumpTrips(k, tag) {
     `stops=${m?.stopCount}/${tA.stopCount + tB.stopCount} oldA→${old1.body.trip?.id} oldB→${old2.body.trip?.id} merged=${m?.id}`,
   );
 
+  // ---- 4b. 打散：合并出来的趟 → 还原成合并前的两趟（unmerge）
+  const dissolved = await api('POST', `/api/v1/photo/journey/trips/${encodeURIComponent(m.id)}/dissolve`);
+  const dTrips = (dissolved.body.trips || []).slice().sort((a, b) => a.startAt - b.startAt);
+  const dissolveOk =
+    dissolved.code === 200 &&
+    dissolved.body.mode === 'unmerge' &&
+    dTrips.length === 2 &&
+    dTrips[0].stopCount + dTrips[1].stopCount === m.stopCount &&
+    dTrips[0].startAt === Math.min(tA.startAt, tB.startAt) &&
+    dTrips[1].endAt === Math.max(tA.endAt, tB.endAt) &&
+    dTrips.every((t) => t.title !== '桂东北两趟');
+  if (!dissolveOk) console.log('[dissolve-unmerge]', dissolved.code, JSON.stringify(dissolved.body).slice(0, 500));
+  check(
+    'journey_dissolve_unmerge',
+    dissolveOk,
+    `${dissolved.code} mode=${dissolved.body.mode} trips=${dTrips.map((t) => `${t.id}[${t.stopCount}站]`).join(' + ')}`,
+  );
+
+  // 重新合并回一趟，给后面的「拆开」用例继续用
+  const remerged = await api('POST', '/api/v1/photo/journey/trips/merge', {
+    tripIds: dTrips.map((t) => t.id),
+    force: true,
+    title: '桂东北两趟',
+  });
+  const m2 = remerged.body.trip || m;
+
   // ---- 5. 拆开：切在第二个停留点之后，左半段沿用原 id，两段站数相加不变
-  const detailM = await api('GET', `/api/v1/photo/journey/trips/${encodeURIComponent(m.id)}`);
+  const detailM = await api('GET', `/api/v1/photo/journey/trips/${encodeURIComponent(m2.id)}`);
   const stops = detailM.body.stops || [];
   const cut = stops.length >= 3 ? stops[1].arriveAt + 1800 : 0;
   const split = await api(
     'POST',
-    `/api/v1/photo/journey/trips/${encodeURIComponent(m.id)}/split`,
+    `/api/v1/photo/journey/trips/${encodeURIComponent(m2.id)}/split`,
     { at: cut },
   );
   const two = split.body.trips || [];
   const splitOk =
     split.code === 200 &&
     two.length === 2 &&
-    two[0].id === m.id &&
+    two[0].id === m2.id &&
     two[0].endAt <= two[1].startAt &&
-    two[0].stopCount + two[1].stopCount === m.stopCount;
+    two[0].stopCount + two[1].stopCount === m2.stopCount;
   if (!splitOk) {
     console.log('[split]', split.code, JSON.stringify(split.body).slice(0, 400), 'cut=', iso(cut));
     await dumpTrips(k, 'after-split');
@@ -315,7 +347,14 @@ async function dumpTrips(k, tag) {
     'journey_split_two',
     splitOk && (listAfterSplit.body.items || []).length >= 2,
     `${split.code} ${two.map((t) => `${t.id}[${t.stopCount}站]`).join(' + ')} ` +
-      `合计=${two[0]?.stopCount + two[1]?.stopCount}/${m.stopCount}`,
+      `合计=${two[0]?.stopCount + two[1]?.stopCount}/${m2.stopCount}`,
+  );
+  // 合并后又被拆过的趟不能再撤销合并：提示 dissolve-split
+  const locked = await api('POST', `/api/v1/photo/journey/trips/${encodeURIComponent(two[0]?.id || m2.id)}/dissolve`);
+  check(
+    'journey_dissolve_locked_after_split',
+    locked.code === 400 && locked.body.code === 'dissolve-split',
+    `${locked.code} ${locked.body.code}`,
   );
 
   // ---- 6. 站改名：写进 place_names 缓存，强制重算后同 geohash5 仍是新名
@@ -351,6 +390,28 @@ async function dumpTrips(k, tag) {
     'journey_trip_404',
     miss.code === 404 && miss.body.code === 'trip-not-found',
     JSON.stringify(miss.body),
+  );
+
+  // ---- 7b. 打散普通趟：按最长一段移动拆成两趟（split）
+  const listForLocal = await api('GET', '/api/v1/photo/journey/trips?limit=100&includeHidden=true&minStops=1');
+  const localTrip = (listForLocal.body.items || []).find((t) => {
+    const inDay = t.startAt >= Date.UTC(2026, 9, 25) / 1000 && t.startAt < Date.UTC(2026, 9, 26) / 1000;
+    return inDay && t.origin?.city === '广州市' && t.destination?.city === '广州市' && t.stopCount >= 2;
+  });
+  const localDissolved = localTrip
+    ? await api('POST', `/api/v1/photo/journey/trips/${encodeURIComponent(localTrip.id)}/dissolve`)
+    : { code: 0, body: {} };
+  const localTwo = localDissolved.body.trips || [];
+  check(
+    'journey_dissolve_split_normal',
+    !!localTrip &&
+      localDissolved.code === 200 &&
+      localDissolved.body.mode === 'split' &&
+      localTwo.length === 2 &&
+      localTwo[0].stopCount + localTwo[1].stopCount === localTrip.stopCount,
+    localTrip
+      ? `${localDissolved.code} ${localDissolved.body.code || ''} mode=${localDissolved.body.mode} ${localTwo.map((t) => `${t.id}[${t.stopCount}站]`).join(' + ')}/${localTrip.stopCount}`
+      : '没找到 10-25 广州本地趟',
   );
 
   // ================= P1.5-D 跨库 / 用户隔离 =================
@@ -473,6 +534,30 @@ async function dumpTrips(k, tag) {
     `lib2=${f2items.length} lib1=${f1items.length} all=${sharedItems.length}`,
   );
 
+  // 第二个账号也加上 u1 的共享库（同一批照片、同一批自然键）：旅程 id 必须按账号避让，
+// 不能撞到 u1 的行导致 u2 列表 0 趟，也不能把 u1 的行改坏
+  const u1BeforeShare2 = await api('GET', '/api/v1/photo/journey/trips?limit=50&minStops=1&includeHidden=true');
+  const reuseLib1ByU2 = await api2('POST', '/api/v1/photo/libraries', { name: 'Photos', path: '/photos' });
+  const u2Shared = await api2('GET', '/api/v1/photo/journey/trips?limit=50&minStops=1&includeHidden=true');
+  const u2SharedItems = u2Shared.body.items || [];
+  const u1AfterShare2 = await api('GET', '/api/v1/photo/journey/trips?limit=50&minStops=1&includeHidden=true');
+  const ownerRows = (
+    await sql`select owner_id, count(*) as n from photo_journey_trips where owner_id in ('u1','u2') group by owner_id`.execute(k.db)
+  ).rows;
+  const ownerCount = (id) => Number(ownerRows.find((r) => r.owner_id === id)?.n || 0);
+  check(
+    'journey_shared_account_not_zero',
+    reuseLib1ByU2.code === 200 &&
+      reuseLib1ByU2.body.shared === true &&
+      u2Shared.code === 200 &&
+      u2SharedItems.length >= u2items.length &&
+      u2SharedItems.some((t) => (t.libraryIds || []).includes(lib1)) &&
+      ownerCount('u1') > 0 &&
+      ownerCount('u2') > 0 &&
+      (u1AfterShare2.body.items || []).length === (u1BeforeShare2.body.items || []).length,
+    `reuse=${reuseLib1ByU2.code} u2Items=${u2SharedItems.length}/${u2items.length} rows u1=${ownerCount('u1')} u2=${ownerCount('u2')}`,
+  );
+
   // 撤销共享：u2 的库看不见了 → 纯 u2 的那趟整趟消失，并在 state 里记一笔（不是静默消失）
   const unshare = await api('POST', '/api/v1/photo/libraries/remove', { id: lib2 });
   const listAfterUnshare = await api('GET', '/api/v1/photo/journey/trips?limit=50&includeHidden=true');
@@ -484,6 +569,109 @@ async function dumpTrips(k, tag) {
     'journey_drop_after_unshare',
     unshare.code === 200 && !stillThere && noForeignLib && Number(st2.body.droppedTrips) >= 1,
     `unshare=${unshare.code} still=${stillThere} foreignLib=${!noForeignLib} dropped=${st2.body.droppedTrips}`,
+  );
+
+  // ================= P2：家城市设置 + 屏蔽家所在城市的本地旅程 =================
+  const regions = await api('GET', '/api/v1/photo/journey/regions');
+  const regionItems = regions.body.items || [];
+  check(
+    'journey_regions_ok',
+    regions.code === 200 &&
+      regionItems.length >= 30 &&
+      regionItems.some((r) => r.province === '广东省' && r.cities.includes('广州市')),
+    `provinces=${regionItems.length}`,
+  );
+  const badHome = await api('PUT', '/api/v1/photo/journey/home', { province: '火星省', city: '火星市' });
+  check(
+    'journey_home_invalid_400',
+    badHome.code === 400 && badHome.body.code === 'home-invalid-region',
+    `${badHome.code} ${badHome.body.code}`,
+  );
+  const home0 = await api('GET', '/api/v1/photo/journey/home');
+  check(
+    'journey_home_default_unset',
+    home0.code === 200 && home0.body.configured === false && home0.body.block === false,
+    JSON.stringify(home0.body),
+  );
+  const beforeHome = await api('GET', '/api/v1/photo/journey/trips?limit=100&includeHidden=true&minStops=1');
+  const beforeHomeItems = beforeHome.body.items || [];
+  const isGz = (t) => t.origin?.city === '广州市' && t.destination?.city === '广州市';
+  const homeBeforeTrips = beforeHomeItems.filter(isGz);
+  const setHome = await api('PUT', '/api/v1/photo/journey/home', { province: '广东省', city: '广州市' });
+  const afterHome = await api('GET', '/api/v1/photo/journey/trips?limit=100&includeHidden=true&minStops=1');
+  const homeAfterItems = afterHome.body.items || [];
+  check(
+    'journey_home_block_filters_city',
+    setHome.code === 200 &&
+      setHome.body.configured === true &&
+      setHome.body.block === true &&
+      homeBeforeTrips.length >= 1 &&
+      homeAfterItems.every((t) => !isGz(t)) &&
+      homeAfterItems.length === beforeHomeItems.length - homeBeforeTrips.length &&
+      // 开启屏蔽后按家城市重新切分：家城市日常照直接不进旅程，不再靠列表后置隐藏
+      Number(afterHome.body.hiddenByHome) === 0 &&
+      homeAfterItems.some((t) => t.crossCity),
+    `homeTrips=${homeBeforeTrips.length} before=${beforeHomeItems.length} after=${homeAfterItems.length} hiddenByHome=${afterHome.body.hiddenByHome}`,
+  );
+  // 出门旅程的详情 / 帧里不再出现家城市（广州）的站与照片
+  const { locateInChina } = require(path.join(root, 'dist', 'src', 'modules', 'photo', 'geo', 'china.js'));
+  const isHomeCoord = (lat, lng) => {
+    const loc = locateInChina(Number(lat), Number(lng));
+    return !!loc && loc.city === '广州市';
+  };
+  const awayTrip = homeAfterItems.find((t) => t.crossCity);
+  const awayDetail = awayTrip
+    ? await api('GET', `/api/v1/photo/journey/trips/${encodeURIComponent(awayTrip.id)}`)
+    : { code: 0, body: {} };
+  const awayFrames = awayTrip
+    ? await api('GET', `/api/v1/photo/journey/trips/${encodeURIComponent(awayTrip.id)}/frames?limit=200`)
+    : { code: 0, body: {} };
+  const awayStops = awayDetail.body.stops || [];
+  const awayFrameItems = awayFrames.body.items || [];
+  check(
+    'journey_home_detail_strips_home',
+    !!awayTrip &&
+      awayDetail.code === 200 &&
+      awayFrames.code === 200 &&
+      awayStops.length >= 1 &&
+      awayStops.every((s) => !isHomeCoord(s.latitude, s.longitude)) &&
+      awayFrameItems.every((f) => f.latitude == null || f.longitude == null || !isHomeCoord(f.latitude, f.longitude)),
+    `away=${awayTrip?.id} stops=${awayStops.length} frames=${awayFrameItems.length}`,
+  );
+
+  // 重新识别：清指纹重算，用户改过的名字 / 屏蔽结果仍在
+  const rebuilt = await api('POST', '/api/v1/photo/journey/rebuild');
+  const afterRebuild = await api('GET', '/api/v1/photo/journey/trips?limit=100&includeHidden=true&minStops=1');
+  const rebuildItems = afterRebuild.body.items || [];
+  check(
+    'journey_rebuild_keeps_home_filter',
+    rebuilt.code === 200 &&
+      rebuilt.body.built === true &&
+      Number(rebuilt.body.tripCount) >= 1 &&
+      rebuildItems.length === homeAfterItems.length &&
+      rebuildItems.every((t) => !isGz(t)) &&
+      Number(afterRebuild.body.hiddenByHome) === Number(afterHome.body.hiddenByHome),
+    `${rebuilt.code} trips=${rebuilt.body.tripCount} visible=${rebuildItems.length}/${homeAfterItems.length} hidden=${afterRebuild.body.hiddenByHome}`,
+  );
+
+  const homeOff = await api('PUT', '/api/v1/photo/journey/home', { province: '广东省', city: '广州市', block: false });
+  const afterOff = await api('GET', '/api/v1/photo/journey/trips?limit=100&includeHidden=true&minStops=1');
+  const offItems = afterOff.body.items || [];
+  check(
+    'journey_home_block_off_restores',
+    homeOff.code === 200 &&
+      homeOff.body.block === false &&
+      offItems.length > homeAfterItems.length &&
+      offItems.some((t) => isGz(t)) &&
+      offItems.length >= beforeHomeItems.length - 1 &&
+      Number(afterOff.body.hiddenByHome) === 0,
+    `items=${offItems.length}/${beforeHomeItems.length} afterBlock=${homeAfterItems.length} hiddenByHome=${afterOff.body.hiddenByHome}`,
+  );
+  const u2home = await api2('GET', '/api/v1/photo/journey/home');
+  check(
+    'journey_home_isolated',
+    u2home.code === 200 && u2home.body.configured === false,
+    JSON.stringify(u2home.body),
   );
 
   const failed = results.filter((r) => !r.ok);

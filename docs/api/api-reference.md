@@ -1,7 +1,7 @@
 # API 参考
 
 > 由 `tool/gen-api-doc.js` 从 `contracts/openapi.json` 生成，**请勿手改**；改契约后执行 `npm run api:doc`。
-> 当前：**481 个路径 / 515 个操作 / 19 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
+> 当前：**483 个路径 / 517 个操作 / 18 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
 
 ## 域索引
 
@@ -14,13 +14,12 @@
 - **开放集成（Webhook / deliveries）**（`integration`）· 6 个操作 · [跳转](#integration)
 - **音乐**（`music`）· 36 个操作 · [跳转](#music)
 - **offline**（`offline`）· 11 个操作 · [跳转](#offline)
-- **其他**（`other`）· 2 个操作 · [跳转](#other)
-- **相册**（`photo`）· 154 个操作 · [跳转](#photo)
+- **相册**（`photo`）· 156 个操作 · [跳转](#photo)
 - **player**（`player`）· 2 个操作 · [跳转](#player)
 - **pt**（`pt`）· 29 个操作 · [跳转](#pt)
 - **RSS 订阅**（`rss`）· 16 个操作 · [跳转](#rss)
 - **同步**（`sync`）· 23 个操作 · [跳转](#sync)
-- **系统监控**（`system`）· 30 个操作 · [跳转](#system)
+- **系统监控**（`system`）· 32 个操作 · [跳转](#system)
 - **tasks**（`tasks`）· 5 个操作 · [跳转](#tasks)
 - **transfer**（`transfer`）· 10 个操作 · [跳转](#transfer)
 - **影视**（`video`）· 83 个操作 · [跳转](#video)
@@ -1152,22 +1151,6 @@ Webhook 列表（不含 secret） · `webhookList`
 - 请求体：（空对象）
 - 响应：200 `OfflineCleanupResult`
 
-## other
-
-### 其他
-
-#### `GET /api/mcp`
-
-- · `-`
-
-- 响应：200 -
-
-#### `POST /api/mcp`
-
-- · `-`
-
-- 响应：200 -
-
 ## photo
 
 ### 相册
@@ -1218,25 +1201,6 @@ AI 设置（配置 / 进度 / 任务队列） · `photoAiConfig`
 
 - 请求体：（空对象）
 - 响应：200 `PhotoAiConfig`
-
-#### `POST /api/v1/photo/ai/mcp/config`
-
-保存 MCP 配置（开关 / 挂载用户） · `photoMcpConfigSet`
-
-- 请求体：（空对象）
-- 响应：200 `PhotoMcpStatus`
-
-#### `GET /api/v1/photo/ai/mcp/status`
-
-MCP 开放平台状态 · `photoMcpStatus`
-
-- 响应：200 `PhotoMcpStatus`
-
-#### `POST /api/v1/photo/ai/mcp/token/rotate`
-
-轮换 MCP 访问令牌（明文只返回一次） · `photoMcpTokenRotate`
-
-- 响应：200 `PhotoMcpTokenResponse`
 
 #### `GET /api/v1/photo/ai/model-api`
 
@@ -1755,6 +1719,31 @@ GPS 视觉候选生成进度 · `photoGeoVisionStatus`
 - 参数：`id` · 查询 · string · **必填**
 - 响应：200 `PhotoItem` · 错误 404
 
+#### `GET /api/v1/photo/journey/home`
+
+旅程回放：当前账号设置的家（省 / 市）与是否屏蔽家所在城市的旅程 · `photoJourneyHome`
+
+- 响应：200 `PhotoJourneyHome`
+
+#### `PUT /api/v1/photo/journey/home`
+
+旅程回放：设置 / 更换家的城市，并开关「屏蔽当前城市」 · `photoJourneySetHome`
+
+- 请求体：（空对象）
+- 响应：200 `PhotoJourneyHome` · 错误 400
+
+#### `POST /api/v1/photo/journey/rebuild`
+
+旅程回放：真正重新识别（打散已合并的旅程、清旧结果，按原始照片全量重算；排除截图与在家城市的日常照） · `photoJourneyRebuild`
+
+- 响应：200 `PhotoJourneyState` · 错误 400
+
+#### `GET /api/v1/photo/journey/regions`
+
+旅程回放：可选的省份与城市（来自离线行政区划，与旅程地名解析同源） · `photoJourneyRegions`
+
+- 响应：200 `PhotoJourneyRegionList`
+
 #### `GET /api/v1/photo/journey/state`
 
 旅程回放：落库状态（是否已建、上次构建时间、上次错误） · `photoJourneyState`
@@ -1781,6 +1770,13 @@ GPS 视觉候选生成进度 · `photoGeoVisionStatus`
 
 - 参数：`id` · 路径 · string · **必填**
 - 响应：200 `PhotoJourneyTripDetail` · 错误 400 / 404
+
+#### `POST /api/v1/photo/journey/trips/{id}/dissolve`
+
+旅程回放：打散（合并出来的趟还原成合并前各趟；普通趟按最长一段拆成两趟） · `photoJourneyDissolve`
+
+- 参数：`id` · 路径 · string · **必填**
+- 响应：200 `PhotoJourneyDissolveOk` · 错误 400 / 404
 
 #### `GET /api/v1/photo/journey/trips/{id}/frames`
 
@@ -2720,6 +2716,19 @@ RSS 自动下载规则（按账号隔离） · `rssRuleList`
 ## system
 
 ### 系统监控
+
+#### `POST /api/v1/ai-access/install`
+
+一键接入：保存 CLI 连接配置 + 给检测到的 AI 工具安装 SKILL.md + 生成 colanas.cmd 并加入用户 PATH · `aiAccessInstall`
+
+- 请求体：`token` string · 可选<br>`baseUrl` string · 可选
+- 响应：200 object · 错误 403 / 500
+
+#### `GET /api/v1/ai-access/status`
+
+AI 接入状态：AI 工具技能 / launcher / PATH / CLI 连接配置 · `aiAccessStatus`
+
+- 响应：200 object · 错误 500
 
 #### `POST /api/v1/system/cache/clear`
 

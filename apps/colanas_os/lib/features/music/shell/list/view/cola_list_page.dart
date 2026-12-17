@@ -6,7 +6,7 @@ import 'dart:math' as math;
 import '../../compat/cola_custom_colors.dart';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:nas_ui/nas_ui.dart' show NasTokens;
 

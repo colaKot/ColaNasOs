@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
 
@@ -32,7 +32,7 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
   List<PhotoOnThisDayYear> _years = const [];
   PhotoTimeContrastResponse? _contrast;
 
-  String _faceUrl(String id, {int size = 72}) =>
+  String _faceUrl(String id, {int size = 320}) =>
       '${ApiSession.instance.baseUrl}/api/v1/photo/face/image'
       '?id=${Uri.encodeComponent(id)}&size=$size';
 
@@ -376,7 +376,7 @@ class _PhotoTimeContrastPageState extends State<PhotoTimeContrastPage> {
               color: context.nasTextSecondary,
             )
           : Image.network(
-              _faceUrl(faceId, size: (size * 2.5).round()),
+              _faceUrl(faceId),
               headers: ApiSession.instance.authHeaders,
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => Icon(

@@ -1,7 +1,7 @@
 /// 表单弹窗、确认删除与来源路径面板的公共骨架。
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../compat/getx.dart';
 import '../compat/host.dart';

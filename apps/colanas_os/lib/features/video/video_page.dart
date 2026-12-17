@@ -1,10 +1,10 @@
-﻿/// 影视模块的公共出口。
+/// 影视模块的公共出口。
 ///
 /// 详情页 / 海报卡 / 剧集详情曾都塞在 `video_page.dart` 里，现在拆成独立文件，
 /// 这里统一 re-export，保持既有 import 路径（`import 'video_page.dart'`）继续可用。
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'cola_video_home_page.dart';
 import 'video_jp_filters.dart';

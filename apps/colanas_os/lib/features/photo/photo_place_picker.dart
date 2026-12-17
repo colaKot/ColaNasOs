@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:nas_core/nas_core.dart';
@@ -102,43 +102,47 @@ class _PlacePickerDialogState extends State<_PlacePickerDialog> {
             Expanded(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(NasTokens.radiusSm),
-                child: FlutterMap(
-                  mapController: _map,
-                  options: MapOptions(
-                    initialCenter: _center,
-                    initialZoom: widget.initial == null ? 4 : 9,
-                    minZoom: 2,
-                    maxZoom: 18,
-                    // 双指缩放时顺带旋转是 flutter_map 默认行为；选点页只要
-                    // 平移 + 缩放，旋转会让「点在哪里」失去方向感，直接关掉。
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-                    ),
-                    onTap: (_, point) => setState(() => _point = point),
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate: tileProxyTemplate(withToken: true),
-                      tileProvider: ProxyTileProvider(headers: tileProxyHeaders()),
-                      userAgentPackageName: 'com.colanas.os',
-                      maxNativeZoom: 19,
-                    ),
-                    if (picked != null)
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: picked,
-                            width: 36,
-                            height: 36,
-                            child: Icon(
-                              Icons.place,
-                              size: 36,
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                          ),
-                        ],
+                child: ExcludeSemantics(
+                  child: FlutterMap(
+                    mapController: _map,
+                    options: MapOptions(
+                      initialCenter: _center,
+                      initialZoom: widget.initial == null ? 4 : 9,
+                      minZoom: 2,
+                      maxZoom: 18,
+                      // 双指缩放时顺带旋转是 flutter_map 默认行为；选点页只要
+                      // 平移 + 缩放，旋转会让「点在哪里」失去方向感，直接关掉。
+                      interactionOptions: const InteractionOptions(
+                        flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                       ),
-                  ],
+                      onTap: (_, point) => setState(() => _point = point),
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate: tileProxyTemplate(withToken: true),
+                        tileProvider: ProxyTileProvider(
+                          headers: tileProxyHeaders(),
+                        ),
+                        userAgentPackageName: 'com.colanas.os',
+                        maxNativeZoom: 19,
+                      ),
+                      if (picked != null)
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: picked,
+                              width: 36,
+                              height: 36,
+                              child: Icon(
+                                Icons.place,
+                                size: 36,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -189,7 +193,10 @@ class _PlacePickerDialogState extends State<_PlacePickerDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('common.cancel'))),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(tr('common.cancel')),
+        ),
         FilledButton(
           onPressed: picked == null
               ? null

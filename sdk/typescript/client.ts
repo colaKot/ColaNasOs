@@ -52,6 +52,16 @@ export class ColanasClient {
     return data;
   }
 
+  /** 一键接入：保存 CLI 连接配置 + 给检测到的 AI 工具安装 SKILL.md + 生成 colanas.cmd 并加入用户 PATH */
+  async aiAccessInstall(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/ai-access/install', params, 'body');
+  }
+
+  /** AI 接入状态：AI 工具技能 / launcher / PATH / CLI 连接配置 */
+  async aiAccessStatus(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/ai-access/status', params, 'query');
+  }
+
   /** 创建长期访问令牌（明文只返回一次） */
   async apiTokenCreate(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/accounts/tokens', params, 'body');
@@ -1177,6 +1187,11 @@ export class ColanasClient {
     return this.request('GET', '/api/v1/photo/item', params, 'query');
   }
 
+  /** 旅程回放：打散（合并出来的趟还原成合并前各趟；普通趟按最长一段拆成两趟） */
+  async photoJourneyDissolve(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/photo/journey/trips/{id}/dissolve', params, 'body');
+  }
+
   /** 旅程回放：帧（按时间排，游标分页） */
   async photoJourneyFrames(params: Record<string, any> = {}): Promise<any> {
     return this.request('GET', '/api/v1/photo/journey/trips/{id}/frames', params, 'query');
@@ -1187,9 +1202,24 @@ export class ColanasClient {
     return this.request('POST', '/api/v1/photo/journey/trips/{id}/hide', params, 'body');
   }
 
+  /** 旅程回放：当前账号设置的家（省 / 市）与是否屏蔽家所在城市的旅程 */
+  async photoJourneyHome(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/photo/journey/home', params, 'query');
+  }
+
   /** 旅程回放：把相邻几趟并成一趟（存配方，重算后仍生效；老 id 留 alias） */
   async photoJourneyMerge(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/photo/journey/trips/merge', params, 'body');
+  }
+
+  /** 旅程回放：真正重新识别（打散已合并的旅程、清旧结果，按原始照片全量重算；排除截图与在家城市的日常照） */
+  async photoJourneyRebuild(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/photo/journey/rebuild', params, 'body');
+  }
+
+  /** 旅程回放：可选的省份与城市（来自离线行政区划，与旅程地名解析同源） */
+  async photoJourneyRegions(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/photo/journey/regions', params, 'query');
   }
 
   /** 旅程回放：给一趟改名（只写 title_override，永不参与重算） */
@@ -1200,6 +1230,11 @@ export class ColanasClient {
   /** 旅程回放：给站改名（并记住这一格 geohash5，下次重建自动复用） */
   async photoJourneyRenameStop(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/photo/journey/trips/{id}/stops/{stopId}/rename', params, 'body');
+  }
+
+  /** 旅程回放：设置 / 更换家的城市，并开关「屏蔽当前城市」 */
+  async photoJourneySetHome(params: Record<string, any> = {}): Promise<any> {
+    return this.request('PUT', '/api/v1/photo/journey/home', params, 'body');
   }
 
   /** 旅程回放：在指定时刻把一趟拆成两趟（两侧各留原 id 与 `<key>_s`） */
@@ -1280,21 +1315,6 @@ export class ColanasClient {
   /** 切换底图源（内置或自定义 URL 模板） */
   async photoMapTileServerSet(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/photo/map/tile-servers/current', params, 'body');
-  }
-
-  /** 保存 MCP 配置（开关 / 挂载用户） */
-  async photoMcpConfigSet(params: Record<string, any> = {}): Promise<any> {
-    return this.request('POST', '/api/v1/photo/ai/mcp/config', params, 'body');
-  }
-
-  /** MCP 开放平台状态 */
-  async photoMcpStatus(params: Record<string, any> = {}): Promise<any> {
-    return this.request('GET', '/api/v1/photo/ai/mcp/status', params, 'query');
-  }
-
-  /** 轮换 MCP 访问令牌（明文只返回一次） */
-  async photoMcpTokenRotate(params: Record<string, any> = {}): Promise<any> {
-    return this.request('POST', '/api/v1/photo/ai/mcp/token/rotate', params, 'body');
   }
 
   /** 记忆：候选 / 已确认 / 已忽略 + 年度章节 */

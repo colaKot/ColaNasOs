@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../shell/app_nav_shell.dart';
 import 'compat/getx.dart';

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_media/nas_media.dart';
 import 'package:nas_ui/nas_ui.dart';
@@ -212,7 +212,7 @@ class _PhotoYearViewPageState extends State<PhotoYearViewPage> {
               children: [
                 if (cover.isNotEmpty)
                   NasCoverImage(
-                    url: _media.thumbnail(cover, size: 480),
+                    url: _media.thumbnail(cover, size: 640),
                     headers: _imageHeaders,
                     cacheWidth: 480,
                     borderRadius: 0,

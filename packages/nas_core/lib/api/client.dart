@@ -284,6 +284,18 @@ class ApiClient {
     return _asMap(_decode(res));
   }
 
+  /// AI 接入状态：AI 工具技能 / launcher / PATH / CLI 连接配置
+  Future<Map<String, dynamic>> aiAccessStatus() async {
+    final res = await transport.send('GET', _uri('/api/v1/ai-access/status'), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// 一键接入：保存 CLI 连接配置 + 给检测到的 AI 工具安装 SKILL.md + 生成 colanas.cmd 并加入用户 PATH
+  Future<Map<String, dynamic>> aiAccessInstall({required Map<String, dynamic> body}) async {
+    final res = await transport.send('POST', _uri('/api/v1/ai-access/install'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
+    return _asMap(_decode(res));
+  }
+
   /// 本地博客目录源列表
   Future<BlogLocalSourceListResponse> blogLocalSources() async {
     final res = await transport.send('GET', _uri('/api/v1/blog/local/sources'), headers: await _headers());
@@ -1486,24 +1498,6 @@ class ApiClient {
     return PhotoAiOpResponse.fromJson(_asMap(_decode(res)));
   }
 
-  /// MCP 开放平台状态
-  Future<PhotoMcpStatus> photoMcpStatus() async {
-    final res = await transport.send('GET', _uri('/api/v1/photo/ai/mcp/status'), headers: await _headers());
-    return PhotoMcpStatus.fromJson(_asMap(_decode(res)));
-  }
-
-  /// 保存 MCP 配置（开关 / 挂载用户）
-  Future<PhotoMcpStatus> photoMcpConfigSet({required PhotoMcpConfigBody body}) async {
-    final res = await transport.send('POST', _uri('/api/v1/photo/ai/mcp/config'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body.toJson())));
-    return PhotoMcpStatus.fromJson(_asMap(_decode(res)));
-  }
-
-  /// 轮换 MCP 访问令牌（明文只返回一次）
-  Future<PhotoMcpTokenResponse> photoMcpTokenRotate() async {
-    final res = await transport.send('POST', _uri('/api/v1/photo/ai/mcp/token/rotate'), headers: await _headers());
-    return PhotoMcpTokenResponse.fromJson(_asMap(_decode(res)));
-  }
-
   /// 模型 API 配置（只读掩码视图，与全局 AI 服务共用一份）
   Future<PhotoModelApi> photoAiModelApi() async {
     final res = await transport.send('GET', _uri('/api/v1/photo/ai/model-api'), headers: await _headers());
@@ -2215,18 +2209,6 @@ class ApiClient {
     return PhotoTimeContrastResponse.fromJson(_asMap(_decode(res)));
   }
 
-  /// getApiMcp
-  Future<Map<String, dynamic>> getApiMcp() async {
-    final res = await transport.send('GET', _uri('/api/mcp'), headers: await _headers());
-    return _asMap(_decode(res));
-  }
-
-  /// postApiMcp
-  Future<Map<String, dynamic>> postApiMcp() async {
-    final res = await transport.send('POST', _uri('/api/mcp'), headers: await _headers());
-    return _asMap(_decode(res));
-  }
-
   /// 相似照片感知哈希扫描进度
   Future<PhotoPhashStatus> photoPhashStatus() async {
     final res = await transport.send('GET', _uri('/api/v1/photo/cleanup/phash/status'), headers: await _headers());
@@ -2362,6 +2344,36 @@ class ApiClient {
   /// 旅程回放：落库状态（是否已建、上次构建时间、上次错误）
   Future<PhotoJourneyState> photoJourneyState() async {
     final res = await transport.send('GET', _uri('/api/v1/photo/journey/state'), headers: await _headers());
+    return PhotoJourneyState.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 旅程回放：打散（合并出来的趟还原成合并前各趟；普通趟按最长一段拆成两趟）
+  Future<PhotoJourneyDissolveOk> photoJourneyDissolve({required String id}) async {
+    final res = await transport.send('POST', _uri('/api/v1/photo/journey/trips/${Uri.encodeComponent(id)}/dissolve'), headers: await _headers());
+    return PhotoJourneyDissolveOk.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 旅程回放：可选的省份与城市（来自离线行政区划，与旅程地名解析同源）
+  Future<PhotoJourneyRegionList> photoJourneyRegions() async {
+    final res = await transport.send('GET', _uri('/api/v1/photo/journey/regions'), headers: await _headers());
+    return PhotoJourneyRegionList.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 旅程回放：当前账号设置的家（省 / 市）与是否屏蔽家所在城市的旅程
+  Future<PhotoJourneyHome> photoJourneyHome() async {
+    final res = await transport.send('GET', _uri('/api/v1/photo/journey/home'), headers: await _headers());
+    return PhotoJourneyHome.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 旅程回放：设置 / 更换家的城市，并开关「屏蔽当前城市」
+  Future<PhotoJourneyHome> photoJourneySetHome({required PhotoJourneyHomeBody body}) async {
+    final res = await transport.send('PUT', _uri('/api/v1/photo/journey/home'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body.toJson())));
+    return PhotoJourneyHome.fromJson(_asMap(_decode(res)));
+  }
+
+  /// 旅程回放：真正重新识别（打散已合并的旅程、清旧结果，按原始照片全量重算；排除截图与在家城市的日常照）
+  Future<PhotoJourneyState> photoJourneyRebuild() async {
+    final res = await transport.send('POST', _uri('/api/v1/photo/journey/rebuild'), headers: await _headers());
     return PhotoJourneyState.fromJson(_asMap(_decode(res)));
   }
 

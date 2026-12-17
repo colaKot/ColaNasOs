@@ -5,7 +5,7 @@
   "devDependencies": {},
   "dynamicDependencies": {},
   "overrides": {
-    "photo_manager": "file:./har/photo_manager.har",
+    "photo_manager": "C:/Users/cola/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/photo_manager-3.12.0/ohos",
     "@ohos/flutter_module": "file:./entry",
     "@ohos/flutter_ohos": "file:./har/flutter.har"
   }

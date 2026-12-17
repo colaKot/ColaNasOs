@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_media/nas_media.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 import '../../core/session.dart';
+import '../../shell/mobile_frame.dart';
 import 'journey_detail_page.dart';
+import 'journey_home_dialog.dart';
 import 'journey_player.dart';
 
 /// 旅程回放 · 列表页（设计稿 ⑦）
@@ -41,10 +43,19 @@ class _PhotoJourneyPageState extends State<PhotoJourneyPage> {
   bool _showHidden = false;
   String _sort = 'time';
 
-  /// 多选合并：长按进入，点选相邻几趟再并
-  bool _selecting = false;
-  final Set<String> _selected = <String>{};
+  /// 多选：与全站一致，由 `NasSelectionController` 承载（nas_ui/selection.dart）
+  final NasSelectionController _selection = NasSelectionController();
+  bool get _selecting => _selection.active;
+  Set<String> get _selected => _selection.ids;
   bool _busy = false;
+
+  /// 手机端多选工具条通道（桌面端为 null → 用页面右下角浮层条）
+  bool _bulkSyncScheduled = false;
+
+  /// 家城市设置（null 表示还没拿到；configured=false 表示未设置）
+  PhotoJourneyHome? _home;
+  List<PhotoJourneyRegion>? _regions;
+  int _hiddenByHome = 0;
 
   /// 重算状态：`lastError` 非空说明上次落库失败，现在看到的是实时计算兜底
   PhotoJourneyState? _state;
@@ -62,7 +73,21 @@ class _PhotoJourneyPageState extends State<PhotoJourneyPage> {
   @override
   void initState() {
     super.initState();
+    _selection.addListener(_onSelectionChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _selection.removeListener(_onSelectionChanged);
+    _selection.dispose();
+    super.dispose();
+  }
+
+  void _onSelectionChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _scheduleBulkSync();
   }
 
   Future<void> _load() async {
@@ -71,6 +96,12 @@ class _PhotoJourneyPageState extends State<PhotoJourneyPage> {
       _error = null;
     });
     try {
+      // 家设置与列表一起刷新（列表的屏蔽过滤在服务端按已保存设置执行）
+      try {
+        _home = await _client.photoJourneyHome();
+      } catch (_) {
+        /* 拿不到家设置不挡列表 */
+      }
       // 目录清单只在第一次进来时拉：它决定筛选条显示与否，失败也不该挡住列表
       if (!_libsLoaded) {
         try {
@@ -107,12 +138,18 @@ class _PhotoJourneyPageState extends State<PhotoJourneyPage> {
       setState(() {
         _data = res;
         _state = state;
+        _hiddenByHome = res.hiddenByHome;
         _items
           ..clear()
           ..addAll(res.items);
-        _selected.removeWhere((id) => !res.items.any((t) => t.id == id));
         _loading = false;
       });
+      // 选中的 id 已经不在列表里（被隐藏 / 合并 / 打散）：从选择态里剔掉
+      final ids = res.items.map((t) => t.id).toSet();
+      for (final id in _selected.where((id) => !ids.contains(id)).toList()) {
+        _selection.setSelected(id, false);
+      }
+      _scheduleBulkSync();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -205,22 +242,241 @@ class _PhotoJourneyPageState extends State<PhotoJourneyPage> {
     }
   }
 
-  void _toggleSelect(PhotoJourneyTripSummary trip) {
-    setState(() {
-      _selecting = true;
-      if (_selected.contains(trip.id)) {
-        _selected.remove(trip.id);
-        if (_selected.isEmpty) _selecting = false;
-      } else {
-        _selected.add(trip.id);
-      }
-    });
+  void _enterSelect(PhotoJourneyTripSummary trip) {
+    _selection.enter(initialId: trip.id);
   }
 
   void _exitSelect() {
-    setState(() {
-      _selecting = false;
-      _selected.clear();
+    _selection.exit();
+  }
+
+  Future<void> _dissolveSelected() async {
+    if (_busy || _selected.length != 1) return;
+    final id = _selected.first;
+    PhotoJourneyTripSummary? trip;
+    for (final t in _items) {
+      if (t.id == id) {
+        trip = t;
+        break;
+      }
+    }
+    if (trip == null) return;
+    final ok = await NasConfirmDialog.show(
+      context,
+      title: tr('photo.journey.dissolve.confirmTitle'),
+      message: '${trip.title}\n\n${tr('photo.journey.dissolve.confirmBody')}',
+      confirmText: tr('photo.journey.dissolve.confirm'),
+      cancelText: tr('photo.journey.action.cancel'),
+    );
+    if (ok != true || !mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    setState(() => _busy = true);
+    try {
+      final res = await _client.photoJourneyDissolve(id: trip.id);
+      if (!mounted) return;
+      if (messenger != null) {
+        NasSnack.showOn(
+          messenger,
+          res.mode == 'split'
+              ? tr('photo.journey.dissolve.splitDone')
+              : tr('photo.journey.dissolve.done', {'count': '${res.trips.length}'}),
+          icon: true,
+        );
+      }
+      _exitSelect();
+      await _load();
+    } on ApiError catch (e) {
+      if (messenger != null) {
+        final msg = e.code == 'dissolve-split' || e.code == 'split-at-edge' || e.code == 'split-no-anchor'
+            ? tr('photo.journey.dissolve.splitLocked')
+            : tr('photo.journey.dissolve.failed');
+        NasSnack.showOn(messenger, msg, error: true);
+      }
+    } catch (e) {
+      if (messenger != null) {
+        NasSnack.showOn(messenger, tr('photo.journey.error.write', {'error': '$e'}), error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /* ---------------- 家：设置城市 / 更换 / 屏蔽 ---------------- */
+
+  Future<List<PhotoJourneyRegion>> _ensureRegions() async {
+    if (_regions != null) return _regions!;
+    final res = await _client.photoJourneyRegions();
+    _regions = res.items;
+    return res.items;
+  }
+
+  Future<JourneyRegionPick?> _pickRegion({String? province, String? city}) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    List<PhotoJourneyRegion> regions;
+    try {
+      regions = await _ensureRegions();
+    } catch (e) {
+      if (messenger != null) {
+        NasSnack.showOn(messenger, tr('photo.journey.error.load', {'error': '$e'}), error: true);
+      }
+      return null;
+    }
+    if (!mounted) return null;
+    if (regions.isEmpty) {
+      if (messenger != null) NasSnack.showOn(messenger, tr('photo.journey.home.empty'));
+      return null;
+    }
+    return showJourneyRegionPickerDialog(
+      context,
+      regions: regions,
+      initialProvince: province,
+      initialCity: city,
+    );
+  }
+
+  Future<bool> _saveHome(String province, String city, {required bool block, bool changed = false}) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final saved = await _client.photoJourneySetHome(
+        body: PhotoJourneyHomeBody(province: province, city: city, block: block),
+      );
+      if (!mounted) return false;
+      setState(() => _home = saved);
+      if (messenger != null) {
+        NasSnack.showOn(
+          messenger,
+          changed
+              ? tr('photo.journey.home.changed', {'city': saved.city})
+              : tr('photo.journey.home.saved', {'city': saved.city}),
+          icon: true,
+        );
+      }
+      await _load();
+      return true;
+    } catch (e) {
+      if (messenger != null) {
+        NasSnack.showOn(messenger, tr('photo.journey.error.write', {'error': '$e'}), error: true);
+      }
+      return false;
+    }
+  }
+
+  /// 未设置家：点「开启识别」→ 选省市 → 小窗显示「正在识别旅程」（可关闭）→ 保存并按新家重算 → 刷新列表
+  Future<void> _setupHome() async {
+    final pick = await _pickRegion();
+    if (pick == null || !mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    await showJourneyRecognizingDialog(
+      context,
+      run: () async {
+        try {
+          final saved = await _client.photoJourneySetHome(
+            body: PhotoJourneyHomeBody(province: pick.province, city: pick.city, block: true),
+          );
+          if (!mounted) return;
+          setState(() => _home = saved);
+          await _load();
+          if (mounted && messenger != null) {
+            NasSnack.showOn(
+              messenger,
+              tr('photo.journey.home.saved', {'city': saved.city}),
+              icon: true,
+            );
+          }
+        } catch (e) {
+          if (mounted && messenger != null) {
+            NasSnack.showOn(
+              messenger,
+              tr('photo.journey.error.write', {'error': '$e'}),
+              error: true,
+            );
+          }
+          rethrow;
+        }
+      },
+    );
+  }
+
+  /// 重新识别：清指纹后重建全部旅程（保留改名/合并/打散），随后刷新列表
+  Future<bool> _rebuildJourneys() async {
+    if (_busy) return false;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    setState(() => _busy = true);
+    try {
+      final st = await _client.photoJourneyRebuild();
+      if (!mounted) return false;
+      if (messenger != null) {
+        NasSnack.showOn(messenger, tr('photo.journey.rebuild.done', {'count': '${st.tripCount}'}), icon: true);
+      }
+      await _load();
+      return !st.lastError.isNotEmpty;
+    } catch (e) {
+      if (messenger != null) {
+        NasSnack.showOn(messenger, tr('photo.journey.error.write', {'error': '$e'}), error: true);
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openHomeDialog() async {
+    final home = _home;
+    if (home == null || !home.configured) {
+      await _setupHome();
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => JourneyHomeDialog(
+        home: home,
+        onSave: (province, city, block) => _saveHome(province, city, block: block),
+        onChangeCity: (province, city, block) async {
+          final pick = await _pickRegion(province: province, city: city);
+          if (pick == null) return null;
+          final ok = await _saveHome(pick.province, pick.city, block: block, changed: true);
+          return ok ? pick : null;
+        },
+        onRebuild: _rebuildJourneys,
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  /// 手机端外壳底部多选工具条（桌面端取不到 NasBulkScope，返回后什么也不做）
+  void _scheduleBulkSync() {
+    if (_bulkSyncScheduled) return;
+    _bulkSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _bulkSyncScheduled = false;
+      if (!mounted) return;
+      final ctl = NasBulkScope.maybeOf(context);
+      if (ctl == null) return;
+      if (!_selecting) {
+        ctl.hide();
+        return;
+      }
+      final count = _selected.length;
+      ctl.show(
+        NasBulkSpec(
+          title: tr('photo.journey.merge.selected', {'count': '$count'}),
+          onClose: _exitSelect,
+          actions: [
+            NasBulkAction(
+              icon: Icons.merge_type,
+              tooltip: tr('photo.journey.action.merge'),
+              enabled: count >= 2 && !_busy,
+              onPressed: _mergeSelected,
+            ),
+            NasBulkAction(
+              icon: Icons.call_split,
+              tooltip: count == 1 ? tr('photo.journey.action.dissolve') : tr('photo.journey.dissolve.needOne'),
+              enabled: count == 1 && !_busy,
+              onPressed: _dissolveSelected,
+            ),
+          ],
+        ),
+      );
     });
   }
 
@@ -375,6 +631,7 @@ class _PhotoJourneyPageState extends State<PhotoJourneyPage> {
 
   @override
   Widget build(BuildContext context) {
+    _scheduleBulkSync();
     if (_loading) return const NasLoading();
     if (_error != null) {
       return NasErrorState(
@@ -384,85 +641,106 @@ class _PhotoJourneyPageState extends State<PhotoJourneyPage> {
       );
     }
     final data = _data;
-    if (data == null || _items.isEmpty) {
-      return NasEmptyState(
-        title: tr('photo.journey.empty'),
-        message: tr('photo.journey.emptyHint'),
-        icon: Icons.travel_explore_outlined,
-        action: FilledButton.tonal(
-          onPressed: _load,
-          child: Text(tr('photo.journey.retry')),
-        ),
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.all(NasTokens.spaceLg),
+    final compact = isCompactWidth(context);
+    final empty = data == null || _items.isEmpty;
+    final content = ListView(
+      padding: EdgeInsets.fromLTRB(
+        NasTokens.spaceLg,
+        NasTokens.spaceLg,
+        NasTokens.spaceLg,
+        _selecting ? 120 : NasTokens.spaceLg,
+      ),
       children: [
         _header(data),
         if (_state != null && _state!.lastError.isNotEmpty) ...[
           const SizedBox(height: NasTokens.spaceMd),
           _rebuildBanner(),
         ],
-        const SizedBox(height: NasTokens.spaceMd),
-        _selecting ? _selectBar() : _filters(),
-        if (!_selecting && (_state?.droppedTrips ?? 0) > 0 && !_dropNoticeDismissed) ...[
-          const SizedBox(height: NasTokens.spaceSm),
-          _dropNotice(_state!.droppedTrips),
-        ],
-        const SizedBox(height: NasTokens.spaceMd),
-        LayoutBuilder(
-          builder: (context, box) {
-            final cols = box.maxWidth >= 1180
-                ? 3
-                : box.maxWidth >= 760
-                    ? 2
-                    : 1;
-            final gap = NasTokens.spaceMd;
-            final width = (box.maxWidth - gap * (cols - 1)) / cols;
-            return Wrap(
-              spacing: gap,
-              runSpacing: gap,
-              children: [
-                for (final trip in _items)
-                  SizedBox(width: width, child: _tripCard(trip)),
-              ],
-            );
-          },
-        ),
-        if (data.folded > 0 && _minStops > 1) ...[
-          const SizedBox(height: NasTokens.spaceMd),
-          Center(
-            child: TextButton.icon(
-              onPressed: () {
-                _minStops = 1;
-                _load();
-              },
-              icon: const Icon(Icons.unfold_more, size: 18),
-              label: Text(tr('photo.journey.folded', {'count': '${data.folded}'})),
+        if (empty) ...[
+          const SizedBox(height: NasTokens.spaceLg),
+          SizedBox(
+            height: 320,
+            child: NasEmptyState(
+              title: tr('photo.journey.empty'),
+              message: tr('photo.journey.emptyHint'),
+              icon: Icons.travel_explore_outlined,
+              action: FilledButton.tonal(
+                onPressed: _load,
+                child: Text(tr('photo.journey.retry')),
+              ),
             ),
           ),
-        ],
-        if (data.nextCursor != null && data.nextCursor!.isNotEmpty) ...[
+        ] else ...[
           const SizedBox(height: NasTokens.spaceMd),
-          Center(
-            child: _loadingMore
-                ? const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-                  )
-                : OutlinedButton(
-                    onPressed: _loadMore,
-                    child: Text(tr('photo.journey.loadMore')),
-                  ),
+          _filters(),
+          if ((_state?.droppedTrips ?? 0) > 0 && !_dropNoticeDismissed) ...[
+            const SizedBox(height: NasTokens.spaceSm),
+            _dropNotice(_state!.droppedTrips),
+          ],
+          if ((_home?.configured ?? false) && (_home?.block ?? false) && _hiddenByHome > 0) ...[
+            const SizedBox(height: NasTokens.spaceSm),
+            _homeBlockedNotice(_hiddenByHome),
+          ],
+          const SizedBox(height: NasTokens.spaceMd),
+          LayoutBuilder(
+            builder: (context, box) {
+              final cols = box.maxWidth >= 1180
+                  ? 3
+                  : box.maxWidth >= 760
+                      ? 2
+                      : 1;
+              final gap = NasTokens.spaceMd;
+              final width = (box.maxWidth - gap * (cols - 1)) / cols;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final trip in _items)
+                    SizedBox(width: width, child: _tripCard(trip)),
+                ],
+              );
+            },
           ),
+          if (data.folded > 0 && _minStops > 1) ...[
+            const SizedBox(height: NasTokens.spaceMd),
+            Center(
+              child: TextButton.icon(
+                onPressed: () {
+                  _minStops = 1;
+                  _load();
+                },
+                icon: const Icon(Icons.unfold_more, size: 18),
+                label: Text(tr('photo.journey.folded', {'count': '${data.folded}'})),
+              ),
+            ),
+          ],
+          if (data.nextCursor != null && data.nextCursor!.isNotEmpty) ...[
+            const SizedBox(height: NasTokens.spaceMd),
+            Center(
+              child: _loadingMore
+                  ? const Padding(
+                      padding: EdgeInsets.all(8),
+                      child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                    )
+                  : OutlinedButton(
+                      onPressed: _loadMore,
+                      child: Text(tr('photo.journey.loadMore')),
+                    ),
+            ),
+          ],
         ],
         const SizedBox(height: NasTokens.spaceLg),
       ],
     );
+    return NasSelectionOverlay(
+      bar: _selecting && !compact ? _selectBar() : null,
+      child: content,
+    );
   }
 
-  Widget _header(PhotoJourneyTripList data) {
+  Widget _header(PhotoJourneyTripList? data) {
     final style = context.nasStyle;
+    final total = data?.total ?? _items.length;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -483,28 +761,97 @@ class _PhotoJourneyPageState extends State<PhotoJourneyPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  tr('photo.journey.hint'),
+                  '${tr('photo.journey.hint')} · ${tr('photo.journey.totalCount', {'count': '$total'})}',
                   style: TextStyle(fontSize: NasTokens.fontCaption, color: context.nasTextSecondary),
                 ),
               ],
             ),
           ),
           const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${data.total}',
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, height: 1.1),
-              ),
-              Text(
-                tr('photo.journey.tripsLabel'),
-                style: TextStyle(fontSize: 11, color: context.nasTextSecondary),
-              ),
-            ],
+          IconButton(
+            tooltip: tr('photo.journey.rebuild.action'),
+            onPressed: _busy ? null : _rebuildJourneys,
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            icon: _busy
+                ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.refresh),
           ),
+          const SizedBox(width: 4),
+          _homeEntry(),
         ],
       ),
+    );
+  }
+
+  /// 顶部右侧：未设置家 = 「开启识别」按钮；已设置 = 家 · 城市，点开设置弹窗
+  Widget _homeEntry() {
+    final home = _home;
+    if (home == null || !home.configured) {
+      return FilledButton.tonalIcon(
+        onPressed: _setupHome,
+        icon: const Icon(Icons.my_location, size: 16),
+        label: Text(tr('photo.journey.home.enable')),
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: context.nasStyle.chipColor,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: _openHomeDialog,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.home_outlined, size: 18, color: scheme.primary),
+              const SizedBox(width: 6),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    home.city,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, height: 1.15),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        tr('photo.journey.home.badge'),
+                        style: TextStyle(fontSize: 10, color: context.nasTextSecondary, height: 1.2),
+                      ),
+                      if (home.block) ...[
+                        const SizedBox(width: 3),
+                        Icon(Icons.visibility_off_outlined, size: 10, color: context.nasTextSecondary),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(width: 2),
+              Icon(Icons.arrow_drop_down, size: 18, color: context.nasTextSecondary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _homeBlockedNotice(int count) {
+    return Row(
+      children: [
+        Icon(Icons.home_outlined, size: 14, color: context.nasTextSecondary),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            tr('photo.journey.home.blockedCount', {'count': '$count'}),
+            style: TextStyle(fontSize: 11, color: context.nasTextSecondary),
+          ),
+        ),
+      ],
     );
   }
 
@@ -564,31 +911,27 @@ class _PhotoJourneyPageState extends State<PhotoJourneyPage> {
     );
   }
 
-  /// 多选状态条：替换掉筛选栏，避免「正在选」和「筛选」抢一行的注意力
+  /// 桌面 / 宽屏：右下角公共多选浮层条（手机窄屏由外壳底部多选工具条接管）
   Widget _selectBar() {
-    return Row(
-      children: [
-        Text(
-          tr('photo.journey.merge.selected', {'count': '${_selected.length}'}),
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+    final ids = _items.map((t) => t.id);
+    final count = _selected.length;
+    return NasSelectionFloatingBar(
+      title: tr('photo.journey.merge.selected', {'count': '$count'}),
+      allSelected: _selection.allSelected(ids),
+      onToggleAll: () => _selection.toggleAll(ids),
+      onClose: _exitSelect,
+      actions: [
+        NasSelectionAction(
+          label: tr('photo.journey.action.merge'),
+          icon: Icons.merge_type,
+          enabled: count >= 2 && !_busy,
+          onPressed: _mergeSelected,
         ),
-        const SizedBox(width: 12),
-        FilledButton.tonalIcon(
-          onPressed: _selected.length >= 2 && !_busy ? _mergeSelected : null,
-          icon: _busy
-              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.merge_type, size: 16),
-          label: Text(tr('photo.journey.action.merge')),
-        ),
-        const SizedBox(width: 8),
-        TextButton(
-          onPressed: _busy ? null : _exitSelect,
-          child: Text(tr('photo.journey.action.cancel')),
-        ),
-        const Spacer(),
-        Text(
-          tr('photo.journey.select.hint'),
-          style: TextStyle(fontSize: 11, color: context.nasTextSecondary),
+        NasSelectionAction(
+          label: tr('photo.journey.action.dissolve'),
+          icon: Icons.call_split,
+          enabled: count == 1 && !_busy,
+          onPressed: _dissolveSelected,
         ),
       ],
     );
@@ -739,10 +1082,27 @@ class _PhotoJourneyPageState extends State<PhotoJourneyPage> {
             ),
           ),
         ),
+        const SizedBox(width: 8),
         const Spacer(),
-        Text(
-          tr('photo.journey.tapHint'),
-          style: TextStyle(fontSize: 11, color: context.nasTextSecondary),
+        Flexible(
+          child: Text(
+            _selecting ? tr('photo.journey.select.hint') : tr('photo.journey.tapHint'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, color: context.nasTextSecondary),
+          ),
+        ),
+        const SizedBox(width: 4),
+        NasSelectionToggleButton(
+          active: _selecting,
+          onPressed: () {
+            if (_selecting) {
+              _exitSelect();
+            } else {
+              _selection.enter();
+            }
+          },
+          enterTooltip: tr('photo.journey.action.select'),
         ),
       ],
     );
@@ -752,84 +1112,95 @@ class _PhotoJourneyPageState extends State<PhotoJourneyPage> {
     final style = context.nasStyle;
     final cover = trip.coverPath.isEmpty ? null : _media.thumbnail(trip.coverPath, size: 640);
     final selected = _selected.contains(trip.id);
-    return Material(
+    // Material 不允许 shape 与 borderRadius 同时传：选中描边与圆角统一走 shape
+    Widget card = Material(
       color: style.panelColor,
-      borderRadius: BorderRadius.circular(14),
       clipBehavior: Clip.antiAlias,
-      shape: selected
-          ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2),
-            )
-          : null,
-      child: GestureDetector(
-        onLongPress: () => _toggleSelect(trip),
-        child: InkWell(
-          onTap: () => _selecting ? _toggleSelect(trip) : _open(trip),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Stack(
-                children: [
-                  AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: NasCoverImage(
-                      url: cover,
-                      headers: ApiSession.instance.authHeaders,
-                      cacheWidth: 640,
-                      borderRadius: 0,
-                      icon: Icons.landscape_outlined,
-                    ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: selected
+            ? BorderSide(color: Theme.of(context).colorScheme.primary, width: 2)
+            : BorderSide.none,
+      ),
+      child: InkWell(
+        onTap: () {
+          if (_selecting) {
+            _selection.toggle(trip.id);
+          } else {
+            _open(trip);
+          }
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Stack(
+              children: [
+                AspectRatio(
+                  aspectRatio: 16 / 9,
+                  // 选择态圆勾只叠在有确定高度的封面上：整张卡片高度未定，
+                  // 若把 NasSelectionCover（StackFit.expand）套在整个卡外面会触发布局报错
+                  child: _selecting
+                      ? NasSelectionCover(
+                          selected: selected,
+                          chipSize: 22,
+                          inset: 8,
+                          child: NasCoverImage(
+                            url: cover,
+                            headers: ApiSession.instance.authHeaders,
+                            cacheWidth: 640,
+                            borderRadius: 0,
+                            icon: Icons.landscape_outlined,
+                          ),
+                        )
+                      : NasCoverImage(
+                          url: cover,
+                          headers: ApiSession.instance.authHeaders,
+                          cacheWidth: 640,
+                          borderRadius: 0,
+                          icon: Icons.landscape_outlined,
+                        ),
+                ),
+                Positioned(
+                  left: _selecting ? 36 : 10,
+                  top: 10,
+                  child: _pill(
+                    journeyModeLabel(trip.mode),
+                    icon: _modeIcon(trip.mode),
                   ),
-                  Positioned(
-                    left: 10,
-                    top: 10,
-                    child: _pill(
-                      journeyModeLabel(trip.mode),
-                      icon: _modeIcon(trip.mode),
-                    ),
+                ),
+                Positioned(
+                  right: 10,
+                  top: 10,
+                  child: _pill(
+                    trip.days <= 1
+                        ? tr('photo.journey.oneDay')
+                        : tr('photo.journey.daysNights', {'days': '${trip.days}', 'nights': '${trip.nights}'}),
                   ),
+                ),
+                if (trip.hidden)
                   Positioned(
                     right: 10,
-                    top: 10,
+                    bottom: 10,
+                    child: _pill(tr('photo.journey.hidden.badge'), icon: Icons.visibility_off_outlined),
+                  ),
+                // 这一趟的照片来自多个目录（跨库合并）：说清来源，免得用户以为「混进了别人的照片」
+                if (trip.libraryIds.length > 1)
+                  Positioned(
+                    left: 10,
+                    bottom: 10,
                     child: _pill(
-                      trip.days <= 1
-                          ? tr('photo.journey.oneDay')
-                          : tr('photo.journey.daysNights', {'days': '${trip.days}', 'nights': '${trip.nights}'}),
+                      tr('photo.journey.libraries.badge', {'count': '${trip.libraryIds.length}'}),
+                      icon: Icons.folder_copy_outlined,
                     ),
                   ),
-                  if (trip.hidden)
-                    Positioned(
-                      right: 10,
-                      bottom: 10,
-                      child: _pill(tr('photo.journey.hidden.badge'), icon: Icons.visibility_off_outlined),
-                    ),
-                  // 这一趟的照片来自多个目录（跨库合并）：说清来源，免得用户以为「混进了别人的照片」
-                  if (trip.libraryIds.length > 1)
-                    Positioned(
-                      left: 10,
-                      bottom: 10,
-                      child: _pill(
-                        tr('photo.journey.libraries.badge', {'count': '${trip.libraryIds.length}'}),
-                        icon: Icons.folder_copy_outlined,
-                      ),
-                    ),
+                if (!_selecting)
                   Positioned(
                     right: 6,
                     bottom: 4,
-                    child: _selecting
-                        ? Padding(
-                            padding: const EdgeInsets.all(6),
-                            child: Icon(
-                              selected ? Icons.check_circle : Icons.radio_button_unchecked,
-                              size: 22,
-                              color: selected ? Theme.of(context).colorScheme.primary : Colors.white70,
-                            ),
-                          )
-                        : _menu(trip),
+                    child: _menu(trip),
                   ),
-                ],
-              ),
+              ],
+            ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                 child: Column(
@@ -892,8 +1263,40 @@ class _PhotoJourneyPageState extends State<PhotoJourneyPage> {
             ],
           ),
         ),
+      );
+    if (_selecting) return card;
+    // 桌面 / Web：右键菜单里「多选」；手机：长按直接进多选
+    Widget wrapped = NasContextMenuRegion(entries: _cardMenuEntries(trip), child: card);
+    if (isCompactWidth(context)) {
+      wrapped = GestureDetector(onLongPress: () => _enterSelect(trip), child: wrapped);
+    }
+    return wrapped;
+  }
+
+  List<NasMenuEntry> _cardMenuEntries(PhotoJourneyTripSummary trip) {
+    return [
+      NasMenuEntry(
+        label: tr('photo.journey.action.select'),
+        icon: Icons.checklist,
+        onSelected: () => _enterSelect(trip),
       ),
-    );
+      const NasMenuEntry.divider(),
+      NasMenuEntry(
+        label: tr('photo.journey.action.rename'),
+        icon: Icons.drive_file_rename_outline,
+        onSelected: () => _rename(trip),
+      ),
+      NasMenuEntry(
+        label: trip.hidden ? tr('photo.journey.action.unhide') : tr('photo.journey.action.hide'),
+        icon: trip.hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+        onSelected: () => _toggleHide(trip),
+      ),
+      NasMenuEntry(
+        label: tr('photo.journey.action.split'),
+        icon: Icons.content_cut,
+        onSelected: () => _split(trip),
+      ),
+    ];
   }
 
   /// 卡片菜单：改名 / 隐藏（拆开放在回放页，那里才选得了「从哪一刻拆」）

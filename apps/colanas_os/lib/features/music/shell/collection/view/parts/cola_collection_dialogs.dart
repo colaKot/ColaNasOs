@@ -1,6 +1,6 @@
 import '../../../compat/base_components.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../compat/getx.dart';
 import '../../../compat/host.dart';

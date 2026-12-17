@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_media/nas_media.dart';
 import 'package:nas_ui/nas_ui.dart';
@@ -287,7 +287,7 @@ class _AlbumDialogState extends State<_AlbumDialog> {
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: Image.network(
-                            MediaUrls(ApiSession.instance.baseUrl).thumbnail(item.path, size: 144),
+                            MediaUrls(ApiSession.instance.baseUrl).thumbnail(item.path, size: 320),
                             fit: BoxFit.cover,
                             headers: ApiSession.instance.authHeaders,
                             errorBuilder: (_, _, _) => const ColoredBox(

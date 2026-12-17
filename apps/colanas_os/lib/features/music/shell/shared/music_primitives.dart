@@ -1,7 +1,7 @@
 /// 无业务语义的基础部件：主题取值、搜索框、封面图、滑块、系统栏配色。
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../compat/base_components.dart';

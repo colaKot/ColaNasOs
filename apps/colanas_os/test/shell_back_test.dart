@@ -1,5 +1,5 @@
 import 'package:colanas_os/shell/shell_back.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 顶栏「返回上一层」的统一通道：栈语义 + 按 App 隔离 + 页面销毁自动注销。

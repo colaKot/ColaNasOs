@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../shell/app_widgets.dart';
@@ -21,7 +21,7 @@ import '../../core/session.dart';
 import '../../core/settings_store.dart';
 import '../update/update_section.dart';
 import 'help_page.dart';
-import 'mcp_settings_page.dart';
+import 'ai_access_page.dart';
 import 'style_preview_page.dart';
 import '../../shell/mobile_frame.dart';
 import '../../shell/app_nav_shell.dart';
@@ -1718,7 +1718,7 @@ class _SettingsPageState extends State<SettingsPage> {
       case 'logs':
         return [_logsSection(), const SizedBox(height: NasTokens.spaceLg)];
       case 'mcp':
-        return [const McpSettingsPage(embedded: true)];
+        return [const AiAccessPage(embedded: true)];
       case 'about':
         return [_about(), const SizedBox(height: NasTokens.spaceLg)];
       case 'other':
@@ -1769,7 +1769,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       NasTabItem(
         id: 'mcp',
-        label: tr('settings.mcp.title'),
+        label: tr('settings.aiAccess.title'),
         icon: Icons.hub_outlined,
       ),
       NasTabItem(
@@ -1844,7 +1844,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   NasNavEntry(
                     id: 'mcp',
-                    label: tr('settings.mcp.title'),
+                    label: tr('settings.aiAccess.title'),
                     icon: Icons.hub_outlined,
                   ),
                   NasNavEntry(

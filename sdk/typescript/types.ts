@@ -1826,23 +1826,6 @@ export type PhotoAiResetBody = {
   "kind": "ocr" | "place" | "activity" | "similar";
 };
 
-export type PhotoMcpStatus = {
-  "enabled": boolean;
-  "tokenMasked": string;
-  "uid": string;
-  "tools": string[];
-  "baseUrl": string;
-};
-
-export type PhotoMcpConfigBody = {
-  "enabled"?: boolean;
-  "uid"?: string;
-};
-
-export type PhotoMcpTokenResponse = {
-  "token": string;
-};
-
 export type PhotoMemoryItem = {
   "date": string;
   "photoCount": number;
@@ -2988,6 +2971,7 @@ export type PhotoJourneyTripList = {
   "items": PhotoJourneyTripSummary[];
   "total": number;
   "folded": number;
+  "hiddenByHome": number;
   "nextCursor"?: string;
   "generatedAt": number;
 };
@@ -3059,6 +3043,34 @@ export type PhotoJourneyState = {
   "built": boolean;
   "lastError": string;
   "droppedTrips": number;
+};
+
+export type PhotoJourneyDissolveOk = {
+  "ok": boolean;
+  "trips": PhotoJourneyTripSummary[];
+  "mode": string;
+};
+
+export type PhotoJourneyHome = {
+  "configured": boolean;
+  "province": string;
+  "city": string;
+  "block": boolean;
+};
+
+export type PhotoJourneyHomeBody = {
+  "province": string;
+  "city": string;
+  "block"?: boolean;
+};
+
+export type PhotoJourneyRegion = {
+  "province": string;
+  "cities": string[];
+};
+
+export type PhotoJourneyRegionList = {
+  "items": PhotoJourneyRegion[];
 };
 
 export type PtDownloadSettings = {

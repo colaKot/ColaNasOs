@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
 
@@ -367,7 +367,7 @@ class _VideoHomePageState extends State<VideoHomePage> {
                                 ? Icon(Icons.movie_outlined, color: context.nasTextSecondary)
                                 : NasCoverImage(
                                     url: s.coverPath != null && s.coverPath!.isNotEmpty
-                                        ? '${ApiSession.instance.baseUrl}/api/v1/files/thumb?path=${Uri.encodeComponent(s.coverPath!)}&size=240'
+                                        ? '${ApiSession.instance.baseUrl}/api/v1/files/thumb?path=${Uri.encodeComponent(s.coverPath!)}&size=240&scope=video'
                                         : '${ApiSession.instance.baseUrl}/api/v1/video/art?id=${Uri.encodeComponent(s.coverId!)}',
                                     headers: videoArtHeaders,
                                     fallbackText: s.name,

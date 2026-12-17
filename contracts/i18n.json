@@ -208,20 +208,20 @@
     "blog.cat.worldGeneral": {},
     "blog.cat.worldTech": {},
     "blog.collection.add": {},
+    "blog.collection.added": {
+      "added": {}
+    },
     "blog.collection.addNew": {},
     "blog.collection.addNewHint": {},
     "blog.collection.addNone": {},
     "blog.collection.addTitle": {},
-    "blog.collection.added": {
-      "added": {}
-    },
     "blog.collection.continuePlay": {},
     "blog.collection.create": {},
     "blog.collection.createAndAdd": {},
+    "blog.collection.created": {},
     "blog.collection.createFailed": {
       "error": {}
     },
-    "blog.collection.created": {},
     "blog.collection.deleteConfirm": {
       "name": {}
     },
@@ -316,6 +316,9 @@
       "error": {}
     },
     "blog.loading": {},
+    "blog.local.added": {
+      "added": {}
+    },
     "blog.local.addFailed": {
       "error": {}
     },
@@ -325,9 +328,6 @@
     },
     "blog.local.addSourceTitle": {},
     "blog.local.addToCollection": {},
-    "blog.local.added": {
-      "added": {}
-    },
     "blog.local.browseEmpty": {},
     "blog.local.delete": {},
     "blog.local.deleteConfirm": {
@@ -411,10 +411,10 @@
     "blog.refresh": {},
     "blog.retry": {},
     "blog.save": {},
+    "blog.saved": {},
     "blog.saveFailed": {
       "error": {}
     },
-    "blog.saved": {},
     "blog.script.empty": {},
     "blog.script.links": {},
     "blog.script.noLinks": {},
@@ -461,11 +461,11 @@
       "reason": {}
     },
     "blog.voice.upload": {},
-    "blog.voice.uploadFailed": {
-      "error": {}
-    },
     "blog.voice.uploaded": {
       "name": {}
+    },
+    "blog.voice.uploadFailed": {
+      "error": {}
     },
     "blog.voice.warm": {},
     "book_delete_confirm_count": {
@@ -572,236 +572,6 @@
     },
     "dev.overlap.title": {},
     "dir": {},
-    "discover.board.info": {
-      "name": {}
-    },
-    "discover.country.CN": {},
-    "discover.country.DE": {},
-    "discover.country.ES": {},
-    "discover.country.FR": {},
-    "discover.country.GB": {},
-    "discover.country.HK": {},
-    "discover.country.IN": {},
-    "discover.country.JP": {},
-    "discover.country.KR": {},
-    "discover.country.TH": {},
-    "discover.country.TW": {},
-    "discover.country.US": {},
-    "discover.detail.copyLink": {},
-    "discover.detail.episodeCount": {
-      "n": {}
-    },
-    "discover.detail.linkCopied": {},
-    "discover.detail.season": {
-      "n": {}
-    },
-    "discover.detail.seasons": {},
-    "discover.detailFailed": {
-      "error": {}
-    },
-    "discover.detailUnavailable": {
-      "reason": {}
-    },
-    "discover.douban": {},
-    "discover.douban.cookie": {},
-    "discover.douban.hint": {},
-    "discover.doubanAnime": {},
-    "discover.doubanHot": {},
-    "discover.doubanMovie": {},
-    "discover.doubanShow": {},
-    "discover.doubanTv": {},
-    "discover.filter.allGenres": {},
-    "discover.filter.allYears": {},
-    "discover.filter.anyCountry": {},
-    "discover.filter.anyLanguage": {},
-    "discover.filter.anyScore": {},
-    "discover.filter.back": {},
-    "discover.filter.browse": {},
-    "discover.filter.country": {},
-    "discover.filter.genre": {},
-    "discover.filter.language": {},
-    "discover.filter.minScore": {},
-    "discover.filter.minScoreValue": {
-      "score": {}
-    },
-    "discover.filter.reset": {},
-    "discover.filter.sort": {},
-    "discover.filter.total": {
-      "count": {}
-    },
-    "discover.filter.totalMore": {
-      "count": {}
-    },
-    "discover.filter.year": {},
-    "discover.filter.yearFrom": {},
-    "discover.filter.yearTo": {},
-    "discover.genre.action": {},
-    "discover.genre.adventure": {},
-    "discover.genre.animation": {},
-    "discover.genre.comedy": {},
-    "discover.genre.crime": {},
-    "discover.genre.documentary": {},
-    "discover.genre.drama": {},
-    "discover.genre.family": {},
-    "discover.genre.fantasy": {},
-    "discover.genre.history": {},
-    "discover.genre.horror": {},
-    "discover.genre.kids": {},
-    "discover.genre.music": {},
-    "discover.genre.mystery": {},
-    "discover.genre.news": {},
-    "discover.genre.reality": {},
-    "discover.genre.romance": {},
-    "discover.genre.scifi": {},
-    "discover.genre.soap": {},
-    "discover.genre.talk": {},
-    "discover.genre.thriller": {},
-    "discover.genre.tvMovie": {},
-    "discover.genre.war": {},
-    "discover.genre.western": {},
-    "discover.kind.onAir": {},
-    "discover.kind.popular": {},
-    "discover.kind.today": {},
-    "discover.kind.topRated": {},
-    "discover.kind.upcoming": {},
-    "discover.kind.week": {},
-    "discover.language.de": {},
-    "discover.language.en": {},
-    "discover.language.es": {},
-    "discover.language.fr": {},
-    "discover.language.ja": {},
-    "discover.language.ko": {},
-    "discover.language.zh": {},
-    "discover.media.movie": {},
-    "discover.media.tv": {},
-    "discover.nav.explore": {},
-    "discover.nav.manage": {},
-    "discover.owned": {},
-    "discover.pt": {},
-    "discover.pt.actions": {},
-    "discover.pt.apiKey": {},
-    "discover.pt.cookie": {},
-    "discover.pt.deleteConfirm": {
-      "name": {}
-    },
-    "discover.pt.editSite": {},
-    "discover.pt.editSub": {},
-    "discover.pt.emptySites": {},
-    "discover.pt.emptySubs": {},
-    "discover.pt.enabled": {},
-    "discover.pt.excluded": {},
-    "discover.pt.hdr": {},
-    "discover.pt.kind": {},
-    "discover.pt.lastResult": {
-      "result": {}
-    },
-    "discover.pt.maxSize": {},
-    "discover.pt.minSeeders": {},
-    "discover.pt.neverRun": {},
-    "discover.pt.newSite": {},
-    "discover.pt.newSub": {},
-    "discover.pt.priority": {},
-    "discover.pt.quality": {},
-    "discover.pt.results": {},
-    "discover.pt.runNow": {},
-    "discover.pt.saved": {},
-    "discover.pt.searchNow": {},
-    "discover.pt.season": {},
-    "discover.pt.siteName": {},
-    "discover.pt.siteUrl": {},
-    "discover.pt.sites": {},
-    "discover.pt.subscribe": {},
-    "discover.pt.subscribed": {},
-    "discover.pt.subscriptions": {},
-    "discover.pt.title": {},
-    "discover.pt.userAgent": {},
-    "discover.pt.year": {},
-    "discover.ptEmpty": {},
-    "discover.ptGo": {},
-    "discover.ptNoSites": {},
-    "discover.ptSearch": {},
-    "discover.ptSites": {},
-    "discover.rss": {},
-    "discover.rss.addFeed": {},
-    "discover.rss.editRule": {},
-    "discover.rss.empty": {},
-    "discover.rss.emptyRules": {},
-    "discover.rss.enabled": {},
-    "discover.rss.feed": {},
-    "discover.rss.feeds": {},
-    "discover.rss.lastRun": {
-      "time": {}
-    },
-    "discover.rss.newRule": {},
-    "discover.rss.regex": {},
-    "discover.rss.regexHint": {},
-    "discover.rss.ruleHint": {},
-    "discover.rss.ruleNeverRun": {},
-    "discover.rss.ruleResult": {
-      "created": {},
-      "matched": {}
-    },
-    "discover.rss.ruleRun": {},
-    "discover.rss.rules": {},
-    "discover.rss.url": {},
-    "discover.runtime": {
-      "minutes": {}
-    },
-    "discover.settings": {},
-    "discover.settings.any": {},
-    "discover.settings.apiUrl": {},
-    "discover.settings.audio.en": {},
-    "discover.settings.audio.ja": {},
-    "discover.settings.audio.ko": {},
-    "discover.settings.audio.yue": {},
-    "discover.settings.audio.zh": {},
-    "discover.settings.audio.zhTW": {},
-    "discover.settings.audioLangs": {},
-    "discover.settings.autoDownload": {},
-    "discover.settings.doubanCookie": {},
-    "discover.settings.downloadDirs": {},
-    "discover.settings.downloadFilter": {},
-    "discover.settings.downloadHint": {},
-    "discover.settings.excluded": {},
-    "discover.settings.hdr": {},
-    "discover.settings.hint": {},
-    "discover.settings.imageBase": {},
-    "discover.settings.language": {},
-    "discover.settings.maxSize": {},
-    "discover.settings.minSeeders": {},
-    "discover.settings.movieDir": {},
-    "discover.settings.noLibrary": {},
-    "discover.settings.quality": {},
-    "discover.settings.saved": {},
-    "discover.settings.scanDone": {
-      "ok": {},
-      "total": {}
-    },
-    "discover.settings.scanFavorites": {},
-    "discover.settings.scanInterval": {},
-    "discover.settings.scoreSystem": {},
-    "discover.settings.sites": {},
-    "discover.settings.tmdb": {},
-    "discover.settings.tmdbConfigured": {},
-    "discover.settings.tmdbKey": {},
-    "discover.settings.tmdbNotConfigured": {},
-    "discover.settings.tvDir": {},
-    "discover.sort.new": {},
-    "discover.sort.popular": {},
-    "discover.sort.rating": {},
-    "discover.staleHint": {
-      "hours": {}
-    },
-    "discover.tasks": {},
-    "discover.tasks.empty": {},
-    "discover.tasks.pause": {},
-    "discover.tasks.remove": {},
-    "discover.tasks.resume": {},
-    "discover.tasks.status.added": {},
-    "discover.tasks.status.failed": {},
-    "discover.tasks.status.paused": {},
-    "discover.tasks.status.proposed": {},
-    "discover.tasks.status.removed": {},
     "discover_add": {},
     "discover_archive_hint": {},
     "discover_archive_movie": {},
@@ -1068,6 +838,236 @@
     "discover_year_80s": {},
     "discover_year_90s": {},
     "discover_year_all": {},
+    "discover.board.info": {
+      "name": {}
+    },
+    "discover.country.CN": {},
+    "discover.country.DE": {},
+    "discover.country.ES": {},
+    "discover.country.FR": {},
+    "discover.country.GB": {},
+    "discover.country.HK": {},
+    "discover.country.IN": {},
+    "discover.country.JP": {},
+    "discover.country.KR": {},
+    "discover.country.TH": {},
+    "discover.country.TW": {},
+    "discover.country.US": {},
+    "discover.detail.copyLink": {},
+    "discover.detail.episodeCount": {
+      "n": {}
+    },
+    "discover.detail.linkCopied": {},
+    "discover.detail.season": {
+      "n": {}
+    },
+    "discover.detail.seasons": {},
+    "discover.detailFailed": {
+      "error": {}
+    },
+    "discover.detailUnavailable": {
+      "reason": {}
+    },
+    "discover.douban": {},
+    "discover.douban.cookie": {},
+    "discover.douban.hint": {},
+    "discover.doubanAnime": {},
+    "discover.doubanHot": {},
+    "discover.doubanMovie": {},
+    "discover.doubanShow": {},
+    "discover.doubanTv": {},
+    "discover.filter.allGenres": {},
+    "discover.filter.allYears": {},
+    "discover.filter.anyCountry": {},
+    "discover.filter.anyLanguage": {},
+    "discover.filter.anyScore": {},
+    "discover.filter.back": {},
+    "discover.filter.browse": {},
+    "discover.filter.country": {},
+    "discover.filter.genre": {},
+    "discover.filter.language": {},
+    "discover.filter.minScore": {},
+    "discover.filter.minScoreValue": {
+      "score": {}
+    },
+    "discover.filter.reset": {},
+    "discover.filter.sort": {},
+    "discover.filter.total": {
+      "count": {}
+    },
+    "discover.filter.totalMore": {
+      "count": {}
+    },
+    "discover.filter.year": {},
+    "discover.filter.yearFrom": {},
+    "discover.filter.yearTo": {},
+    "discover.genre.action": {},
+    "discover.genre.adventure": {},
+    "discover.genre.animation": {},
+    "discover.genre.comedy": {},
+    "discover.genre.crime": {},
+    "discover.genre.documentary": {},
+    "discover.genre.drama": {},
+    "discover.genre.family": {},
+    "discover.genre.fantasy": {},
+    "discover.genre.history": {},
+    "discover.genre.horror": {},
+    "discover.genre.kids": {},
+    "discover.genre.music": {},
+    "discover.genre.mystery": {},
+    "discover.genre.news": {},
+    "discover.genre.reality": {},
+    "discover.genre.romance": {},
+    "discover.genre.scifi": {},
+    "discover.genre.soap": {},
+    "discover.genre.talk": {},
+    "discover.genre.thriller": {},
+    "discover.genre.tvMovie": {},
+    "discover.genre.war": {},
+    "discover.genre.western": {},
+    "discover.kind.onAir": {},
+    "discover.kind.popular": {},
+    "discover.kind.today": {},
+    "discover.kind.topRated": {},
+    "discover.kind.upcoming": {},
+    "discover.kind.week": {},
+    "discover.language.de": {},
+    "discover.language.en": {},
+    "discover.language.es": {},
+    "discover.language.fr": {},
+    "discover.language.ja": {},
+    "discover.language.ko": {},
+    "discover.language.zh": {},
+    "discover.media.movie": {},
+    "discover.media.tv": {},
+    "discover.nav.explore": {},
+    "discover.nav.manage": {},
+    "discover.owned": {},
+    "discover.pt": {},
+    "discover.pt.actions": {},
+    "discover.pt.apiKey": {},
+    "discover.pt.cookie": {},
+    "discover.pt.deleteConfirm": {
+      "name": {}
+    },
+    "discover.pt.editSite": {},
+    "discover.pt.editSub": {},
+    "discover.pt.emptySites": {},
+    "discover.pt.emptySubs": {},
+    "discover.pt.enabled": {},
+    "discover.pt.excluded": {},
+    "discover.pt.hdr": {},
+    "discover.pt.kind": {},
+    "discover.pt.lastResult": {
+      "result": {}
+    },
+    "discover.pt.maxSize": {},
+    "discover.pt.minSeeders": {},
+    "discover.pt.neverRun": {},
+    "discover.pt.newSite": {},
+    "discover.pt.newSub": {},
+    "discover.pt.priority": {},
+    "discover.pt.quality": {},
+    "discover.pt.results": {},
+    "discover.pt.runNow": {},
+    "discover.pt.saved": {},
+    "discover.pt.searchNow": {},
+    "discover.pt.season": {},
+    "discover.pt.siteName": {},
+    "discover.pt.sites": {},
+    "discover.pt.siteUrl": {},
+    "discover.pt.subscribe": {},
+    "discover.pt.subscribed": {},
+    "discover.pt.subscriptions": {},
+    "discover.pt.title": {},
+    "discover.pt.userAgent": {},
+    "discover.pt.year": {},
+    "discover.ptEmpty": {},
+    "discover.ptGo": {},
+    "discover.ptNoSites": {},
+    "discover.ptSearch": {},
+    "discover.ptSites": {},
+    "discover.rss": {},
+    "discover.rss.addFeed": {},
+    "discover.rss.editRule": {},
+    "discover.rss.empty": {},
+    "discover.rss.emptyRules": {},
+    "discover.rss.enabled": {},
+    "discover.rss.feed": {},
+    "discover.rss.feeds": {},
+    "discover.rss.lastRun": {
+      "time": {}
+    },
+    "discover.rss.newRule": {},
+    "discover.rss.regex": {},
+    "discover.rss.regexHint": {},
+    "discover.rss.ruleHint": {},
+    "discover.rss.ruleNeverRun": {},
+    "discover.rss.ruleResult": {
+      "created": {},
+      "matched": {}
+    },
+    "discover.rss.ruleRun": {},
+    "discover.rss.rules": {},
+    "discover.rss.url": {},
+    "discover.runtime": {
+      "minutes": {}
+    },
+    "discover.settings": {},
+    "discover.settings.any": {},
+    "discover.settings.apiUrl": {},
+    "discover.settings.audio.en": {},
+    "discover.settings.audio.ja": {},
+    "discover.settings.audio.ko": {},
+    "discover.settings.audio.yue": {},
+    "discover.settings.audio.zh": {},
+    "discover.settings.audio.zhTW": {},
+    "discover.settings.audioLangs": {},
+    "discover.settings.autoDownload": {},
+    "discover.settings.doubanCookie": {},
+    "discover.settings.downloadDirs": {},
+    "discover.settings.downloadFilter": {},
+    "discover.settings.downloadHint": {},
+    "discover.settings.excluded": {},
+    "discover.settings.hdr": {},
+    "discover.settings.hint": {},
+    "discover.settings.imageBase": {},
+    "discover.settings.language": {},
+    "discover.settings.maxSize": {},
+    "discover.settings.minSeeders": {},
+    "discover.settings.movieDir": {},
+    "discover.settings.noLibrary": {},
+    "discover.settings.quality": {},
+    "discover.settings.saved": {},
+    "discover.settings.scanDone": {
+      "ok": {},
+      "total": {}
+    },
+    "discover.settings.scanFavorites": {},
+    "discover.settings.scanInterval": {},
+    "discover.settings.scoreSystem": {},
+    "discover.settings.sites": {},
+    "discover.settings.tmdb": {},
+    "discover.settings.tmdbConfigured": {},
+    "discover.settings.tmdbKey": {},
+    "discover.settings.tmdbNotConfigured": {},
+    "discover.settings.tvDir": {},
+    "discover.sort.new": {},
+    "discover.sort.popular": {},
+    "discover.sort.rating": {},
+    "discover.staleHint": {
+      "hours": {}
+    },
+    "discover.tasks": {},
+    "discover.tasks.empty": {},
+    "discover.tasks.pause": {},
+    "discover.tasks.remove": {},
+    "discover.tasks.resume": {},
+    "discover.tasks.status.added": {},
+    "discover.tasks.status.failed": {},
+    "discover.tasks.status.paused": {},
+    "discover.tasks.status.proposed": {},
+    "discover.tasks.status.removed": {},
     "download": {},
     "edit": {},
     "error": {},
@@ -1251,178 +1251,6 @@
     },
     "more": {},
     "multi_select": {},
-    "music.addedTo": {
-      "name": {}
-    },
-    "music.cache.cached": {},
-    "music.cache.done": {},
-    "music.cache.download": {},
-    "music.cache.downloading": {},
-    "music.cache.failed": {
-      "error": {}
-    },
-    "music.client.cacheHint": {},
-    "music.client.cacheTitle": {},
-    "music.client.cacheUsed": {
-      "files": {},
-      "size": {}
-    },
-    "music.client.clearCache": {},
-    "music.client.cleared": {
-      "size": {}
-    },
-    "music.collection.addPath": {},
-    "music.collection.create": {},
-    "music.collection.deleteConfirm": {
-      "name": {}
-    },
-    "music.collection.edit": {},
-    "music.collection.empty": {},
-    "music.collection.emptyHint": {},
-    "music.collection.name": {},
-    "music.collection.nameHint": {},
-    "music.collection.noPath": {},
-    "music.collection.paths": {},
-    "music.collection.pathsHint": {},
-    "music.collection.title": {},
-    "music.copyUrl": {
-      "minutes": {}
-    },
-    "music.deleteConfirm": {
-      "name": {}
-    },
-    "music.favorite.add": {},
-    "music.favorite.remove": {},
-    "music.folder.addToPlaylist": {},
-    "music.folder.empty": {},
-    "music.folder.noSource": {},
-    "music.folder.noSourceHint": {},
-    "music.folder.select": {},
-    "music.folder.selected": {
-      "count": {}
-    },
-    "music.folder.tracks": {
-      "count": {}
-    },
-    "music.group.albumCount": {
-      "count": {}
-    },
-    "music.group.playAll": {},
-    "music.joinFailed": {
-      "error": {}
-    },
-    "music.lyrics.title": {},
-    "music.lyricsFailed": {
-      "error": {}
-    },
-    "music.lyricsTitle": {
-      "title": {}
-    },
-    "music.nav.albums": {},
-    "music.nav.appSettings": {},
-    "music.nav.artists": {},
-    "music.nav.cache": {},
-    "music.nav.clientSettings": {},
-    "music.nav.collections": {},
-    "music.nav.empty": {},
-    "music.nav.emptyFavorites": {},
-    "music.nav.emptyHistory": {},
-    "music.nav.history": {},
-    "music.nav.library": {},
-    "music.nav.settings": {},
-    "music.nav.settingsHint": {},
-    "music.nav.songs": {},
-    "music.nav.sources": {},
-    "music.play": {},
-    "music.play.repeatAll": {},
-    "music.play.repeatOff": {},
-    "music.play.repeatOne": {},
-    "music.play.shuffle": {},
-    "music.playUrlFailed": {
-      "error": {}
-    },
-    "music.playlist.rename": {},
-    "music.pruneConfirm": {
-      "count": {}
-    },
-    "music.queue.add": {},
-    "music.queue.added": {},
-    "music.queue.clear": {},
-    "music.queue.count": {
-      "count": {}
-    },
-    "music.queue.empty": {},
-    "music.queue.nextAdded": {},
-    "music.queue.playNext": {},
-    "music.queue.remove": {},
-    "music.queue.title": {},
-    "music.removeFailed": {
-      "error": {}
-    },
-    "music.scanAlreadyRunning": {},
-    "music.scanDone": {
-      "added": {},
-      "updated": {},
-      "skipped": {},
-      "probed": {}
-    },
-    "music.scanQueued": {},
-    "music.search.backspace": {},
-    "music.search.empty": {},
-    "music.search.hint": {},
-    "music.search.hot": {},
-    "music.search.placeholder": {},
-    "music.search.recent": {},
-    "music.search.recentClear": {},
-    "music.search.searching": {},
-    "music.search.sectionAlbums": {},
-    "music.search.sectionArtists": {},
-    "music.search.sectionCollections": {},
-    "music.search.sectionPlaylists": {},
-    "music.search.sectionSongs": {},
-    "music.search.title": {},
-    "music.settings.limit": {},
-    "music.settings.prune": {},
-    "music.settings.pruneHint": {},
-    "music.settings.scanTitle": {},
-    "music.sort.album": {},
-    "music.sort.artist": {},
-    "music.sort.asc": {},
-    "music.sort.count": {},
-    "music.sort.created": {},
-    "music.sort.desc": {},
-    "music.sort.duration": {},
-    "music.sort.favorite": {},
-    "music.sort.name": {},
-    "music.sort.title": {},
-    "music.sort.year": {},
-    "music.source.add": {},
-    "music.source.added": {},
-    "music.source.all": {},
-    "music.source.empty": {},
-    "music.source.emptyHint": {},
-    "music.source.hint": {},
-    "music.source.name": {},
-    "music.source.nameHint": {},
-    "music.source.neverScanned": {},
-    "music.source.remove": {},
-    "music.source.removeConfirm": {
-      "name": {}
-    },
-    "music.source.removed": {},
-    "music.source.scannedAt": {
-      "date": {}
-    },
-    "music.source.scanning": {},
-    "music.source.title": {},
-    "music.source.tracks": {
-      "n": {}
-    },
-    "music.stats": {
-      "tracks": {},
-      "albums": {},
-      "artists": {}
-    },
     "music_cache_settings_apply": {},
     "music_cache_settings_cached_count": {},
     "music_cache_settings_cached_size": {},
@@ -1557,6 +1385,178 @@
     "music_source_scan_when_start": {},
     "music_source_show_type": {},
     "music_source_show_type_switch_confirm": {},
+    "music.addedTo": {
+      "name": {}
+    },
+    "music.cache.cached": {},
+    "music.cache.done": {},
+    "music.cache.download": {},
+    "music.cache.downloading": {},
+    "music.cache.failed": {
+      "error": {}
+    },
+    "music.client.cacheHint": {},
+    "music.client.cacheTitle": {},
+    "music.client.cacheUsed": {
+      "files": {},
+      "size": {}
+    },
+    "music.client.clearCache": {},
+    "music.client.cleared": {
+      "size": {}
+    },
+    "music.collection.addPath": {},
+    "music.collection.create": {},
+    "music.collection.deleteConfirm": {
+      "name": {}
+    },
+    "music.collection.edit": {},
+    "music.collection.empty": {},
+    "music.collection.emptyHint": {},
+    "music.collection.name": {},
+    "music.collection.nameHint": {},
+    "music.collection.noPath": {},
+    "music.collection.paths": {},
+    "music.collection.pathsHint": {},
+    "music.collection.title": {},
+    "music.copyUrl": {
+      "minutes": {}
+    },
+    "music.deleteConfirm": {
+      "name": {}
+    },
+    "music.favorite.add": {},
+    "music.favorite.remove": {},
+    "music.folder.addToPlaylist": {},
+    "music.folder.empty": {},
+    "music.folder.noSource": {},
+    "music.folder.noSourceHint": {},
+    "music.folder.select": {},
+    "music.folder.selected": {
+      "count": {}
+    },
+    "music.folder.tracks": {
+      "count": {}
+    },
+    "music.group.albumCount": {
+      "count": {}
+    },
+    "music.group.playAll": {},
+    "music.joinFailed": {
+      "error": {}
+    },
+    "music.lyrics.title": {},
+    "music.lyricsFailed": {
+      "error": {}
+    },
+    "music.lyricsTitle": {
+      "title": {}
+    },
+    "music.nav.albums": {},
+    "music.nav.appSettings": {},
+    "music.nav.artists": {},
+    "music.nav.cache": {},
+    "music.nav.clientSettings": {},
+    "music.nav.collections": {},
+    "music.nav.empty": {},
+    "music.nav.emptyFavorites": {},
+    "music.nav.emptyHistory": {},
+    "music.nav.history": {},
+    "music.nav.library": {},
+    "music.nav.settings": {},
+    "music.nav.settingsHint": {},
+    "music.nav.songs": {},
+    "music.nav.sources": {},
+    "music.play": {},
+    "music.play.repeatAll": {},
+    "music.play.repeatOff": {},
+    "music.play.repeatOne": {},
+    "music.play.shuffle": {},
+    "music.playlist.rename": {},
+    "music.playUrlFailed": {
+      "error": {}
+    },
+    "music.pruneConfirm": {
+      "count": {}
+    },
+    "music.queue.add": {},
+    "music.queue.added": {},
+    "music.queue.clear": {},
+    "music.queue.count": {
+      "count": {}
+    },
+    "music.queue.empty": {},
+    "music.queue.nextAdded": {},
+    "music.queue.playNext": {},
+    "music.queue.remove": {},
+    "music.queue.title": {},
+    "music.removeFailed": {
+      "error": {}
+    },
+    "music.scanAlreadyRunning": {},
+    "music.scanDone": {
+      "added": {},
+      "updated": {},
+      "skipped": {},
+      "probed": {}
+    },
+    "music.scanQueued": {},
+    "music.search.backspace": {},
+    "music.search.empty": {},
+    "music.search.hint": {},
+    "music.search.hot": {},
+    "music.search.placeholder": {},
+    "music.search.recent": {},
+    "music.search.recentClear": {},
+    "music.search.searching": {},
+    "music.search.sectionAlbums": {},
+    "music.search.sectionArtists": {},
+    "music.search.sectionCollections": {},
+    "music.search.sectionPlaylists": {},
+    "music.search.sectionSongs": {},
+    "music.search.title": {},
+    "music.settings.limit": {},
+    "music.settings.prune": {},
+    "music.settings.pruneHint": {},
+    "music.settings.scanTitle": {},
+    "music.sort.album": {},
+    "music.sort.artist": {},
+    "music.sort.asc": {},
+    "music.sort.count": {},
+    "music.sort.created": {},
+    "music.sort.desc": {},
+    "music.sort.duration": {},
+    "music.sort.favorite": {},
+    "music.sort.name": {},
+    "music.sort.title": {},
+    "music.sort.year": {},
+    "music.source.add": {},
+    "music.source.added": {},
+    "music.source.all": {},
+    "music.source.empty": {},
+    "music.source.emptyHint": {},
+    "music.source.hint": {},
+    "music.source.name": {},
+    "music.source.nameHint": {},
+    "music.source.neverScanned": {},
+    "music.source.remove": {},
+    "music.source.removeConfirm": {
+      "name": {}
+    },
+    "music.source.removed": {},
+    "music.source.scannedAt": {
+      "date": {}
+    },
+    "music.source.scanning": {},
+    "music.source.title": {},
+    "music.source.tracks": {
+      "n": {}
+    },
+    "music.stats": {
+      "tracks": {},
+      "albums": {},
+      "artists": {}
+    },
     "name": {},
     "nav.collapse": {},
     "nav.expand": {},
@@ -1582,6 +1582,8 @@
     "pause": {},
     "permission_notification_content": {},
     "permission_notification_title": {},
+    "photo_source_relocate": {},
+    "photo_source_relocate_confirm": {},
     "photo.about.build": {
       "code": {}
     },
@@ -1601,6 +1603,8 @@
     "photo.ai.backfillHint": {},
     "photo.ai.backfillRun": {},
     "photo.ai.backfillTitle": {},
+    "photo.ai.cli": {},
+    "photo.ai.cli.hint": {},
     "photo.ai.done": {},
     "photo.ai.enableActivity": {},
     "photo.ai.enableFace": {},
@@ -1608,10 +1612,10 @@
     "photo.ai.enablePet": {},
     "photo.ai.enablePlace": {},
     "photo.ai.enableSimilar": {},
+    "photo.ai.faces": {},
     "photo.ai.faceSection": {},
     "photo.ai.faceTuning": {},
     "photo.ai.faceTuningHint": {},
-    "photo.ai.faces": {},
     "photo.ai.gpu": {},
     "photo.ai.gpuHint": {},
     "photo.ai.hideLess": {
@@ -1626,18 +1630,6 @@
     "photo.ai.masterHint": {},
     "photo.ai.matchSim": {},
     "photo.ai.matchSimHint": {},
-    "photo.ai.mcp": {},
-    "photo.ai.mcp.copied": {},
-    "photo.ai.mcp.copy": {},
-    "photo.ai.mcp.endpoint": {},
-    "photo.ai.mcp.noUid": {},
-    "photo.ai.mcp.readonly": {},
-    "photo.ai.mcp.rotate": {},
-    "photo.ai.mcp.rotateConfirm": {},
-    "photo.ai.mcp.token": {},
-    "photo.ai.mcp.tools": {},
-    "photo.ai.mcp.uid": {},
-    "photo.ai.mcpTokenPlaceholder": {},
     "photo.ai.mergeSimilar": {},
     "photo.ai.minVotes": {},
     "photo.ai.minVotesHint": {},
@@ -1650,6 +1642,7 @@
       "total": {},
       "percent": {}
     },
+    "photo.ai.progressHint": {},
     "photo.ai.progressSuffix": {
       "percent": {}
     },
@@ -1658,8 +1651,8 @@
       "pending": {}
     },
     "photo.ai.purge": {},
-    "photo.ai.queueHint": {},
     "photo.ai.queued": {},
+    "photo.ai.queueHint": {},
     "photo.ai.recluster": {},
     "photo.ai.rescanMissing": {},
     "photo.ai.reset": {},
@@ -1692,19 +1685,18 @@
     "photo.ai.sub.similar": {},
     "photo.ai.tags": {},
     "photo.ai.taskProgress": {},
-    "photo.ai.progressHint": {},
     "photo.ai.text": {},
     "photo.ai.threads": {},
     "photo.ai.threadsHint": {},
     "photo.album.activity": {},
     "photo.album.addActivity": {},
     "photo.album.addDate": {},
-    "photo.album.addFace": {},
-    "photo.album.addScene": {},
-    "photo.album.addTo": {},
     "photo.album.added": {
       "n": {}
     },
+    "photo.album.addFace": {},
+    "photo.album.addScene": {},
+    "photo.album.addTo": {},
     "photo.album.autoCover": {},
     "photo.album.cover": {},
     "photo.album.coverBadge": {},
@@ -1906,8 +1898,6 @@
     },
     "photo.backup.unselectAll": {},
     "photo.backup.up": {},
-    "photo.backup.uploadLiveVideo": {},
-    "photo.backup.uploadLiveVideoHint": {},
     "photo.backup.uploadedCount": {
       "count": {}
     },
@@ -1916,11 +1906,13 @@
       "total": {},
       "name": {}
     },
+    "photo.backup.uploadLiveVideo": {},
+    "photo.backup.uploadLiveVideoHint": {},
     "photo.backup.useCellular": {},
     "photo.backup.useCellularHint": {},
     "photo.backup.usePath": {},
-    "photo.backup.waitWifi": {},
     "photo.backup.waitingWifi": {},
+    "photo.backup.waitWifi": {},
     "photo.backup.webHint": {},
     "photo.captions.importButton": {},
     "photo.captions.importDone": {
@@ -1934,18 +1926,18 @@
       "sources": {},
       "lines": {}
     },
+    "photo.captions.reportBackup": {
+      "batch": {}
+    },
     "photo.captions.reportEmpty": {},
+    "photo.captions.reportInvalid": {
+      "invalid": {}
+    },
     "photo.captions.reportLabels": {
       "photos": {},
       "scene": {},
       "tags": {},
       "activity": {}
-    },
-    "photo.captions.reportBackup": {
-      "batch": {}
-    },
-    "photo.captions.reportInvalid": {
-      "invalid": {}
     },
     "photo.captions.reportMatched": {
       "matched": {}
@@ -1954,33 +1946,6 @@
     "photo.captions.reportTitle": {},
     "photo.captions.reportUnmatched": {
       "unmatched": {}
-    },
-    "photo.labels.empty": {},
-    "photo.labels.hint": {},
-    "photo.labels.batchLine": {
-      "photos": {},
-      "scene": {},
-      "tags": {},
-      "activity": {}
-    },
-    "photo.labels.restore": {},
-    "photo.labels.restoreConfirm": {},
-    "photo.labels.restoreFailed": {
-      "error": {}
-    },
-    "photo.labels.restored": {},
-    "photo.labels.restoredAt": {},
-    "photo.labels.title": {},
-    "photo.labels.locked": {
-      "count": {}
-    },
-    "photo.labels.unlock": {},
-    "photo.labels.unlockConfirm": {},
-    "photo.labels.unlocked": {
-      "count": {}
-    },
-    "photo.labels.unlockFailed": {
-      "error": {}
     },
     "photo.cleanup.md5Hint": {
       "missing": {},
@@ -2096,12 +2061,12 @@
     "photo.face.dissolveBody": {
       "count": {}
     },
-    "photo.face.dissolveSelected": {},
-    "photo.face.dissolveSelectedBody": {
-      "count": {}
-    },
     "photo.face.dissolved": {},
     "photo.face.dissolvedMany": {
+      "count": {}
+    },
+    "photo.face.dissolveSelected": {},
+    "photo.face.dissolveSelectedBody": {
       "count": {}
     },
     "photo.face.hiddenDone": {
@@ -2114,6 +2079,11 @@
     "photo.face.manageTitle": {
       "name": {}
     },
+    "photo.face.mergedMany": {
+      "count": {},
+      "name": {},
+      "faces": {}
+    },
     "photo.face.mergeOne": {},
     "photo.face.mergeUndo": {},
     "photo.face.mergeUndoBody": {},
@@ -2121,15 +2091,10 @@
       "restored": {},
       "faces": {}
     },
-    "photo.face.mergedMany": {
-      "count": {},
-      "name": {},
-      "faces": {}
-    },
+    "photo.face.moved": {},
     "photo.face.moveOut": {},
     "photo.face.moveTo": {},
     "photo.face.moveToCluster": {},
-    "photo.face.moved": {},
     "photo.face.noCandidates": {},
     "photo.face.noFaces": {},
     "photo.face.noOtherCluster": {},
@@ -2423,17 +2388,33 @@
     "photo.info.takenAt": {},
     "photo.info.title": {},
     "photo.journey.action.cancel": {},
+    "photo.journey.action.dissolve": {},
     "photo.journey.action.hide": {},
     "photo.journey.action.merge": {},
     "photo.journey.action.more": {},
     "photo.journey.action.rename": {},
     "photo.journey.action.save": {},
+    "photo.journey.action.select": {},
     "photo.journey.action.split": {},
     "photo.journey.action.unhide": {},
     "photo.journey.daysNights": {
       "days": {},
       "nights": {}
     },
+    "photo.journey.dissolve.confirm": {},
+    "photo.journey.dissolve.confirmBody": {},
+    "photo.journey.dissolve.confirmTitle": {},
+    "photo.journey.dissolve.done": {
+      "count": {}
+    },
+    "photo.journey.dissolve.failed": {},
+    "photo.journey.dissolve.mergedConfirm": {
+      "count": {}
+    },
+    "photo.journey.dissolve.needOne": {},
+    "photo.journey.dissolve.splitConfirm": {},
+    "photo.journey.dissolve.splitDone": {},
+    "photo.journey.dissolve.splitLocked": {},
     "photo.journey.empty": {},
     "photo.journey.emptyHint": {},
     "photo.journey.error.load": {
@@ -2442,13 +2423,52 @@
     "photo.journey.error.write": {
       "error": {}
     },
-    "photo.journey.filter.crossCity": {},
     "photo.journey.filter.allLibraries": {},
-    "photo.journey.frames.title": {},
+    "photo.journey.filter.crossCity": {},
+    "photo.journey.folded": {
+      "count": {}
+    },
     "photo.journey.frames.loadMore": {},
-    "photo.journey.speed": {},
-    "photo.journey.tile.failed": {},
-    "photo.journey.tile.retry": {},
+    "photo.journey.frames.title": {},
+    "photo.journey.hidden.badge": {},
+    "photo.journey.hidden.off": {},
+    "photo.journey.hidden.on": {},
+    "photo.journey.hint": {},
+    "photo.journey.home.badge": {},
+    "photo.journey.home.block": {},
+    "photo.journey.home.blockedCount": {
+      "count": {}
+    },
+    "photo.journey.home.blockHint": {},
+    "photo.journey.home.change": {},
+    "photo.journey.home.changed": {
+      "city": {}
+    },
+    "photo.journey.home.city": {},
+    "photo.journey.home.cityRequired": {},
+    "photo.journey.home.current": {
+      "province": {},
+      "city": {}
+    },
+    "photo.journey.home.empty": {},
+    "photo.journey.home.enable": {},
+    "photo.journey.home.enableHint": {},
+    "photo.journey.home.manage": {},
+    "photo.journey.home.province": {},
+    "photo.journey.home.recognizingAction": {},
+    "photo.journey.home.recognizingClose": {},
+    "photo.journey.home.recognizingHint": {},
+    "photo.journey.home.recognizingTitle": {},
+    "photo.journey.home.save": {},
+    "photo.journey.home.saved": {
+      "city": {}
+    },
+    "photo.journey.home.search": {},
+    "photo.journey.home.title": {},
+    "photo.journey.inferred": {},
+    "photo.journey.inferredCount": {
+      "count": {}
+    },
     "photo.journey.libraries.badge": {
       "count": {}
     },
@@ -2456,18 +2476,6 @@
       "count": {}
     },
     "photo.journey.libraries.shared": {},
-    "photo.journey.folded": {
-      "count": {}
-    },
-    "photo.journey.hidden.badge": {},
-    "photo.journey.rebuild.failed": {},
-    "photo.journey.hidden.off": {},
-    "photo.journey.hidden.on": {},
-    "photo.journey.hint": {},
-    "photo.journey.inferred": {},
-    "photo.journey.inferredCount": {
-      "count": {}
-    },
     "photo.journey.loadMore": {},
     "photo.journey.merge.done": {},
     "photo.journey.merge.far": {},
@@ -2491,6 +2499,12 @@
     },
     "photo.journey.play": {},
     "photo.journey.prev": {},
+    "photo.journey.rebuild.action": {},
+    "photo.journey.rebuild.done": {
+      "count": {}
+    },
+    "photo.journey.rebuild.failed": {},
+    "photo.journey.rebuild.hint": {},
     "photo.journey.rename.done": {},
     "photo.journey.rename.hint": {},
     "photo.journey.rename.title": {},
@@ -2501,12 +2515,13 @@
     "photo.journey.sort.photos": {},
     "photo.journey.sort.time": {},
     "photo.journey.sortLabel": {},
+    "photo.journey.speed": {},
     "photo.journey.split.done": {},
     "photo.journey.split.failed": {},
     "photo.journey.split.hint": {},
     "photo.journey.split.title": {},
-    "photo.journey.stop.renameTitle": {},
     "photo.journey.stop.renamed": {},
+    "photo.journey.stop.renameTitle": {},
     "photo.journey.stopIndex": {
       "index": {}
     },
@@ -2519,7 +2534,12 @@
     "photo.journey.summary.title": {},
     "photo.journey.summary.topPlace": {},
     "photo.journey.tapHint": {},
+    "photo.journey.tile.failed": {},
+    "photo.journey.tile.retry": {},
     "photo.journey.title": {},
+    "photo.journey.totalCount": {
+      "count": {}
+    },
     "photo.journey.tripsLabel": {},
     "photo.keepLabel": {
       "value": {}
@@ -2527,19 +2547,46 @@
     "photo.keepSelected": {
       "index": {}
     },
+    "photo.labels.batchLine": {
+      "photos": {},
+      "scene": {},
+      "tags": {},
+      "activity": {}
+    },
+    "photo.labels.empty": {},
+    "photo.labels.hint": {},
+    "photo.labels.locked": {
+      "count": {}
+    },
+    "photo.labels.restore": {},
+    "photo.labels.restoreConfirm": {},
+    "photo.labels.restored": {},
+    "photo.labels.restoredAt": {},
+    "photo.labels.restoreFailed": {
+      "error": {}
+    },
+    "photo.labels.title": {},
+    "photo.labels.unlock": {},
+    "photo.labels.unlockConfirm": {},
+    "photo.labels.unlocked": {
+      "count": {}
+    },
+    "photo.labels.unlockFailed": {
+      "error": {}
+    },
+    "photo.locate.action": {},
+    "photo.locate.failed": {},
     "photo.longPress.copyLink": {},
     "photo.longPress.delete": {},
     "photo.longPress.favorite": {},
     "photo.longPress.linkCopied": {},
-    "photo.locate.action": {},
-    "photo.locate.failed": {},
     "photo.longPress.open": {},
     "photo.longPress.save": {},
-    "photo.longPress.saveFailed": {
-      "error": {}
-    },
     "photo.longPress.saved": {
       "path": {}
+    },
+    "photo.longPress.saveFailed": {
+      "error": {}
     },
     "photo.longPress.unfavorite": {},
     "photo.map.journey": {},
@@ -2625,11 +2672,11 @@
     "photo.memoryYearRecord": {
       "year": {}
     },
-    "photo.mergeFailed": {
-      "error": {}
-    },
     "photo.merged": {
       "moved": {}
+    },
+    "photo.mergeFailed": {
+      "error": {}
     },
     "photo.modelApi.base": {},
     "photo.modelApi.fail": {},
@@ -2699,24 +2746,6 @@
     "photo.preview.pageSize": {},
     "photo.preview.save": {},
     "photo.preview.saved": {},
-    "photo.thumbs.title": {},
-    "photo.thumbs.hint": {},
-    "photo.thumbs.dir": {},
-    "photo.thumbs.dirWebHint": {},
-    "photo.thumbs.pick": {},
-    "photo.thumbs.reset": {},
-    "photo.thumbs.usage": {},
-    "photo.thumbs.clear": {},
-    "photo.thumbs.cleared": {
-      "files": {},
-      "size": {}
-    },
-    "photo.thumbs.concurrency": {},
-    "photo.thumbs.quota": {},
-    "photo.thumbs.unlimited": {},
-    "photo.thumbs.save": {},
-    "photo.thumbs.saved": {},
-    "photo.thumbs.adminOnly": {},
     "photo.pruneConfirm": {
       "count": {}
     },
@@ -2729,15 +2758,15 @@
     },
     "photo.relations.noEdges": {},
     "photo.relations.noPhotos": {},
-    "photo.relations.photos": {
-      "count": {}
-    },
+    "photo.relations.pairEmpty": {},
+    "photo.relations.pairOpen": {},
     "photo.relations.pairTitle": {
       "a": {},
       "b": {}
     },
-    "photo.relations.pairOpen": {},
-    "photo.relations.pairEmpty": {},
+    "photo.relations.photos": {
+      "count": {}
+    },
     "photo.relations.showAll": {
       "count": {}
     },
@@ -2837,10 +2866,10 @@
     "photo.source.remove": {},
     "photo.source.roots": {},
     "photo.source.save": {},
+    "photo.source.saved": {},
     "photo.source.savePolicyFailed": {
       "error": {}
     },
-    "photo.source.saved": {},
     "photo.source.scanAll": {},
     "photo.source.shared": {},
     "photo.source.sharedAdded": {},
@@ -2856,6 +2885,24 @@
     "photo.suggest.scene": {},
     "photo.suggest.suggestions": {},
     "photo.suggest.year": {},
+    "photo.thumbs.adminOnly": {},
+    "photo.thumbs.clear": {},
+    "photo.thumbs.cleared": {
+      "files": {},
+      "size": {}
+    },
+    "photo.thumbs.concurrency": {},
+    "photo.thumbs.dir": {},
+    "photo.thumbs.dirWebHint": {},
+    "photo.thumbs.hint": {},
+    "photo.thumbs.pick": {},
+    "photo.thumbs.quota": {},
+    "photo.thumbs.reset": {},
+    "photo.thumbs.save": {},
+    "photo.thumbs.saved": {},
+    "photo.thumbs.title": {},
+    "photo.thumbs.unlimited": {},
+    "photo.thumbs.usage": {},
     "photo.ticket.all": {},
     "photo.ticket.flight": {},
     "photo.ticket.month": {
@@ -2874,30 +2921,30 @@
     "photo.timeContrast.moreFaces": {
       "count": {}
     },
+    "photo.timeContrast.moreYears": {
+      "count": {}
+    },
     "photo.timeContrast.noFace": {},
+    "photo.timeContrast.noFacePair": {},
     "photo.timeContrast.noPair": {},
     "photo.timeContrast.open": {},
-    "photo.timeContrast.pickDate": {},
-    "photo.timeContrast.samePerson": {},
-    "photo.timeContrast.noFacePair": {},
     "photo.timeContrast.personDay": {
       "count": {}
     },
+    "photo.timeContrast.pickDate": {},
+    "photo.timeContrast.samePerson": {},
     "photo.timeContrast.span": {
       "count": {}
     },
     "photo.timeContrast.target": {},
-    "photo.timeContrast.yearCount": {
-      "count": {}
-    },
-    "photo.timeContrast.moreYears": {
-      "count": {}
-    },
     "photo.timeContrast.title": {},
     "photo.timeContrast.unknownTarget": {},
     "photo.timeContrast.unnamed": {},
     "photo.timeContrast.unnamedPerson": {
       "id": {}
+    },
+    "photo.timeContrast.yearCount": {
+      "count": {}
     },
     "photo.timeline.all": {},
     "photo.timeline.batchFavorite": {},
@@ -2912,13 +2959,13 @@
     "photo.timeline.zoomIn": {},
     "photo.timeline.zoomOut": {},
     "photo.trash.batchEmpty": {},
-    "photo.trash.batchMeta": {
-      "n": {},
-      "days": {}
-    },
     "photo.trash.batches": {
       "n": {},
       "b": {}
+    },
+    "photo.trash.batchMeta": {
+      "n": {},
+      "days": {}
     },
     "photo.trash.clear": {},
     "photo.trash.clearBatch": {},
@@ -2960,9 +3007,8 @@
     },
     "photo.yearView.title": {},
     "photo.yearView.wholeYear": {},
-    "photo_source_relocate": {},
-    "photo_source_relocate_confirm": {},
     "play": {},
+    "player_playlist": {},
     "player.active": {},
     "player.audioCodec": {},
     "player.audioDownmix": {},
@@ -3039,8 +3085,8 @@
     "player.outputCodec": {},
     "player.pause": {},
     "player.play": {},
-    "player.playFailed": {},
     "player.playbackSource": {},
+    "player.playFailed": {},
     "player.playlist": {},
     "player.preparing": {},
     "player.preparingHint": {
@@ -3095,16 +3141,16 @@
     "player.subtitleFetchFailed": {
       "reason": {}
     },
-    "player.subtitleFetchNoItem": {},
-    "player.subtitleFetchNoTitle": {},
-    "player.subtitleFetchNone": {},
     "player.subtitleFetching": {},
+    "player.subtitleFetchNoItem": {},
+    "player.subtitleFetchNone": {},
+    "player.subtitleFetchNoTitle": {},
     "player.subtitleFound": {},
     "player.subtitleSearch": {},
     "player.subtitleSearchEmpty": {},
     "player.subtitleSearchHint": {},
-    "player.subtitleSearchNoSub": {},
     "player.subtitleSearchNone": {},
+    "player.subtitleSearchNoSub": {},
     "player.subtitleSearchTip": {},
     "player.switchFailed": {
       "error": {}
@@ -3118,6 +3164,7 @@
     "player.transcoding": {},
     "player.tryOriginal": {},
     "player.tunnelOffRetry": {},
+    "player.tv.backAgainToExit": {},
     "player.tv.close": {},
     "player.tv.forward30": {},
     "player.tv.hdrCapability": {},
@@ -3127,6 +3174,11 @@
     "player.tv.info": {},
     "player.tv.original": {},
     "player.tv.rewind10": {},
+    "player.tv.subtitleBitmapHint": {},
+    "player.tv.subtitleEmbeddedBitmap": {},
+    "player.tv.subtitleEmbeddedLabel": {
+      "name": {}
+    },
     "player.tv.subtitleLarger": {},
     "player.tv.subtitlePos.0": {},
     "player.tv.subtitlePos.1": {},
@@ -3143,7 +3195,6 @@
     "player.webTranscode": {
       "actual": {}
     },
-    "player_playlist": {},
     "property": {},
     "put_in_recycle_bin": {},
     "refresh": {},
@@ -3156,6 +3207,7 @@
     "selected": {},
     "series": {},
     "server_version_too_low": {},
+    "settings_source": {},
     "settings.about": {},
     "settings.account": {
       "name": {}
@@ -3163,6 +3215,44 @@
     "settings.account.roleAdmin": {},
     "settings.account.roleLimited": {},
     "settings.account.title": {},
+    "settings.aiAccess.adminOnly": {},
+    "settings.aiAccess.config": {},
+    "settings.aiAccess.configNone": {},
+    "settings.aiAccess.configOk": {},
+    "settings.aiAccess.contentHint": {},
+    "settings.aiAccess.copied": {},
+    "settings.aiAccess.copy": {},
+    "settings.aiAccess.devHint": {},
+    "settings.aiAccess.done": {
+      "tools": {},
+      "path": {}
+    },
+    "settings.aiAccess.genToken": {},
+    "settings.aiAccess.genTokenHint": {},
+    "settings.aiAccess.inPath": {},
+    "settings.aiAccess.installing": {},
+    "settings.aiAccess.launcher": {},
+    "settings.aiAccess.launcherMissing": {},
+    "settings.aiAccess.note": {},
+    "settings.aiAccess.notInPath": {},
+    "settings.aiAccess.noTools": {},
+    "settings.aiAccess.oneClickButton": {},
+    "settings.aiAccess.oneClickHint": {},
+    "settings.aiAccess.oneClickTitle": {},
+    "settings.aiAccess.refresh": {},
+    "settings.aiAccess.stateInstalled": {},
+    "settings.aiAccess.stateMissing": {},
+    "settings.aiAccess.stateOutdated": {},
+    "settings.aiAccess.stateToolMissing": {},
+    "settings.aiAccess.subtitle": {},
+    "settings.aiAccess.tabContent": {},
+    "settings.aiAccess.tabDev": {},
+    "settings.aiAccess.title": {},
+    "settings.aiAccess.token": {},
+    "settings.aiAccess.tokenNone": {},
+    "settings.aiAccess.tokenOk": {},
+    "settings.aiAccess.toolsTitle": {},
+    "settings.aiAccess.toolsTitleCli": {},
     "settings.appearance": {},
     "settings.autostart": {},
     "settings.autostartHint": {},
@@ -3180,10 +3270,10 @@
     "settings.capabilityNoticeHint": {},
     "settings.concurrency": {},
     "settings.dbCompact": {},
-    "settings.dbCompactHint": {},
     "settings.dbCompacted": {
       "size": {}
     },
+    "settings.dbCompactHint": {},
     "settings.deleteTitle": {
       "name": {}
     },
@@ -3203,11 +3293,11 @@
     "settings.language": {},
     "settings.legal": {},
     "settings.legalHint": {},
+    "settings.librariesMoved": {},
     "settings.libSummary": {
       "path": {},
       "count": {}
     },
-    "settings.librariesMoved": {},
     "settings.llm.base": {},
     "settings.llm.custom": {},
     "settings.llm.enable": {},
@@ -3230,17 +3320,6 @@
     "settings.logsTruncated": {
       "lines": {}
     },
-    "settings.mcp.contentHint": {},
-    "settings.mcp.copied": {},
-    "settings.mcp.copy": {},
-    "settings.mcp.devHint": {},
-    "settings.mcp.genToken": {},
-    "settings.mcp.genTokenHint": {},
-    "settings.mcp.subtitle": {},
-    "settings.mcp.tabContent": {},
-    "settings.mcp.tabDev": {},
-    "settings.mcp.title": {},
-    "settings.mcp.toolsTitle": {},
     "settings.mediaSection": {},
     "settings.nav.about": {},
     "settings.nav.account": {},
@@ -3337,7 +3416,6 @@
     },
     "settings.welcome": {},
     "settings.welcomeHint": {},
-    "settings_source": {},
     "setup.alreadyDone": {},
     "setup.checkAgain": {},
     "setup.confirm": {},
@@ -3586,8 +3664,8 @@
     "sync.version.restoreConfirm": {
       "path": {}
     },
-    "sync.version.restoreTitle": {},
     "sync.version.restored": {},
+    "sync.version.restoreTitle": {},
     "sync.version.search": {},
     "sync.version.switch": {},
     "sync.version.tip": {},
@@ -3893,13 +3971,13 @@
     },
     "tv.movie.play": {},
     "tv.movie.related": {},
+    "tv.music.addedToPlaylist": {
+      "name": {}
+    },
     "tv.music.addFailed": {
       "error": {}
     },
     "tv.music.addToPlaylist": {},
-    "tv.music.addedToPlaylist": {
-      "name": {}
-    },
     "tv.music.allArtists": {},
     "tv.music.allPlaylists": {},
     "tv.music.artists": {},
@@ -3917,9 +3995,9 @@
     "tv.music.nowPlaying": {},
     "tv.music.openPlayer": {},
     "tv.music.playAll": {},
-    "tv.music.playMode": {},
     "tv.music.playlist": {},
     "tv.music.playlists": {},
+    "tv.music.playMode": {},
     "tv.music.randomAll": {},
     "tv.music.recentAlbums": {},
     "tv.music.shuffle": {},
@@ -4372,8 +4450,8 @@
     "update.preChannel": {},
     "update.preChannelHint": {},
     "update.restartHint": {},
-    "update.restartNow": {},
     "update.restartingServer": {},
+    "update.restartNow": {},
     "update.retry": {},
     "update.rollback": {},
     "update.sectionTitle": {},
@@ -4419,25 +4497,6 @@
     "video.badge.noSubtitle": {},
     "video.badge.subtitle": {},
     "video.badge.uncensored": {},
-    "video.subtitle.err.dailyLimit": {},
-    "video.subtitle.err.network": {},
-    "video.subtitle.err.noChinese": {},
-    "video.subtitle.err.noCode": {},
-    "video.subtitle.err.noSource": {},
-    "video.subtitle.err.notFound": {},
-    "video.subtitle.err.unknown": {
-      "reason": {}
-    },
-    "video.subtitle.err.writeFailed": {},
-    "video.subtitle.hint": {
-      "sec": {}
-    },
-    "video.subtitle.retry": {},
-    "video.subtitle.savedTo": {},
-    "video.subtitle.searching": {},
-    "video.subtitle.sourceLine": {},
-    "video.subtitle.success": {},
-    "video.subtitle.title": {},
     "video.browse.cover": {},
     "video.browse.deleteFolderBody": {
       "name": {}
@@ -4495,10 +4554,10 @@
     "video.client.playQualityHint": {},
     "video.client.toneMap": {},
     "video.client.toneMapHint": {},
-    "video.collection.addTo": {},
     "video.collection.added": {
       "count": {}
     },
+    "video.collection.addTo": {},
     "video.collection.continuePlay": {},
     "video.collection.coverBadge": {},
     "video.collection.coverSet": {},
@@ -4519,12 +4578,12 @@
     "video.collection.mergeBody": {
       "source": {}
     },
-    "video.collection.mergeNoTarget": {},
-    "video.collection.mergeTarget": {},
-    "video.collection.mergeTitle": {},
     "video.collection.merged": {
       "count": {}
     },
+    "video.collection.mergeNoTarget": {},
+    "video.collection.mergeTarget": {},
+    "video.collection.mergeTitle": {},
     "video.collection.moveDown": {},
     "video.collection.moveUp": {},
     "video.collection.name": {},
@@ -4598,10 +4657,10 @@
     },
     "video.dup.actorEmpty": {},
     "video.dup.actorExclude": {},
-    "video.dup.actorExcludeHint": {},
     "video.dup.actorExcluded": {
       "count": {}
     },
+    "video.dup.actorExcludeHint": {},
     "video.dup.actorHidden": {
       "count": {}
     },
@@ -4611,6 +4670,7 @@
     },
     "video.dup.autoSelect": {},
     "video.dup.autoSelectEmpty": {},
+    "video.dup.btime": {},
     "video.dup.clearSelection": {},
     "video.dup.deleteConfirm": {
       "count": {}
@@ -4636,17 +4696,16 @@
     "video.dup.keep": {},
     "video.dup.keys": {},
     "video.dup.mtime": {},
-    "video.dup.btime": {},
     "video.dup.permanentHint": {},
     "video.dup.poster": {},
     "video.dup.selectRest": {},
-    "video.dup.toTrash": {},
-    "video.dup.toTrashHint": {},
     "video.dup.total": {
       "groups": {},
       "scanned": {},
       "ms": {}
     },
+    "video.dup.toTrash": {},
+    "video.dup.toTrashHint": {},
     "video.duplicate.allLibraries": {},
     "video.duplicate.empty": {},
     "video.duplicate.groupCount": {
@@ -4681,11 +4740,11 @@
     "video.history.clear": {},
     "video.history.clearAll": {},
     "video.history.clearAllBody": {},
-    "video.history.clearFinished": {},
-    "video.history.clearFinishedBody": {},
     "video.history.cleared": {
       "n": {}
     },
+    "video.history.clearFinished": {},
+    "video.history.clearFinishedBody": {},
     "video.history.finished": {},
     "video.history.unfinished": {},
     "video.home.continue": {},
@@ -4785,10 +4844,6 @@
     "video.jp.worksSortTitle": {},
     "video.jp.worksSortUnwatched": {},
     "video.jp.worksSortYear": {},
-    "video.libSummary": {
-      "path": {},
-      "count": {}
-    },
     "video.library.add": {},
     "video.library.addSource": {},
     "video.library.audioNormalize": {},
@@ -4847,6 +4902,10 @@
     "video.library.type.movie": {},
     "video.library.type.shortTv": {},
     "video.library.type.tv": {},
+    "video.libSummary": {
+      "path": {},
+      "count": {}
+    },
     "video.list.count": {
       "count": {},
       "scraped": {}
@@ -4960,9 +5019,9 @@
     "video.offline.deleteTitle": {},
     "video.offline.dialogTitle": {},
     "video.offline.download": {},
-    "video.offline.downloadSettings": {},
     "video.offline.downloaded": {},
     "video.offline.downloading": {},
+    "video.offline.downloadSettings": {},
     "video.offline.empty": {},
     "video.offline.episodeLabel": {
       "n": {}
@@ -5096,9 +5155,6 @@
     "video.scrape.batchConfirm": {
       "count": {}
     },
-    "video.scrape.retryFailed": {},
-    "video.scrape.jpTest": {},
-    "video.scrape.jpTestResult": {},
     "video.scrape.batchDone": {
       "scraped": {},
       "skipped": {},
@@ -5127,6 +5183,8 @@
       "count": {}
     },
     "video.scrape.group": {},
+    "video.scrape.jpTest": {},
+    "video.scrape.jpTestResult": {},
     "video.scrape.key": {},
     "video.scrape.keyHint": {},
     "video.scrape.language": {},
@@ -5135,6 +5193,7 @@
     "video.scrape.noResult": {},
     "video.scrape.notConfigured": {},
     "video.scrape.notfound": {},
+    "video.scrape.retryFailed": {},
     "video.scrape.saved": {},
     "video.scrape.searchHint": {},
     "video.scrape.searchTitle": {},
@@ -5263,6 +5322,10 @@
     "video.sub.assrtHint": {},
     "video.sub.auto": {},
     "video.sub.autoHint": {},
+    "video.sub.countHint": {
+      "pending": {},
+      "retry": {}
+    },
     "video.sub.daily": {},
     "video.sub.dailyHint": {},
     "video.sub.dailyHour": {},
@@ -5270,10 +5333,6 @@
     "video.sub.defaultLangHint": {},
     "video.sub.fetchDone": {},
     "video.sub.fetchNow": {},
-    "video.sub.countHint": {
-      "pending": {},
-      "retry": {}
-    },
     "video.sub.fetchStarted": {},
     "video.sub.group": {},
     "video.sub.javConfigured": {},
@@ -5298,10 +5357,29 @@
     "video.sub.testFailed": {
       "error": {}
     },
-    "video.sub.testSources": {},
     "video.sub.testing": {},
+    "video.sub.testSources": {},
     "video.sub.xunlei": {},
     "video.sub.xunleiHint": {},
+    "video.subtitle.err.dailyLimit": {},
+    "video.subtitle.err.network": {},
+    "video.subtitle.err.noChinese": {},
+    "video.subtitle.err.noCode": {},
+    "video.subtitle.err.noSource": {},
+    "video.subtitle.err.notFound": {},
+    "video.subtitle.err.unknown": {
+      "reason": {}
+    },
+    "video.subtitle.err.writeFailed": {},
+    "video.subtitle.hint": {
+      "sec": {}
+    },
+    "video.subtitle.retry": {},
+    "video.subtitle.savedTo": {},
+    "video.subtitle.searching": {},
+    "video.subtitle.sourceLine": {},
+    "video.subtitle.success": {},
+    "video.subtitle.title": {},
     "video.subtitleFailed": {
       "error": {}
     },
@@ -5347,10 +5425,10 @@
     "video.trickplay.hint": {},
     "video.trickplay.hwaccel": {},
     "video.trickplay.hwaccelHint": {},
+    "video.trickplay.migrated": {},
     "video.trickplay.migrateFailed": {
       "error": {}
     },
-    "video.trickplay.migrated": {},
     "video.trickplay.migrating": {},
     "video.trickplay.pickTitle": {},
     "video.trickplay.title": {},
@@ -5359,12 +5437,6 @@
     },
     "video.watch.unmarked": {
       "count": {}
-    },
-    "player.tv.subtitleEmbeddedLabel": {
-      "name": {}
-    },
-    "player.tv.subtitleEmbeddedBitmap": {},
-    "player.tv.subtitleBitmapHint": {},
-    "player.tv.backAgainToExit": {}
+    }
   }
 }

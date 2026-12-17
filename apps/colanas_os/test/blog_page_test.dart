@@ -7,7 +7,7 @@ import 'package:colanas_os/features/blog/blog_collections_page.dart';
 import 'package:colanas_os/features/blog/blog_local_page.dart';
 import 'package:colanas_os/features/blog/blog_player_page.dart';
 import 'package:colanas_os/features/blog/blog_shell.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';

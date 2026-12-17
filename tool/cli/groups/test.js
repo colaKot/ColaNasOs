@@ -1,17 +1,9 @@
 #!/usr/bin/env node
 /**
- * ColaNasOs 测试台 MCP server（stdio JSON-RPC）。
- *
- * 与另两套的区别：
- * - `sidecars/mcp`（产品侧）只读内容，`tool/mcp-dev`（工程台）只读仓库/日志；
- * - 这一套是**能动手的测试台**：起隔离内核、签发开发令牌、发任意请求、跑冒烟、
- *   用 Electron 打开页面截图 / 探语义节点、读失败报告。
- *
- * 定位：只在**源码仓库**里跑（`npm run mcp:test`），不进安装包；不碰用户正在跑的内核，
- * 起的每个实例都用独立 dataDir，停实例时整棵进程树一起结束。
- *
- * 协议：MCP 2024-11-05，行分隔 JSON-RPC 2.0；stdout 只写协议帧，日志一律走 stderr。
- * 工具清单以 `contracts/mcp-tools.json` 的 `servers.test` 为准（`mcp.tools.check` 校验）。
+ * colanas CLI · test 测试台（源码仓库内可动手的测试工具）。
+ * 起隔离内核、签发开发令牌、发任意请求、跑冒烟、用 Electron 截图 / 探语义节点、读失败报告。
+ * 实例登记在 %LOCALAPPDATA%/ColaNasOs/cli/test-kernels.json，跨进程可查可停。
+ * 命令清单以 contracts/cli-commands.json 为准（cli:commands.check 校验）。
  */
 'use strict';
 
@@ -21,15 +13,10 @@ const path = require('node:path');
 const http = require('node:http');
 const { spawn, spawnSync } = require('node:child_process');
 
-const PROTOCOL_VERSION = '2024-11-05';
-const ROOT = path.join(__dirname, '..', '..');
-const KERNEL_HOST = path.join(__dirname, 'kernel-host.js');
-const SHOT_HOST = path.join(__dirname, 'shot-host.js');
-
-const send = (obj) => {
-  if (process.stdout.writable) process.stdout.write(JSON.stringify(obj) + '\n');
-};
-const log = (msg) => process.stderr.write(`[colanas-test] ${msg}\n`);
+const ROOT = path.join(__dirname, '..', '..', '..');
+const KERNEL_HOST = path.join(__dirname, '..', 'hosts', 'kernel-host.js');
+const SHOT_HOST = path.join(__dirname, '..', 'hosts', 'shot-host.js');
+const cliState = require('../state');
 
 // ---------------------------------------------------------------- 基础工具
 
@@ -142,21 +129,25 @@ function killTree(pid) {
 
 // ---------------------------------------------------------------- 内核实例
 
-const instances = new Map(); // pid -> { baseUrl, dataDir, port }
-
+/** 实例登记在磁盘里：跨 CLI 进程可查可停，状态文件见 tool/cli/state.js */
 function kernelBoot(args) {
   const port = Number(args.port) || 0;
   if (!port) throw new Error('需要 port（建议 79xx，别用 7788）');
-  if (instances.has(port)) throw new Error(`端口 ${port} 已在本次会话里起过实例`);
+  cliState.cleanStaleInstances();
+  const map = cliState.readInstances();
+  const existing = Object.values(map).find((x) => Number(x.port) === port);
+  if (existing) throw new Error(`端口 ${port} 已被测试实例 pid=${existing.pid} 占用；先 colanas test kernel-stop --port ${port}`);
 
   const dataDir =
     args.dataDir || fs.mkdtempSync(path.join(os.tmpdir(), `colanas-mcptest-${port}-`));
   fs.mkdirSync(dataDir, { recursive: true });
 
+  const stderrFile = path.join(dataDir, 'kernel-stderr.log');
+  const stderrFd = fs.openSync(stderrFile, 'a');
   const child = spawn(electronExe(), [KERNEL_HOST], {
     cwd: ROOT,
     detached: true,
-    stdio: ['ignore', 'ignore', 'pipe'],
+    stdio: ['ignore', 'ignore', stderrFd],
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',
@@ -166,18 +157,17 @@ function kernelBoot(args) {
       COLANAS_TEST_SEED: args.seed === false ? '0' : '1',
     },
   });
-
-  let stderrBuf = '';
-  child.stderr.on('data', (d) => {
-    stderrBuf += String(d);
-    if (stderrBuf.length > 8000) stderrBuf = stderrBuf.slice(-8000);
-  });
+  try {
+    fs.closeSync(stderrFd);
+  } catch {
+    /* ignore */
+  }
   child.unref();
 
   const baseUrl = `http://127.0.0.1:${port}`;
   return waitHealth(baseUrl, Number(args.waitMs) || 30_000)
     .then((health) => {
-      instances.set(port, { baseUrl, dataDir, pid: child.pid });
+      cliState.addInstance({ pid: child.pid, port, baseUrl, dataDir });
       return {
         ok: true,
         pid: child.pid,
@@ -191,24 +181,48 @@ function kernelBoot(args) {
     .catch((e) => {
       let detail = '';
       try {
-        detail = fs.readFileSync(path.join(dataDir, 'kernel.log'), 'utf8').slice(-1200);
+        detail = fs.readFileSync(stderrFile, 'utf8').slice(-2000);
       } catch {
-        /* 日志没落盘时用 stderr */
+        /* ignore */
       }
-      throw new Error(
-        `启动失败：${e.message}\n${stderrBuf.slice(-1200)}${detail ? `\n--- kernel.log ---\n${detail}` : ''}`,
-      );
+      throw new Error(`启动失败：${e.message}${detail ? `\n--- kernel-stderr.log ---\n${detail}` : ''}`);
     });
 }
 
 function kernelStop(args) {
-  const pid = Number(args.pid);
-  if (!pid) throw new Error('需要 pid');
-  killTree(pid);
-  for (const [port, inst] of instances) {
-    if (inst.pid === pid) instances.delete(port);
+  cliState.cleanStaleInstances();
+  const map = cliState.readInstances();
+  const list = Object.values(map);
+  let targets;
+  if (args.all === true) {
+    targets = list;
+  } else if (args.pid) {
+    const pid = Number(args.pid);
+    const hit = map[String(pid)];
+    targets = hit ? [hit] : [{ pid, port: 0, dataDir: '', baseUrl: '' }];
+  } else if (args.port) {
+    const port = Number(args.port);
+    targets = list.filter((x) => Number(x.port) === port);
+    if (targets.length === 0) throw new Error(`没有登记在端口 ${port} 上的测试实例`);
+  } else if (list.length === 1) {
+    targets = [list[0]];
+  } else if (list.length === 0) {
+    return { ok: true, stopped: [], note: '当前没有测试内核实例' };
+  } else {
+    throw new Error('有多个测试实例，请指定 --pid / --port 或 --all');
   }
-  return { ok: true, pid, note: '已结束进程树（Windows: taskkill /T /F）' };
+  const stopped = [];
+  for (const inst of targets) {
+    killTree(inst.pid);
+    cliState.removeInstance(inst.pid);
+    stopped.push({ pid: inst.pid, port: inst.port || undefined, baseUrl: inst.baseUrl || undefined });
+  }
+  return {
+    ok: true,
+    pid: stopped.length === 1 ? stopped[0].pid : undefined,
+    stopped,
+    note: '已结束进程树（Windows: taskkill /T /F）',
+  };
 }
 
 // ---------------------------------------------------------------- 认证 / 请求
@@ -357,12 +371,19 @@ function readTail(abs, maxBytes) {
 }
 
 function logTail(args) {
-  const dataDir =
-    args.dataDir ||
-    path.join(
+  let dataDir = args.dataDir || '';
+  if (!dataDir && args.baseUrl) {
+    const hit = Object.values(cliState.readInstances()).find(
+      (x) => x.baseUrl === String(args.baseUrl).replace(/\/+$/, ''),
+    );
+    if (hit && hit.dataDir) dataDir = hit.dataDir;
+  }
+  if (!dataDir) {
+    dataDir = path.join(
       process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
       'colanas_os_server',
     );
+  }
   const file = String(args.file || 'kernel.log').replace(/[^\w.-]/g, '');
   const abs = path.join(dataDir, 'logs', file);
   if (!fs.existsSync(abs)) {
@@ -530,8 +551,11 @@ const TOOLS = [
     description: '结束测试内核（整棵进程树，含 sidecar 子进程）',
     inputSchema: {
       type: 'object',
-      properties: { pid: { type: 'integer', description: 'kernel_boot 返回的 pid' } },
-      required: ['pid'],
+      properties: {
+        pid: { type: 'integer', description: 'kernel_boot 返回的 pid' },
+        port: { type: 'integer', description: '按端口找测试实例' },
+        all: { type: 'boolean', description: '停掉全部已登记的测试实例' },
+      },
     },
     handler: kernelStop,
   },
@@ -612,6 +636,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         dataDir: { type: 'string', description: '缺省用 %APPDATA%/colanas_os_server' },
+        baseUrl: { type: 'string', description: '测试实例 baseUrl：自动读取该实例的 dataDir（也可用 --data-dir）' },
         file: { type: 'string', description: 'kernel.log（默认）/ kernel-console.log / shell.log' },
         level: {
           type: 'string',
@@ -682,128 +707,4 @@ const TOOLS = [
   },
 ];
 
-const TOOL_MAP = new Map(TOOLS.map((t) => [t.name, t]));
-
-async function handleToolsCall(msg) {
-  const name = msg.params && msg.params.name;
-  const args = (msg.params && msg.params.arguments) || {};
-  const tool = TOOL_MAP.get(name);
-  if (!tool) {
-    throw Object.assign(new Error(`unknown tool: ${name}`), { rpcCode: -32602, rpc: true });
-  }
-  const result = await tool.handler(args || {});
-  const text = JSON.stringify(result ?? null);
-  return {
-    content: [{ type: 'text', text: text.length > 200_000 ? text.slice(0, 200_000) + '…' : text }],
-    isError: false,
-  };
-}
-
-async function handle(msg) {
-  const id = msg.id;
-  const method = msg.method;
-
-  if (id === undefined || id === null) {
-    log(`notification: ${method}`);
-    return;
-  }
-
-  switch (method) {
-    case 'initialize':
-      send({
-        jsonrpc: '2.0',
-        id,
-        result: {
-          protocolVersion: PROTOCOL_VERSION,
-          capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: 'colanas-test', version: '1.0.0' },
-        },
-      });
-      return;
-    case 'ping':
-      send({ jsonrpc: '2.0', id, result: {} });
-      return;
-    case 'tools/list':
-      send({
-        jsonrpc: '2.0',
-        id,
-        result: {
-          tools: TOOLS.map((t) => ({
-            name: t.name,
-            description: t.description,
-            inputSchema: t.inputSchema,
-          })),
-        },
-      });
-      return;
-    case 'tools/call':
-      try {
-        send({ jsonrpc: '2.0', id, result: await handleToolsCall(msg) });
-      } catch (e) {
-        if (e && e.rpc) {
-          send({ jsonrpc: '2.0', id, error: { code: e.rpcCode, message: e.message } });
-        } else {
-          send({
-            jsonrpc: '2.0',
-            id,
-            result: {
-              content: [{ type: 'text', text: `调用失败：${String((e && e.message) || e)}` }],
-              isError: true,
-            },
-          });
-        }
-      }
-      return;
-    default:
-      send({ jsonrpc: '2.0', id, error: { code: -32601, message: `method not found: ${method}` } });
-  }
-}
-
-let buf = '';
-let pending = 0;
-let stdinEnded = false;
-
-/** 测试工具可能跑几十秒，stdin 关了也要等收尾再退，否则响应会丢 */
-function maybeExit() {
-  if (!stdinEnded || pending > 0) return;
-  for (const [, inst] of instances) {
-    if (!inst.keepAlive) killTree(inst.pid);
-  }
-  process.exit(0);
-}
-
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => {
-  buf += chunk;
-  let idx = buf.indexOf('\n');
-  while (idx >= 0) {
-    const line = buf.slice(0, idx).trim();
-    buf = buf.slice(idx + 1);
-    if (line) {
-      try {
-        const msg = JSON.parse(line);
-        pending += 1;
-        handle(msg)
-          .catch((e) =>
-            send({
-              jsonrpc: '2.0',
-              id: msg && msg.id,
-              error: { code: -32603, message: String((e && e.message) || e) },
-            }),
-          )
-          .finally(() => {
-            pending -= 1;
-            maybeExit();
-          });
-      } catch {
-        send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } });
-      }
-    }
-    idx = buf.indexOf('\n');
-  }
-});
-process.stdin.on('end', () => {
-  stdinEnded = true;
-  maybeExit();
-});
-log(`ready (root=${ROOT})`);
+module.exports = { TOOLS };

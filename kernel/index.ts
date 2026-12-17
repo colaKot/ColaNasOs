@@ -87,8 +87,6 @@ const PUBLIC_PATHS = new Set([
   // 安全性靠一次性 token：token 是服务端 auth.getToken 拿到的随机串，
   // 只在绑定期间与发起人绑定（music_settings 里 `lastfm.pending.<token>`）。
   '/api/v1/music/compat/lastfm/link/callback',
-  // MCP 客户端使用独立访问令牌（不是会话 JWT），由 MCP 路由自行校验
-  '/api/mcp',
 ]);
 
 /** 允许用 `?token=` 认证的路径（外部播放器无法带请求头） */

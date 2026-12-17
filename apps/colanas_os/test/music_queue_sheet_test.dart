@@ -1,7 +1,7 @@
 import 'package:colanas_os/core/session.dart';
 import 'package:colanas_os/features/music/shell/play_service/controller/cola_player_controller.dart';
 import 'package:colanas_os/features/music/shell/play_service/play_ctrl_fullscreen/parts/cola_stage_playlist_drawer.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 播放队列面板的落位。

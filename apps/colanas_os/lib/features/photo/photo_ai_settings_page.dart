@@ -1,14 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 import '../../core/session.dart';
 
-/// AI 设置：任务进度 / MCP 开放平台 / GPU / 识别模块开关 / 人脸参数。
+/// AI 设置：任务进度 / AI 接入（colanas）/ GPU / 识别模块开关 / 人脸参数。
 class PhotoAiSettingsPage extends StatefulWidget {
   const PhotoAiSettingsPage({super.key, this.embedded = true});
 
@@ -22,8 +21,6 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
   bool _loading = true;
   String? _error;
   PhotoAiSettings? _settings;
-  PhotoMcpStatus? _mcp;
-  List<Map<String, dynamic>> _users = const [];
 
   double _matchSim = 0.45;
   int _minVotes = 2;
@@ -70,26 +67,10 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
       _error = null;
     });
     try {
-      final results = await Future.wait([
-        _client.photoAiConfig(),
-        _client.photoMcpStatus(),
-      ]);
-      final settings = results[0] as PhotoAiSettings;
-      final users = <Map<String, dynamic>>[];
-      try {
-        final raw = await _client.userList();
-        final items = raw['items'] as List<dynamic>? ?? const [];
-        for (final item in items) {
-          if (item is Map<String, dynamic>) users.add(item);
-        }
-      } catch (_) {
-        /* 普通用户没有账号列表权限时只显示当前挂载 uid */
-      }
+      final settings = await _client.photoAiConfig();
       if (!mounted) return;
       setState(() {
         _settings = settings;
-        _mcp = results[1] as PhotoMcpStatus;
-        _users = users;
         _matchSim = settings.config.tuning.matchSim;
         _minVotes = settings.config.tuning.minVotes;
         _threads = settings.config.tuning.threads;
@@ -109,14 +90,10 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
   Future<void> _refresh() async {
     if (_busy) return;
     try {
-      final results = await Future.wait([
-        _client.photoAiConfig(),
-        _client.photoMcpStatus(),
-      ]);
+      final settings = await _client.photoAiConfig();
       if (!mounted) return;
       setState(() {
-        _settings = results[0] as PhotoAiSettings;
-        _mcp = results[1] as PhotoMcpStatus;
+        _settings = settings;
       });
     } catch (_) {
       /* 轮询失败保持上一屏，不弹错误 */
@@ -598,7 +575,7 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
         const SizedBox(height: 14),
         _modelApiCard(),
         const SizedBox(height: 14),
-        _mcpCard(),
+        _aiAccessCard(),
         const SizedBox(height: 14),
         _gpuCard(s),
         const SizedBox(height: 14),
@@ -656,117 +633,28 @@ class _PhotoAiSettingsPageState extends State<PhotoAiSettingsPage> {
     );
   }
 
-  Widget _mcpCard() {
-    final mcp = _mcp;
-    if (mcp == null) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme;
+  Widget _aiAccessCard() {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return _card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _titleRow(
-            title: tr('photo.ai.mcp'),
-            subtitle: tr('photo.ai.mcp.readonly'),
-            trailing: Switch(
-              value: mcp.enabled,
-              onChanged: (v) => _run(
-                tr('photo.ai.mcp'),
-                () => _client.photoMcpConfigSet(body: PhotoMcpConfigBody(enabled: v)),
-              ),
-            ),
+            title: tr('photo.ai.cli'),
+            subtitle: tr('photo.ai.cli.hint'),
           ),
-          const SizedBox(height: 12),
-          _kv(tr('photo.ai.mcp.endpoint'), mcp.baseUrl),
-          _kv(tr('photo.ai.mcp.token'), mcp.tokenMasked),
-          Row(
-            children: [
-              Expanded(child: Text(tr('photo.ai.mcp.uid'), style: TextStyle(fontSize: 12, color: context.nasTextSecondary))),
-              NasDropdown<String>(
-                value: mcp.uid.isEmpty ? null : mcp.uid,
-                hint: Text(tr('photo.ai.mcp.noUid')),
-                underline: const SizedBox.shrink(),
-                items: [
-                  for (final u in _users)
-                    DropdownMenuItem(
-                      value: '${u['id'] ?? u['uid'] ?? ''}',
-                      child: Text('${u['name'] ?? u['username'] ?? u['id'] ?? ''}'),
-                    ),
-                  if (mcp.uid.isNotEmpty && !_users.any((u) => '${u['id'] ?? u['uid'] ?? ''}' == mcp.uid))
-                    DropdownMenuItem(value: mcp.uid, child: Text(mcp.uid)),
-                ],
-                onChanged: (v) {
-                  if (v == null) return;
-                  _run(
-                    tr('photo.ai.mcp'),
-                    () => _client.photoMcpConfigSet(body: PhotoMcpConfigBody(uid: v)),
-                  );
-                },
-              ),
-            ],
-          ),
-          _kv(tr('photo.ai.mcp.tools'), mcp.tools.join(' · ')),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton(
-                onPressed: () async {
-                  final ok = await _confirm(
-                    tr('photo.ai.mcp.rotate'),
-                    tr('photo.ai.mcp.rotateConfirm'),
-                  );
-                  if (!ok) return;
-                  await _run(tr('photo.ai.mcp.rotate'), () async {
-                    final res = await _client.photoMcpTokenRotate();
-                    await Clipboard.setData(ClipboardData(text: res.token));
-                    return null;
-                  });
-                },
-                child: Text(tr('photo.ai.mcp.rotate')),
-              ),
-              OutlinedButton(
-                onPressed: () async {
-                  final token = mcp.tokenMasked;
-                  final body =
-                      '{"mcpServers":{"colanas-photo":{"type":"http","url":"${mcp.baseUrl}","headers":{"Authorization":"Bearer ${tr('photo.ai.mcpTokenPlaceholder')}"}}}}';
-                  await Clipboard.setData(ClipboardData(text: body));
-                  if (!mounted) return;
-                  NasSnack.show(context, '${tr('photo.ai.mcp.copied')} $token');
-                },
-                child: Text(tr('photo.ai.mcp.copy')),
-              ),
-            ],
+          const Text(
+            'colanas photo search "生日" --limit 20\ncolanas photo timeline --limit 20\ncolanas photo stats',
+            style: TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.5),
           ),
-          if (scheme.brightness == Brightness.dark) const SizedBox(height: 0),
+          const SizedBox(height: 6),
+          Text(tr('settings.aiAccess.note'), style: TextStyle(fontSize: 12, color: muted)),
         ],
       ),
     );
   }
 
-  Widget _kv(String key, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 86,
-            child: Text(
-              key,
-              style: TextStyle(fontSize: 12, color: context.nasTextSecondary),
-            ),
-          ),
-          Expanded(
-            child: SelectableText(
-              value,
-              style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   Widget _gpuCard(PhotoAiSettings s) {
     return _card(

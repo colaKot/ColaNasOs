@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_media/nas_media.dart';
 import 'package:nas_ui/nas_ui.dart';
@@ -901,7 +901,7 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                     )
                   else
                     NasCoverImage(
-                      url: _media.thumbnail(coverPath, size: 400),
+                      url: _media.thumbnail(coverPath, size: 640),
                       headers: ApiSession.instance.authHeaders,
                       icon: icon,
                     ),
@@ -1030,7 +1030,7 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                           ? Icon(Icons.face_outlined, color: context.nasTextSecondary)
                           : Image.network(
                               '${ApiSession.instance.baseUrl}/api/v1/photo/face/image'
-                              '?id=${Uri.encodeComponent(c.coverFaceId!)}&size=200',
+                              '?id=${Uri.encodeComponent(c.coverFaceId!)}&size=320',
                               headers: ApiSession.instance.authHeaders,
                               cacheWidth: 200,
                               fit: BoxFit.cover,
@@ -1243,7 +1243,7 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                   ClipOval(
                     child: Image.network(
                       '${ApiSession.instance.baseUrl}/api/v1/photo/face/image'
-                      '?id=${Uri.encodeComponent(face.id)}&size=160',
+                      '?id=${Uri.encodeComponent(face.id)}&size=320',
                       headers: ApiSession.instance.authHeaders,
                       cacheWidth: 160,
                       fit: BoxFit.cover,
@@ -1870,7 +1870,7 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
             ? Icon(Icons.face_outlined, size: size * 0.8, color: context.nasTextSecondary)
             : Image.network(
                 '${ApiSession.instance.baseUrl}/api/v1/photo/face/image'
-                '?id=${Uri.encodeComponent(faceId)}&size=200',
+                '?id=${Uri.encodeComponent(faceId)}&size=320',
                 headers: ApiSession.instance.authHeaders,
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) =>

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_media/nas_media.dart';
 import 'package:nas_ui/nas_ui.dart';
@@ -43,7 +43,7 @@ class _PhotoCleanupPageState extends State<PhotoCleanupPage> {
   Timer? _poll;
 
   MediaUrls get _media => MediaUrls(ApiSession.instance.baseUrl);
-  String _thumb(String path) => _media.thumbnail(path, size: 240);
+  String _thumb(String path) => _media.thumbnail(path, size: 320);
 
   @override
   void initState() {

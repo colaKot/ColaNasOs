@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_media/nas_media.dart';
@@ -703,11 +703,19 @@ class _PhotoPageState extends State<PhotoPage> {
       final fAlbums = client.photoAlbumList();
       final fStats = client.photoStats();
       final fLibraries = client.photoLibraryList();
-      await Future.wait<dynamic>([fAlbums, fStats, fLibraries]);
-      final timeline = fTimeline == null ? null : await fTimeline;
-      final albums = await fAlbums;
-      final stats = await fStats;
-      final libraries = await fLibraries;
+      // 时间轴也必须并入同一个 Future.wait：它在回调里才 await 的话，
+      // 其余请求先失败时会留下「未被监听的失败 future」→ 未捕获异步异常。
+      final results = await Future.wait<dynamic>([
+        ?fTimeline,
+        fAlbums,
+        fStats,
+        fLibraries,
+      ]);
+      final offset = fTimeline == null ? 0 : 1;
+      final timeline = fTimeline == null ? null : results[0] as PhotoTimelineResponse;
+      final albums = results[offset] as PhotoAlbumListResponse;
+      final stats = results[offset + 1] as PhotoStatsResponse;
+      final libraries = results[offset + 2] as PhotoLibraryListResponse;
       if (!mounted) return;
       setState(() {
         if (timeline != null) {
@@ -2142,7 +2150,7 @@ class _PhotoPageState extends State<PhotoPage> {
                                 width: 48,
                                 height: 48,
                                 child: NasCoverImage(
-                                  url: _thumbUrl(album.coverPath!, size: 96),
+                                  url: _thumbUrl(album.coverPath!, size: 320),
                                   headers: _imageHeaders,
                                   cacheWidth: 96,
                                   icon: Icons.broken_image_outlined,

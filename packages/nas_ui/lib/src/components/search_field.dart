@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 搜索框：受控 controller + 清除按钮 + 回车提交，避免每页重复实现。
 class NasSearchField extends StatefulWidget {

@@ -34,8 +34,10 @@ export interface JourneyScope {
 /**
  * 骨架结构版本：升它 = 让所有旧行重算一次。
  * 2 = 加了 `library_ids_json`（P1.5-D），旧行的 '[]' 不能用来做库筛选。
+ * 3 = 配置了家城市时按行政区划剔除家城市日常、过滤截屏、旧配方（合并/拆分）一次性打散后重算。
+ * 4 = 多账号共享同一相册库时，旅程 id 按账号避让（主键是全局唯一的 id，撞车会让后来者列表为 0）。
  */
-const STATE_VERSION = 2;
+const STATE_VERSION = 4;
 
 export interface TripRow {
   id: string;
@@ -153,15 +155,28 @@ function overlapRatio(aStart: number, aEnd: number, bStart: number, bEnd: number
 /* 操作配方：合并 / 拆分                                                */
 /* ------------------------------------------------------------------ */
 
+interface MemberMeta {
+  start: number;
+  end: number;
+  photoCount: number;
+  inferredCount: number;
+  libraryIds: string[];
+}
 interface MergePayload {
   ranges: Array<[number, number]>;
   title?: string;
+  members?: MemberMeta[];
 }
 interface SplitPayload {
   range: [number, number];
   at: number;
   /** 拆开后保留给左半段的 id（就是用户原来那趟的 id，URL 不变） */
   tripId?: string;
+}
+interface UnmergePayload {
+  mergeOpId: string;
+  ranges: Array<[number, number]>;
+  members?: MemberMeta[];
 }
 
 /**
@@ -232,6 +247,68 @@ function mergeTrips(members: BuiltTrip[], title?: string): BuiltTrip {
   merged.pinned = true;
   merged.folded = false;
   return merged;
+}
+
+/**
+ * 打散的「撤销合并」：把合并出来的大趟按成员时间窗拆回原来的各趟。
+ * 站按 arriveAt 落进对应的成员窗（前后留 5 分钟容差），帧按 stopId 归属（移动段帧按时间窗）。
+ */
+function unmergeTrip(merged: BuiltTrip, payload: UnmergePayload): BuiltTrip[] {
+  const ranges = Array.isArray(payload.ranges) ? payload.ranges : [];
+  if (ranges.length < 2 || merged.stops.length === 0) return [merged];
+  const buckets: TripStop[][] = ranges.map(() => []);
+  for (const stop of merged.stops) {
+    let idx = ranges.findIndex(([s, e]) => stop.arriveAt >= s - 300 && stop.arriveAt <= e + 300);
+    if (idx < 0) {
+      let best = 0;
+      let bestDist = Infinity;
+      ranges.forEach(([s, e], k) => {
+        const d = stop.arriveAt < s ? s - stop.arriveAt : stop.arriveAt > e ? stop.arriveAt - e : 0;
+        if (d < bestDist) {
+          bestDist = d;
+          best = k;
+        }
+      });
+      idx = best;
+    }
+    buckets[idx].push(stop);
+  }
+  const out: BuiltTrip[] = [];
+  buckets.forEach((bucket, i) => {
+    if (bucket.length === 0) return;
+    const sortedStops = bucket.slice().sort((a, b) => a.arriveAt - b.arriveAt);
+    const idMap = new Map<string, string>();
+    const stops: TripStop[] = sortedStops.map((s, k) => {
+      const id = String(k + 1);
+      idMap.set(s.id, id);
+      return { ...s, id, seq: k + 1, photos: [] };
+    });
+    const minAt = Math.min(...sortedStops.map((s) => s.arriveAt));
+    const maxAt = Math.max(...sortedStops.map((s) => s.leaveAt));
+    const frames: TripFrame[] = [];
+    for (const f of merged.frames) {
+      if (f.stopId) {
+        const mapped = idMap.get(f.stopId);
+        if (!mapped) continue;
+        frames.push({ ...f, stopId: mapped });
+      } else if (f.at >= minAt && f.at <= maxAt) {
+        frames.push({ ...f, stopId: '' });
+      }
+    }
+    const meta = payload.members?.[i];
+    const trip = summarizeTrip({
+      stops,
+      frames,
+      photoCount: meta?.photoCount ?? sortedStops.reduce((n, s) => n + (s.photoCount || 0), 0),
+      inferredCount: meta?.inferredCount ?? 0,
+      libraryIds: meta?.libraryIds ?? merged.libraryIds,
+    });
+    trip.id = i === 0 ? merged.id : `${merged.id}_${Math.floor(Number(ranges[i][0])).toString(36)}`;
+    trip.pinned = true;
+    trip.folded = false;
+    out.push(trip);
+  });
+  return out.length > 0 ? out : [merged];
 }
 
 /** 按时刻拆开一趟；两侧各至少一站，否则返回 null（路由给 400） */
@@ -320,6 +397,18 @@ function applyOps(trips: BuiltTrip[], ops: TripOpRow[], photos: RawPhoto[]): Bui
       const pair = splitTrip(trip, at, photos, (payload as SplitPayload).tripId);
       if (!pair) continue;
       out = out.filter((t) => t !== trip).concat(pair);
+    } else if (op.kind === 'unmerge') {
+      const p = payload as UnmergePayload;
+      const ranges = Array.isArray(p.ranges) ? p.ranges : [];
+      if (ranges.length < 2) continue;
+      const start = Math.min(...ranges.map((r) => Number(r[0])));
+      const end = Math.max(...ranges.map((r) => Number(r[1])));
+      const target = bestMatch(out, start, end);
+      // 只对「整段仍由同一趟覆盖」生效：后来又被拆过就跳过（不硬拆）
+      if (!target || coverageOf(target, start, end).score < 0.9) continue;
+      const members = unmergeTrip(target, p);
+      if (members.length < 2) continue;
+      out = out.filter((t) => t !== target).concat(members);
     }
   }
   return out.sort((a, b) => b.startAt - a.startAt);
@@ -351,6 +440,16 @@ async function persist(
         from photo_journey_trips where owner_id = ${owner}
     `.execute(k.db)
   ).rows;
+
+  // 其他账号已占用的旅程 id（同一相册库被多个账号共享时，自然键会算出同一个 id；
+  // 表主键是全局唯一的 id，不避让的话 on conflict(id) 会改到别人的行，自己列表反而 0 趟）
+  const foreignIds = new Set(
+    (
+      await sql<{ id: string }>`
+        select id from photo_journey_trips where owner_id <> ${owner}
+      `.execute(k.db)
+    ).rows.map((r) => String(r.id)),
+  );
 
   // 当前账号能看见的库（自己的 + 共享给我的）：老行里出现「看不见的库」= 共享被撤销 / 库被删
   const visibleLibs = new Set(
@@ -411,10 +510,15 @@ async function persist(
     // 新行默认用算出来的自然键当 id；合并 / 拆分会在 trip.id 上放一个明确的 id（原 id / 右半段 id），
     // 那种情况必须沿用它，否则用户的链接和重放算出来的 id 对不上
     let id = match?.id ?? (trip.id || baseKey);
-    if (!match && (taken.has(id) || used.has(id))) {
+    if (!match && (foreignIds.has(id) || taken.has(id) || used.has(id))) {
+      const tag = owner.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6) || 'u';
       let n = 2;
-      while (taken.has(`${baseKey}_${n}`) || used.has(`${baseKey}_${n}`)) n += 1;
-      id = `${baseKey}_${n}`;
+      let candidate = `${id}_${tag}`;
+      while (foreignIds.has(candidate) || taken.has(candidate) || used.has(candidate)) {
+        candidate = `${id}_${tag}${n}`;
+        n += 1;
+      }
+      id = candidate;
     }
     used.add(id);
     taken.add(naturalKey);
@@ -452,9 +556,9 @@ async function persist(
         on conflict(owner_id, alias_id) do update set trip_id = excluded.trip_id
       `.execute(k.db);
     }
-    await sql`delete from photo_journey_stops where trip_id = ${row.id}`.execute(k.db);
-    await sql`delete from photo_journey_frames where trip_id = ${row.id}`.execute(k.db);
-    await sql`delete from photo_journey_trips where id = ${row.id}`.execute(k.db);
+    await sql`delete from photo_journey_stops where trip_id = ${row.id} and owner_id = ${owner}`.execute(k.db);
+    await sql`delete from photo_journey_frames where trip_id = ${row.id} and owner_id = ${owner}`.execute(k.db);
+    await sql`delete from photo_journey_trips where id = ${row.id} and owner_id = ${owner}`.execute(k.db);
     // 只有「这趟涉及的库现在看不见了」才算丢了一趟（普通合并 / 重算不算），
     // 这样 `droppedTrips > 0` 就能当「共享被撤销，有旅程没了」的提示信号
     let oldLibs: string[] = [];
@@ -523,8 +627,8 @@ async function persist(
         updated_at = excluded.updated_at
     `.execute(k.db);
 
-    await sql`delete from photo_journey_stops where trip_id = ${id}`.execute(k.db);
-    await sql`delete from photo_journey_frames where trip_id = ${id}`.execute(k.db);
+    await sql`delete from photo_journey_stops where trip_id = ${id} and owner_id = ${owner}`.execute(k.db);
+    await sql`delete from photo_journey_frames where trip_id = ${id} and owner_id = ${owner}`.execute(k.db);
 
     for (const stop of trip.stops) {
       const cell = encode(stop.latitude, stop.longitude, 5);
@@ -593,15 +697,23 @@ export async function ensureBuilt(k: KernelApi, scope: JourneyScope): Promise<bo
 
   const run = (async (): Promise<boolean> => {
     try {
-      // 指纹里带上结构版本：升级后旧行的 library_ids_json 是 '[]'，必须整批重算一次
-      const stamp = `${await loadStamp(k, { uid: scope.uid, libraryId: scope.libraryId })}|v${STATE_VERSION}`;
+      // 指纹里带上结构版本：升级后旧行必须整批重算一次（v2 → v3 还要打散旧合并配方）
+      const home = await getHome(k, scope.uid);
+      const homeCity = home && home.block && home.city ? { province: home.province, city: home.city } : null;
+      const stamp = `${await loadStamp(k, { uid: scope.uid, libraryId: scope.libraryId })}|v${STATE_VERSION}|h:${homeCity ? `${homeCity.province}/${homeCity.city}` : ''}`;
       const state = (
         await sql<{ stamp: string; version: number }>`
           select stamp, version from photo_journey_state
            where owner_id = ${scope.uid} and library_id = ${scope.libraryId || ''}
         `.execute(k.db)
       ).rows[0];
-      if (state && Number(state.version) > 0 && String(state.stamp) === stamp) return false;
+      // 旧结构（v2 及更早）的派生数据：用户已授权打散旧合并，真正按原始照片重新识别
+      const legacy = !!state && Number(state.version) > 0 && !String(state.stamp).includes(`|v${STATE_VERSION}|`);
+      if (legacy) {
+        await clearJourneyDerived(k, scope.uid);
+      } else if (state && Number(state.version) > 0 && String(state.stamp) === stamp) {
+        return false;
+      }
 
       const photos = await loadPhotos(k, { uid: scope.uid, libraryId: scope.libraryId });
       const gps: RawPhoto[] = [];
@@ -611,7 +723,7 @@ export async function ensureBuilt(k: KernelApi, scope: JourneyScope): Promise<bo
         else noGps.push(p);
       }
       // 落库要保留全部趟（含只有 1 站的短途），折叠由列表接口按 minStops 决定
-      let trips = buildTrips(gps, noGps, { minStops: 1 });
+      let trips = buildTrips(gps, noGps, { minStops: 1, homeCity });
 
       // 按插入顺序重放：created_at 只到秒，合并和拆开常常落在同一秒，
       // 靠 id 后缀排会乱序（拆开先跑 → 合并不成立）。rowid 是稳定的插入序
@@ -841,6 +953,48 @@ export async function setTripTitle(k: KernelApi, uid: string, id: string, title:
   return true;
 }
 
+/** 清除一趟的自定义标题（打散撤销合并时，合并时写的自定义标题不该留在其中一段上） */
+export async function clearTripTitle(k: KernelApi, uid: string, id: string): Promise<void> {
+  const real = await resolveTripId(k, uid, id);
+  if (!real) return;
+  await sql`
+    update photo_journey_trips set title_override = '', updated_at = ${nowSec()}
+     where owner_id = ${uid} and id = ${real}
+  `.execute(k.db);
+}
+
+export interface HomeSetting {
+  province: string;
+  city: string;
+  block: boolean;
+}
+
+export async function getHome(k: KernelApi, uid: string): Promise<HomeSetting | null> {
+  const row = (
+    await sql<{ province: string; city: string; block: number }>`
+      select province, city, block from photo_journey_home where owner_id = ${uid}
+    `.execute(k.db)
+  ).rows[0];
+  if (!row) return null;
+  return { province: String(row.province || ''), city: String(row.city || ''), block: Number(row.block) !== 0 };
+}
+
+export async function setHome(k: KernelApi, uid: string, home: HomeSetting): Promise<HomeSetting> {
+  const province = String(home.province || '').trim();
+  const city = String(home.city || '').trim();
+  const block = home.block ? 1 : 0;
+  await sql`
+    insert into photo_journey_home (owner_id, province, city, block, updated_at)
+    values (${uid}, ${province}, ${city}, ${block}, ${nowSec()})
+    on conflict(owner_id) do update set
+      province = excluded.province,
+      city = excluded.city,
+      block = excluded.block,
+      updated_at = excluded.updated_at
+  `.execute(k.db);
+  return { province, city, block: block === 1 };
+}
+
 export async function setTripHidden(k: KernelApi, uid: string, id: string, hidden: boolean): Promise<boolean> {
   const real = await resolveTripId(k, uid, id);
   if (!real) return false;
@@ -891,13 +1045,40 @@ export async function addMergeOp(
   uid: string,
   ranges: Array<[number, number]>,
   title?: string,
+  members?: MemberMeta[],
 ): Promise<void> {
   await sql`
     insert into photo_journey_trip_ops (id, owner_id, kind, payload_json, result_trip_id, created_at)
     values (${`op_${uid}_${nowSec()}_${Math.random().toString(36).slice(2, 8)}`}, ${uid}, 'merge',
-            ${JSON.stringify({ ranges, title: title || '' })}, '', ${nowSec()})
+            ${JSON.stringify({ ranges, title: title || '', members: members || [] })}, '', ${nowSec()})
   `.execute(k.db);
   await invalidate(k, uid);
+}
+
+/** 打散（撤销合并）：追加一条配方，重放时把合并结果按成员窗拆回原样（不删历史配方） */
+export async function addUnmergeOp(
+  k: KernelApi,
+  uid: string,
+  payload: UnmergePayload,
+): Promise<void> {
+  await sql`
+    insert into photo_journey_trip_ops (id, owner_id, kind, payload_json, result_trip_id, created_at)
+    values (${`op_${uid}_${nowSec()}_${Math.random().toString(36).slice(2, 8)}`}, ${uid}, 'unmerge',
+            ${JSON.stringify(payload)}, '', ${nowSec()})
+  `.execute(k.db);
+  await invalidate(k, uid);
+}
+
+/** 按插入顺序列全部操作配方（打散接口用来判断这趟是不是合并产物、之后有没有被再拆过） */
+export async function listOps(k: KernelApi, uid: string): Promise<TripOpRow[]> {
+  return (
+    await sql<TripOpRow>`
+      select id, owner_id, kind, payload_json, result_trip_id, created_at
+        from photo_journey_trip_ops
+       where owner_id = ${uid}
+       order by created_at asc, rowid asc
+    `.execute(k.db)
+  ).rows;
 }
 
 export async function addSplitOp(
@@ -913,6 +1094,41 @@ export async function addSplitOp(
             ${JSON.stringify({ range, at, tripId: tripId || '' })}, '', ${nowSec()})
   `.execute(k.db);
   await invalidate(k, uid);
+}
+
+/** 某个账号全部旅程的停靠点（按 trip_id 分组；列表做「是否都在家城市」判定时一次查完） */
+export async function allStopsOfOwner(k: KernelApi, uid: string): Promise<Record<string, StopRow[]>> {
+  const rows = (
+    await sql<StopRow & { trip_id: string }>`
+      select s.* from photo_journey_stops s
+        join photo_journey_trips t on t.id = s.trip_id
+       where t.owner_id = ${uid}
+    `.execute(k.db)
+  ).rows;
+  const out: Record<string, StopRow[]> = {};
+  for (const row of rows) {
+    const id = String(row.trip_id);
+    (out[id] ??= []).push(row);
+  }
+  return out;
+}
+
+/** 让下一次 ensureBuilt 全量重算（保留旧行与配方，只清状态指纹） */
+export async function resetJourneyState(k: KernelApi, uid: string): Promise<void> {
+  await sql`delete from photo_journey_state where owner_id = ${uid}`.execute(k.db);
+}
+
+/**
+ * 「重新识别」：真正从原始照片重来 —— 清掉旧旅程行、旧链接别名、
+ * 合并 / 拆分 / 打散配方（用户已授权的打散）和状态指纹；家设置与站名记忆保留。
+ */
+export async function clearJourneyDerived(k: KernelApi, uid: string): Promise<void> {
+  await sql`delete from photo_journey_frames where owner_id = ${uid}`.execute(k.db);
+  await sql`delete from photo_journey_stops where owner_id = ${uid}`.execute(k.db);
+  await sql`delete from photo_journey_trips where owner_id = ${uid}`.execute(k.db);
+  await sql`delete from photo_journey_trip_alias where owner_id = ${uid}`.execute(k.db);
+  await sql`delete from photo_journey_trip_ops where owner_id = ${uid}`.execute(k.db);
+  await sql`delete from photo_journey_state where owner_id = ${uid}`.execute(k.db);
 }
 
 /** 让下一次 ensureBuilt 重算：清掉指纹即可，不删数据（读不到新结果时还有旧行兜底） */
@@ -970,7 +1186,9 @@ export async function buildLive(k: KernelApi, scope: JourneyScope): Promise<Buil
     if (p.lat != null && p.lng != null) gps.push(p);
     else noGps.push(p);
   }
-  const trips = buildTrips(gps, noGps, { minStops: 1 });
+  const home = await getHome(k, scope.uid);
+  const homeCity = home && home.block && home.city ? { province: home.province, city: home.city } : null;
+  const trips = buildTrips(gps, noGps, { minStops: 1, homeCity });
   const ops = (
     await sql<TripOpRow>`
       select id, owner_id, kind, payload_json, result_trip_id, created_at

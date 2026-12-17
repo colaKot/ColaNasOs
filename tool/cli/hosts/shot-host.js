@@ -3,9 +3,9 @@
  * 测试台截图宿主：**用 Electron 当无头浏览器**跑 Flutter Web 产物，不引入 Playwright。
  *
  *   ELECTRON_RUN_AS_NODE 不能开 —— 这条必须当作真正的 Electron 主进程跑：
- *   node_modules/electron/dist/electron.exe tool/mcp-test/shot-host.js <config.json>
+ *   node_modules/electron/dist/electron.exe tool/cli/hosts/shot-host.js <config.json>
  *
- * config.json（由 tool/mcp-test/main.js 生成）：
+ * config.json（由 tool/cli/groups/test.js 生成）：
  * {
  *   "url": "http://127.0.0.1:7921/",
  *   "width": 1440, "height": 900,
@@ -42,7 +42,7 @@ const done = (payload, code = 0) => {
   setTimeout(() => app.exit(code), 30);
 };
 
-// 45s 兜底：MCP 侧也有超时，但这里早退能省掉僵尸窗口
+// 45s 兜底：CLI 侧也有超时，但这里早退能省掉僵尸窗口
 setTimeout(() => done({ ok: false, error: 'shot-host timeout' }, 1), 45_000);
 
 app.commandLine.appendSwitch('force-device-scale-factor', '1');

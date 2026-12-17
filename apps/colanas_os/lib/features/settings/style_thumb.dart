@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 /// 风格缩略图：把某一套 [NasUiStyle] 的背景 + 面板材质画成一个「小截图」。

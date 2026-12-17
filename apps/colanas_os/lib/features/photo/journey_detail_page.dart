@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:nas_core/nas_core.dart';
@@ -22,11 +22,7 @@ import 'journey_trail.dart';
 ///   - 帧来自 `/photo/journey/trips/{id}/frames`，服务端保证「按时间、按站分散」；
 ///   - 这里只做「按进度找帧 + 顺着站点画线」，不再自己判停留。
 class JourneyDetailPage extends StatefulWidget {
-  const JourneyDetailPage({
-    super.key,
-    required this.tripId,
-    this.trip,
-  });
+  const JourneyDetailPage({super.key, required this.tripId, this.trip});
 
   final String tripId;
 
@@ -46,17 +42,18 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
   final MapController _map = MapController();
   bool _mapReady = false;
 
-  /// 镜头缩放固定：以前「站内 13 / 移动段 11」每切一次站就 `move()` 一次，
-  /// 播放时一秒切十次 → 每个新缩放层都要重下整屏瓦片，日志里一分钟 1000+
-  /// 次请求、底图永远画不完（用户看到的就是「只有路线没有地图」）。
-  static const double _focusZoom = 12;
+  /// 初始层级：只在首次进入地图时作为起点，之后用户缩放到哪就保持哪。
+  /// 点照片点只移动镜头位置，不改变当前缩放级别。
+  static const double _focusZoom = 10;
 
   /// 瓦片下载器只建一次（地图每帧都会问「这张图的 provider 是谁」）。
   ///
   /// 用的是 `ProxyTileProvider`（`NetworkImage`）而不是 `NetworkTileProvider`：
   /// 后者在 Web 上失败会被吞成透明图，地图就是一片灰 —— 2026-12-10 那次
   /// 「只有路线没有底图」就是踩在这儿。
-  late final ProxyTileProvider _tileProvider = ProxyTileProvider(headers: tileProxyHeaders());
+  late final ProxyTileProvider _tileProvider = ProxyTileProvider(
+    headers: tileProxyHeaders(),
+  );
 
   /// 底图重试：换 key 强制重建 TileLayer（失败的瓦片会留在内存里，不换 key 不会重下）
   int _tileEpoch = 0;
@@ -81,8 +78,16 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
   /// 播放中每 100ms 只做一次二分 + 切片，不重新投影。
   TripTrail? _trail;
 
-  /// 全程打底白线的点集（缓存，不在地图构建里 map 一遍）
+  /// 全程路线（静态，一条折线；不随进度变化）
   List<LatLng> _allPoints = const <LatLng>[];
+
+  /// 地图上的照片点（同一站/同一坐标聚合，封面上显示小缩略图）
+  List<JourneyPhotoPoint> _photoPoints = const <JourneyPhotoPoint>[];
+
+  GeoPoint _projectGeo(double lat, double lng) {
+    final (gLat, gLng) = wgsToGcj(lat, lng);
+    return GeoPoint(gLat, gLng);
+  }
 
   /// 镜头节流：1s 内最多追一次，否则每帧 move 会一直抖
   DateTime _lastFollow = DateTime.fromMillisecondsSinceEpoch(0);
@@ -137,20 +142,27 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
       final trail = TripTrail(
         stops: detail.stops,
         legs: detail.legs,
-        project: (lat, lng) {
-          final (gLat, gLng) = wgsToGcj(lat, lng);
-          return GeoPoint(gLat, gLng);
-        },
+        project: _projectGeo,
       );
-      final allPoints = <LatLng>[
-        for (final s in detail.stops) _point(s.latitude, s.longitude),
-      ];
-      final player = JourneyPlayer(detail: detail, frames: frames)..addListener(_onPlayer);
+      final route = buildJourneyRoute(
+        stops: detail.stops,
+        legs: detail.legs,
+        project: _projectGeo,
+      );
+      final allPoints = <LatLng>[for (final p in route) LatLng(p.lat, p.lng)];
+      final photoPoints = groupJourneyPhotos(
+        frames: frames,
+        stops: detail.stops,
+        project: _projectGeo,
+      );
+      final player = JourneyPlayer(detail: detail, frames: frames)
+        ..addListener(_onPlayer);
       setState(() {
         _detail = detail;
         _player = player;
         _trail = trail;
         _allPoints = allPoints;
+        _photoPoints = photoPoints;
         _framesCursor = (cursor == null || cursor.isEmpty) ? null : cursor;
         _title = detail.trip.title;
         _loading = false;
@@ -188,9 +200,9 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
 
   /// 硬聚焦：只在「刚进页面」和「用户点了某张照片 / 拖了进度条」时调用。
   ///
-  /// 播放过程中**不**改镜头（缩放固定、位置只在气泡要出画面时才追），
-  /// 否则每切一站就换一次中心+缩放，整屏瓦片重下，底图永远画不出来。
-  void _focusOnCurrent({bool zoomIn = false}) {
+  /// 播放过程中**不**改镜头（位置只在气泡要出画面时才追）；
+  /// 用户点照片/拖进度条时也只移动中心，**保持当前缩放大小不变**。
+  void _focusOnCurrent() {
     if (!_mapReady) return;
     final player = _player;
     if (player == null) return;
@@ -198,8 +210,8 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
     if (point == null) return;
     _lastFollow = DateTime.now();
     try {
-      final zoom = zoomIn ? _focusZoom : _map.camera.zoom;
-      _map.move(point, zoom == 0 ? _focusZoom : zoom);
+      final current = _map.camera.zoom;
+      _map.move(point, current == 0 ? _focusZoom : current);
     } catch (_) {
       // 地图还没 layout 完就 move 会抛，下一次跟随再试
     }
@@ -211,7 +223,9 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
     final player = _player;
     if (player == null) return;
     final now = DateTime.now();
-    if (now.difference(_lastFollow) < const Duration(milliseconds: 1200)) return;
+    if (now.difference(_lastFollow) < const Duration(milliseconds: 1200)) {
+      return;
+    }
     final point = _currentPoint(player);
     if (point == null) return;
     _lastFollow = now;
@@ -219,7 +233,8 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
       final bounds = _map.camera.visibleBounds;
       final latPad = (bounds.north - bounds.south) * 0.12;
       final lngPad = (bounds.east - bounds.west) * 0.12;
-      final inside = point.latitude > bounds.south + latPad &&
+      final inside =
+          point.latitude > bounds.south + latPad &&
           point.latitude < bounds.north - latPad &&
           point.longitude > bounds.west + lngPad &&
           point.longitude < bounds.east - lngPad;
@@ -230,14 +245,91 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
     }
   }
 
-  /// 点照片条：暂停 + 跳到那一帧 + 地图硬聚焦（用户此刻要看清这张，镜头必须跟）
+  /// 点照片条：暂停 + 跳到那一帧 + 地图只平移镜头（不改缩放）
   void _selectFrame(int index) {
     final player = _player;
     if (player == null) return;
     player.pause();
     player.seekToFrame(index);
-    _focusOnCurrent(zoomIn: true);
+    _focusOnCurrent();
     _syncStrip(force: true);
+  }
+
+  Widget _photoPointMarker(JourneyPhotoPoint pt) {
+    final player = _player;
+    final currentId = player?.frame?.id;
+    final active = currentId != null && pt.frames.any((f) => f.id == currentId);
+    final scheme = Theme.of(context).colorScheme;
+    const size = 32.0;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _onPhotoPointTap(pt),
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: active ? scheme.primary : Colors.white,
+                width: active ? 3 : 2,
+              ),
+              boxShadow: const [
+                BoxShadow(color: Colors.black38, blurRadius: 4),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: NasCoverImage(
+              url: _media.thumbnail(pt.cover.path, size: 320),
+              headers: ApiSession.instance.authHeaders,
+              // 和照片条共用同一张 240px 缩略图（同一 URL + 同一 cacheWidth），
+              // 不再单独生成 96px 一套，地图点和照片条只下载/解码一次。
+              cacheWidth: 240,
+              borderRadius: size / 2,
+              icon: Icons.photo_outlined,
+            ),
+          ),
+          if (pt.count > 1)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${pt.count}',
+                  style: const TextStyle(
+                    fontSize: 9,
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 点地图上的照片点：直接跳到该点的第一张（按时间最早的那张），
+  /// 由 `_selectFrame` 同步大图、进度条、地图镜头和下方照片条的选中焦点；不弹小窗。
+  void _onPhotoPointTap(JourneyPhotoPoint pt) {
+    if (_player == null) return;
+    _seekToFrameId(pt.cover.id);
+  }
+
+  void _seekToFrameId(String id) {
+    final player = _player;
+    if (player == null) return;
+    final idx = player.frames.indexWhere((f) => f.id == id);
+    if (idx >= 0) _selectFrame(idx);
   }
 
   /// 照片条跟随当前帧：只有「当前那张跑出可视范围」才滚，不跟用户的手抢。
@@ -251,9 +343,18 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
     final rowExtent = _stripRowExtent;
     if (cols <= 0 || rowExtent <= 0) return;
     final row = player.frameIndex ~/ cols;
-    final target = (row * rowExtent) - (_stripCtl.position.viewportDimension - rowExtent) / 2;
+    final target =
+        (row * rowExtent) -
+        (_stripCtl.position.viewportDimension - rowExtent) / 2;
     final clamped = target.clamp(0.0, _stripCtl.position.maxScrollExtent);
     if (!force && (clamped - _stripCtl.offset).abs() < rowExtent * 0.9) return;
+    final delta = (clamped - _stripCtl.offset).abs();
+    // 点远处照片点/拖进度条时跨很多行：直接跳过去，不要 animateTo
+    // 扫过中间每一行（会一路触发中间所有缩略图请求，点一下卡好几秒）。
+    if (force && delta > rowExtent * 2) {
+      _stripCtl.jumpTo(clamped);
+      return;
+    }
     _stripCtl.animateTo(
       clamped,
       duration: const Duration(milliseconds: 220),
@@ -278,8 +379,18 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
       // 用户正在看的那张不会因为「帧变多」而跳走。
       player.appendFrames(res.items);
       setState(() {
-        _framesCursor = (res.nextCursor == null || res.nextCursor!.isEmpty) ? null : res.nextCursor;
+        _framesCursor = (res.nextCursor == null || res.nextCursor!.isEmpty)
+            ? null
+            : res.nextCursor;
         _loadingMore = false;
+        final detail = _detail;
+        if (detail != null) {
+          _photoPoints = groupJourneyPhotos(
+            frames: player.frames,
+            stops: detail.stops,
+            project: _projectGeo,
+          );
+        }
       });
     } catch (_) {
       if (mounted) setState(() => _loadingMore = false);
@@ -291,7 +402,8 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
     _tileFails += 1;
     _tileError = '$error';
     if (_tileWarned) {
-      if (mounted) setState(() {});
+      // 不要每张失败瓦片都 setState：缩放时可能连续失败几十张，
+      // 整页重建会不停重算语义树，也会拖慢地图交互。
       return;
     }
     _tileWarned = true;
@@ -321,7 +433,11 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final title = _title ?? _detail?.trip.title ?? widget.trip?.title ?? tr('photo.journey.title');
+    final title =
+        _title ??
+        _detail?.trip.title ??
+        widget.trip?.title ??
+        tr('photo.journey.title');
     return PopScope(
       // 返回时把「这一页改过东西」带回去：列表据此决定要不要重拉（比无条件重拉更省一次请求）
       canPop: false,
@@ -339,7 +455,10 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                 child: Center(
                   child: Text(
                     _subtitleOf(_detail!.trip),
-                    style: TextStyle(fontSize: NasTokens.fontCaption, color: context.nasTextSecondary),
+                    style: TextStyle(
+                      fontSize: NasTokens.fontCaption,
+                      color: context.nasTextSecondary,
+                    ),
                   ),
                 ),
               ),
@@ -349,12 +468,12 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
         body: _loading
             ? const NasLoading()
             : _error != null
-                ? NasErrorState(
-                    message: tr('photo.journey.error.load', {'error': _error!}),
-                    onRetry: _load,
-                    retryText: tr('photo.journey.retry'),
-                  )
-                : _body(),
+            ? NasErrorState(
+                message: tr('photo.journey.error.load', {'error': _error!}),
+                onRetry: _load,
+                retryText: tr('photo.journey.retry'),
+              )
+            : _body(),
       ),
     );
   }
@@ -393,8 +512,17 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
           child: ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            leading: Icon(hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 18),
-            title: Text(hidden ? tr('photo.journey.action.unhide') : tr('photo.journey.action.hide')),
+            leading: Icon(
+              hidden
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              size: 18,
+            ),
+            title: Text(
+              hidden
+                  ? tr('photo.journey.action.unhide')
+                  : tr('photo.journey.action.hide'),
+            ),
           ),
         ),
         PopupMenuItem(
@@ -404,7 +532,10 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.content_cut, size: 18),
             title: Text(tr('photo.journey.action.split')),
-            subtitle: Text(tr('photo.journey.split.hint'), style: const TextStyle(fontSize: 11)),
+            subtitle: Text(
+              tr('photo.journey.split.hint'),
+              style: const TextStyle(fontSize: 11),
+            ),
           ),
         ),
       ],
@@ -423,14 +554,23 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final clean = name.trim();
     try {
-      await _client.photoJourneyRename(id: trip.id, body: PhotoJourneyRenameBody(title: clean));
+      await _client.photoJourneyRename(
+        id: trip.id,
+        body: PhotoJourneyRenameBody(title: clean),
+      );
       _changed = true;
       // 就地换标题：不重拉，播放进度和地图视野都留着
       if (mounted) setState(() => _title = clean);
-      if (messenger != null) NasSnack.showOn(messenger, tr('photo.journey.rename.done'), icon: true);
+      if (messenger != null) {
+        NasSnack.showOn(messenger, tr('photo.journey.rename.done'), icon: true);
+      }
     } catch (e) {
       if (messenger != null) {
-        NasSnack.showOn(messenger, tr('photo.journey.error.write', {'error': '$e'}), error: true);
+        NasSnack.showOn(
+          messenger,
+          tr('photo.journey.error.write', {'error': '$e'}),
+          error: true,
+        );
       }
     }
   }
@@ -440,19 +580,28 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
     if (trip == null) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
-      await _client.photoJourneyHide(id: trip.id, body: PhotoJourneyHideBody(hidden: !trip.hidden));
+      await _client.photoJourneyHide(
+        id: trip.id,
+        body: PhotoJourneyHideBody(hidden: !trip.hidden),
+      );
       _changed = true;
       if (messenger != null) {
         NasSnack.showOn(
           messenger,
-          trip.hidden ? tr('photo.journey.action.unhide') : tr('photo.journey.hidden.badge'),
+          trip.hidden
+              ? tr('photo.journey.action.unhide')
+              : tr('photo.journey.hidden.badge'),
           icon: true,
         );
       }
       await _load();
     } catch (e) {
       if (messenger != null) {
-        NasSnack.showOn(messenger, tr('photo.journey.error.write', {'error': '$e'}), error: true);
+        NasSnack.showOn(
+          messenger,
+          tr('photo.journey.error.write', {'error': '$e'}),
+          error: true,
+        );
       }
     }
   }
@@ -462,7 +611,8 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
     final detail = _detail;
     final player = _player;
     if (detail == null || player == null) return;
-    final at = player.frame?.at ?? (detail.trip.startAt + detail.trip.endAt) ~/ 2;
+    final at =
+        player.frame?.at ?? (detail.trip.startAt + detail.trip.endAt) ~/ 2;
     final ok = await NasConfirmDialog.show(
       context,
       title: tr('photo.journey.split.title'),
@@ -478,17 +628,27 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
         body: PhotoJourneySplitBody(at: at),
       );
       _changed = true;
-      if (messenger != null) NasSnack.showOn(messenger, tr('photo.journey.split.done'), icon: true);
+      if (messenger != null) {
+        NasSnack.showOn(messenger, tr('photo.journey.split.done'), icon: true);
+      }
       if (!mounted) return;
       // 拆完前半段沿用原 id，回列表让两段都重新铺出来
       Navigator.of(context).pop(true);
     } on ApiError {
       if (messenger != null) {
-        NasSnack.showOn(messenger, tr('photo.journey.split.failed'), error: true);
+        NasSnack.showOn(
+          messenger,
+          tr('photo.journey.split.failed'),
+          error: true,
+        );
       }
     } catch (e) {
       if (messenger != null) {
-        NasSnack.showOn(messenger, tr('photo.journey.error.write', {'error': '$e'}), error: true);
+        NasSnack.showOn(
+          messenger,
+          tr('photo.journey.error.write', {'error': '$e'}),
+          error: true,
+        );
       }
     }
   }
@@ -510,11 +670,21 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
         body: PhotoJourneyStopRenameBody(name: name.trim()),
       );
       _changed = true;
-      if (messenger != null) NasSnack.showOn(messenger, tr('photo.journey.stop.renamed'), icon: true);
+      if (messenger != null) {
+        NasSnack.showOn(
+          messenger,
+          tr('photo.journey.stop.renamed'),
+          icon: true,
+        );
+      }
       await _load();
     } catch (e) {
       if (messenger != null) {
-        NasSnack.showOn(messenger, tr('photo.journey.error.write', {'error': '$e'}), error: true);
+        NasSnack.showOn(
+          messenger,
+          tr('photo.journey.error.write', {'error': '$e'}),
+          error: true,
+        );
       }
     }
   }
@@ -543,7 +713,10 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                 '${_date(stop.arriveAt)} → ${_date(stop.leaveAt)} · '
                 '${tr('photo.journey.photos')} ${stop.photoCount}'
                 '${stop.inferred ? ' · ${tr('photo.journey.inferred')}' : ''}',
-                style: TextStyle(fontSize: NasTokens.fontCaption, color: ctx.nasTextSecondary),
+                style: TextStyle(
+                  fontSize: NasTokens.fontCaption,
+                  color: ctx.nasTextSecondary,
+                ),
               ),
               const SizedBox(height: NasTokens.spaceMd),
               Row(
@@ -607,7 +780,10 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
   String _subtitleOf(PhotoJourneyTripSummary t) {
     final span = t.days <= 1
         ? tr('photo.journey.oneDay')
-        : tr('photo.journey.daysNights', {'days': '${t.days}', 'nights': '${t.nights}'});
+        : tr('photo.journey.daysNights', {
+            'days': '${t.days}',
+            'nights': '${t.nights}',
+          });
     return '$span · ${t.km.toStringAsFixed(1)} km · ${tr('photo.journey.photos', {'count': '${t.photoCount}'})}';
   }
 
@@ -623,8 +799,10 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
         // 所以按可用高度给到 46%、下限 176/148，上限 260 免得地图被挤没了。
         final left = LayoutBuilder(
           builder: (context, lb) {
-            final stripHeight =
-                (lb.maxHeight * 0.46).clamp(wide ? 176.0 : 148.0, 260.0);
+            final stripHeight = (lb.maxHeight * 0.46).clamp(
+              wide ? 176.0 : 148.0,
+              260.0,
+            );
             return Column(
               children: [
                 Expanded(child: _mapView(detail, wide)),
@@ -662,30 +840,11 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
   }
 
   Widget _mapView(PhotoJourneyTripDetail detail, bool wide) {
-    final player = _player!;
-    final frame = player.frame;
     final stops = detail.stops;
     final all = _allPoints;
-    final at = frame?.at ?? detail.trip.startAt;
-    final state = _trail?.at(at) ?? const TrailState();
-    final walked = <LatLng>[for (final p in state.walked) LatLng(p.lat, p.lng)];
-    // 气泡代表「人走到哪了」：有插值位置就用插值位置，拿不到才退回这张照片的 GPS
-    final bubble = state.position != null
-        ? LatLng(state.position!.lat, state.position!.lng)
-        : (frame != null && frame.latitude != null && frame.longitude != null
-            ? _point(frame.latitude!, frame.longitude!)
-            : null);
-    // 照片自己拍在哪：和气泡位置不重合时才单独标一个小点
-    final truth = frame != null && frame.latitude != null && frame.longitude != null
-        ? _point(frame.latitude!, frame.longitude!)
-        : null;
-    final showTruth = truth != null &&
-        (bubble == null || (truth.latitude - bubble.latitude).abs() > 1e-6 ||
-            (truth.longitude - bubble.longitude).abs() > 1e-6);
-
     return Stack(
       children: [
-        Positioned.fill(child: _mapWidget(wide, stops, all, walked, bubble, truth, showTruth, frame)),
+        Positioned.fill(child: _mapWidget(stops, all)),
         // 仅 debug 且瓦片真失败时才把状态摊在脸上（`fail=n · <首条错误>`）。
         // 正常出图时这行完全不出现，免得挡住地图。
         if (kDebugMode && _tileFails > 0)
@@ -697,7 +856,11 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                 _tilesDebug(),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10, color: Colors.black54, height: 1.2),
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: Colors.black54,
+                  height: 1.2,
+                ),
               ),
             ),
           ),
@@ -712,15 +875,25 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                 borderRadius: BorderRadius.circular(18),
                 onTap: _retryTiles,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.layers_clear_outlined, size: 14, color: Colors.white70),
+                      const Icon(
+                        Icons.layers_clear_outlined,
+                        size: 14,
+                        color: Colors.white70,
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         tr('photo.journey.tile.failed'),
-                        style: const TextStyle(fontSize: 11, color: Colors.white70),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.white70,
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Text(
@@ -763,12 +936,16 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
 
   /// 底图诊断串（仅 debug 且异常时显示在地图左上角）
   String _tilesDebug() {
-    final b = StringBuffer('tiles req=${_tileProvider.requested} fail=$_tileFails');
+    final b = StringBuffer(
+      'tiles req=${_tileProvider.requested} fail=$_tileFails',
+    );
     try {
       final c = _map.camera;
       b.write(' · z=${c.zoom.toStringAsFixed(2)}');
-      b.write(' · ${c.nonRotatedSize.width.toStringAsFixed(0)}x'
-          '${c.nonRotatedSize.height.toStringAsFixed(0)}');
+      b.write(
+        ' · ${c.nonRotatedSize.width.toStringAsFixed(0)}x'
+        '${c.nonRotatedSize.height.toStringAsFixed(0)}',
+      );
     } catch (e) {
       b.write(' · camera unattached');
     }
@@ -776,120 +953,86 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
     return b.toString();
   }
 
-  Widget _mapWidget(
-    bool wide,
-    List<PhotoJourneyStop> stops,
-    List<LatLng> all,
-    List<LatLng> walked,
-    LatLng? bubble,
-    LatLng? truth,
-    bool showTruth,
-    PhotoJourneyFrame? frame,
-  ) {
+  Widget _mapWidget(List<PhotoJourneyStop> stops, List<LatLng> all) {
     final player = _player!;
-    return FlutterMap(
-      mapController: _map,
-      options: MapOptions(
-        initialCenter: all.isEmpty ? const LatLng(34, 108) : all.first,
-        // 直接落在细节层：先给 8 级概览再跳 12 级，会先下载一批 z=8 的「父瓦片」，
-        // 它们没被剪掉时会以 16 倍放大盖在 z=12 上面（看到的就是一片糊）。
-        initialZoom: _focusZoom,
-        minZoom: 2,
-        maxZoom: 18,
-        interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
-        onMapReady: () {
-          _mapReady = true;
-          // 首屏给个全程概览（initialZoom 8），就绪后立刻落到当前照片所在的细节层
-          _focusOnCurrent(zoomIn: true);
-          _ensureTilesLoaded();
-        },
-      ),
-      children: [
-        TileLayer(
-          // 重试时换 key：失败瓦片会留在内存里，不换 key 不会重新下载
-          key: ValueKey('tiles-$_tileEpoch'),
-          urlTemplate: tileProxyTemplate(withToken: true),
-          tileProvider: _tileProvider,
-          userAgentPackageName: 'com.colanas.os',
-          maxNativeZoom: 18,
-          // 失败瓦片滚出视野就清掉，下次移回来能重试（默认 none = 一直记着失败）
-          evictErrorTileStrategy: EvictErrorTileStrategy.notVisibleRespectMargin,
-          errorTileCallback: _onTileError,
+    // 缩放时地图上的缩略图点和站会大量进出视野。Flutter 3.47 Windows 的
+    // 辅助功能 HitTestSync 在语义子树快速增删时会踩到已失效的子节点
+    // delegate（flutter_windows.dll+0xfa13 原生崩溃）；地图是纯视觉层，
+    // 关掉语义树规避，照片条仍保留完整可访问性。
+    return ExcludeSemantics(
+      child: FlutterMap(
+        mapController: _map,
+        options: MapOptions(
+          initialCenter: all.isEmpty ? const LatLng(34, 108) : all.first,
+          // 直接落在细节层：先给 8 级概览再跳 12 级，会先下载一批 z=8 的「父瓦片」，
+          // 它们没被剪掉时会以 16 倍放大盖在 z=12 上面（看到的就是一片糊）。
+          initialZoom: _focusZoom,
+          minZoom: 2,
+          maxZoom: 18,
+          interactionOptions: const InteractionOptions(
+            flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+          ),
+          onMapReady: () {
+            _mapReady = true;
+            _focusOnCurrent();
+            _ensureTilesLoaded();
+          },
         ),
-        if (all.length > 1)
-          PolylineLayer(
-            polylines: [
-              // 全程：虚一点，只交代「这一趟去哪」
-              Polyline(
-                points: all,
-                strokeWidth: 2,
-                color: Colors.white24,
-              ),
-              // 已走：跟着进度一路长，线头就是气泡脚下
-              if (walked.length > 1)
+        children: [
+          TileLayer(
+            // 重试时换 key：失败瓦片会留在内存里，不换 key 不会重新下载
+            key: ValueKey('tiles-$_tileEpoch'),
+            urlTemplate: tileProxyTemplate(withToken: true),
+            tileProvider: _tileProvider,
+            userAgentPackageName: 'com.colanas.os',
+            maxNativeZoom: 18,
+            // 失败瓦片滚出视野就清掉，下次移回来能重试（默认 none = 一直记着失败）
+            evictErrorTileStrategy:
+                EvictErrorTileStrategy.notVisibleRespectMargin,
+            errorTileCallback: _onTileError,
+          ),
+          if (all.length > 1)
+            PolylineLayer(
+              polylines: [
+                // 整趟只画一条静态路线：拖进度条 / 播放都不会改变它的形状
                 Polyline(
-                  points: walked,
+                  points: all,
                   strokeWidth: 3.5,
                   color: Theme.of(context).colorScheme.primary,
-                  borderStrokeWidth: 1,
+                  borderStrokeWidth: 1.5,
                   borderColor: Colors.black26,
+                ),
+              ],
+            ),
+          MarkerLayer(
+            markers: [
+              for (final s in stops)
+                Marker(
+                  point: _point(s.latitude, s.longitude),
+                  width: player.currentStop?.id == s.id ? 22 : 12,
+                  height: player.currentStop?.id == s.id ? 22 : 12,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: player.currentStop?.id == s.id
+                          ? Theme.of(context).colorScheme.primary
+                          : Colors.white70,
+                      border: Border.all(color: Colors.black45, width: 1),
+                    ),
+                  ),
+                ),
+              // 有照片的点：小缩略图（同点聚合，多张显示数量角标），点它直接跳到该点第一张
+              for (final pt in _photoPoints)
+                Marker(
+                  point: LatLng(pt.position.lat, pt.position.lng),
+                  width: 44,
+                  height: 44,
+                  child: _photoPointMarker(pt),
                 ),
             ],
           ),
-        MarkerLayer(
-          markers: [
-            for (final s in stops)
-              Marker(
-                point: _point(s.latitude, s.longitude),
-                width: player.currentStop?.id == s.id ? 26 : 16,
-                height: player.currentStop?.id == s.id ? 26 : 16,
-                child: Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: player.currentStop?.id == s.id
-                        ? Theme.of(context).colorScheme.primary
-                        : Colors.white70,
-                    border: Border.all(color: Colors.black45, width: 1),
-                  ),
-                ),
-              ),
-            // 这张照片真实的拍摄点（比气泡小，不抢主体）
-            if (showTruth && truth != null)
-              Marker(
-                point: truth,
-                width: 10,
-                height: 10,
-                child: Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white,
-                    border: Border.all(color: Colors.black54, width: 1.5),
-                  ),
-                ),
-              ),
-            if (bubble != null && frame != null)
-              Marker(
-                point: bubble,
-                width: wide ? 64 : 52,
-                height: wide ? 64 : 52,
-                child: Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                    boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 6)],
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: NasCoverImage(
-                    url: _media.thumbnail(frame.path, size: 160),
-                    headers: ApiSession.instance.authHeaders,
-                    cacheWidth: 160,
-                    borderRadius: 32,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -932,14 +1075,20 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                   Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white24,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         tr('photo.journey.inferred'),
-                        style: const TextStyle(fontSize: 10, color: Colors.white),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),
@@ -998,7 +1147,10 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                 '${trip.days}',
                 trip.days <= 1
                     ? tr('photo.journey.oneDay')
-                    : tr('photo.journey.daysNights', {'days': '${trip.days}', 'nights': '${trip.nights}'}),
+                    : tr('photo.journey.daysNights', {
+                        'days': '${trip.days}',
+                        'nights': '${trip.nights}',
+                      }),
               ),
               const SizedBox(width: 18),
               _big('${trip.stopCount}', tr('photo.journey.stopsLabel')),
@@ -1041,8 +1193,18 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(value, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, height: 1.1)),
-        Text(label, style: TextStyle(fontSize: 11, color: context.nasTextSecondary)),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w700,
+            height: 1.1,
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(fontSize: 11, color: context.nasTextSecondary),
+        ),
       ],
     );
   }
@@ -1060,15 +1222,21 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
   String? _topStop() {
     final detail = _detail;
     if (detail == null || detail.stops.isEmpty) return null;
-    final stop = detail.stops.reduce((a, b) => a.photoCount >= b.photoCount ? a : b);
-    final name = stop.name.isEmpty ? tr('photo.journey.stopIndex', {'index': '${stop.seq}'}) : stop.name;
+    final stop = detail.stops.reduce(
+      (a, b) => a.photoCount >= b.photoCount ? a : b,
+    );
+    final name = stop.name.isEmpty
+        ? tr('photo.journey.stopIndex', {'index': '${stop.seq}'})
+        : stop.name;
     return '$name ${tr('photo.journey.photos', {'count': '${stop.photoCount}'})}';
   }
 
   String _stopName(String id) {
     for (final s in _detail?.stops ?? const <PhotoJourneyStop>[]) {
       if (s.id == id) {
-        return s.name.isEmpty ? tr('photo.journey.stopIndex', {'index': '${s.seq}'}) : s.name;
+        return s.name.isEmpty
+            ? tr('photo.journey.stopIndex', {'index': '${s.seq}'})
+            : s.name;
       }
     }
     return '';
@@ -1087,7 +1255,9 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
     final label = TextStyle(fontSize: 11, color: context.nasTextSecondary);
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: context.nasStyle.panelBorderColor)),
+        border: Border(
+          top: BorderSide(color: context.nasStyle.panelBorderColor),
+        ),
       ),
       child: Column(
         children: [
@@ -1117,7 +1287,10 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                         : InkWell(
                             onTap: _loadMoreFrames,
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
                               child: Text(
                                 tr('photo.journey.frames.loadMore'),
                                 style: label.copyWith(
@@ -1138,16 +1311,27 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                       // 行高由「3 行 + 2 个行间距」从可视高度里均分出来，格子是正方形，
                       // 列数由宽度反推 —— 宽屏一格能到 60px，窄屏自动缩到 40px 上下。
                       const vPad = 10.0;
-                      final usableH = (box.maxHeight - vPad).clamp(24.0, double.infinity);
+                      final usableH = (box.maxHeight - vPad).clamp(
+                        24.0,
+                        double.infinity,
+                      );
                       final itemSize =
-                          ((usableH - _stripGap * (_stripRows - 1)) / _stripRows)
+                          ((usableH - _stripGap * (_stripRows - 1)) /
+                                  _stripRows)
                               .clamp(20.0, 200.0);
-                      final usableW = (box.maxWidth - 24).clamp(itemSize, double.infinity);
+                      final usableW = (box.maxWidth - 24).clamp(
+                        itemSize,
+                        double.infinity,
+                      );
                       final cols =
-                          ((usableW + _stripGap) / (itemSize + _stripGap)).floor().clamp(1, 60);
+                          ((usableW + _stripGap) / (itemSize + _stripGap))
+                              .floor()
+                              .clamp(1, 60);
                       // 首帧宽度可能还没定下来（列数会算小），几何一变就按新列数重新对位，
                       // 否则「当前帧居中」会按旧列数算出好几行之外的偏移。
-                      if (_stripCols != cols || (_stripRowExtent - (itemSize + _stripGap)).abs() > 0.5) {
+                      if (_stripCols != cols ||
+                          (_stripRowExtent - (itemSize + _stripGap)).abs() >
+                              0.5) {
                         _stripCols = cols;
                         _stripRowExtent = itemSize + _stripGap;
                         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1156,6 +1340,11 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                       }
                       return GridView.builder(
                         controller: _stripCtl,
+                        // 只加载屏幕内 3 行的缩略图：默认 cacheExtent=250 会一次
+                        // 预取上下好几行，打开一趟 185 张的旅程会瞬间打出 100+
+                        // 个 240px 缩略图请求，把 ffmpeg/磁盘打满，地图瓦片和
+                        // 点击切图全都跟着卡。滚动时再按需加载即可。
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(48),
                         padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
                         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: cols,
@@ -1198,7 +1387,7 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
             fit: StackFit.expand,
             children: [
               NasCoverImage(
-                url: _media.thumbnail(frame.path, size: 240),
+                url: _media.thumbnail(frame.path, size: 320),
                 headers: ApiSession.instance.authHeaders,
                 cacheWidth: 240,
                 borderRadius: 6,
@@ -1210,7 +1399,10 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                 bottom: 0,
                 child: Container(
                   color: Colors.black54,
-                  padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 3,
+                    vertical: 1,
+                  ),
                   child: Text(
                     '${index + 1} · ${_shortTime(frame.at)}',
                     maxLines: 1,
@@ -1312,9 +1504,15 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                           },
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: _kindColor(_stopById(range.stopId)?.kind ?? '').withValues(
-                                alpha: player.currentStop?.id == range.stopId ? 0.95 : 0.55,
-                              ),
+                              color:
+                                  _kindColor(
+                                    _stopById(range.stopId)?.kind ?? '',
+                                  ).withValues(
+                                    alpha:
+                                        player.currentStop?.id == range.stopId
+                                        ? 0.95
+                                        : 0.55,
+                                  ),
                               borderRadius: BorderRadius.circular(4),
                             ),
                           ),
@@ -1377,7 +1575,9 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                 icon: const Icon(Icons.skip_previous),
               ),
               IconButton.filled(
-                tooltip: player.playing ? tr('photo.journey.pause') : tr('photo.journey.play'),
+                tooltip: player.playing
+                    ? tr('photo.journey.pause')
+                    : tr('photo.journey.play'),
                 onPressed: player.toggle,
                 icon: Icon(player.playing ? Icons.pause : Icons.play_arrow),
               ),
@@ -1393,7 +1593,7 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                     player.totalFrames == 0
                         ? ''
                         : '${player.frameIndex + 1}/${player.totalFrames} · '
-                            '${_date(player.frame?.at ?? 0)}',
+                              '${_date(player.frame?.at ?? 0)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: hint,
@@ -1414,8 +1614,12 @@ class _JourneyDetailPageState extends State<JourneyDetailPage> {
                   child: SliderTheme(
                     data: SliderTheme.of(context).copyWith(
                       trackHeight: 3,
-                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-                      overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 7,
+                      ),
+                      overlayShape: const RoundSliderOverlayShape(
+                        overlayRadius: 14,
+                      ),
                     ),
                     child: Slider(
                       value: speed.clamp(_speedMin, _speedMax),

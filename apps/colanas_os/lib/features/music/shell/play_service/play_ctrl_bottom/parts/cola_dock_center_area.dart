@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../compat/getx.dart';
 import '../../../shared/music_playback_logic.dart';

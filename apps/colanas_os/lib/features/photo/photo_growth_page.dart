@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_media/nas_media.dart';
 import 'package:nas_ui/nas_ui.dart';
@@ -92,7 +92,7 @@ class _PhotoGrowthTrackPageState extends State<PhotoGrowthTrackPage> {
     return out;
   }
 
-  String _faceUrl(String id, {int size = 96}) =>
+  String _faceUrl(String id, {int size = 320}) =>
       '${ApiSession.instance.baseUrl}/api/v1/photo/face/image'
       '?id=${Uri.encodeComponent(id)}&size=$size';
 
@@ -965,7 +965,7 @@ class _GrowthPhotoTile extends StatefulWidget {
 }
 
 class _GrowthPhotoTileState extends State<_GrowthPhotoTile> {
-  static const int _thumbSize = 480;
+  static const int _thumbSize = 640;
   static const double _minRatio = 0.5;
   static const double _maxRatio = 2.4;
 

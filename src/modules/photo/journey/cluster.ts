@@ -1,4 +1,5 @@
 import { encode, haversineKm } from '../geo/geohash';
+import { locateInChina } from '../geo/china';
 import { placeNamesOf, stopLabelOf, tripTitleOf, type PlaceNames } from './naming';
 import type { RawPhoto } from './skeleton';
 
@@ -18,9 +19,9 @@ const HOUR = 3600;
 const DAY = 86_400;
 
 export const JOURNEY_THRESHOLDS = {
-  /** 常驻点：出现 ≥5 天、且占活跃天数 ≥60% */
+  /** 常驻点：出现 ≥5 天，且占活跃天数 ≥15%（旅行多的用户常驻格占比也会偏低，不能因此判不出家） */
   homeMinDays: 5,
-  homeDayRatio: 0.6,
+  homeDayRatio: 0.15,
   /** 离家 / 回圈（滞回，避免边界抖动把一趟切成两趟） */
   leaveHomeKm: 40,
   returnHomeKm: 30,
@@ -189,10 +190,38 @@ export function homeAnchorOf(photos: RawPhoto[]): { lat: number; lng: number } |
   return mean(gps.filter((p) => cellOf(p, 4) === bestCell));
 }
 
-/** 切 Trip。有常驻点走「离家 / 回圈」，没有就退到「8h + 15km」 */
+export interface HomeCityHint {
+  province: string;
+  city: string;
+}
+
+const locationCache = new Map<string, { province: string; city: string } | null>();
+const locationOfPhoto = (p: RawPhoto): { province: string; city: string } | null => {
+  const key = p.geohash5 || encode(Number(p.lat), Number(p.lng), 5);
+  const hit = locationCache.get(key);
+  if (hit !== undefined) return hit;
+  const loc = locateInChina(Number(p.lat), Number(p.lng));
+  const out = loc ? { province: loc.province, city: loc.city || loc.province } : null;
+  if (locationCache.size > 20000) locationCache.clear();
+  locationCache.set(key, out);
+  return out;
+};
+
+/** 照片是否在家城市（用行政区划判定，不靠离家距离：同城远郊的日常照也属于「在家」） */
+export function isInHomeCity(p: RawPhoto, home: HomeCityHint): boolean {
+  if (!home.city) return false;
+  const loc = locationOfPhoto(p);
+  if (!loc) return false;
+  if (loc.city !== home.city) return false;
+  if (home.province && loc.province && loc.province !== home.province) return false;
+  return true;
+}
+
+/** 切 Trip。配置了家城市（开启屏蔽时）按「离开 / 回到家的城市」切，并把家城市日常完全排除；否则按常驻点，没有常驻点退到「8h + 15km」 */
 export function splitTrips(
   photos: RawPhoto[],
   home: { lat: number; lng: number } | null,
+  homeCity?: HomeCityHint | null,
 ): RawPhoto[][] {
   const gps = photos
     .filter((p) => p.lat != null && p.lng != null)
@@ -201,6 +230,33 @@ export function splitTrips(
 
   const out: RawPhoto[][] = [];
   let cur: RawPhoto[] | null = null;
+
+  if (homeCity && homeCity.city) {
+    // 明确的「家城市」：家城市里的照片属于日常，不进任何一趟；
+    // 只有离开家城市后的照片才成趟，拍到任意一张家城市照片（或超过 30 天断档）就收尾。
+    for (const p of gps) {
+      if (isInHomeCity(p, homeCity)) {
+        if (cur) {
+          out.push(cur);
+          cur = null;
+        }
+        continue;
+      }
+      if (!cur) {
+        cur = [p];
+        continue;
+      }
+      const last = cur[cur.length - 1];
+      if (p.takenAt - last.takenAt > JOURNEY_THRESHOLDS.tripMaxGapSec) {
+        out.push(cur);
+        cur = [p];
+        continue;
+      }
+      cur.push(p);
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
 
   if (home) {
     for (const p of gps) {
@@ -440,12 +496,17 @@ function attachNoGps(
 
 export interface BuildOptions {
   minStops: number;
+  /** 开启家屏蔽且设置了家城市时传入：家城市日常照直接不进旅程 */
+  homeCity?: HomeCityHint | null;
 }
 
 /** 主入口：照片 → 若干趟出行 */
 export function buildTrips(photos: RawPhoto[], noGps: RawPhoto[], opts: BuildOptions): BuiltTrip[] {
-  const home = homeAnchorOf(photos);
-  const groups = splitTrips(photos, home);
+  // 截屏 / 录屏跟旅程无关：有 GPS 的也不成站，无 GPS 的也不能被挂到站或移动段上
+  const usable = photos.filter((p) => !p.screenshot);
+  const usableNoGps = noGps.filter((p) => !p.screenshot);
+  const home = opts.homeCity && opts.homeCity.city ? null : homeAnchorOf(usable);
+  const groups = splitTrips(usable, home, opts.homeCity ?? null);
   const trips: BuiltTrip[] = [];
   const usedIds = new Map<string, number>();
 
@@ -465,7 +526,7 @@ export function buildTrips(photos: RawPhoto[], noGps: RawPhoto[], opts: BuildOpt
     }
     if (kept.length === 0) continue;
 
-    const span = noGps.filter((p) => p.takenAt >= startAt - JOURNEY_THRESHOLDS.noGpsWindowSec && p.takenAt <= endAt + JOURNEY_THRESHOLDS.noGpsWindowSec);
+    const span = usableNoGps.filter((p) => p.takenAt >= startAt - JOURNEY_THRESHOLDS.noGpsWindowSec && p.takenAt <= endAt + JOURNEY_THRESHOLDS.noGpsWindowSec);
     const attached = attachNoGps(span, kept, startAt, endAt);
 
     // 站点 + 移动段

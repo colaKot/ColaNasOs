@@ -51,6 +51,18 @@
           ]
         }
       ]
+    },
+    {
+      "name": "photo_manager",
+      "srcPath": "C:/Users/cola/AppData/Local/Pub/Cache/hosted/pub.flutter-io.cn/photo_manager-3.12.0/ohos",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
     }
   ]
 }

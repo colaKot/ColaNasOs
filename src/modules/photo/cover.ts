@@ -17,15 +17,29 @@ import type { KernelApi } from '../../../kernel/types';
  * 不会因为没有 top 人脸就掉回按构图分挑的照片。
  */
 
-/** 前 5 大簇在每张照片里出现的簇数（已截到 5） */
+/**
+ * 前 5 大簇在每张照片里出现的簇数（已截到 5）。
+ *
+ * 首页 / 记忆页每次打开都会走 `coverRanker`，这条聚合要扫 1.5 万行 ≈200ms，
+ * 但前 5 大簇在「人脸重建」之间基本不变，按 db 缓存一小段时间即可。
+ */
+const TOP_FACE_TTL_MS = 60_000;
+const topFaceCache = new WeakMap<object, { at: number; value: Map<string, number> }>();
+
 export async function topFacePresence(k: KernelApi): Promise<Map<string, number>> {
+  const cacheKey = k.db as unknown as object;
+  const hit = topFaceCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < TOP_FACE_TTL_MS) return hit.value;
   const out = new Map<string, number>();
   const top = (
     await sql<{ id: string }>`
       select id from photo_face_clusters order by size desc limit 5
     `.execute(k.db)
   ).rows.map((r) => r.id);
-  if (!top.length) return out;
+  if (!top.length) {
+    topFaceCache.set(cacheKey, { at: Date.now(), value: out });
+    return out;
+  }
 
   const rows = (
     await sql<{ photo_id: string; n: number }>`
@@ -39,6 +53,7 @@ export async function topFacePresence(k: KernelApi): Promise<Map<string, number>
     `.execute(k.db)
   ).rows;
   for (const r of rows) out.set(r.photo_id, Math.min(Number(r.n) || 0, 5));
+  topFaceCache.set(cacheKey, { at: Date.now(), value: out });
   return out;
 }
 
