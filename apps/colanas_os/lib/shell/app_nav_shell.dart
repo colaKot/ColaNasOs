@@ -13,6 +13,29 @@ import 'shell_back.dart';
 const double kAppNavCollapsedWidth = 56;
 const double kAppNavExpandedWidth = 128;
 
+/// 设置页（自带二级标签，不走 AppNavShell）与 singleSidebar 单列树形侧栏的桥：
+/// AppShell 在「设置」下展开的二级树用它对上 SettingsPage 当前选中的分组。
+class SettingsNavBridge {
+  const SettingsNavBridge._();
+
+  static final ValueNotifier<String> key = ValueNotifier<String>('');
+  static void Function(String id)? _select;
+
+  static void bind(void Function(String id) select) {
+    _select = select;
+  }
+
+  static void unbind(void Function(String id) select) {
+    if (_select == select) _select = null;
+  }
+
+  static void select(String id) => _select?.call(id);
+
+  static void publish(String id) {
+    if (key.value != id) key.value = id;
+  }
+}
+
 /// 单列树形侧栏（singleSidebar 布局）与各模块 [AppNavShell] 之间的桥：
 /// AppShell 直接渲染的树形侧栏需要知道当前模块选中的二级项，并能切二级项；
 /// 这里保存每个 App 的「当前 key」通知器与切换回调（由 AppNavShell 注册）。
@@ -578,7 +601,7 @@ class _AppNavShellState extends State<AppNavShell> {
                           Positioned(
                             left: 4,
                             top: 0,
-                            child: _FlyoutPanel(
+                            child: FlyoutPanel(
                               groups: groups,
                               selectedId: _key,
                               debugLabel: widget.appId,
@@ -608,8 +631,9 @@ class _AppNavShellState extends State<AppNavShell> {
 }
 
 /// sideFlyout 布局的二级浮层：分组 + 二级项列表，点一项自动收起。
-class _FlyoutPanel extends StatelessWidget {
-  const _FlyoutPanel({
+class FlyoutPanel extends StatelessWidget {
+  const FlyoutPanel({
+    super.key,
     required this.groups,
     required this.selectedId,
     required this.debugLabel,
@@ -774,8 +798,8 @@ class TreeSidebar extends StatelessWidget {
                         child: Text(
                           tr(group.i18nKey),
                           style: TextStyle(
-                            fontSize: 11,
-                            letterSpacing: 0.6,
+                            fontSize: 12,
+                            letterSpacing: 0.4,
                             fontWeight: FontWeight.w600,
                             color: scheme.onSurfaceVariant,
                           ),
@@ -808,7 +832,7 @@ class TreeSidebar extends StatelessWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 13,
+                                        fontSize: 14,
                                         fontWeight: a.id == appId
                                             ? FontWeight.w700
                                             : FontWeight.w500,
@@ -840,7 +864,7 @@ class TreeSidebar extends StatelessWidget {
                                     key: NasSideNav.keyOf(appId, e.id),
                                     onTap: () => onSelectSecondary(e.id),
                                     child: SizedBox(
-                                      height: 30,
+                                      height: 32,
                                       child: Padding(
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 8),
@@ -848,20 +872,20 @@ class TreeSidebar extends StatelessWidget {
                                           children: [
                                             Icon(
                                               e.icon,
-                                              size: 14,
+                                              size: 15,
                                               color: e.id == selectedId
                                                   ? scheme.primary
                                                   : scheme.onSurface.withValues(
                                                       alpha: 0.66),
                                             ),
-                                            const SizedBox(width: 7),
+                                            const SizedBox(width: 8),
                                             Expanded(
                                               child: Text(
                                                 e.label,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  fontSize: 12.5,
+                                                  fontSize: 14,
                                                   fontWeight: e.id == selectedId
                                                       ? FontWeight.w600
                                                       : FontWeight.w500,

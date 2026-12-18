@@ -127,14 +127,21 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void initState() {
     super.initState();
+    // 单列树形布局下，设置的二级标签挂在 AppShell 的 TreeSidebar 里
+    SettingsNavBridge.bind(_selectTab);
+    SettingsNavBridge.publish(_tab);
     // 没有系统权限的账号根本看不到服务端分组：别去请求，免得白拿一条 403
     if (_canSystem) _loadServer();
     if (_canSystem) _loadCache();
     if (_tab == 'logs') _loadLogs();
   }
 
+  /// sideFlyout 布局：设置自己的二级菜单浮层是否展开
+  bool _flyoutOpen = false;
+
   @override
   void dispose() {
+    SettingsNavBridge.unbind(_selectTab);
     _logsTimer?.cancel();
     _urlCtrl.dispose();
     _portCtrl.dispose();
@@ -305,9 +312,16 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _selectTab(String id) {
-    if (_tab == id) return;
+    if (_tab == id) {
+      SettingsNavBridge.publish(id);
+      return;
+    }
     final leavingLogs = _tab == 'logs';
-    setState(() => _tab = id);
+    setState(() {
+      _tab = id;
+      _flyoutOpen = false;
+    });
+    SettingsNavBridge.publish(id);
     SettingsStore.instance.setString('ui.settings.tab', id);
     if (id == 'logs') {
       _loadLogs();
@@ -1983,40 +1997,122 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
       ];
-    // 与各模块一致：按 theme.layout 切换设置页的二级导航形态
+    // 与各模块一致：按 theme.layout 切换设置页的二级导航形态（与 AppNavShell 的 5 种分支对齐）
     return ValueListenableBuilder<String>(
       valueListenable: AppSettings.instance.layoutId,
       builder: (context, layoutId, _) {
         final kind = NasLayoutRegistry.kindOf(layoutId);
         final Widget bodyWidget;
-        if (kind == NasLayoutKind.sideDouble ||
-            kind == NasLayoutKind.singleSidebar) {
-          bodyWidget = Row(
-            children: [
-              NasSubNav(
-                groups: settingsGroups,
-                selectedId: _tab,
-                onSelect: _selectTab,
-                width: kind == NasLayoutKind.singleSidebar ? 208 : 112,
-                title: tr('ui.settings.017'),
-                debugLabel: 'settings',
-              ),
-              Expanded(child: content),
-            ],
-          );
-        } else {
-          bodyWidget = Column(
-            children: [
-              NasSubTabs(
-                groups: settingsGroups,
-                selectedId: _tab,
-                onSelect: _selectTab,
-                debugLabel: 'settings',
-                centered: kind == NasLayoutKind.dock,
-              ),
-              Expanded(child: content),
-            ],
-          );
+        switch (kind) {
+          case NasLayoutKind.sideDouble:
+            bodyWidget = Row(
+              children: [
+                NasSubNav(
+                  groups: settingsGroups,
+                  selectedId: _tab,
+                  onSelect: _selectTab,
+                  width: 112,
+                  title: tr('ui.settings.017'),
+                  debugLabel: 'settings',
+                ),
+                Expanded(child: content),
+              ],
+            );
+          case NasLayoutKind.singleSidebar:
+            // 单列树形布局：二级标签已经进了 AppShell 的 TreeSidebar（「设置」下缩进展开），
+            // 这里不再叠第二列，内容区直接占满。
+            bodyWidget = content;
+          case NasLayoutKind.topBar:
+            bodyWidget = Column(
+              children: [
+                NasSubTabs(
+                  groups: settingsGroups,
+                  selectedId: _tab,
+                  onSelect: _selectTab,
+                  debugLabel: 'settings',
+                ),
+                Expanded(child: content),
+              ],
+            );
+          case NasLayoutKind.dock:
+            bodyWidget = Column(
+              children: [
+                NasSubTabs(
+                  groups: settingsGroups,
+                  selectedId: _tab,
+                  onSelect: _selectTab,
+                  debugLabel: 'settings',
+                  centered: true,
+                ),
+                Expanded(child: content),
+              ],
+            );
+          case NasLayoutKind.sideFlyout:
+            // 悬浮二级：左上角「设置」胶囊按钮点开浮层菜单，选完自动收起，不占宽度
+            bodyWidget = Column(
+              children: [
+                SizedBox(
+                  height: 38,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Material(
+                        color: context.nasStyle.navIndicator,
+                        borderRadius: BorderRadius.circular(999),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () =>
+                              setState(() => _flyoutOpen = !_flyoutOpen),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _flyoutOpen ? Icons.close : Icons.menu,
+                                  size: 16,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  tr('ui.settings.017'),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color:
+                                        Theme.of(context).colorScheme.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: content),
+                      if (_flyoutOpen)
+                        Positioned(
+                          left: 4,
+                          top: 0,
+                          child: FlyoutPanel(
+                            groups: settingsGroups,
+                            selectedId: _tab,
+                            debugLabel: 'settings',
+                            onSelect: _selectTab,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            );
         }
         return Scaffold(
           backgroundColor: Colors.transparent,
@@ -2079,7 +2175,7 @@ class _PreviewCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: NasTokens.fontCaption + 1,
+                    fontSize: NasTokens.fontBody,
                     fontWeight: FontWeight.w600,
                     color: scheme.onSurface,
                   ),
@@ -2099,7 +2195,7 @@ class _PreviewCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: NasTokens.fontCaption - 1,
+              fontSize: NasTokens.fontCaption,
               color: scheme.onSurfaceVariant,
             ),
           ),
@@ -2191,7 +2287,7 @@ class _PrefPill extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                fontSize: NasTokens.fontCaption,
+                fontSize: NasTokens.fontCaption + 1,
                 color: sec,
                 fontWeight: FontWeight.w500,
               ),
@@ -2207,7 +2303,7 @@ class _PrefPill extends StatelessWidget {
             Text(
               value,
               style: TextStyle(
-                fontSize: NasTokens.fontCaption,
+                fontSize: NasTokens.fontCaption + 1,
                 color: scheme.onSurface,
                 fontWeight: FontWeight.w600,
               ),

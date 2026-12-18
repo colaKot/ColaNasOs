@@ -525,9 +525,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   ],
                 );
               case NasLayoutKind.singleSidebar:
-                // 单列树形侧栏：AppShell 直接渲染 208px 侧栏（一级 App + 当前 App 的二级项），
-                // 二级项的选择通过 AppNavBridge 同步给当前模块的 AppNavShell。
-                final bridgeKey = AppNavBridge.keyOf(currentId);
+                // 单列树形侧栏：AppShell 直接渲染 208px 侧栏（一级 App + 当前 App 的二级项）。
+                // 设置页不走 AppNavShell，它的二级标签用 SettingsNavBridge 对齐。
+                final bridgeKey = currentId == 'settings'
+                    ? SettingsNavBridge.key
+                    : AppNavBridge.keyOf(currentId);
+                final groups = currentId == 'settings'
+                    ? _settingsTreeGroups()
+                    : _staticNavGroupsFor(currentId);
                 bodyWidget = Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -535,10 +540,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       valueListenable: bridgeKey,
                       builder: (context, selectedKey, _) => TreeSidebar(
                         appId: currentId,
-                        groups: _staticNavGroupsFor(currentId),
+                        groups: groups,
                         selectedId: selectedKey.isEmpty ? '-' : selectedKey,
-                        onSelectSecondary: (id) =>
-                            AppNavBridge.select(currentId, id),
+                        onSelectSecondary: (id) => currentId == 'settings'
+                            ? SettingsNavBridge.select(id)
+                            : AppNavBridge.select(currentId, id),
                       ),
                     ),
                     SizedBox(width: gap),
@@ -719,6 +725,56 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         ),
       ),
     );
+  }
+
+  /// 设置的二级标签树（singleSidebar 布局用）：与 SettingsPage 的分组一一对应。
+  List<NasNavGroup> _settingsTreeGroups() {
+    final s = ApiSession.instance;
+    final canSystem = s.isAdmin || s.scopes.contains('system:read');
+    return [
+      NasNavGroup(
+        title: '',
+        entries: [
+          if (canSystem)
+            NasNavEntry(
+              id: 'server',
+              label: tr('settings.nav.server'),
+              icon: Icons.dns_outlined,
+            ),
+          NasNavEntry(
+            id: 'account',
+            label: tr('settings.nav.account'),
+            icon: Icons.person_outline,
+          ),
+          NasNavEntry(
+            id: 'appearance',
+            label: tr('settings.nav.appearance'),
+            icon: Icons.palette_outlined,
+          ),
+          if (canSystem)
+            NasNavEntry(
+              id: 'logs',
+              label: tr('settings.nav.logs'),
+              icon: Icons.receipt_long_outlined,
+            ),
+          NasNavEntry(
+            id: 'mcp',
+            label: tr('settings.aiAccess.title'),
+            icon: Icons.hub_outlined,
+          ),
+          NasNavEntry(
+            id: 'other',
+            label: tr('settings.nav.other'),
+            icon: Icons.tune_outlined,
+          ),
+          NasNavEntry(
+            id: 'about',
+            label: tr('settings.nav.about'),
+            icon: Icons.info_outline,
+          ),
+        ],
+      ),
+    ];
   }
 
   /// 某个 App 的静态二级菜单（契约里的非动态项；动态库列表由模块自己的 AppNavShell 提供）。
