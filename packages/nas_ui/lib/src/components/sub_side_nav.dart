@@ -74,12 +74,21 @@ class NasSubNav extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.only(bottom: 6),
                 children: [
-                  for (final group in groups) ...[
-                    if (group.title.isNotEmpty)
+                  for (var gi = 0; gi < groups.length; gi++) ...[
+                    if (gi > 0 && (groups[gi].title.isNotEmpty ||
+                        groups[gi - 1].title.isNotEmpty))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 6, 8, 2),
+                        child: Container(
+                          height: 1,
+                          color: scheme.onSurface.withValues(alpha: 0.08),
+                        ),
+                      ),
+                    if (groups[gi].title.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(10, 10, 8, 4),
                         child: Text(
-                          group.title,
+                          groups[gi].title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -91,7 +100,7 @@ class NasSubNav extends StatelessWidget {
                           ),
                         ),
                       ),
-                    for (final entry in group.entries)
+                    for (final entry in groups[gi].entries)
                       _SubItem(
                         key: NasSideNav.keyOf(debugLabel ?? '-', entry.id),
                         entry: entry,

@@ -658,12 +658,21 @@ class FlyoutPanel extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final g in groups) ...[
-                if (g.title.isNotEmpty)
+              for (var gi = 0; gi < groups.length; gi++) ...[
+                if (gi > 0 && (groups[gi].title.isNotEmpty ||
+                    groups[gi - 1].title.isNotEmpty))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+                    child: Container(
+                      height: 1,
+                      color: scheme.onSurface.withValues(alpha: 0.08),
+                    ),
+                  ),
+                if (groups[gi].title.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
                     child: Text(
-                      g.title,
+                      groups[gi].title,
                       style: TextStyle(
                         fontSize: 11,
                         letterSpacing: 0.6,
@@ -672,7 +681,7 @@ class FlyoutPanel extends StatelessWidget {
                       ),
                     ),
                   ),
-                for (final e in g.entries)
+                for (final e in groups[gi].entries)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 1),
                     child: Material(
@@ -751,29 +760,34 @@ class TreeSidebar extends StatelessWidget {
     final apps = visibleAppsForCurrentUser(
       AppRegistry.apps.where((a) => a.available),
     );
+    // 宽度按二级菜单 4 个汉字来定（约 156）：更省横向空间，超长标签省略号收尾
     return SizedBox(
-      width: 208,
+      width: 156,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 6),
+            padding: const EdgeInsets.fromLTRB(10, 8, 6, 6),
             child: Row(
               children: [
                 Image.asset(
                   'assets/branding/app_icon.png',
-                  width: 26,
-                  height: 26,
-                  cacheWidth: 78,
+                  width: 24,
+                  height: 24,
+                  cacheWidth: 72,
                   filterQuality: FilterQuality.medium,
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  'ColaNasOs',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: scheme.onSurface,
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    'ColaNasOs',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurface,
+                    ),
                   ),
                 ),
               ],
@@ -849,11 +863,38 @@ class TreeSidebar extends StatelessWidget {
                           ),
                         ),
                         if (a.id == appId)
-                          for (final g in groups)
-                            for (final e in g.entries)
+                          // 二级菜单按分组渲染：分组标题 + 分隔线，条目多的 App（如相册）不再糊成一列
+                          for (var gi = 0; gi < groups.length; gi++) ...[
+                            if (gi > 0 && (groups[gi].title.isNotEmpty ||
+                                groups[gi - 1].title.isNotEmpty))
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(10, 6, 8, 2),
+                                child: Container(
+                                  height: 1,
+                                  color: scheme.onSurface.withValues(alpha: 0.08),
+                                ),
+                              ),
+                            if (groups[gi].title.isNotEmpty)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(22, 8, 8, 3),
+                                child: Text(
+                                  groups[gi].title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    letterSpacing: 0.4,
+                                    fontWeight: FontWeight.w600,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            for (final e in groups[gi].entries)
                               Padding(
                                 padding: const EdgeInsets.only(
-                                    left: 12, right: 4, top: 1, bottom: 1),
+                                    left: 10, right: 4, top: 1, bottom: 1),
                                 child: Material(
                                   color: e.id == selectedId
                                       ? context.nasStyle.navIndicator
@@ -903,6 +944,7 @@ class TreeSidebar extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                            ],
                       ],
                   ],
                 ],
