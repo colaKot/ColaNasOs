@@ -19,4 +19,11 @@ void main() {
     expect(NasTheme.light().colorScheme.onSurfaceVariant.computeLuminance(), lessThan(0.5));
     expect(NasTheme.dark().colorScheme.onSurfaceVariant.computeLuminance(), greaterThan(0.2));
   });
+
+  test('内置字体：无衬线固定走随包 ColanasSans；非 Web 的 system 走平台默认', () {
+    expect(kNasBundledFontFamily, 'ColanasSans');
+    expect(nasFontFamily(NasFonts.sans), kNasBundledFontFamily);
+    expect(nasFontFamily(NasFonts.system), isNull);
+    expect(nasFontFamily(''), isNull);
+  });
 }

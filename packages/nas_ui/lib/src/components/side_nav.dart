@@ -209,14 +209,16 @@ class _Tile extends StatelessWidget {
           vertical: NasTokens.spaceSm,
         ),
         decoration: BoxDecoration(
-          color: selected ? scheme.primary.withValues(alpha: 0.10) : null,
-          borderRadius: BorderRadius.circular(NasTokens.radiusSm),
-          border: selected
+          color: selected
+              ? scheme.primary.withValues(alpha: iconOnly ? 0.16 : 0.10)
+              : null,
+          borderRadius: BorderRadius.circular(iconOnly ? 12 : NasTokens.radiusSm),
+          border: !iconOnly && selected
               ? const Border(
                   left: BorderSide(width: 2.5, color: Colors.transparent))
               : null,
         ),
-        foregroundDecoration: selected
+        foregroundDecoration: !iconOnly && selected
             ? BoxDecoration(
                 border:
                     Border(left: BorderSide(width: 2.5, color: scheme.primary)),

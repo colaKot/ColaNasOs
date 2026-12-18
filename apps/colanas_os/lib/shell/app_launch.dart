@@ -227,8 +227,8 @@ class ColaNasApp extends StatelessWidget {
           themeMode: settings.themeMode.value,
           // 背景层铺在 MaterialApp 之下、页面之上：Scaffold 透明，切换风格即刻生效
           builder: (context, child) {
-            final spec = NasStyles.spec(
-              NasStyles.parse(settings.styleId.value),
+            final spec = NasStyleRegistry.resolve(
+              settings.styleId.value,
               Theme.of(context).brightness,
               Theme.of(context).colorScheme,
             );

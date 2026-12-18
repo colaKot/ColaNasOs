@@ -13,17 +13,30 @@ class StyleThumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final spec = NasStyles.spec(
-      NasStyles.parse(styleId),
-      Theme.of(context).brightness,
-      scheme,
+    final brightness = Theme.of(context).brightness;
+    final spec = NasStyleRegistry.resolve(styleId, brightness, scheme);
+    final pack = NasStyleRegistry.find(styleId);
+    final pal = pack.palette(brightness);
+    // 缩略图里用「被预览风格」自己的黑白语义色，而不是当前页面的主题色：
+    // 否则在白底页上看「墨白·黑底」的缩略图，文字和卡片会是错的颜色。
+    final previewScheme = scheme.copyWith(
+      surface: pal.base,
+      onSurface: pal.ink,
+      onSurfaceVariant: pal.inkMuted,
+      surfaceContainer: Color.alphaBlend(spec.panelColor, spec.baseColor),
+      surfaceContainerLow: Color.alphaBlend(spec.panelColor, spec.baseColor),
+      surfaceContainerHigh: Color.alphaBlend(spec.panelColor, spec.baseColor),
+      surfaceContainerHighest: Color.alphaBlend(spec.panelColor, spec.baseColor),
     );
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
-      child: NasStyleScope(
-        spec: spec,
-        child: Stack(
+      child: Theme(
+        data: Theme.of(context).copyWith(colorScheme: previewScheme),
+        child: NasStyleScope(
+          spec: spec,
+          child: Builder(
+            builder: (context) => Stack(
           fit: StackFit.expand,
           children: [
             spec.background,
@@ -216,6 +229,8 @@ class StyleThumb extends StatelessWidget {
               ),
             ),
           ],
+            ),
+          ),
         ),
       ),
     );

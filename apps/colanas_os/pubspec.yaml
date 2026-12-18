@@ -116,6 +116,7 @@ flutter:
 
   assets:
     - assets/branding/
+    - assets/fonts/
     - assets/icons/
     - assets/i18n/
     - assets/music/musicCover/
@@ -132,22 +133,15 @@ flutter:
   # For details regarding adding assets from package dependencies, see
   # https://flutter.dev/to/asset-from-package
 
-  # To add custom fonts to your application, add a fonts section here,
-  # in this "flutter" section. Each entry in this list should have a
-  # "family" key with the font family name, and a "fonts" key with a
-  # list giving the asset and other descriptors for the font. For
-  # example:
-  # fonts:
-  #   - family: Schyler
-  #     fonts:
-  #       - asset: fonts/Schyler-Regular.ttf
-  #       - asset: fonts/Schyler-Italic.ttf
-  #         style: italic
-  #   - family: Trajan Pro
-  #     fonts:
-  #       - asset: fonts/TrajanPro.ttf
-  #       - asset: fonts/TrajanPro_Bold.ttf
-  #         weight: 700
-  #
-  # For details regarding fonts from package dependencies,
-  # see https://flutter.dev/to/font-from-package
+  # 内置中文字体（Noto Sans SC 子集，SIL OFL 1.1，见 assets/fonts/OFL.txt）。
+  # 打包进应用后由 Flutter 启动时自动加载：Web 端不再依赖在线回退字体，
+  # 首次渲染中文不会再出现「方块」。
+  fonts:
+    - family: ColanasSans
+      fonts:
+        - asset: assets/fonts/ColanasSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/ColanasSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/ColanasSans-Bold.ttf
+          weight: 700

@@ -96,10 +96,14 @@ void main() {
     expect(find.byIcon(Icons.arrow_back), findsOneWidget);
   });
 
-  testWidgets('1280 宽（桌面）：侧栏还在，没有底部 tab', (tester) async {
+  testWidgets('1280 宽（桌面）：二级导航是左侧 112px 紧凑栏，没有底部 tab', (tester) async {
     await pumpShell(tester, width: 1280, height: 900);
 
-    expect(find.byType(NasSideNav), findsOneWidget);
+    // 2026-12-18 二轮：二级导航回到左侧，但是更窄的 112px 紧凑栏（NasSubNav），
+    // 不再用旧的 128px 侧栏，也没有底部 tab
+    expect(find.byType(NasSideNav), findsNothing);
+    expect(find.byType(NasSubNav), findsOneWidget);
+    expect(tester.getSize(find.byType(NasSubNav)).width, 112);
     expect(find.byType(NasBottomTabBar), findsNothing);
     // 桌面没有 56 手机顶栏（房子只属于手机）
     expect(find.byType(NasMobileAppBar), findsNothing);

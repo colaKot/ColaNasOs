@@ -19,10 +19,12 @@ import '../../core/i18n_setup.dart';
 import '../../core/perf_diagnostics.dart';
 import '../../core/session.dart';
 import '../../core/settings_store.dart';
+import '../update/changelog_view.dart';
 import '../update/update_section.dart';
 import 'help_page.dart';
+import 'legal_dialog.dart';
 import 'ai_access_page.dart';
-import 'style_preview_page.dart';
+import 'style_thumb.dart';
 import '../../shell/mobile_frame.dart';
 import '../../shell/app_nav_shell.dart';
 import '../../shell/desktop_tray.dart';
@@ -108,10 +110,6 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!_canSystem && (saved == 'server' || saved == 'logs')) return 'account';
     return saved;
   }
-
-  /// 二级导航收起状态（沿用各模块一致的持久化键）
-  bool _navCollapsed =
-      SettingsStore.instance.getBool('ui.nav.collapsed.settings') ?? false;
 
   SystemLogsResponse? _logs;
   bool _logsLoading = false;
@@ -318,11 +316,6 @@ class _SettingsPageState extends State<SettingsPage> {
       _logsTimer?.cancel();
       _logsTimer = null;
     }
-  }
-
-  void _toggleNavCollapsed() {
-    setState(() => _navCollapsed = !_navCollapsed);
-    SettingsStore.instance.setBool('ui.nav.collapsed.settings', _navCollapsed);
   }
 
   Future<void> _loadLogs({bool resetPage = false}) async {
@@ -811,6 +804,15 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _appearance() {
     return _section(tr('settings.appearance'), [
+      // ① 底色：黑底（深色）/ 白底（浅色）/ 跟随系统
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          tr('settings.appearance.mode'),
+          style: TextStyle(color: context.nasTextSecondary),
+        ),
+      ),
+      const SizedBox(height: NasTokens.spaceXs),
       ValueListenableBuilder<ThemeMode>(
         valueListenable: AppSettings.instance.themeMode,
         builder: (context, mode, _) => SegmentedButton<ThemeMode>(
@@ -835,19 +837,147 @@ class _SettingsPageState extends State<SettingsPage> {
           onSelectionChanged: (s) => AppSettings.instance.setThemeMode(s.first),
         ),
       ),
+      const SizedBox(height: NasTokens.spaceMd),
+      // ② 主题色：只留 6 个精选色（原来 25 个没人逐个试，反而挤成一片）
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          tr('ui.settings.008'),
+          style: TextStyle(color: context.nasTextSecondary),
+        ),
+      ),
+      const SizedBox(height: NasTokens.spaceXs),
+      ValueListenableBuilder<String>(
+        valueListenable: AppSettings.instance.schemeId,
+        builder: (context, id, _) => Wrap(
+          spacing: NasTokens.spaceXs,
+          runSpacing: NasTokens.spaceXs,
+          children: [
+            for (final option in NasColorSchemes.curated)
+              NasChip(
+                label: Text(option.label),
+                selected: option.id == id,
+                avatar: CircleAvatar(backgroundColor: option.color, radius: 8),
+                onSelected: (_) => AppSettings.instance.setScheme(option.id),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: NasTokens.spaceMd),
+      // ③ 字体：只留「系统默认 / 无衬线」两档
+      Text(
+        tr('settings.font'),
+        style: TextStyle(color: context.nasTextSecondary),
+      ),
+      const SizedBox(height: NasTokens.spaceXs),
+      ValueListenableBuilder<String>(
+        valueListenable: AppSettings.instance.fontId,
+        builder: (context, id, _) => Wrap(
+          spacing: NasTokens.spaceXs,
+          runSpacing: NasTokens.spaceXs,
+          children: [
+            for (final font in NasFonts.visibleIds)
+              NasChip(
+                label: Text(tr('settings.font.$font')),
+                selected: font == id,
+                onSelected: (_) => AppSettings.instance.setFont(font),
+              ),
+          ],
+        ),
+      ),
+      ]);
+  }
+
+  /// 界面风格画廊：风格清单来自 [NasStyleRegistry]（以后新增风格不用改这里）。
+  Widget _styleGallery() {
+    final hintStyle = TextStyle(
+      fontSize: NasTokens.fontCaption,
+      color: context.nasTextSecondary,
+    );
+    return _section(tr('style.title'), [
+      Text(tr('style.galleryHint'), style: hintStyle),
+      const SizedBox(height: NasTokens.spaceSm),
+      ValueListenableBuilder<String>(
+        valueListenable: AppSettings.instance.styleId,
+        builder: (context, savedId, _) {
+          final current = NasStyleRegistry.contains(savedId)
+              ? savedId
+              : NasStyleRegistry.defaultId;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _stylePackGrid(NasStyleRegistry.primaryPacks, current),
+              const SizedBox(height: NasTokens.spaceSm),
+              Theme(
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(top: NasTokens.spaceXs),
+                  initiallyExpanded: NasStyleRegistry.legacyPacks
+                      .any((p) => p.id == current),
+                  title: Text(
+                    tr('style.legacy'),
+                    style: TextStyle(
+                      fontSize: NasTokens.fontBody,
+                      color: context.nasTextSecondary,
+                    ),
+                  ),
+                  children: [
+                    _stylePackGrid(NasStyleRegistry.legacyPacks, current),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ]);
+  }
+
+  Widget _stylePackGrid(List<NasStylePack> packs, String currentId) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = constraints.maxWidth >= 780
+            ? 3
+            : constraints.maxWidth >= 440
+                ? 2
+                : 1;
+        const gap = NasTokens.spaceSm + 4;
+        final width = (constraints.maxWidth - gap * (cols - 1)) / cols;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final pack in packs)
+              SizedBox(
+                width: width,
+                child: _StylePackCard(
+                  pack: pack,
+                  selected: pack.id == currentId,
+                  onTap: () => AppSettings.instance.setStyle(pack.id),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// 系统与设备：以前混在「外观」里的系统行为 / 排查开关统一挪到这里。
+  Widget _systemSection() {
+    final hintStyle = TextStyle(
+      fontSize: NasTokens.fontCaption,
+      color: context.nasTextSecondary,
+    );
+    return _section(tr('settings.system.title'), [
       ValueListenableBuilder<bool>(
         valueListenable: AppSettings.instance.tvMode,
         builder: (context, on, _) => SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.tv_outlined),
           title: Text(tr('ui.settings.019')),
-          subtitle: Text(
-            tr('ui.settings.020'),
-            style: TextStyle(
-              fontSize: NasTokens.fontCaption,
-              color: context.nasTextSecondary,
-            ),
-          ),
+          subtitle: Text(tr('ui.settings.020'), style: hintStyle),
           value: on,
           onChanged: AppSettings.instance.setTvMode,
         ),
@@ -859,13 +989,7 @@ class _SettingsPageState extends State<SettingsPage> {
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.devices_other_outlined),
           title: Text(tr('settings.capabilityNotice')),
-          subtitle: Text(
-            tr('settings.capabilityNoticeHint'),
-            style: TextStyle(
-              fontSize: NasTokens.fontCaption,
-              color: context.nasTextSecondary,
-            ),
-          ),
+          subtitle: Text(tr('settings.capabilityNoticeHint'), style: hintStyle),
           value: on,
           onChanged: AppSettings.instance.setCapabilityNotice,
         ),
@@ -881,10 +1005,7 @@ class _SettingsPageState extends State<SettingsPage> {
             autostartSupported
                 ? tr('settings.autostartHint')
                 : tr('settings.autostartUnsupported'),
-            style: TextStyle(
-              fontSize: NasTokens.fontCaption,
-              color: context.nasTextSecondary,
-            ),
+            style: hintStyle,
           ),
           value: on,
           onChanged: autostartSupported
@@ -904,124 +1025,13 @@ class _SettingsPageState extends State<SettingsPage> {
             desktopTray.supported
                 ? tr('settings.startInTrayHint')
                 : tr('settings.startInTrayUnsupported'),
-            style: TextStyle(
-              fontSize: NasTokens.fontCaption,
-              color: context.nasTextSecondary,
-            ),
+            style: hintStyle,
           ),
           value: on,
           onChanged: desktopTray.supported
               ? AppSettings.instance.setStartInTray
               : null,
         ),
-      ),
-      const SizedBox(height: NasTokens.spaceSm),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: Text(
-          tr('ui.settings.008'),
-          style: TextStyle(color: context.nasTextSecondary),
-        ),
-      ),
-      const SizedBox(height: NasTokens.spaceXs),
-      ValueListenableBuilder<String>(
-        valueListenable: AppSettings.instance.schemeId,
-        builder: (context, id, _) => Wrap(
-          spacing: NasTokens.spaceXs,
-          runSpacing: NasTokens.spaceXs,
-          children: [
-            for (final option in NasColorSchemes.options)
-              NasChip(
-                label: Text(option.label),
-                selected: option.id == id,
-                avatar: CircleAvatar(backgroundColor: option.color, radius: 8),
-                onSelected: (_) => AppSettings.instance.setScheme(option.id),
-              ),
-          ],
-        ),
-      ),
-      const SizedBox(height: NasTokens.spaceSm),
-      ValueListenableBuilder<String>(
-        valueListenable: AppSettings.instance.skinId,
-        builder: (context, id, _) => Row(
-          children: [
-            Text(
-              tr('ui.settings.009'),
-              style: TextStyle(color: context.nasTextSecondary),
-            ),
-            const SizedBox(width: NasTokens.spaceSm),
-            NasDropdown<String>(
-              value: id,
-              items: [
-                for (final skin in NasSkins.options)
-                  DropdownMenuItem(value: skin.id, child: Text(skin.label)),
-              ],
-              onChanged: (v) {
-                if (v != null) AppSettings.instance.setSkin(v);
-              },
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: NasTokens.spaceSm),
-      Text(
-        tr('settings.font'),
-        style: TextStyle(color: context.nasTextSecondary),
-      ),
-      const SizedBox(height: NasTokens.spaceXs),
-      ValueListenableBuilder<String>(
-        valueListenable: AppSettings.instance.fontId,
-        builder: (context, id, _) => Wrap(
-          spacing: NasTokens.spaceXs,
-          runSpacing: NasTokens.spaceXs,
-          children: [
-            for (final font in NasFonts.ids)
-              NasChip(
-                label: Text(tr('settings.font.$font')),
-                selected: font == id,
-                onSelected: (_) => AppSettings.instance.setFont(font),
-              ),
-          ],
-        ),
-      ),
-      const SizedBox(height: NasTokens.spaceSm),
-      Text(
-        tr('style.title'),
-        style: TextStyle(color: context.nasTextSecondary),
-      ),
-      const SizedBox(height: NasTokens.spaceXs),
-      ValueListenableBuilder<String>(
-        valueListenable: AppSettings.instance.styleId,
-        builder: (context, id, _) => Wrap(
-          spacing: NasTokens.spaceXs,
-          runSpacing: NasTokens.spaceXs,
-          children: [
-            for (final option in NasStyles.options)
-              NasChip(
-                label: Text(tr('style.${option.id}')),
-                selected: option.id == id,
-                onSelected: (_) => AppSettings.instance.setStyle(option.id),
-              ),
-          ],
-        ),
-      ),
-      const SizedBox(height: NasTokens.spaceXs),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const StylePreviewPage()),
-          ),
-          icon: const Icon(Icons.grid_view_rounded, size: 18),
-          label: Text(tr('style.preview')),
-        ),
-      ),
-      const SizedBox(height: NasTokens.spaceXs),
-      Text(
-        SettingsStore.instance.persistent
-            ? tr('ui.settings.hc591ec')
-            : tr('ui.settings.h93f888'),
-        style: TextStyle(color: context.nasTextSecondary),
       ),
     ]);
   }
@@ -1558,119 +1568,183 @@ class _SettingsPageState extends State<SettingsPage> {
     ]);
   }
 
-  /// 关于：版本号 + 项目主页 + 检查更新 + 法务说明。
+  /// 关于：项目主页、更新（客户端 / 服务端 / 更新日志）、用户协议三张卡片。
   ///
-  /// 2026-11-17 用户要求「版本号要一眼能看到」：以前版本号埋在「其他」分组
-  /// 最下面，翻半天找不到，所以单独拆成一页，标题上直接写「关于」。
-  /// 项目主页地址统一在 `core/app_version.dart#kProjectUrl`（TV「我的」页也用它）。
+  /// 2026-11-17 用户要求「版本号要一眼能看到」：版本号放在最上面的「项目主页」卡片里，
+  /// 导航项直接写「关于」。项目主页地址统一在 `core/app_version.dart#kProjectUrl`
+  /// （TV「我的」页、相册关于页也用它）。
   Widget _about() {
     final scheme = Theme.of(context).colorScheme;
-    // 卡片标题用「客户端名」：导航项已经叫「关于」了，再写一遍「关于」是废话
-    return _section(tr('app.clientName'), [
-      Row(
-        children: [
-          Icon(Icons.movie_filter_outlined, color: scheme.primary, size: 32),
-          const SizedBox(width: NasTokens.spaceSm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 版本号单独一行、等宽字体 + 主题色：用户要的就是「一眼看到」
-                SelectableText(
-                  'v$kAppVersion',
-                  style: TextStyle(
-                    fontSize: NasTokens.fontBody,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.primary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(height: NasTokens.spaceXs),
-                Text(
-                  tr('ui.settings.h4b0e3b'),
-                  style: TextStyle(
-                    fontSize: NasTokens.fontCaption,
-                    color: context.nasTextSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: NasTokens.spaceMd),
-      // 项目主页：整行可点（桌面点链接、手机点按钮都行）
-      InkWell(
-        onTap: () => _openProjectHome(),
-        borderRadius: BorderRadius.circular(NasTokens.radiusSm),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: NasTokens.spaceXs),
-          child: Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // ---------------- 项目主页 ----------------
+        _section(tr('settings.projectHome'), [
+          Row(
             children: [
-              Icon(Icons.code, size: 18, color: context.nasTextSecondary),
-              const SizedBox(width: NasTokens.spaceXs),
+              Icon(Icons.movie_filter_outlined, color: scheme.primary, size: 32),
+              const SizedBox(width: NasTokens.spaceSm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      tr('settings.projectHome'),
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                      tr('app.clientName'),
+                      style: const TextStyle(
+                        fontSize: NasTokens.fontSubtitle,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
+                    const SizedBox(height: 2),
+                    // 版本号单独一行、等宽字体 + 主题色：用户要的就是「一眼看到」
+                    SelectableText(
+                      'v$kAppVersion',
+                      style: TextStyle(
+                        fontSize: NasTokens.fontBody,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.primary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: NasTokens.spaceXs),
                     Text(
-                      kProjectUrl,
+                      tr('ui.settings.h4b0e3b'),
                       style: TextStyle(
                         fontSize: NasTokens.fontCaption,
-                        color: scheme.primary,
+                        color: context.nasTextSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.open_in_new, size: 16, color: scheme.primary),
             ],
           ),
-        ),
-      ),
-      Text(
-        tr('settings.projectHomeHint'),
-        style: TextStyle(
-          fontSize: NasTokens.fontCaption,
-          color: context.nasTextSecondary,
-        ),
-      ),
-      const SizedBox(height: NasTokens.spaceMd),
-      Text(
-        tr('update.sectionTitle'),
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
-      const SizedBox(height: NasTokens.spaceSm),
-      const UpdateSection(),
-      const SizedBox(height: NasTokens.spaceMd),
-      Text(
-        tr('settings.legal'),
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
-      Text(
-        tr('settings.legalHint'),
-        style: TextStyle(
-          fontSize: NasTokens.fontCaption,
-          color: context.nasTextSecondary,
-        ),
-      ),
-    ]);
+          const SizedBox(height: NasTokens.spaceMd),
+          _aboutLinkRow(
+            icon: Icons.language,
+            title: tr('settings.about.site'),
+            subtitle: kProjectUrl,
+            onTap: () => _openUrl(kProjectUrl),
+          ),
+          Text(
+            tr('settings.projectHomeHint'),
+            style: TextStyle(
+              fontSize: NasTokens.fontCaption,
+              color: context.nasTextSecondary,
+            ),
+          ),
+          const SizedBox(height: NasTokens.spaceSm),
+          _aboutLinkRow(
+            icon: Icons.code,
+            title: tr('settings.about.repo'),
+            subtitle: kRepoUrl,
+            hint: tr('settings.about.repoHint'),
+            onTap: () => _openUrl(kRepoUrl),
+          ),
+        ]),
+        // ---------------- 更新 ----------------
+        _section(tr('update.sectionTitle'), [
+          const UpdateSection(),
+          const Divider(height: NasTokens.spaceLg),
+          const ChangelogSection(currentVersion: kAppVersion),
+        ]),
+        // ---------------- 用户协议 ----------------
+        _section(tr('settings.legal'), [
+          InkWell(
+            onTap: () => showLegalDialog(context),
+            borderRadius: BorderRadius.circular(NasTokens.radiusSm),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: NasTokens.spaceXs),
+              child: Row(
+                children: [
+                  Icon(Icons.privacy_tip_outlined, size: 18, color: context.nasTextSecondary),
+                  const SizedBox(width: NasTokens.spaceXs),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr('settings.legal.view'),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          tr('settings.legalHint'),
+                          style: TextStyle(
+                            fontSize: NasTokens.fontCaption,
+                            color: context.nasTextSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, size: 18, color: context.nasTextSecondary),
+                ],
+              ),
+            ),
+          ),
+        ]),
+      ],
+    );
   }
 
-  /// 打开项目主页。Web 走 `window.open`（`openExternalLink`），其余端交给系统浏览器；
+  Widget _aboutLinkRow({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    String hint = '',
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(NasTokens.radiusSm),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: NasTokens.spaceXs),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: context.nasTextSecondary),
+            const SizedBox(width: NasTokens.spaceXs),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: NasTokens.fontCaption,
+                      color: scheme.primary,
+                    ),
+                  ),
+                  if (hint.isNotEmpty)
+                    Text(
+                      hint,
+                      style: TextStyle(
+                        fontSize: NasTokens.fontCaption,
+                        color: context.nasTextSecondary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Icon(Icons.open_in_new, size: 16, color: scheme.primary),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 打开外链：Web 走 `window.open`（`openExternalLink`），其余端交给系统浏览器；
   /// 两边都打不开时把地址显示出来让人复制，不静默失败。
-  Future<void> _openProjectHome() async {
+  Future<void> _openUrl(String url) async {
     var ok = false;
     if (canOpenExternalLinks) {
-      ok = openExternalLink(kProjectUrl);
+      ok = openExternalLink(url);
     } else {
       try {
         ok = await launchUrl(
-          Uri.parse(kProjectUrl),
+          Uri.parse(url),
           mode: LaunchMode.externalApplication,
         );
       } catch (_) {
@@ -1680,7 +1754,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     if (!ok && mounted) {
       final messenger = ScaffoldMessenger.maybeOf(context);
-      if (messenger != null) NasSnack.showOn(messenger, kProjectUrl);
+      if (messenger != null) NasSnack.showOn(messenger, url);
     }
   }
 
@@ -1711,6 +1785,7 @@ class _SettingsPageState extends State<SettingsPage> {
         return [_accountTab()];
       case 'appearance':
         return [
+          _styleGallery(),
           _appearance(),
           _language(),
           const SizedBox(height: NasTokens.spaceLg),
@@ -1725,6 +1800,7 @@ class _SettingsPageState extends State<SettingsPage> {
         return [
           _perfSection(),
           _maintenance(),
+          _systemSection(),
           const SizedBox(height: NasTokens.spaceLg),
         ];
       default:
@@ -1804,6 +1880,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: nasPageAppBar(
         context,
         title: tr('ui.settings.017'),
@@ -1816,62 +1893,88 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       body: Row(
         children: [
-          NasSideNav(
+          // 桌面端二级导航 = 左侧 112px 紧凑二级栏（与各模块一致，一级 52px 图标轨在外层）
+          NasSubNav(
             groups: [
               NasNavGroup(
                 entries: [
-                  if (_canSystem)
-                    NasNavEntry(
-                      id: 'server',
-                      label: tr('settings.nav.server'),
-                      icon: Icons.dns_outlined,
-                    ),
-                  NasNavEntry(
-                    id: 'account',
-                    label: tr('settings.nav.account'),
-                    icon: Icons.person_outline,
-                  ),
-                  NasNavEntry(
-                    id: 'appearance',
-                    label: tr('settings.nav.appearance'),
-                    icon: Icons.palette_outlined,
-                  ),
-                  if (_canSystem)
-                    NasNavEntry(
-                      id: 'logs',
-                      label: tr('settings.nav.logs'),
-                      icon: Icons.receipt_long_outlined,
-                    ),
-                  NasNavEntry(
-                    id: 'mcp',
-                    label: tr('settings.aiAccess.title'),
-                    icon: Icons.hub_outlined,
-                  ),
-                  NasNavEntry(
-                    id: 'other',
-                    label: tr('settings.nav.other'),
-                    icon: Icons.tune_outlined,
-                  ),
-                  NasNavEntry(
-                    id: 'about',
-                    label: tr('settings.nav.about'),
-                    icon: Icons.info_outline,
-                  ),
+                  for (final t in tabs)
+                    NasNavEntry(id: t.id, label: t.label, icon: t.icon),
                 ],
               ),
             ],
             selectedId: _tab,
             onSelect: _selectTab,
-            width: _navCollapsed ? 56 : 128,
-            iconOnly: _navCollapsed,
+            width: 112,
             title: tr('ui.settings.017'),
-            onToggleCollapsed: _toggleNavCollapsed,
-            expandTooltip: tr('nav.expand'),
-            collapseTooltip: tr('nav.collapse'),
             debugLabel: 'settings',
           ),
-          const VerticalDivider(width: 1),
           Expanded(child: content),
+        ],
+      ),
+    );
+  }
+}
+
+/// 外观页「风格画廊」里的一张风格卡：真实组件渲染的缩略图 + 名称 + 一句话说明。
+class _StylePackCard extends StatelessWidget {
+  const _StylePackCard({
+    required this.pack,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final NasStylePack pack;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return NasCard(
+      onTap: onTap,
+      highlight: selected,
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 16 / 10,
+            child: StyleThumb(styleId: pack.id),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr(pack.nameKey),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: NasTokens.fontBody,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ),
+              if (selected)
+                Icon(
+                  Icons.check_circle_rounded,
+                  size: 18,
+                  color: scheme.primary,
+                ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            tr(pack.descKey),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: NasTokens.fontCaption,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );

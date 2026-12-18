@@ -379,6 +379,21 @@ class I18nKeys {
   static const capabilityWebHint = 'capability.webHint';
   // ---- change_disc_style ----
   static const changeDiscStyle = 'change_disc_style';
+  // ---- changelog ----
+  static const changelogCatBreaking = 'changelog.cat.breaking';
+  static const changelogCatFeat = 'changelog.cat.feat';
+  static const changelogCatFix = 'changelog.cat.fix';
+  static const changelogCatOther = 'changelog.cat.other';
+  static const changelogCatPerf = 'changelog.cat.perf';
+  static const changelogCatUpgrade = 'changelog.cat.upgrade';
+  static const changelogCollapseAll = 'changelog.collapseAll';
+  static const changelogEmpty = 'changelog.empty';
+  static const changelogExpandAll = 'changelog.expandAll';
+  static const changelogGroupLabel = 'changelog.groupLabel';
+  static const changelogItems = 'changelog.items';
+  static const changelogLatest = 'changelog.latest';
+  static const changelogSectionSummary = 'changelog.sectionSummary';
+  static const changelogSectionTitle = 'changelog.sectionTitle';
   // ---- choose_path ----
   static const choosePath = 'choose_path';
   // ---- collapse ----
@@ -1272,6 +1287,48 @@ class I18nKeys {
   static const homeViewList = 'home.viewList';
   // ---- input_please ----
   static const inputPlease = 'input_please';
+  // ---- legal ----
+  static const legalClose = 'legal.close';
+  static const legalDialogTitle = 'legal.dialogTitle';
+  static const legalEffective = 'legal.effective';
+  static const legalPrivacyS1b = 'legal.privacy.s1b';
+  static const legalPrivacyS1t = 'legal.privacy.s1t';
+  static const legalPrivacyS2b = 'legal.privacy.s2b';
+  static const legalPrivacyS2t = 'legal.privacy.s2t';
+  static const legalPrivacyS3b = 'legal.privacy.s3b';
+  static const legalPrivacyS3t = 'legal.privacy.s3t';
+  static const legalPrivacyS4b = 'legal.privacy.s4b';
+  static const legalPrivacyS4t = 'legal.privacy.s4t';
+  static const legalPrivacyS5b = 'legal.privacy.s5b';
+  static const legalPrivacyS5t = 'legal.privacy.s5t';
+  static const legalPrivacyS6b = 'legal.privacy.s6b';
+  static const legalPrivacyS6t = 'legal.privacy.s6t';
+  static const legalPrivacyS7b = 'legal.privacy.s7b';
+  static const legalPrivacyS7t = 'legal.privacy.s7t';
+  static const legalPrivacyS8b = 'legal.privacy.s8b';
+  static const legalPrivacyS8t = 'legal.privacy.s8t';
+  static const legalPrivacyS9b = 'legal.privacy.s9b';
+  static const legalPrivacyS9t = 'legal.privacy.s9t';
+  static const legalTabPrivacy = 'legal.tabPrivacy';
+  static const legalTabTerms = 'legal.tabTerms';
+  static const legalTermsS1b = 'legal.terms.s1b';
+  static const legalTermsS1t = 'legal.terms.s1t';
+  static const legalTermsS2b = 'legal.terms.s2b';
+  static const legalTermsS2t = 'legal.terms.s2t';
+  static const legalTermsS3b = 'legal.terms.s3b';
+  static const legalTermsS3t = 'legal.terms.s3t';
+  static const legalTermsS4b = 'legal.terms.s4b';
+  static const legalTermsS4t = 'legal.terms.s4t';
+  static const legalTermsS5b = 'legal.terms.s5b';
+  static const legalTermsS5t = 'legal.terms.s5t';
+  static const legalTermsS6b = 'legal.terms.s6b';
+  static const legalTermsS6t = 'legal.terms.s6t';
+  static const legalTermsS7b = 'legal.terms.s7b';
+  static const legalTermsS7t = 'legal.terms.s7t';
+  static const legalTermsS8b = 'legal.terms.s8b';
+  static const legalTermsS8t = 'legal.terms.s8t';
+  static const legalTermsS9b = 'legal.terms.s9b';
+  static const legalTermsS9t = 'legal.terms.s9t';
   // ---- load_more ----
   static const loadMore = 'load_more';
   // ---- loading ----
@@ -2648,6 +2705,8 @@ class I18nKeys {
   static const photoTimeContrastYearCount = 'photo.timeContrast.yearCount';
   static const photoTimelineAll = 'photo.timeline.all';
   static const photoTimelineBatchFavorite = 'photo.timeline.batchFavorite';
+  static const photoTimelineDateFmt = 'photo.timeline.dateFmt';
+  static const photoTimelineDateYearFmt = 'photo.timeline.dateYearFmt';
   static const photoTimelineSelect = 'photo.timeline.select';
   static const photoTimelineSelected = 'photo.timeline.selected';
   static const photoTimelineSortAsc = 'photo.timeline.sortAsc';
@@ -2857,6 +2916,9 @@ class I18nKeys {
   static const settingsSource = 'settings_source';
   // ---- settings ----
   static const settingsAbout = 'settings.about';
+  static const settingsAboutRepo = 'settings.about.repo';
+  static const settingsAboutRepoHint = 'settings.about.repoHint';
+  static const settingsAboutSite = 'settings.about.site';
   static const settingsAccount = 'settings.account';
   static const settingsAccountRoleAdmin = 'settings.account.roleAdmin';
   static const settingsAccountRoleLimited = 'settings.account.roleLimited';
@@ -2897,6 +2959,7 @@ class I18nKeys {
   static const settingsAiAccessToolsTitle = 'settings.aiAccess.toolsTitle';
   static const settingsAiAccessToolsTitleCli = 'settings.aiAccess.toolsTitleCli';
   static const settingsAppearance = 'settings.appearance';
+  static const settingsAppearanceMode = 'settings.appearance.mode';
   static const settingsAutostart = 'settings.autostart';
   static const settingsAutostartHint = 'settings.autostartHint';
   static const settingsAutostartUnsupported = 'settings.autostartUnsupported';
@@ -2926,6 +2989,7 @@ class I18nKeys {
   static const settingsJavFallbackHint = 'settings.javFallbackHint';
   static const settingsLanguage = 'settings.language';
   static const settingsLegal = 'settings.legal';
+  static const settingsLegalView = 'settings.legal.view';
   static const settingsLegalHint = 'settings.legalHint';
   static const settingsLibrariesMoved = 'settings.librariesMoved';
   static const settingsLibSummary = 'settings.libSummary';
@@ -2992,6 +3056,7 @@ class I18nKeys {
   static const settingsStartInTray = 'settings.startInTray';
   static const settingsStartInTrayHint = 'settings.startInTrayHint';
   static const settingsStartInTrayUnsupported = 'settings.startInTrayUnsupported';
+  static const settingsSystemTitle = 'settings.system.title';
   static const settingsSwitched = 'settings.switched';
   static const settingsTlsCert = 'settings.tlsCert';
   static const settingsTlsClear = 'settings.tlsClear';
@@ -3030,8 +3095,16 @@ class I18nKeys {
   static const styleCardDesc = 'style.card.desc';
   static const styleFluent = 'style.fluent';
   static const styleFluentDesc = 'style.fluent.desc';
+  static const styleGalleryHint = 'style.galleryHint';
+  static const styleLegacy = 'style.legacy';
+  static const styleMono = 'style.mono';
+  static const styleMonoDesc = 'style.mono.desc';
+  static const styleNight = 'style.night';
+  static const styleNightDesc = 'style.night.desc';
   static const stylePreview = 'style.preview';
   static const stylePreviewHint = 'style.previewHint';
+  static const styleSoda = 'style.soda';
+  static const styleSodaDesc = 'style.soda.desc';
   static const styleTitle = 'style.title';
   // ---- sync ----
   static const syncCancelRun = 'sync.cancelRun';
@@ -4625,4 +4698,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 4137;
+const int i18nKeyCount = 4208;

@@ -66,13 +66,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   // 一级栏宽度固定后不再需要 hover 展开状态（保留注释说明来龙去脉）
 
   /// 收起（未悬停）只留图标：56；悬停展开到「图标 + 4 个汉字」：128
-  /// 一级栏固定宽度：图标 + 2 个汉字。
+  /// 一级导航固定宽度：**48px 纯图标轨**（2026-12-18 紧凑化）。
   ///
-  /// 以前是「选中首页 / 鼠标悬停时展开、其余时候收起」，鼠标一动整栏就跳一下，
-  /// 用户明确要求**固定**（2026-11-09）：不再隐藏/展开，永远这个宽度。
-  ///
-  /// 84 = 侧栏内外边距 8+16 + 图标 20 + 间距 8 + 两个汉字 28 + 余量。
-  static const _navWidth = 84.0;
+  /// 以前是 84px「图标 + 2 个汉字」；为了让内容区吃满宽度，一级栏只留图标，
+  /// 文字放进悬停 Tooltip（NasSideNav 在 iconOnly 下自动包 Tooltip）。
+  /// 48 = 侧栏内边距 4+4 + 图标点击区 40。
+  static const _navWidth = 48.0;
 
   /// 手机底部曾经固定的四项（相册 / 影视 / 音乐 / 发现）。
   ///
@@ -441,10 +440,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   NasSideNav(
-                    // 固定宽度：图标 + 2 个字（TV 上仍用大栏，遥控器按字找）
+                    // 桌面固定 48px 纯图标轨；TV 上仍用大栏（遥控器按字找）
                     width: tv ? kTvNavWidth : _navWidth,
-                    // 桌面档永远显示文字，不再折叠；TV 已是展开态
-                    iconOnly: false,
+                    iconOnly: !tv,
                     groups: _navGroups(),
                     selectedId: currentId,
                     onSelect: _open,
@@ -575,12 +573,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final user = ApiSession.instance.username ?? '';
     final initial = user.isEmpty ? 'C' : user.substring(0, 1).toUpperCase();
     final avatar = CircleAvatar(
-      radius: 14,
+      radius: compact ? 12 : 14,
       backgroundColor: scheme.primary.withValues(alpha: 0.18),
       child: Text(
         initial,
         style: TextStyle(
-          fontSize: NasTokens.fontCaption,
+          fontSize: compact ? NasTokens.fontMicro : NasTokens.fontCaption,
           fontWeight: FontWeight.w700,
           color: scheme.primary,
         ),
@@ -591,10 +589,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       onTap: () => _showAccountDialog(user, initial),
       child: NasPanel(
         radius: context.nasStyle.radius * 0.6,
-        padding: const EdgeInsets.symmetric(
-          horizontal: NasTokens.spaceSm,
-          vertical: NasTokens.spaceSm,
-        ),
+        padding: compact
+            ? const EdgeInsets.symmetric(vertical: 5, horizontal: 2)
+            : const EdgeInsets.symmetric(
+                horizontal: NasTokens.spaceSm,
+                vertical: NasTokens.spaceSm,
+              ),
         child: compact
             ? Center(child: avatar)
             : Row(

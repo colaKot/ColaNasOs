@@ -24,8 +24,10 @@ class AppSettings {
   final ValueNotifier<String> schemeId = ValueNotifier<String>('shadBlue');
   final ValueNotifier<String> skinId = ValueNotifier<String>('windows11');
 
-  /// 界面风格：`aurora` / `card` / `fluent`（见 `NasStyles`）
-  final ValueNotifier<String> styleId = ValueNotifier<String>('aurora');
+  /// 界面风格：'soda' / 'mono' / 'night' + 经典 'aurora' / 'card' / 'fluent'（见 [NasStyleRegistry]）
+  final ValueNotifier<String> styleId = ValueNotifier<String>(
+    NasStyleRegistry.defaultId,
+  );
 
   /// 界面字体：`system` / `sans` / `serif` / `mono`（见 `NasFonts`）
   final ValueNotifier<String> fontId = ValueNotifier<String>(NasFonts.system);
@@ -92,7 +94,10 @@ class AppSettings {
     if (style != null && style.isNotEmpty) styleId.value = style;
 
     final font = SettingsStore.instance.getString('theme.font');
-    if (font != null && NasFonts.ids.contains(font)) fontId.value = font;
+    // 宋体 / 等宽已从外观下线：老配置里存了这两个值就回退到系统默认
+    if (font != null && NasFonts.visibleIds.contains(font)) {
+      fontId.value = font;
+    }
 
     reduceBlur.value = SettingsStore.instance.getBool('ui.reduceBlur') == true;
 
@@ -161,7 +166,7 @@ class AppSettings {
   }
 
   Future<void> setFont(String id) async {
-    fontId.value = NasFonts.ids.contains(id) ? id : NasFonts.system;
+    fontId.value = NasFonts.visibleIds.contains(id) ? id : NasFonts.system;
     await SettingsStore.instance.setString('theme.font', fontId.value);
   }
 

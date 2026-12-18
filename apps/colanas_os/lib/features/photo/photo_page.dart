@@ -2033,45 +2033,16 @@ class _PhotoPageState extends State<PhotoPage> {
                       // 桌面沿用「160 基准 → 6 列」的缩放换算。
                       final compactGrid =
                           layoutFor(c.maxWidth) == LayoutMode.compact;
-                      return GridView.builder(
-                        controller: _scroll,
-                        padding: const EdgeInsets.all(NasTokens.spaceSm),
-                        // 默认 6 列；缩放档位按 160 / _thumbExtent 换算列数
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: compactGrid
-                              ? 3
-                              : (6 * 160 / _thumbExtent).round().clamp(2, 12),
-                          crossAxisSpacing: 3,
-                          mainAxisSpacing: 3,
-                        ),
-                        itemCount: visible.length + (_loadingMore ? 1 : 0),
-                        itemBuilder: (context, i) {
-                          if (i >= visible.length) {
-                            return const Center(
-                              child: CircularProgressIndicator(),
-                            );
-                          }
-                          final item = visible[i];
-                          if (_selecting) {
-                            final picked = _selected.contains(item.id);
-                            // 选择态视觉与电视剧列表一致：封面原样，左上角圆勾
-                            return NasSelectionCover(
-                              selected: picked,
-                              child: _PhotoTile(
-                                item: item,
-                                url: _thumbUrlOf(item),
-                                headers: _imageHeaders,
-                                favorite: _isFavorite(item),
-                                onToggleFavorite: () => _toggleFavorite(item),
-                                showFavorite: false,
-                                // 键盘 / D-pad 的 Enter 也走选择逻辑
-                                onTap: () => _selection.toggle(item.id),
-                              ),
-                            );
-                          }
-                          // 桌面 / Web 右键：与长按同一批动作（多选态下不弹）
-                          return NasContextMenuRegion(
-                            entries: _photoMenuEntries(item, i),
+                      final cols = compactGrid
+                          ? 3
+                          : (6 * 160 / _thumbExtent).round().clamp(2, 12);
+
+                      Widget tileAt(int index, PhotoItem item) {
+                        if (_selecting) {
+                          final picked = _selected.contains(item.id);
+                          // 选择态视觉与电视剧列表一致：封面原样，左上角圆勾
+                          return NasSelectionCover(
+                            selected: picked,
                             child: _PhotoTile(
                               item: item,
                               url: _thumbUrlOf(item),
@@ -2079,12 +2050,95 @@ class _PhotoPageState extends State<PhotoPage> {
                               favorite: _isFavorite(item),
                               onToggleFavorite: () => _toggleFavorite(item),
                               showFavorite: false,
-                              focused: item.id == _focusId,
-                              onTap: () => _openViewer(i),
-                              onLongPress: () => _longPressPhoto(i),
+                              // 键盘 / D-pad 的 Enter 也走选择逻辑
+                              onTap: () => _selection.toggle(item.id),
                             ),
                           );
-                        },
+                        }
+                        // 桌面 / Web 右键：与长按同一批动作（多选态下不弹）
+                        return NasContextMenuRegion(
+                          entries: _photoMenuEntries(item, index),
+                          child: _PhotoTile(
+                            item: item,
+                            url: _thumbUrlOf(item),
+                            headers: _imageHeaders,
+                            favorite: _isFavorite(item),
+                            onToggleFavorite: () => _toggleFavorite(item),
+                            showFavorite: false,
+                            focused: item.id == _focusId,
+                            onTap: () => _openViewer(index),
+                            onLongPress: () => _longPressPhoto(index),
+                          ),
+                        );
+                      }
+
+                      // 按「天」分组：每天一个日期标题 + 一组圆角照片卡（2026-12-18 视觉升级）
+                      final slivers = <Widget>[];
+                      var groupStart = 0;
+                      var groupDay = '';
+                      var groupItems = <PhotoItem>[];
+
+                      void flushGroup() {
+                        if (groupItems.isEmpty) return;
+                        final items = groupItems;
+                        final start = groupStart;
+                        final daySeconds = items.first.takenAt;
+                        slivers.add(
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+                            sliver: SliverToBoxAdapter(
+                              child: _TimelineDayHeader(seconds: daySeconds),
+                            ),
+                          ),
+                        );
+                        slivers.add(
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            sliver: SliverGrid(
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: cols,
+                                crossAxisSpacing: 8,
+                                mainAxisSpacing: 8,
+                              ),
+                              delegate: SliverChildBuilderDelegate(
+                                (context, i) => tileAt(start + i, items[i]),
+                                childCount: items.length,
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+
+                      for (var i = 0; i < visible.length; i++) {
+                        final item = visible[i];
+                        final day = _dayKey(item.takenAt);
+                        if (groupItems.isNotEmpty && day != groupDay) {
+                          flushGroup();
+                          groupItems = <PhotoItem>[];
+                          groupStart = i;
+                        }
+                        groupDay = day;
+                        groupItems.add(item);
+                      }
+                      flushGroup();
+
+                      return CustomScrollView(
+                        controller: _scroll,
+                        slivers: [
+                          const SliverToBoxAdapter(child: SizedBox(height: 2)),
+                          ...slivers,
+                          if (_loadingMore)
+                            const SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.all(18),
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              ),
+                            ),
+                          const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                        ],
                       );
                     },
                   ),
@@ -2315,9 +2369,59 @@ class _YearTick extends StatelessWidget {
   }
 }
 
-String _monthDay(int seconds) {
+String _dayKey(int seconds) {
   final d = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
-  return '${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  return '${d.year}-${d.month}-${d.day}';
+}
+
+String _clock(int seconds) {
+  final d = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+  return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+}
+
+/// 时间轴日期分组标题：今天 / 昨天 / M月d日（跨年带年份）。
+class _TimelineDayHeader extends StatelessWidget {
+  const _TimelineDayHeader({required this.seconds});
+
+  final int seconds;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final d = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(d.year, d.month, d.day);
+    final diff = today.difference(day).inDays;
+    final String title;
+    if (diff == 0) {
+      title = tr('photo.timeline.today');
+    } else if (diff == 1) {
+      title = tr('photo.date.yesterday');
+    } else if (d.year == now.year) {
+      title = tr('photo.timeline.dateFmt', {
+        'm': '${d.month}',
+        'd': '${d.day}',
+      });
+    } else {
+      title = tr('photo.timeline.dateYearFmt', {
+        'y': '${d.year}',
+        'm': '${d.month}',
+        'd': '${d.day}',
+      });
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 10, 2, 4),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: scheme.onSurface,
+        ),
+      ),
+    );
+  }
 }
 
 class _PhotoTile extends StatelessWidget {
@@ -2351,11 +2455,14 @@ class _PhotoTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    // 圆角跟随风格包（汽水 20 → 14；墨白 12 → 9；夜航 18 → 13）
+    final radius = (context.nasStyle.cardRadius * 0.72).clamp(8.0, 16.0);
     final tile = InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(NasTokens.radiusSm),
+        borderRadius: BorderRadius.circular(radius),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -2363,13 +2470,31 @@ class _PhotoTile extends StatelessWidget {
               url: url,
               headers: headers,
               cacheWidth: 320,
-              borderRadius: NasTokens.radiusSm,
+              borderRadius: radius,
               icon: Icons.broken_image_outlined,
+            ),
+            // 底部压暗场：左下角时间 / 右下角时长在亮图上也能看清（与效果图一致）
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0.55, 1],
+                      colors: [
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: 0.55),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
             if (showFavorite)
               Positioned(
-                top: 2,
-                right: 2,
+                top: 6,
+                right: 6,
                 child: Material(
                   color: Colors.black38,
                   shape: const CircleBorder(),
@@ -2377,7 +2502,7 @@ class _PhotoTile extends StatelessWidget {
                     customBorder: const CircleBorder(),
                     onTap: onToggleFavorite,
                     child: Padding(
-                      padding: const EdgeInsets.all(4),
+                      padding: const EdgeInsets.all(5),
                       child: Icon(
                         favorite ? Icons.favorite : Icons.favorite_border,
                         size: 16,
@@ -2387,50 +2512,50 @@ class _PhotoTile extends StatelessWidget {
                   ),
                 ),
               ),
-            // 视频：中央播放标 + 左下角时长（时长未知就不显示，别写 0:00）
+            // 视频：中央播放标 + 右下角时长胶囊（时长未知就不显示，别写 0:00）
             if (isVideoItem(item)) ...[
               const Center(
                 child: Icon(
                   Icons.play_circle_fill,
-                  size: 34,
+                  size: 30,
                   color: Colors.white70,
                 ),
               ),
               if ((item.durationMs ?? 0) > 0)
                 Positioned(
-                  // 日期占右下角了，时长挪到左下角，两者不再叠在一起
-                  left: 4,
-                  bottom: 4,
+                  right: 8,
+                  bottom: 6,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 1,
+                      horizontal: 7,
+                      vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.45),
-                      borderRadius: BorderRadius.circular(4),
+                      color: Colors.black.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       formatDurationMs(item.durationMs ?? 0),
                       style: const TextStyle(
                         fontSize: 10,
                         height: 1.1,
+                        fontWeight: FontWeight.w600,
                         color: Colors.white,
                       ),
                     ),
                   ),
                 ),
             ],
-            // 动态照片：左下角只放一个图标（2026-11-27 要求：不要文字）
+            // 动态照片：左上角只放一个图标（2026-11-27 要求：不要文字）
             if (isLiveItem(item))
               Positioned(
-                left: 4,
-                bottom: 4,
+                left: 7,
+                top: 7,
                 child: Container(
-                  padding: const EdgeInsets.all(2),
+                  padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    borderRadius: BorderRadius.circular(4),
+                    color: Colors.black.withValues(alpha: 0.42),
+                    borderRadius: BorderRadius.circular(6),
                   ),
                   child: const Icon(
                     Icons.motion_photos_on,
@@ -2439,23 +2564,18 @@ class _PhotoTile extends StatelessWidget {
                   ),
                 ),
               ),
-            // 日期放右下角（用户要求）；视频时长已挪到左下角避让
+            // 左下角只显示拍摄时间（日期已经在分组标题里，不再重复占角标）
             Positioned(
-              right: 4,
-              bottom: 4,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.38),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  _monthDay(item.takenAt),
-                  style: const TextStyle(
-                    fontSize: 10,
-                    height: 1.1,
-                    color: Colors.white,
-                  ),
+              left: 8,
+              bottom: 6,
+              child: Text(
+                _clock(item.takenAt),
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  height: 1.1,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                  shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
                 ),
               ),
             ),
@@ -2465,10 +2585,9 @@ class _PhotoTile extends StatelessWidget {
     );
     if (!focused) return tile;
     // 定位过来的那一张：亮一圈描边 + 外发光，让视线立刻落上去
-    final scheme = Theme.of(context).colorScheme;
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(NasTokens.radiusSm + 2),
+        borderRadius: BorderRadius.circular(radius + 2),
         border: Border.all(color: scheme.primary, width: 2),
         boxShadow: [
           BoxShadow(

@@ -12,14 +12,23 @@ import 'tokens.dart';
 ///
 /// 页面只通过 `context.nasStyle` 取规格，不直接写死模糊半径或背景色。
 enum NasUiStyle {
-  /// 极光玻璃：深色渐变壁纸 + 半透明模糊面板 + 柔和光晕
+  /// 极光玻璃（经典）：深色渐变壁纸 + 半透明模糊面板 + 柔和光晕
   aurora,
 
-  /// 卡片白板：纯色底 + 大圆角卡片 + 彩色图标块（贴近设计稿）
+  /// 卡片白板（经典）：纯色底 + 大圆角卡片 + 彩色图标块（贴近设计稿）
   card,
 
-  /// Fluent 云母：低饱和底 + Mica 面板 + 细描边 + 左侧强调竖条
+  /// Fluent 云母（经典）：低饱和底 + Mica 面板 + 细描边 + 左侧强调竖条
   fluent,
+
+  /// 汽水（新默认）：墨蓝黑 / 霜白底 + 大圆角 + 柔和单团光晕
+  soda,
+
+  /// 墨白：纸黑 / 米白纸 + 细线 + 编辑感排版
+  mono,
+
+  /// 夜航：深空 / 雾白 + 蓝紫光晕 + 磨砂玻璃
+  night,
 }
 
 class NasStyleOption {
@@ -44,6 +53,9 @@ class NasStyles {
   static NasUiStyle parse(String id) => switch (id) {
         'card' => NasUiStyle.card,
         'fluent' => NasUiStyle.fluent,
+        'soda' => NasUiStyle.soda,
+        'mono' => NasUiStyle.mono,
+        'night' => NasUiStyle.night,
         _ => NasUiStyle.aurora,
       };
 
@@ -238,7 +250,278 @@ NasStyleSpec nasStyleSpec(
         background: _MicaBackground(dark: dark, primary: primary),
         baseColor: dark ? const Color(0xFF1B1B1B) : const Color(0xFFF2F2F2),
       );
+    case NasUiStyle.soda:
+      // 汽水：年轻圆润，实色浮卡 + 单团柔光（无模糊，性能友好）
+      return NasStyleSpec(
+        style: style,
+        brightness: brightness,
+        radius: 20,
+        panelColor: dark ? const Color(0xFF151A22) : const Color(0xFFFFFFFF),
+        panelBorderColor:
+            dark ? const Color(0x1FFFFFFF) : const Color(0x0F000000),
+        panelBlur: 0,
+        panelShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.34 : 0.06),
+              blurRadius: 24,
+              offset: const Offset(0, 10)),
+        ],
+        navWidth: 48,
+        navItemHeight: 40,
+        navIndicator: primary.withValues(alpha: dark ? 0.24 : 0.14),
+        navAccentBar: 0,
+        contentPadding: const EdgeInsets.all(20),
+        cardRadius: 20,
+        cardShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.28 : 0.05),
+              blurRadius: 18,
+              offset: const Offset(0, 8)),
+        ],
+        background: _GlowBackground(
+          dark: dark,
+          primary: primary,
+          base: dark ? const Color(0xFF0B0D12) : const Color(0xFFF6F7FB),
+          glows: [
+            _GlowSpec(const Alignment(-0.9, -0.92), 1.15,
+                primary.withValues(alpha: dark ? 0.30 : 0.10)),
+            _GlowSpec(const Alignment(0.95, 1.0), 0.95,
+                const Color(0xFF06B6D4).withValues(alpha: dark ? 0.12 : 0.06)),
+          ],
+        ),
+        baseColor: dark ? const Color(0xFF0B0D12) : const Color(0xFFF6F7FB),
+      );
+    case NasUiStyle.mono:
+      // 墨白：纸感底色 + 细描边 + 几乎无阴影，靠排版与留白
+      return NasStyleSpec(
+        style: style,
+        brightness: brightness,
+        radius: 12,
+        panelColor: dark ? const Color(0xFF141416) : const Color(0xFFFAF9F6),
+        panelBorderColor:
+            dark ? const Color(0x24EBEAE4) : const Color(0x1A141416),
+        panelBlur: 0,
+        panelShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.22 : 0.04),
+              blurRadius: 12,
+              offset: const Offset(0, 4)),
+        ],
+        navWidth: 48,
+        navItemHeight: 38,
+        navIndicator: primary.withValues(alpha: dark ? 0.22 : 0.12),
+        navAccentBar: 0,
+        contentPadding: const EdgeInsets.all(20),
+        cardRadius: 10,
+        cardShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.20 : 0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 3)),
+        ],
+        background: _PaperBackground(dark: dark),
+        baseColor: dark ? const Color(0xFF0A0A0B) : const Color(0xFFF3F1EC),
+      );
+    case NasUiStyle.night:
+      // 夜航：深空底色 + 蓝紫光晕 + 磨砂玻璃面板
+      return NasStyleSpec(
+        style: style,
+        brightness: brightness,
+        radius: 24,
+        panelColor: dark ? const Color(0xB3101626) : const Color(0xCCFFFFFF),
+        panelBorderColor:
+            dark ? const Color(0x26FFFFFF) : const Color(0x14000000),
+        panelBlur: dark ? 18 : 14,
+        panelShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.38 : 0.06),
+              blurRadius: 26,
+              offset: const Offset(0, 12)),
+        ],
+        navWidth: 48,
+        navItemHeight: 40,
+        navIndicator: primary.withValues(alpha: dark ? 0.28 : 0.14),
+        navAccentBar: 0,
+        contentPadding: const EdgeInsets.all(20),
+        cardRadius: 18,
+        cardShadow: [
+          BoxShadow(
+              color: primary.withValues(alpha: dark ? 0.18 : 0.08),
+              blurRadius: 28,
+              offset: const Offset(0, 14)),
+        ],
+        background: _GlowBackground(
+          dark: dark,
+          primary: primary,
+          base: dark ? const Color(0xFF070A12) : const Color(0xFFF4F6FB),
+          glows: [
+            _GlowSpec(const Alignment(0.75, 0.28), 1.25,
+                primary.withValues(alpha: dark ? 0.42 : 0.12)),
+            _GlowSpec(const Alignment(-0.95, -0.85), 1.0,
+                const Color(0xFF8B5CF6).withValues(alpha: dark ? 0.34 : 0.10)),
+            _GlowSpec(const Alignment(0.05, 1.05), 0.9,
+                const Color(0xFF22D3EE).withValues(alpha: dark ? 0.18 : 0.06)),
+          ],
+        ),
+        baseColor: dark ? const Color(0xFF070A12) : const Color(0xFFF4F6FB),
+      );
   }
+}
+
+/// 墨白：纯纸感底色（无渐变、无光效），把注意力留给排版与内容。
+class _PaperBackground extends StatelessWidget {
+  const _PaperBackground({required this.dark});
+
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: dark ? const Color(0xFF0A0A0B) : const Color(0xFFF3F1EC),
+      child: const SizedBox.expand(),
+    );
+  }
+}
+
+/// 一团柔光：中心位置（Alignment）、半径（相对短边）与颜色。
+class _GlowSpec {
+  const _GlowSpec(this.center, this.radius, this.color);
+  final Alignment center;
+  final double radius;
+  final Color color;
+}
+
+/// 通用柔光底图（汽水 / 夜航共用）：单层烘焙位图，避免每帧重跑渐变。
+class _GlowBackground extends StatefulWidget {
+  const _GlowBackground({
+    required this.dark,
+    required this.primary,
+    required this.base,
+    required this.glows,
+  });
+
+  final bool dark;
+  final Color primary;
+  final Color base;
+  final List<_GlowSpec> glows;
+
+  @override
+  State<_GlowBackground> createState() => _GlowBackgroundState();
+}
+
+class _GlowBackgroundState extends State<_GlowBackground> {
+  ui.Image? _baked;
+  Size _bakedAt = Size.zero;
+  bool _baking = false;
+  static const double _maxPx = 1920;
+
+  @override
+  void didUpdateWidget(covariant _GlowBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.dark != widget.dark ||
+        oldWidget.primary != widget.primary ||
+        oldWidget.base != widget.base) {
+      _bakedAt = Size.zero;
+    }
+  }
+
+  @override
+  void dispose() {
+    _baked?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _bake(Size size, double dpr) async {
+    if (_baking || size.isEmpty) return;
+    _baking = true;
+    ui.Image? img;
+    try {
+      final scale = math.min(1.0, _maxPx / math.max(1.0, size.width * dpr));
+      final w = math.max(1, (size.width * dpr * scale).round());
+      final h = math.max(1, (size.height * dpr * scale).round());
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.scale(w / size.width, h / size.height);
+      _paintGlow(canvas, size, widget.base, widget.glows);
+      final pic = recorder.endRecording();
+      img = await pic.toImage(w, h);
+      pic.dispose();
+    } catch (_) {
+      img = null;
+    }
+    _baking = false;
+    if (!mounted) {
+      img?.dispose();
+      return;
+    }
+    if (img == null) return;
+    setState(() {
+      final old = _baked;
+      _baked = img;
+      _bakedAt = size;
+      if (old != null) {
+        Future<void>.delayed(const Duration(seconds: 1), old.dispose);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = Size(constraints.maxWidth, constraints.maxHeight);
+        final needsBake = _baked == null ||
+            (size.width - _bakedAt.width).abs() > 4 ||
+            (size.height - _bakedAt.height).abs() > 4;
+        if (needsBake && !_baking) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _bake(size, dpr));
+        }
+        final img = _baked;
+        if (img == null) {
+          return CustomPaint(
+            painter: _GlowPainter(
+                base: widget.base, glows: widget.glows),
+            size: Size.infinite,
+          );
+        }
+        return RawImage(
+          image: img,
+          fit: BoxFit.fill,
+          filterQuality: FilterQuality.low,
+        );
+      },
+    );
+  }
+}
+
+void _paintGlow(Canvas canvas, Size size, Color base, List<_GlowSpec> glows) {
+  final rect = Offset.zero & size;
+  canvas.drawRect(rect, Paint()..color = base);
+  for (final g in glows) {
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: g.center,
+          radius: g.radius,
+          colors: [g.color, base.withValues(alpha: 0)],
+        ).createShader(rect),
+    );
+  }
+}
+
+class _GlowPainter extends CustomPainter {
+  const _GlowPainter({required this.base, required this.glows});
+  final Color base;
+  final List<_GlowSpec> glows;
+
+  @override
+  void paint(Canvas canvas, Size size) => _paintGlow(canvas, size, base, glows);
+
+  @override
+  bool shouldRepaint(_GlowPainter old) =>
+      old.base != base || old.glows != glows;
 }
 
 /// 极光：深底 + 三团光斑 + 轻微暗角

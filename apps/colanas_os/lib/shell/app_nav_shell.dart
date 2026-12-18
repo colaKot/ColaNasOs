@@ -2,12 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
 
-import '../core/settings_store.dart';
 import 'app_visuals.dart';
 import 'nav_spec_adapter.dart';
 import 'shell_back.dart';
 
-/// 二级侧栏的两种宽度：收起（只留图标）56 / 展开（图标 + 4 个汉字）128。
+// 二级侧栏的旧宽度常量：桌面端已改为顶部 40px 横向胶囊二级导航（NasSubTabBar），
+// 这里保留常量只为兼容可能引用它们的旧代码/测试。
 const double kAppNavCollapsedWidth = 56;
 const double kAppNavExpandedWidth = 128;
 
@@ -108,9 +108,6 @@ class _AppNavShellState extends State<AppNavShell> {
   /// 从「更多」里打开的菜单项。非空时 body 显示它，底部仍停在「更多」
   String? _fromMoreKey;
 
-  late bool _collapsed =
-      SettingsStore.instance.getBool(_collapsedKey) ?? false;
-
   /// 手机端「多选态」通道：内容页往上声明，底部 tab 让位给工具条
   final NasBulkController _bulk = NasBulkController();
 
@@ -120,8 +117,6 @@ class _AppNavShellState extends State<AppNavShell> {
   /// 不动它，外壳就能判断「现在不是菜单页」并在顶栏显示「返回上一层」。
   /// 这是 2026-11-06「三级界面全都加返回按钮」的统一入口，不用每个页面自己注册。
   String? _lastMenuKey;
-
-  String get _collapsedKey => 'ui.nav.collapsed.${widget.appId}';
 
   String get _key => widget.selection?.key ?? _localKey;
 
@@ -260,11 +255,6 @@ class _AppNavShellState extends State<AppNavShell> {
   String get _title =>
       widget.titleOf?.call(_key) ??
       navItemLabel(_spec, _key, tr, fallback: tr('app.${widget.appId}'));
-
-  void _toggleCollapsed() {
-    setState(() => _collapsed = !_collapsed);
-    SettingsStore.instance.setBool(_collapsedKey, _collapsed);
-  }
 
   // ── 手机端：底部 tab ────────────────────────────────────────────────
 
@@ -410,10 +400,13 @@ class _AppNavShellState extends State<AppNavShell> {
       );
     }
 
+    // 桌面端：一级 52px 图标轨（AppShell）右侧的 **112px 紧凑二级左侧栏**（NasSubNav），
+    // 一级 + 二级都放在左侧，但比旧版（84 + 128）窄、行高低，内容区多拿回宽度。
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: Row(
         children: [
-          NasSideNav(
+          NasSubNav(
             groups: buildNavGroups(
               spec: _spec,
               translate: tr,
@@ -422,16 +415,11 @@ class _AppNavShellState extends State<AppNavShell> {
             ),
             selectedId: _key,
             onSelect: _select,
-            width: _collapsed ? kAppNavCollapsedWidth : kAppNavExpandedWidth,
-            iconOnly: _collapsed,
+            width: 112,
             title: _title,
-            onToggleCollapsed: _toggleCollapsed,
-            expandTooltip: tr('nav.expand'),
-            collapseTooltip: tr('nav.collapse'),
             // 测试用：一级栏与二级栏的菜单项 id 会重名（`home`），key 前加 app 区分
             debugLabel: widget.appId,
           ),
-          const VerticalDivider(width: 1),
           Expanded(
             // 换菜单项就换整棵内容子树：同类页面（PhotoSmartPage 的不同 section）
             // 不会因为 runtimeType 相同而复用 State，把上一页的下钻态带过来。

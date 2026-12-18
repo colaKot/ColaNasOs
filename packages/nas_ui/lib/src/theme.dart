@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, TargetPlatform;
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import 'style.dart';
+import 'style_pack.dart';
 import 'tokens.dart';
 
 /// 亮 / 暗两套主题（X-04 二期：主题切换）。
@@ -70,28 +71,37 @@ class NasTheme {
         ? dark(schemeId: schemeId, skinId: skinId, fontFamily: fontFamily)
         : light(schemeId: schemeId, skinId: skinId, fontFamily: fontFamily);
     final spec =
-        NasStyles.spec(NasStyles.parse(styleId), brightness, base.colorScheme);
-    final scheme = base.colorScheme;
-    final subtle = scheme.onSurface.withValues(alpha: 0.08);
+        NasStyleRegistry.resolve(styleId, brightness, base.colorScheme);
+    final pack = NasStyleRegistry.find(styleId);
+    final pal = pack.palette(brightness);
+    final subtle = pal.ink.withValues(alpha: 0.08);
     final fieldRadius = BorderRadius.circular(spec.radius * 0.55);
     // 弹窗 / 抽屉 / 下拉菜单必须是**不透明**的。
-    // 玻璃皮肤的 `panelColor` 自带 alpha（极光暗色才 8% 白），直接拿来当弹窗底色，
+    // 玻璃皮肤的 `panelColor` 自带 alpha（极光暗色才 8% 白、夜航 70% 深蓝），直接拿来当弹窗底色，
     // 后面的整页内容会透上来，文字跟海报叠在一起根本看不清（用户明确反馈过）。
     // 做法：把它和底色合成成等效的不透明色 —— 观感与半透明面板一致，但绝不透。
     final solidPanel = Color.alphaBlend(spec.panelColor, spec.baseColor);
+    final scheme = base.colorScheme.copyWith(
+      surface: pal.base,
+      onSurface: pal.ink,
+      onSurfaceVariant: pal.inkMuted,
+      surfaceContainer: solidPanel,
+      surfaceContainerLow: solidPanel,
+      surfaceContainerHigh: solidPanel,
+      surfaceContainerHighest: solidPanel,
+    );
 
     return base.copyWith(
       // 卡片 / 列表 / 输入框这些「容器色」统一指到 solidPanel。
-      // 默认的 M3 `surfaceContainer*` 在深色下几乎是纯黑，跟极光背景完全割裂，
+      // 默认的 M3 `surfaceContainer*` 在深色下几乎是纯黑，跟背景完全割裂，
       // 全项目 60+ 处直接拿它当底的地方都会变成「黑洞卡片」。
       // 指到 solidPanel（半透明面板色合成到背景基色上）后，卡片比背景亮一档、
       // 同色系，且依然不透明 —— 浮层不会透出下面的内容。
-      colorScheme: scheme.copyWith(
-        surfaceContainer: solidPanel,
-        surfaceContainerLow: solidPanel,
-        surfaceContainerHigh: solidPanel,
-        surfaceContainerHighest: solidPanel,
-      ),
+      //
+      // 同时把 surface / onSurface / onSurfaceVariant 指向风格包自己的黑白语义色，
+      // 这样「墨白」的纸感、「汽水」的霜白、「夜航」的深空底色才会真正落到
+      // 每个用 Theme.of(context).colorScheme 的页面上。
+      colorScheme: scheme,
       // `canvasColor` 保持透明会让 DropdownButton 的弹出菜单、Drawer、Material(type:canvas)
       // 全部变透明 —— 这也是"某些弹窗看不清"的来源之一。它只影响浮层与默认材质，
       // 页面底色仍由 CanvasBackground 负责（scaffoldBackgroundColor 依旧透明）。
@@ -255,6 +265,22 @@ class NasColorSchemes {
     NasColorSchemeOption('plum', '梅子', Color(0xFF86198F)),
   ];
 
+  /// 外观页只展示 6 个精选主题色（其余仍可用旧 id 加载，只是不再露出）
+  static const List<String> curatedIds = <String>[
+    'shadBlue',
+    'teal',
+    'violet',
+    'orange',
+    'emerald',
+    'rose',
+  ];
+
+  static List<NasColorSchemeOption> get curated => <NasColorSchemeOption>[
+        for (final id in curatedIds)
+          for (final option in options)
+            if (option.id == id) option,
+      ];
+
   static Color colorOf(String id) {
     for (final option in options) {
       if (option.id == id) return option.color;
@@ -310,20 +336,27 @@ class NasFonts {
   static const mono = 'mono';
 
   static const ids = <String>[system, sans, serif, mono];
+
+  /// 外观页展示的字体档位：宋体 / 等宽当界面字体基本没人用，且拉低观感，已下线
+  static const visibleIds = <String>[system, sans];
 }
 
-/// 字体 id → 平台字体族；`system` 返回 null（走 Material 默认）
+/// 内置中文字体族名（对应 `apps/colanas_os/pubspec.yaml#fonts` 里的 ColanasSans）
+const String kNasBundledFontFamily = 'ColanasSans';
+
+/// 字体 id → 字体族；`system` 返回 null（走平台默认系统字体）
 String? nasFontFamily(String id) {
-  if (id.isEmpty || id == NasFonts.system) return null;
+  if (id.isEmpty || id == NasFonts.system) {
+    // Web（CanvasKit）没有可直接用的系统 CJK 字体：回退字体是按需在线下载的，
+    // 首次渲染慢或拉取失败就是「方块」。因此 Web 上 system 也走随包内置的 ColanasSans。
+    return kIsWeb ? kNasBundledFontFamily : null;
+  }
   final isWindows = defaultTargetPlatform == TargetPlatform.windows;
   final isMac = defaultTargetPlatform == TargetPlatform.macOS;
   switch (id) {
     case NasFonts.sans:
-      return isWindows
-          ? 'Microsoft YaHei'
-          : isMac
-              ? 'PingFang SC'
-              : 'Noto Sans CJK SC';
+      // 无衬线 = 随包内置的 Noto Sans SC 子集（各端一致，运行启动即自动加载）
+      return kNasBundledFontFamily;
     case NasFonts.serif:
       return isWindows
           ? 'SimSun'
