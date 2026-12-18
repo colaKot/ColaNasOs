@@ -760,24 +760,24 @@ class TreeSidebar extends StatelessWidget {
     final apps = visibleAppsForCurrentUser(
       AppRegistry.apps.where((a) => a.available),
     );
-    // 宽度按二级菜单 4 个汉字来定（约 156）：更省横向空间，超长标签省略号收尾
+    // 宽度按二级菜单 4 个汉字来定（126）：再省一截横向空间给内容区，超长标签省略号收尾
     return SizedBox(
-      width: 156,
+      width: 126,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 6, 6),
+            padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
             child: Row(
               children: [
                 Image.asset(
                   'assets/branding/app_icon.png',
-                  width: 24,
-                  height: 24,
-                  cacheWidth: 72,
+                  width: 22,
+                  height: 22,
+                  cacheWidth: 66,
                   filterQuality: FilterQuality.medium,
                 ),
-                const SizedBox(width: 7),
+                const SizedBox(width: 6),
                 Flexible(
                   child: Text(
                     'ColaNasOs',
@@ -808,7 +808,7 @@ class TreeSidebar extends StatelessWidget {
                       ];
                       if (inGroup.isEmpty) return const SizedBox.shrink();
                       return Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 10, 8, 4),
+                        padding: const EdgeInsets.fromLTRB(10, 10, 4, 4),
                         child: Text(
                           tr(group.i18nKey),
                           style: TextStyle(
@@ -826,20 +826,20 @@ class TreeSidebar extends StatelessWidget {
                           key: NasSideNav.keyOf('app', a.id),
                           onTap: () => AppNavShell.onOpenApp?.call(a.id),
                           child: SizedBox(
-                            height: 34,
+                            height: 32,
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
                               child: Row(
                                 children: [
                                   Icon(
                                     AppVisuals.iconFor(a.icon),
-                                    size: 16,
+                                    size: 15,
                                     color: a.id == appId
                                         ? scheme.primary
                                         : scheme.onSurface
                                             .withValues(alpha: 0.72),
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 6),
                                   Expanded(
                                     child: Text(
                                       tr(a.nameKey),
@@ -869,7 +869,7 @@ class TreeSidebar extends StatelessWidget {
                                 groups[gi - 1].title.isNotEmpty))
                               Padding(
                                 padding:
-                                    const EdgeInsets.fromLTRB(10, 6, 8, 2),
+                                    const EdgeInsets.fromLTRB(8, 6, 6, 2),
                                 child: Container(
                                   height: 1,
                                   color: scheme.onSurface.withValues(alpha: 0.08),
@@ -878,7 +878,7 @@ class TreeSidebar extends StatelessWidget {
                             if (groups[gi].title.isNotEmpty)
                               Padding(
                                 padding:
-                                    const EdgeInsets.fromLTRB(22, 8, 8, 3),
+                                    const EdgeInsets.fromLTRB(20, 7, 6, 3),
                                 child: Text(
                                   groups[gi].title,
                                   maxLines: 1,
@@ -894,7 +894,7 @@ class TreeSidebar extends StatelessWidget {
                             for (final e in groups[gi].entries)
                               Padding(
                                 padding: const EdgeInsets.only(
-                                    left: 10, right: 4, top: 1, bottom: 1),
+                                    left: 8, right: 2, top: 1, bottom: 1),
                                 child: Material(
                                   color: e.id == selectedId
                                       ? context.nasStyle.navIndicator
@@ -919,7 +919,7 @@ class TreeSidebar extends StatelessWidget {
                                                   : scheme.onSurface.withValues(
                                                       alpha: 0.66),
                                             ),
-                                            const SizedBox(width: 8),
+                                            const SizedBox(width: 6),
                                             Expanded(
                                               child: Text(
                                                 e.label,
