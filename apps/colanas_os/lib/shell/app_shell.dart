@@ -32,6 +32,7 @@ import '../features/transfer/transfer_page.dart';
 import '../features/video/video_shell.dart';
 import 'app_nav_shell.dart';
 import 'app_visuals.dart';
+import 'nav_spec_adapter.dart';
 import 'shell_back.dart';
 import '../features/music/mini_player_bar.dart';
 
@@ -99,6 +100,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     PerfDiagnostics.instance.setSurface(_selected);
     // 外部入口（Electron 托盘的「同步任务」）请求切 App 时走这里
     AppShell.openAppRequest = _open;
+    // 单列树形侧栏（singleSidebar 布局）里的二级树要能切一级 App
+    AppNavShell.onOpenApp = _open;
     // 手机端二级页左上角的房子：回到根页面（有工作台时是工作台）
     AppNavShell.onExitToHome = () => _open(_ids.first);
     // 托盘桥在 `runColanasApp` 里已经装好；这里补报一次状态 —— 登录之后才拿得到
@@ -225,6 +228,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     i18nRevision.removeListener(_onLocaleChanged);
     if (AppShell.openAppRequest == _open) AppShell.openAppRequest = null;
+    if (AppNavShell.onOpenApp == _open) AppNavShell.onOpenApp = null;
     AppNavShell.onExitToHome = null;
     super.dispose();
   }
@@ -431,83 +435,302 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         // TV 上常显完整侧栏（无鼠标悬停），间距也放大一档
         final tv = TvScope.of(context);
         final gap = tv ? NasTokens.spaceLg : NasTokens.spaceMd;
-        return Scaffold(
-          backgroundColor: Colors.transparent,
-          body: SafeArea(
-            child: Padding(
-              padding: EdgeInsets.all(gap),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  NasSideNav(
-                    // 桌面固定 48px 纯图标轨；TV 上仍用大栏（遥控器按字找）
-                    width: tv ? kTvNavWidth : _navWidth,
-                    iconOnly: !tv,
-                    groups: _navGroups(),
-                    selectedId: currentId,
-                    onSelect: _open,
-                    header: _brand(compact: !tv),
-                    footer: _accountCard(compact: !tv),
-                    // 测试用：一级栏与二级栏的 id 会重名（`home`），key 前缀区分
-                    debugLabel: 'app',
+        // 布局与风格正交：按 theme.layout 切换导航机箱（TV 上始终用左侧双栏大栏）
+        return ValueListenableBuilder<String>(
+          valueListenable: AppSettings.instance.layoutId,
+          builder: (context, layoutId, _) {
+            final kind = tv
+                ? NasLayoutKind.sideDouble
+                : NasLayoutRegistry.kindOf(layoutId);
+            final pageColumn = Column(
+              children: [
+                NasTopBar(
+                  title: _labelOf(currentId),
+                  // 首页不显示副标题（「存储、内存与服务状态一览」，
+                  // 2026-11-07 反馈删除）；其余 App 仍显示分组名
+                  subtitle: currentId == rootId
+                      ? null
+                      : tr(AppVisuals.groupOf(currentId).i18nKey),
+                  actions: [
+                    // 同一位置放「返回上一层」：只在当前 App 处于三级 / 四级下钻时出现。
+                    ValueListenableBuilder<int>(
+                      valueListenable: ShellBack.revision,
+                      builder: (context, _, _) {
+                        final back = ShellBack.handlerFor(currentId);
+                        if (back == null) {
+                          return const SizedBox.shrink();
+                        }
+                        return NasIconAction(
+                          icon: Icons.arrow_back,
+                          tooltip: tr('common.back'),
+                          onPressed: back,
+                        );
+                      },
+                    ),
+                  ],
+                ),
+                SizedBox(height: gap),
+                Expanded(
+                  // 页面内容独立图层：列表滚动 / 图片渐显只重绘内容区，
+                  // 不会顺带重绘顶栏（它带 BackdropFilter 毛玻璃）。
+                  child: RepaintBoundary(
+                    child: _withDevOverlapNotice(
+                      _withCapabilityNotice(currentId, body, gap),
+                      gap,
+                    ),
                   ),
-                  SizedBox(width: gap),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        NasTopBar(
-                          title: _labelOf(currentId),
-                          // 首页不显示副标题（「存储、内存与服务状态一览」，
-                          // 2026-11-07 反馈删除）；其余 App 仍显示分组名
-                          subtitle: currentId == rootId
-                              ? null
-                              : tr(AppVisuals.groupOf(currentId).i18nKey),
-                          // 顶部搜索暂时不显示（2026-11-04）：它只按 App 名字跳转，
-                          // 但每个二级页面顶上都要占一条输入框，用户反馈「怪怪的」。
-                          // 需要时把 `search: NasSearchBox(...)` 加回来即可，_jumpTo 还在。
-                          actions: [
-                            // 传输入口已移除（侧栏里有「传输」App，顶栏重复且占位）；
-                            // 同一位置改为「返回上一层」：只在当前 App 处于三级 / 四级下钻时出现。
-                            ValueListenableBuilder<int>(
-                              valueListenable: ShellBack.revision,
-                              builder: (context, _, _) {
-                                final back = ShellBack.handlerFor(currentId);
-                                if (back == null) {
-                                  return const SizedBox.shrink();
-                                }
-                                return NasIconAction(
-                                  icon: Icons.arrow_back,
-                                  tooltip: tr('common.back'),
-                                  onPressed: back,
-                                );
-                              },
-                            ),
-                            // 「设置」按钮已移除：它是侧栏里的一个 App，顶栏再来一个入口
-                            // 是重复的，而且点它直接崩（用户 2026-11-04 反馈）。
-                          ],
-                        ),
-                        SizedBox(height: gap),
-                        Expanded(
-                          // 页面内容独立图层：列表滚动 / 图片渐显只重绘内容区，
-                          // 不会顺带重绘顶栏（它带 BackdropFilter 毛玻璃）。
-                          child: RepaintBoundary(
-                            child: _withDevOverlapNotice(
-                              _withCapabilityNotice(currentId, body, gap),
-                              gap,
+                ),
+                // 常驻播放条：宽屏放在内容区下方（不遮挡侧栏）
+                const MiniPlayerBar(),
+              ],
+            );
+
+            final rail = NasSideNav(
+              // 桌面固定 48px 纯图标轨；TV 上仍用大栏（遥控器按字找）
+              width: tv ? kTvNavWidth : (kind == NasLayoutKind.sideFlyout ? 44 : _navWidth),
+              iconOnly: !tv,
+              groups: _navGroups(),
+              selectedId: currentId,
+              onSelect: _open,
+              header: _brand(compact: !tv),
+              footer: _accountCard(compact: !tv),
+              // 测试用：一级栏与二级栏的 id 会重名（`home`），key 前缀区分
+              debugLabel: 'app',
+            );
+
+            final Widget bodyWidget;
+            switch (kind) {
+              case NasLayoutKind.sideDouble:
+              case NasLayoutKind.sideFlyout:
+                // 左侧双栏 / 图标轨+悬浮二级：一级图标轨在左，二级由 AppNavShell 处理
+                bodyWidget = Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    rail,
+                    SizedBox(width: gap),
+                    Expanded(child: pageColumn),
+                  ],
+                );
+              case NasLayoutKind.topBar:
+                // 顶部一体栏：logo + 一级入口全部收进顶部通栏（二级由 AppNavShell 顶部胶囊呈现）
+                bodyWidget = Column(
+                  children: [
+                    _topNavBar(
+                      groups: _navGroups(),
+                      selectedId: currentId,
+                      onSelect: _open,
+                    ),
+                    SizedBox(height: gap),
+                    Expanded(child: pageColumn),
+                  ],
+                );
+              case NasLayoutKind.singleSidebar:
+                // 单列树形侧栏：AppShell 直接渲染 208px 侧栏（一级 App + 当前 App 的二级项），
+                // 二级项的选择通过 AppNavBridge 同步给当前模块的 AppNavShell。
+                final bridgeKey = AppNavBridge.keyOf(currentId);
+                bodyWidget = Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ValueListenableBuilder<String>(
+                      valueListenable: bridgeKey,
+                      builder: (context, selectedKey, _) => TreeSidebar(
+                        appId: currentId,
+                        groups: _staticNavGroupsFor(currentId),
+                        selectedId: selectedKey.isEmpty ? '-' : selectedKey,
+                        onSelectSecondary: (id) =>
+                            AppNavBridge.select(currentId, id),
+                      ),
+                    ),
+                    SizedBox(width: gap),
+                    Expanded(child: pageColumn),
+                  ],
+                );
+              case NasLayoutKind.dock:
+                // 底部悬浮 Dock：无侧栏，一级入口在底部 Dock，二级在 AppNavShell 顶部胶囊
+                bodyWidget = Column(
+                  children: [
+                    Expanded(child: pageColumn),
+                    const SizedBox(height: 10),
+                    _dockBar(
+                      groups: _navGroups(),
+                      selectedId: currentId,
+                      onSelect: _open,
+                    ),
+                  ],
+                );
+            }
+
+            return Scaffold(
+              backgroundColor: Colors.transparent,
+              body: SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.all(gap),
+                  child: bodyWidget,
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// 顶部一体栏（topBar 布局）：logo + 一级图标/文字入口 + 账号头像
+  Widget _topNavBar({
+    required List<NasNavGroup> groups,
+    required String selectedId,
+    required ValueChanged<String> onSelect,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final entries = <NasNavEntry>[
+      for (final g in groups) ...g.entries,
+    ];
+    return NasPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      radius: 16,
+      child: SizedBox(
+        height: 36,
+        child: Row(
+          children: [
+            _brand(compact: true),
+            const SizedBox(width: 8),
+            Expanded(
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context)
+                    .copyWith(scrollbars: false),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final e in entries)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: Material(
+                            color: e.id == selectedId
+                                ? context.nasStyle.navIndicator
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(999),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              key: NasSideNav.keyOf('app', e.id),
+                              onTap: () => onSelect(e.id),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 7),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      e.icon,
+                                      size: 17,
+                                      color: e.id == selectedId
+                                          ? scheme.primary
+                                          : scheme.onSurface
+                                              .withValues(alpha: 0.72),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      e.label,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: e.id == selectedId
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                        color: e.id == selectedId
+                                            ? scheme.primary
+                                            : scheme.onSurface
+                                                .withValues(alpha: 0.78),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                        // 常驻播放条：宽屏放在内容区下方（不遮挡侧栏）
-                        const MiniPlayerBar(),
-                      ],
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
-          ),
-        );
-      },
+            const SizedBox(width: 6),
+            _accountCard(compact: true),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 底部悬浮 Dock（dock 布局）：一级 App 图标 + 头像
+  Widget _dockBar({
+    required List<NasNavGroup> groups,
+    required String selectedId,
+    required ValueChanged<String> onSelect,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final entries = <NasNavEntry>[
+      for (final g in groups) ...g.entries,
+    ];
+    return Center(
+      child: NasPanel(
+        radius: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final e in entries)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Tooltip(
+                  message: e.label,
+                  child: Material(
+                    color: e.id == selectedId
+                        ? scheme.primary
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(13),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: NasSideNav.keyOf('app', e.id),
+                      onTap: () => onSelect(e.id),
+                      child: SizedBox(
+                        width: 38,
+                        height: 38,
+                        child: Icon(
+                          e.icon,
+                          size: 20,
+                          color: e.id == selectedId
+                              ? Colors.white
+                              : scheme.onSurface.withValues(alpha: 0.72),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(width: 6),
+            Container(
+              width: 1,
+              height: 22,
+              color: scheme.onSurface.withValues(alpha: 0.12),
+            ),
+            const SizedBox(width: 8),
+            _accountCard(compact: true),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 某个 App 的静态二级菜单（契约里的非动态项；动态库列表由模块自己的 AppNavShell 提供）。
+  /// 单列树形侧栏用它渲染当前 App 的二级树。
+  List<NasNavGroup> _staticNavGroupsFor(String appId) {
+    final spec = kAppNavSpecs[appId];
+    if (spec == null) return const [];
+    return buildNavGroups(
+      spec: spec,
+      translate: tr,
+      dynamic: const {},
+      conditions: const {},
     );
   }
 

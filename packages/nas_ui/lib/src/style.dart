@@ -29,6 +29,9 @@ enum NasUiStyle {
 
   /// 夜航：深空 / 雾白 + 蓝紫光晕 + 磨砂玻璃
   night,
+
+  /// 书卷：暖白纸 / 深纸底 + 墨字 + 细描边，编辑感、安静
+  folio,
 }
 
 class NasStyleOption {
@@ -56,6 +59,7 @@ class NasStyles {
         'soda' => NasUiStyle.soda,
         'mono' => NasUiStyle.mono,
         'night' => NasUiStyle.night,
+        'folio' => NasUiStyle.folio,
         _ => NasUiStyle.aurora,
       };
 
@@ -365,6 +369,52 @@ NasStyleSpec nasStyleSpec(
         ),
         baseColor: dark ? const Color(0xFF070A12) : const Color(0xFFF4F6FB),
       );
+    case NasUiStyle.folio:
+      // 书卷：暖白纸 / 深纸底，细描边、低阴影、排版主导
+      return NasStyleSpec(
+        style: style,
+        brightness: brightness,
+        radius: 12,
+        panelColor: dark ? const Color(0xFF1F1E1B) : const Color(0xFFFAF9F6),
+        panelBorderColor:
+            dark ? const Color(0x26EBEAE4) : const Color(0x1A141416),
+        panelBlur: 0,
+        panelShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.20 : 0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 3)),
+        ],
+        navWidth: 48,
+        navItemHeight: 38,
+        navIndicator: primary.withValues(alpha: dark ? 0.22 : 0.10),
+        navAccentBar: 0,
+        contentPadding: const EdgeInsets.all(20),
+        cardRadius: 12,
+        cardShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.18 : 0.03),
+              blurRadius: 8,
+              offset: const Offset(0, 2)),
+        ],
+        background: _FolioBackground(dark: dark),
+        baseColor: dark ? const Color(0xFF171614) : const Color(0xFFF4F1EA),
+      );
+  }
+}
+
+/// 书卷：暖白纸 / 深纸底（纯色，无渐变无光效）
+class _FolioBackground extends StatelessWidget {
+  const _FolioBackground({required this.dark});
+
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: dark ? const Color(0xFF171614) : const Color(0xFFF4F1EA),
+      child: const SizedBox.expand(),
+    );
   }
 }
 

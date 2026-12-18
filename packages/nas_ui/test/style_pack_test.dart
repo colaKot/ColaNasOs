@@ -6,11 +6,23 @@ import 'package:nas_ui/nas_ui.dart';
 /// 以后每加一套风格，这里的遍历会自动把它 × 黑/白 都过一遍，
 /// 缺调色板、底图基色对不上、主题没跟随都会在这里被拦住。
 void main() {
-  test('注册表：三套新风格在前，经典三套在后，id 唯一，未知 id 回退默认', () {
+  test('布局注册表：5 种布局，未知 id 回退默认 sideDouble', () {
+    expect(NasLayoutRegistry.defaultId, 'sideDouble');
+    expect(
+      NasLayoutRegistry.options.map((o) => o.id).toList(),
+      ['sideDouble', 'topBar', 'sideFlyout', 'singleSidebar', 'dock'],
+    );
+    expect(NasLayoutRegistry.kindOf('dock'), NasLayoutKind.dock);
+    expect(NasLayoutRegistry.find('not-a-layout').kind, NasLayoutKind.sideDouble);
+    expect(NasLayoutRegistry.contains('topBar'), isTrue);
+    expect(NasLayoutRegistry.contains('not-a-layout'), isFalse);
+  });
+
+  test('注册表：三套新风格在前（含书卷），经典三套在后，id 唯一，未知 id 回退默认', () {
     expect(NasStyleRegistry.defaultId, 'soda');
     expect(
       NasStyleRegistry.primaryPacks.map((p) => p.id).toList(),
-      ['soda', 'mono', 'night'],
+      ['soda', 'mono', 'night', 'folio'],
     );
     expect(
       NasStyleRegistry.legacyPacks.map((p) => p.id).toList(),

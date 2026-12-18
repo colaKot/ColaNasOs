@@ -1335,6 +1335,19 @@ class I18nKeys {
   static const loading = 'loading';
   // ---- location ----
   static const location = 'location';
+  // ---- layout ----
+  static const layoutDock = 'layout.dock';
+  static const layoutDockDesc = 'layout.dock.desc';
+  static const layoutHint = 'layout.hint';
+  static const layoutSideDouble = 'layout.sideDouble';
+  static const layoutSideDoubleDesc = 'layout.sideDouble.desc';
+  static const layoutSideFlyout = 'layout.sideFlyout';
+  static const layoutSideFlyoutDesc = 'layout.sideFlyout.desc';
+  static const layoutSingleSidebar = 'layout.singleSidebar';
+  static const layoutSingleSidebarDesc = 'layout.singleSidebar.desc';
+  static const layoutTitle = 'layout.title';
+  static const layoutTopBar = 'layout.topBar';
+  static const layoutTopBarDesc = 'layout.topBar.desc';
   // ---- login ----
   static const loginAutoLogin = 'login.autoLogin';
   static const loginAutoMatched = 'login.autoMatched';
@@ -3095,6 +3108,8 @@ class I18nKeys {
   static const styleCardDesc = 'style.card.desc';
   static const styleFluent = 'style.fluent';
   static const styleFluentDesc = 'style.fluent.desc';
+  static const styleFolio = 'style.folio';
+  static const styleFolioDesc = 'style.folio.desc';
   static const styleGalleryHint = 'style.galleryHint';
   static const styleLegacy = 'style.legacy';
   static const styleMono = 'style.mono';
@@ -4698,4 +4713,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 4208;
+const int i18nKeyCount = 4222;

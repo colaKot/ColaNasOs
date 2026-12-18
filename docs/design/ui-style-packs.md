@@ -1,7 +1,22 @@
-# UI 风格包（NasStylePack）与新增风格指南
+# UI 风格包（NasStylePack）× 布局（NasLayoutRegistry）指南
 
-> 2026-12-18 起，界面风格由 `packages/nas_ui` 的 **风格注册表** 统一管理。
-> 设置 → 外观 的「风格画廊」直接读注册表，新增一套风格 **不需要改设置页**。
+> 2026-12-18 起，界面的「**布局**」与「**视觉风格**」是两个正交选项：
+> 布局 = 菜单放哪、怎么排（`theme.layout`）；风格 = 配色 / 材质 / 圆角 / 气质（`theme.style`）。
+> 任意布局 × 任意风格自由组合；设置 → 外观 里两块画廊各自带缩略预览。
+
+## 0. 布局（NasLayoutKind / NasLayoutRegistry，`layout_pack.dart`）
+
+| id | 名称 | 形态 |
+|---|---|---|
+| `sideDouble` | 左侧双栏（默认） | AppShell 52px 纯图标轨 + AppNavShell 112px 左侧二级栏（NasSubNav，14 号字） |
+| `topBar` | 顶部一体栏 | AppShell 48px 顶部通栏（logo + 一级图标/文字 + 头像）；AppNavShell 内容区顶部横向胶囊 NasSubTabs |
+| `sideFlyout` | 悬浮二级 | AppShell 44px 图标轨；AppNavShell 左上角「菜单」按钮点开浮层 `_FlyoutPanel`（不常驻占宽） |
+| `singleSidebar` | 单列树形 | AppShell 渲染 208px `TreeSidebar`（一级 App 分组 + 当前 App 缩进二级项）；二级选择通过 `AppNavBridge` 同步给 AppNavShell |
+| `dock` | 底部 Dock | AppShell 底部居中悬浮 Dock（一级大图标）+ 顶部 AppNavShell 居中胶囊二级 |
+
+- 设置页（SettingsPage）桌面端同样按 `theme.layout` 切换：`sideDouble`/`singleSidebar` 用左侧 `NasSubNav`，其余用顶部 `NasSubTabs`。
+- 手机端固定底部 Tab 形态，不受布局影响；TV 始终用左侧双栏大栏。
+- 新增布局：`NasLayoutKind` + `NasLayoutRegistry` 加一项 → `AppShell` / `AppNavShell` / 设置页补分支 → `StyleThumb` 的 `_LayoutSkeleton` 补缩略骨架 → i18n `layout.<id>` / `layout.<id>.desc`。
 
 ## 1. 现有风格
 
@@ -10,6 +25,7 @@
 | `soda` | 汽水（默认） | 新 | 墨蓝黑 / 霜白底，大圆角 + 单团柔光（实色浮卡，无模糊） |
 | `mono` | 墨白 | 新 | 纸黑 / 米白纸底，细描边、低阴影、排版主导 |
 | `night` | 夜航 | 新 | 深空 / 雾白底，蓝紫光晕 + 磨砂玻璃 |
+| `folio` | 书卷 | 新 | 暖白纸 `#F4F1EA` / 深纸 `#171614`，墨字细线、低阴影 |
 | `aurora` | 极光玻璃 | 经典 | 原默认风格，收进设置页「经典风格」折叠区 |
 | `card` | 卡片白板 | 经典 | 纯色底 + 大圆角卡片 |
 | `fluent` | 云母 | 经典 | 低饱和底 + Mica 面板 + 左侧强调竖条 |
@@ -33,7 +49,7 @@ NasStylePack（style_pack.dart）
 - `NasStyleScope` 把解析后的 `NasStyleSpec` 注入子树（面板色、圆角、阴影、背景、导航指示色）。
 - 设置页风格卡片：`StyleThumb(styleId: …)` 用真实组件 + 当前风格包的语义色渲染缩略图。
 - 紧凑导航对所有风格统一：一级 52px 纯图标轨（`AppShell`）+ 二级 112px 左侧紧凑栏
-  （`NasSubNav` / `AppNavShell` / 设置页），一级和二级都在左侧，风格只换皮、不换骨架。
+  （`NasSubNav` / `AppNavShell` / 设置页）；其他布局见 §0，风格只换皮、不换骨架。
 
 ## 3. 新增一套风格（三步）
 
@@ -70,7 +86,8 @@ cd apps/colanas_os && flutter analyze --no-pub && flutter test test/style_thumb_
 
 ## 5. 外观设置页约定
 
-- 界面风格画廊（新风格在 `primaryPacks`，「经典风格」折叠区放 `legacyPacks`）
+- 布局画廊（5 种，来自 `NasLayoutRegistry`）：`StyleThumb(styleId, layoutId)` 按布局骨架画缩略图
+- 视觉风格画廊（汽水 / 墨白 / 夜航 / 书卷，「经典风格」折叠区放极光/卡片/云母）：缩略图 = 当前布局骨架 × 该风格配色材质
 - 底色模式：深色（黑底）/ 浅色（白底）/ 跟随系统
 - 主题色：`NasColorSchemes.curated`（6 个精选色）
 - 字体：`NasFonts.visibleIds`（系统默认 / 无衬线）

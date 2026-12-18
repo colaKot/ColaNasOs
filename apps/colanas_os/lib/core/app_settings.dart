@@ -29,7 +29,13 @@ class AppSettings {
     NasStyleRegistry.defaultId,
   );
 
-  /// 界面字体：`system` / `sans` / `serif` / `mono`（见 `NasFonts`）
+  /// 导航布局：`sideDouble` / `topBar` / `sideFlyout` / `singleSidebar` / `dock`
+  /// （与视觉风格正交，见 [NasLayoutRegistry]；持久化键 `theme.layout`）
+  final ValueNotifier<String> layoutId = ValueNotifier<String>(
+    NasLayoutRegistry.defaultId,
+  );
+
+  /// 界面字体：`system` / `sans`
   final ValueNotifier<String> fontId = ValueNotifier<String>(NasFonts.system);
 
   /// 流畅模式：关闭面板毛玻璃模糊（`NasEffects.reduceBlur`）。
@@ -68,6 +74,7 @@ class AppSettings {
           schemeId,
           skinId,
           styleId,
+          layoutId,
           fontId,
           tvMode,
           reduceBlur,
@@ -92,6 +99,11 @@ class AppSettings {
 
     final style = SettingsStore.instance.getString('theme.style');
     if (style != null && style.isNotEmpty) styleId.value = style;
+
+    final layout = SettingsStore.instance.getString('theme.layout');
+    if (layout != null && NasLayoutRegistry.contains(layout)) {
+      layoutId.value = layout;
+    }
 
     final font = SettingsStore.instance.getString('theme.font');
     // 宋体 / 等宽已从外观下线：老配置里存了这两个值就回退到系统默认
@@ -163,6 +175,13 @@ class AppSettings {
   Future<void> setStyle(String id) async {
     styleId.value = id;
     await SettingsStore.instance.setString('theme.style', id);
+  }
+
+  /// 切换导航布局（与风格正交；未知 id 回退默认）
+  Future<void> setLayout(String id) async {
+    layoutId.value =
+        NasLayoutRegistry.contains(id) ? id : NasLayoutRegistry.defaultId;
+    await SettingsStore.instance.setString('theme.layout', layoutId.value);
   }
 
   Future<void> setFont(String id) async {

@@ -888,7 +888,47 @@ class _SettingsPageState extends State<SettingsPage> {
       ]);
   }
 
-  /// 界面风格画廊：风格清单来自 [NasStyleRegistry]（以后新增风格不用改这里）。
+  /// 布局画廊：导航机箱（5 种，来自 [NasLayoutRegistry]）——缩略图按各布局骨架绘制。
+  Widget _layoutGallery() {
+    final hintStyle = TextStyle(
+      fontSize: NasTokens.fontCaption,
+      color: context.nasTextSecondary,
+    );
+    return _section(tr('layout.title'), [
+      Text(tr('layout.hint'), style: hintStyle),
+      const SizedBox(height: NasTokens.spaceSm),
+      ValueListenableBuilder<String>(
+        valueListenable: AppSettings.instance.layoutId,
+        builder: (context, savedLayout, _) {
+          final currentLayout = NasLayoutRegistry.contains(savedLayout)
+              ? savedLayout
+              : NasLayoutRegistry.defaultId;
+          return ValueListenableBuilder<String>(
+            valueListenable: AppSettings.instance.styleId,
+            builder: (context, savedStyle, _) {
+              final currentStyle = NasStyleRegistry.contains(savedStyle)
+                  ? savedStyle
+                  : NasStyleRegistry.defaultId;
+              return _cardWrap([
+                for (final option in NasLayoutRegistry.options)
+                  _PreviewCard(
+                    styleId: currentStyle,
+                    layoutId: option.id,
+                    title: tr(option.nameKey),
+                    desc: tr(option.descKey),
+                    selected: option.id == currentLayout,
+                    onTap: () => AppSettings.instance.setLayout(option.id),
+                  ),
+              ]);
+            },
+          );
+        },
+      ),
+    ]);
+  }
+
+  /// 视觉风格画廊：风格清单来自 [NasStyleRegistry]（以后新增风格不用改这里）。
+  /// 缩略图 = 当前布局骨架 × 该风格配色材质；切布局后跟着变。
   Widget _styleGallery() {
     final hintStyle = TextStyle(
       fontSize: NasTokens.fontCaption,
@@ -903,43 +943,75 @@ class _SettingsPageState extends State<SettingsPage> {
           final current = NasStyleRegistry.contains(savedId)
               ? savedId
               : NasStyleRegistry.defaultId;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _stylePackGrid(NasStyleRegistry.primaryPacks, current),
-              const SizedBox(height: NasTokens.spaceSm),
-              Theme(
-                data: Theme.of(context)
-                    .copyWith(dividerColor: Colors.transparent),
-                child: ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  childrenPadding: const EdgeInsets.only(top: NasTokens.spaceXs),
-                  initiallyExpanded: NasStyleRegistry.legacyPacks
-                      .any((p) => p.id == current),
-                  title: Text(
-                    tr('style.legacy'),
-                    style: TextStyle(
-                      fontSize: NasTokens.fontBody,
-                      color: context.nasTextSecondary,
+          return ValueListenableBuilder<String>(
+            valueListenable: AppSettings.instance.layoutId,
+            builder: (context, savedLayout, _) {
+              final layoutId = NasLayoutRegistry.contains(savedLayout)
+                  ? savedLayout
+                  : NasLayoutRegistry.defaultId;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _cardWrap([
+                    for (final pack in NasStyleRegistry.primaryPacks)
+                      _PreviewCard(
+                        styleId: pack.id,
+                        layoutId: layoutId,
+                        title: tr(pack.nameKey),
+                        desc: tr(pack.descKey),
+                        selected: pack.id == current,
+                        onTap: () => AppSettings.instance.setStyle(pack.id),
+                      ),
+                  ]),
+                  const SizedBox(height: NasTokens.spaceSm),
+                  Theme(
+                    data: Theme.of(context)
+                        .copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding:
+                          const EdgeInsets.only(top: NasTokens.spaceXs),
+                      initiallyExpanded: NasStyleRegistry.legacyPacks
+                          .any((p) => p.id == current),
+                      title: Text(
+                        tr('style.legacy'),
+                        style: TextStyle(
+                          fontSize: NasTokens.fontBody,
+                          color: context.nasTextSecondary,
+                        ),
+                      ),
+                      children: [
+                        _cardWrap([
+                          for (final pack in NasStyleRegistry.legacyPacks)
+                            _PreviewCard(
+                              styleId: pack.id,
+                              layoutId: layoutId,
+                              title: tr(pack.nameKey),
+                              desc: tr(pack.descKey),
+                              selected: pack.id == current,
+                              onTap: () =>
+                                  AppSettings.instance.setStyle(pack.id),
+                            ),
+                        ]),
+                      ],
                     ),
                   ),
-                  children: [
-                    _stylePackGrid(NasStyleRegistry.legacyPacks, current),
-                  ],
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           );
         },
       ),
     ]);
   }
 
-  Widget _stylePackGrid(List<NasStylePack> packs, String currentId) {
+  /// 画廊通用网格：默认 3 列（≥780 宽），中等 2 列，窄屏 1 列
+  Widget _cardWrap(List<Widget> cards, {int columns = 3}) {
+    if (cards.isEmpty) return const SizedBox.shrink();
     return LayoutBuilder(
       builder: (context, constraints) {
         final cols = constraints.maxWidth >= 780
-            ? 3
+            ? columns
             : constraints.maxWidth >= 440
                 ? 2
                 : 1;
@@ -949,15 +1021,8 @@ class _SettingsPageState extends State<SettingsPage> {
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (final pack in packs)
-              SizedBox(
-                width: width,
-                child: _StylePackCard(
-                  pack: pack,
-                  selected: pack.id == currentId,
-                  onTap: () => AppSettings.instance.setStyle(pack.id),
-                ),
-              ),
+            for (final card in cards)
+              SizedBox(width: width, child: card),
           ],
         );
       },
@@ -1785,6 +1850,7 @@ class _SettingsPageState extends State<SettingsPage> {
         return [_accountTab()];
       case 'appearance':
         return [
+          _layoutGallery(),
           _styleGallery(),
           _appearance(),
           _language(),
@@ -1879,52 +1945,84 @@ class _SettingsPageState extends State<SettingsPage> {
       );
     }
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: nasPageAppBar(
-        context,
-        title: tr('ui.settings.017'),
-        actions: [
-          NasRefreshButton(
-            tooltip: tr('common.refresh'),
-            onPressed: _refreshCurrent,
-          ),
-        ],
-      ),
-      body: Row(
-        children: [
-          // 桌面端二级导航 = 左侧 112px 紧凑二级栏（与各模块一致，一级 52px 图标轨在外层）
-          NasSubNav(
-            groups: [
-              NasNavGroup(
-                entries: [
-                  for (final t in tabs)
-                    NasNavEntry(id: t.id, label: t.label, icon: t.icon),
-                ],
+    final settingsGroups = [
+        NasNavGroup(
+          entries: [
+            for (final t in tabs)
+              NasNavEntry(id: t.id, label: t.label, icon: t.icon),
+          ],
+        ),
+      ];
+    // 与各模块一致：按 theme.layout 切换设置页的二级导航形态
+    return ValueListenableBuilder<String>(
+      valueListenable: AppSettings.instance.layoutId,
+      builder: (context, layoutId, _) {
+        final kind = NasLayoutRegistry.kindOf(layoutId);
+        final Widget bodyWidget;
+        if (kind == NasLayoutKind.sideDouble ||
+            kind == NasLayoutKind.singleSidebar) {
+          bodyWidget = Row(
+            children: [
+              NasSubNav(
+                groups: settingsGroups,
+                selectedId: _tab,
+                onSelect: _selectTab,
+                width: kind == NasLayoutKind.singleSidebar ? 208 : 112,
+                title: tr('ui.settings.017'),
+                debugLabel: 'settings',
+              ),
+              Expanded(child: content),
+            ],
+          );
+        } else {
+          bodyWidget = Column(
+            children: [
+              NasSubTabs(
+                groups: settingsGroups,
+                selectedId: _tab,
+                onSelect: _selectTab,
+                debugLabel: 'settings',
+                centered: kind == NasLayoutKind.dock,
+              ),
+              Expanded(child: content),
+            ],
+          );
+        }
+        return Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: nasPageAppBar(
+            context,
+            title: tr('ui.settings.017'),
+            actions: [
+              NasRefreshButton(
+                tooltip: tr('common.refresh'),
+                onPressed: _refreshCurrent,
               ),
             ],
-            selectedId: _tab,
-            onSelect: _selectTab,
-            width: 112,
-            title: tr('ui.settings.017'),
-            debugLabel: 'settings',
           ),
-          Expanded(child: content),
-        ],
-      ),
+          body: bodyWidget,
+        );
+      },
     );
   }
 }
 
-/// 外观页「风格画廊」里的一张风格卡：真实组件渲染的缩略图 + 名称 + 一句话说明。
-class _StylePackCard extends StatelessWidget {
-  const _StylePackCard({
-    required this.pack,
+/// 外观页画廊通用卡片（布局画廊与风格画廊共用）：
+/// 缩略图 = 指定布局骨架 × 指定风格配色材质 + 名称 + 一句话说明。
+class _PreviewCard extends StatelessWidget {
+  const _PreviewCard({
+    required this.styleId,
+    required this.layoutId,
+    required this.title,
+    required this.desc,
     required this.selected,
     required this.onTap,
   });
 
-  final NasStylePack pack;
+  final String styleId;
+  final String layoutId;
+  final String title;
+  final String desc;
   final bool selected;
   final VoidCallback onTap;
 
@@ -1940,14 +2038,14 @@ class _StylePackCard extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 16 / 10,
-            child: StyleThumb(styleId: pack.id),
+            child: StyleThumb(styleId: styleId, layoutId: layoutId),
           ),
           const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: Text(
-                  tr(pack.nameKey),
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -1967,7 +2065,7 @@ class _StylePackCard extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            tr(pack.descKey),
+            desc,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

@@ -145,6 +145,26 @@ class NasStyleRegistry {
         inkMuted: Color(0xFF9AA7C2),
       ),
     ),
+    NasStylePack(
+      id: 'folio',
+      style: NasUiStyle.folio,
+      nameKey: 'style.folio',
+      descKey: 'style.folio.desc',
+      light: NasPalette(
+        base: Color(0xFFF4F1EA),
+        panel: Color(0xFFFAF9F6),
+        panelBorder: Color(0x1A141416),
+        ink: Color(0xFF141416),
+        inkMuted: Color(0xFF6B6862),
+      ),
+      dark: NasPalette(
+        base: Color(0xFF171614),
+        panel: Color(0xFF1F1E1B),
+        panelBorder: Color(0x26EBEAE4),
+        ink: Color(0xFFEBEAE4),
+        inkMuted: Color(0xFF9C9A94),
+      ),
+    ),
     // ── 经典风格（兼容老用户，保留原样）────────────────────────────
     NasStylePack(
       id: 'aurora',

@@ -1,34 +1,38 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nas_ui/nas_ui.dart';
 
-/// 风格缩略图：把某一套 [NasUiStyle] 的背景 + 面板材质画成一个「小截图」。
-///
-/// 用真实背景与 [NasPanel]（而不是静态图片），这样改材质时预览自动同步；
-/// 内部的小色块代替文字，避免在 200px 宽的卡片里塞不清的字。
+/// 「当前布局 + 指定风格」的缩略预览：
+/// 用真实组件/材质画一张迷你界面，导航骨架按 [layoutId] 的布局画
+/// （细轨+二级栏 / 顶部通栏 / 浮层块 / 单列缩进树 / 底部 Dock），
+/// 配色与材质取 [styleId] 对应的风格包（用被预览风格自己的黑白语义色渲染）。
 class StyleThumb extends StatelessWidget {
-  const StyleThumb({super.key, required this.styleId});
+  const StyleThumb({
+    super.key,
+    required this.styleId,
+    this.layoutId = NasLayoutRegistry.defaultId,
+  });
 
   final String styleId;
+  final String layoutId;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final brightness = Theme.of(context).brightness;
+    final scheme = Theme.of(context).colorScheme;
     final spec = NasStyleRegistry.resolve(styleId, brightness, scheme);
     final pack = NasStyleRegistry.find(styleId);
     final pal = pack.palette(brightness);
-    // 缩略图里用「被预览风格」自己的黑白语义色，而不是当前页面的主题色：
-    // 否则在白底页上看「墨白·黑底」的缩略图，文字和卡片会是错的颜色。
+    final solid = Color.alphaBlend(spec.panelColor, spec.baseColor);
     final previewScheme = scheme.copyWith(
       surface: pal.base,
       onSurface: pal.ink,
       onSurfaceVariant: pal.inkMuted,
-      surfaceContainer: Color.alphaBlend(spec.panelColor, spec.baseColor),
-      surfaceContainerLow: Color.alphaBlend(spec.panelColor, spec.baseColor),
-      surfaceContainerHigh: Color.alphaBlend(spec.panelColor, spec.baseColor),
-      surfaceContainerHighest: Color.alphaBlend(spec.panelColor, spec.baseColor),
+      surfaceContainer: solid,
+      surfaceContainerLow: solid,
+      surfaceContainerHigh: solid,
+      surfaceContainerHighest: solid,
     );
-
+    final kind = NasLayoutRegistry.kindOf(layoutId);
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: Theme(
@@ -37,202 +41,348 @@ class StyleThumb extends StatelessWidget {
           spec: spec,
           child: Builder(
             builder: (context) => Stack(
-          fit: StackFit.expand,
-          children: [
-            spec.background,
-            Padding(
-              padding: const EdgeInsets.all(7),
-              child: Row(
-                children: [
-                  // 迷你侧栏
-                  SizedBox(
-                    width: 34,
-                    child: NasPanel(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 6,
-                      ),
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 12,
-                            height: 12,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  scheme.primary,
-                                  const Color(0xFF8B5CF6),
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          for (var i = 0; i < 5; i++)
-                            Container(
-                              height: 5,
-                              margin: const EdgeInsets.symmetric(vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: i == 0
-                                    ? spec.navIndicator
-                                    : scheme.onSurface.withValues(alpha: 0.10),
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        // 迷你顶栏
-                        NasPanel(
-                          radius: spec.radius * 0.6,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 5,
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 30,
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: scheme.onSurface.withValues(
-                                    alpha: 0.55,
-                                  ),
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                              const Spacer(),
-                              Container(
-                                width: 34,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: scheme.onSurface.withValues(
-                                    alpha: 0.10,
-                                  ),
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 7),
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: NasCard(
-                                  padding: const EdgeInsets.all(6),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Container(
-                                        width: 20,
-                                        height: 20,
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            colors: [
-                                              const Color(0xFFFF6B6B),
-                                              const Color(0xFFFF9F43),
-                                            ],
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            6,
-                                          ),
-                                        ),
-                                      ),
-                                      const Spacer(),
-                                      Container(
-                                        width: 34,
-                                        height: 4,
-                                        decoration: BoxDecoration(
-                                          color: scheme.onSurface.withValues(
-                                            alpha: 0.5,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            2,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Container(
-                                        width: 22,
-                                        height: 3,
-                                        decoration: BoxDecoration(
-                                          color: scheme.onSurface.withValues(
-                                            alpha: 0.18,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            2,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 7),
-                              Expanded(
-                                child: NasCard(
-                                  padding: const EdgeInsets.all(6),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Container(
-                                        width: 20,
-                                        height: 20,
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            colors: [
-                                              const Color(0xFF6366F1),
-                                              const Color(0xFF9F7AEA),
-                                            ],
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            6,
-                                          ),
-                                        ),
-                                      ),
-                                      const Spacer(),
-                                      for (var i = 0; i < 2; i++)
-                                        Container(
-                                          height: 3,
-                                          margin: const EdgeInsets.only(
-                                            bottom: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: scheme.onSurface.withValues(
-                                              alpha: i == 0 ? 0.45 : 0.16,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              2,
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+              fit: StackFit.expand,
+              children: [
+                spec.background,
+                Padding(
+                  padding: const EdgeInsets.all(7),
+                  child: _LayoutSkeleton(kind: kind, scheme: previewScheme),
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+class _LayoutSkeleton extends StatelessWidget {
+  const _LayoutSkeleton({required this.kind, required this.scheme});
+
+  final NasLayoutKind kind;
+  final ColorScheme scheme;
+
+  Color get _line => scheme.onSurface.withValues(alpha: 0.22);
+  Color get _strong => scheme.onSurface.withValues(alpha: 0.5);
+  Color get _panel => scheme.surfaceContainerHighest;
+  Color get _primary => scheme.primary;
+
+  Widget _bar({double w = 24, double h = 4, Color? color, double r = 2}) =>
+      Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(
+          color: color ?? _line,
+          borderRadius: BorderRadius.circular(r),
+        ),
+      );
+
+  Widget _panelBox({double? w, double? h, double r = 5, Color? color}) =>
+      Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(
+          color: color ?? _panel,
+          borderRadius: BorderRadius.circular(r),
+        ),
+      );
+
+  Widget _rail({double w = 12}) => Container(
+        width: w,
+        decoration: BoxDecoration(
+          color: _panel,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Column(
+          children: [
+            const SizedBox(height: 4),
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: _primary,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 4),
+            for (var i = 0; i < 4; i++)
+              Container(
+                width: 5,
+                height: 5,
+                margin: const EdgeInsets.only(bottom: 3),
+                decoration: BoxDecoration(
+                  color: i == 0 ? _primary.withValues(alpha: 0.65) : _line,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  Widget _contentBlock({bool compact = false}) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (compact)
+            Row(
+              children: [_bar(w: 18, h: 5, color: _strong), const Spacer(), _panelBox(w: 20, h: 7, r: 4)],
+            )
+          else
+            _panelBox(w: double.infinity, h: 9, r: 4),
+          const SizedBox(height: 5),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(child: _panelBox(r: 4)),
+                const SizedBox(width: 4),
+                Expanded(child: _panelBox(r: 4)),
+              ],
+            ),
+          ),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    switch (kind) {
+      case NasLayoutKind.sideDouble:
+        return Row(
+          children: [
+            _rail(),
+            const SizedBox(width: 4),
+            // 二级左侧快捷栏（5 行，第一行选中）
+            SizedBox(
+              width: 22,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 2),
+                  _bar(w: 14, h: 4, color: _strong),
+                  const SizedBox(height: 5),
+                  for (var i = 0; i < 5; i++)
+                    Container(
+                      width: 22,
+                      height: 6,
+                      margin: const EdgeInsets.only(bottom: 3),
+                      decoration: BoxDecoration(
+                        color: i == 1 ? _primary.withValues(alpha: 0.55) : _line,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(child: _contentBlock()),
+          ],
+        );
+      case NasLayoutKind.topBar:
+        return Column(
+          children: [
+            // 顶部通栏：logo + 一级 + 二级胶囊
+            Container(
+              height: 13,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: BoxDecoration(
+                color: _panel,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: _primary,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  for (var i = 0; i < 4; i++) ...[
+                    _bar(w: 6, h: 3, color: _line),
+                    const SizedBox(width: 3),
+                  ],
+                  Container(
+                    width: 16,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: _primary.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+            Expanded(child: _contentBlock(compact: true)),
+          ],
+        );
+      case NasLayoutKind.sideFlyout:
+        return Stack(
+          children: [
+            Row(
+              children: [
+                _rail(w: 10),
+                const SizedBox(width: 4),
+                Expanded(child: _contentBlock()),
+              ],
+            ),
+            // 悬浮二级面板（不占内容宽度，盖在内容上方）
+            Positioned(
+              left: 16,
+              top: 8,
+              child: Container(
+                width: 34,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Color.alphaBlend(
+                    scheme.onSurface.withValues(alpha: 0.08),
+                    _panel,
+                  ),
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(color: _line.withValues(alpha: 0.6)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _bar(w: 12, h: 3, color: _strong),
+                    const SizedBox(height: 3),
+                    for (var i = 0; i < 4; i++)
+                      Container(
+                        width: 24,
+                        height: 4.5,
+                        margin: const EdgeInsets.only(bottom: 2.5),
+                        decoration: BoxDecoration(
+                          color: i == 0 ? _primary.withValues(alpha: 0.6) : _line,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      case NasLayoutKind.singleSidebar:
+        return Row(
+          children: [
+            // 单列树形侧栏：一级 + 缩进二级
+            SizedBox(
+              width: 46,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: _primary,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      const SizedBox(width: 3),
+                      _bar(w: 20, h: 4, color: _strong),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  _bar(w: 16, h: 4, color: _strong),
+                  const SizedBox(height: 3),
+                  for (var i = 0; i < 3; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6, bottom: 2.5),
+                      child: Container(
+                        width: 28,
+                        height: 4.5,
+                        decoration: BoxDecoration(
+                          color: i == 0 ? _primary.withValues(alpha: 0.55) : _line,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 2),
+                  _bar(w: 18, h: 4, color: _strong),
+                  const SizedBox(height: 3),
+                  _bar(w: 24, h: 4, color: _line),
+                  const SizedBox(height: 3),
+                  _bar(w: 20, h: 4, color: _line),
+                ],
+              ),
+            ),
+            const SizedBox(width: 5),
+            Expanded(child: _contentBlock()),
+          ],
+        );
+      case NasLayoutKind.dock:
+        return Stack(
+          children: [
+            Column(
+              children: [
+                // 顶部细图标条
+                Container(
+                  height: 11,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                    color: _panel,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < 5; i++)
+                        Container(
+                          width: 5,
+                          height: 5,
+                          margin: const EdgeInsets.symmetric(horizontal: 2),
+                          decoration: BoxDecoration(
+                            color: i == 1 ? _primary : _line,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Expanded(child: _contentBlock(compact: true)),
+              ],
+            ),
+            // 底部悬浮 Dock
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 2,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Color.alphaBlend(
+                      scheme.onSurface.withValues(alpha: 0.08),
+                      _panel,
+                    ),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: _line.withValues(alpha: 0.5)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < 5; i++)
+                        Container(
+                          width: 6,
+                          height: 6,
+                          margin: const EdgeInsets.symmetric(horizontal: 2),
+                          decoration: BoxDecoration(
+                            color: i == 1 ? _primary : _line,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+    }
   }
 }
