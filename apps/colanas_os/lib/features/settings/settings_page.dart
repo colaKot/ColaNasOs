@@ -802,90 +802,143 @@ class _SettingsPageState extends State<SettingsPage> {
     ]);
   }
 
-  Widget _appearance() {
-    return _section(tr('settings.appearance'), [
-      // ① 底色：黑底（深色）/ 白底（浅色）/ 跟随系统
-      Align(
-        alignment: Alignment.centerLeft,
-        child: Text(
-          tr('settings.appearance.mode'),
-          style: TextStyle(color: context.nasTextSecondary),
-        ),
+  /// 外观页顶部一行偏好条：底色 / 配色 / 字体 / 语言 各一个紧凑胶囊，
+  /// 点开下拉直接选——把原来三块大卡片压到一行，把版面留给布局与风格画廊。
+  Widget _prefPillsBar() {
+    return Card(
+      margin: const EdgeInsets.symmetric(
+        horizontal: NasTokens.spaceMd,
+        vertical: NasTokens.spaceXs,
       ),
-      const SizedBox(height: NasTokens.spaceXs),
-      ValueListenableBuilder<ThemeMode>(
-        valueListenable: AppSettings.instance.themeMode,
-        builder: (context, mode, _) => SegmentedButton<ThemeMode>(
-          segments: [
-            ButtonSegment(
-              value: ThemeMode.dark,
-              label: Text(tr('ui.settings.005')),
-              icon: Icon(Icons.dark_mode_outlined),
-            ),
-            ButtonSegment(
-              value: ThemeMode.light,
-              label: Text(tr('ui.settings.006')),
-              icon: Icon(Icons.light_mode_outlined),
-            ),
-            ButtonSegment(
-              value: ThemeMode.system,
-              label: Text(tr('ui.settings.007')),
-              icon: Icon(Icons.brightness_auto_outlined),
-            ),
-          ],
-          selected: {mode},
-          onSelectionChanged: (s) => AppSettings.instance.setThemeMode(s.first),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: NasTokens.spaceMd,
+          vertical: NasTokens.spaceSm,
         ),
-      ),
-      const SizedBox(height: NasTokens.spaceMd),
-      // ② 主题色：只留 6 个精选色（原来 25 个没人逐个试，反而挤成一片）
-      Align(
-        alignment: Alignment.centerLeft,
-        child: Text(
-          tr('ui.settings.008'),
-          style: TextStyle(color: context.nasTextSecondary),
-        ),
-      ),
-      const SizedBox(height: NasTokens.spaceXs),
-      ValueListenableBuilder<String>(
-        valueListenable: AppSettings.instance.schemeId,
-        builder: (context, id, _) => Wrap(
-          spacing: NasTokens.spaceXs,
+        child: Wrap(
+          spacing: NasTokens.spaceSm,
           runSpacing: NasTokens.spaceXs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            for (final option in NasColorSchemes.curated)
-              NasChip(
-                label: Text(option.label),
-                selected: option.id == id,
-                avatar: CircleAvatar(backgroundColor: option.color, radius: 8),
-                onSelected: (_) => AppSettings.instance.setScheme(option.id),
-              ),
+            // ① 底色：黑底 / 白底 / 跟随系统
+            ValueListenableBuilder<ThemeMode>(
+              valueListenable: AppSettings.instance.themeMode,
+              builder: (context, mode, _) {
+                final options = <_PrefOption>[
+                  _PrefOption(
+                    'dark',
+                    tr('ui.settings.005'),
+                    icon: Icons.dark_mode_outlined,
+                  ),
+                  _PrefOption(
+                    'light',
+                    tr('ui.settings.006'),
+                    icon: Icons.light_mode_outlined,
+                  ),
+                  _PrefOption(
+                    'system',
+                    tr('ui.settings.007'),
+                    icon: Icons.brightness_auto_outlined,
+                  ),
+                ];
+                final id = mode.name;
+                final cur = options.firstWhere(
+                  (o) => o.value == id,
+                  orElse: () => options.last,
+                );
+                return _PrefPill(
+                  label: tr('settings.appearance.mode'),
+                  value: cur.label,
+                  icon: cur.icon,
+                  options: options,
+                  onSelected: (v) => AppSettings.instance.setThemeMode(
+                    v == 'dark'
+                        ? ThemeMode.dark
+                        : v == 'light'
+                            ? ThemeMode.light
+                            : ThemeMode.system,
+                  ),
+                );
+              },
+            ),
+            // ② 配色：6 个精选色（原来 25 个没人逐个试，反而挤成一片）
+            ValueListenableBuilder<String>(
+              valueListenable: AppSettings.instance.schemeId,
+              builder: (context, id, _) {
+                final options = <_PrefOption>[
+                  for (final option in NasColorSchemes.curated)
+                    _PrefOption(
+                      option.id,
+                      option.label,
+                      leading: CircleAvatar(
+                        backgroundColor: option.color,
+                        radius: 6,
+                      ),
+                    ),
+                ];
+                return _PrefPill(
+                  label: tr('ui.settings.008'),
+                  value: _schemeLabel(id),
+                  leading: CircleAvatar(
+                    backgroundColor: NasColorSchemes.colorOf(id),
+                    radius: 6,
+                  ),
+                  options: options,
+                  onSelected: (v) => AppSettings.instance.setScheme(v),
+                );
+              },
+            ),
+            // ③ 字体：只留「系统默认 / 无衬线」两档
+            ValueListenableBuilder<String>(
+              valueListenable: AppSettings.instance.fontId,
+              builder: (context, id, _) {
+                final options = <_PrefOption>[
+                  for (final font in NasFonts.visibleIds)
+                    _PrefOption(font, tr('settings.font.$font')),
+                ];
+                final cur = options.firstWhere(
+                  (o) => o.value == id,
+                  orElse: () => options.first,
+                );
+                return _PrefPill(
+                  label: tr('settings.font'),
+                  value: cur.label,
+                  options: options,
+                  onSelected: (v) => AppSettings.instance.setFont(v),
+                );
+              },
+            ),
+            // ④ 语言
+            ValueListenableBuilder<int>(
+              valueListenable: i18nRevision,
+              builder: (context, _, _) {
+                final options = <_PrefOption>[
+                  for (final locale in supportedLocales)
+                    _PrefOption(locale.$1, locale.$2),
+                ];
+                final cur = options.firstWhere(
+                  (o) => o.value == I18n.instance.locale,
+                  orElse: () => options.first,
+                );
+                return _PrefPill(
+                  label: tr('settings.language'),
+                  value: cur.label,
+                  options: options,
+                  onSelected: setLocale,
+                );
+              },
+            ),
           ],
         ),
       ),
-      const SizedBox(height: NasTokens.spaceMd),
-      // ③ 字体：只留「系统默认 / 无衬线」两档
-      Text(
-        tr('settings.font'),
-        style: TextStyle(color: context.nasTextSecondary),
-      ),
-      const SizedBox(height: NasTokens.spaceXs),
-      ValueListenableBuilder<String>(
-        valueListenable: AppSettings.instance.fontId,
-        builder: (context, id, _) => Wrap(
-          spacing: NasTokens.spaceXs,
-          runSpacing: NasTokens.spaceXs,
-          children: [
-            for (final font in NasFonts.visibleIds)
-              NasChip(
-                label: Text(tr('settings.font.$font')),
-                selected: font == id,
-                onSelected: (_) => AppSettings.instance.setFont(font),
-              ),
-          ],
-        ),
-      ),
-      ]);
+    );
+  }
+
+  String _schemeLabel(String id) {
+    for (final option in NasColorSchemes.options) {
+      if (option.id == id) return option.label;
+    }
+    return id;
   }
 
   /// 布局画廊：导航机箱（5 种，来自 [NasLayoutRegistry]）——缩略图按各布局骨架绘制。
@@ -1005,24 +1058,27 @@ class _SettingsPageState extends State<SettingsPage> {
     ]);
   }
 
-  /// 画廊通用网格：默认 3 列（≥780 宽），中等 2 列，窄屏 1 列
-  Widget _cardWrap(List<Widget> cards, {int columns = 3}) {
+  /// 画廊通用网格：宽屏 5 列（1210 宽时每格约 224），依次 4 / 3 / 2 列
+  Widget _cardWrap(List<Widget> cards) {
     if (cards.isEmpty) return const SizedBox.shrink();
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cols = constraints.maxWidth >= 780
-            ? columns
-            : constraints.maxWidth >= 440
-                ? 2
-                : 1;
-        const gap = NasTokens.spaceSm + 4;
-        final width = (constraints.maxWidth - gap * (cols - 1)) / cols;
+        final width = constraints.maxWidth;
+        final cols = width >= 1080
+            ? 5
+            : width >= 820
+                ? 4
+                : width >= 560
+                    ? 3
+                    : 2;
+        const gap = 10.0;
+        final itemWidth = (width - gap * (cols - 1)) / cols;
         return Wrap(
           spacing: gap,
           runSpacing: gap,
           children: [
             for (final card in cards)
-              SizedBox(width: width, child: card),
+              SizedBox(width: itemWidth, child: card),
           ],
         );
       },
@@ -1097,31 +1153,6 @@ class _SettingsPageState extends State<SettingsPage> {
               ? AppSettings.instance.setStartInTray
               : null,
         ),
-      ),
-    ]);
-  }
-
-  Widget _language() {
-    return _section(tr('settings.language'), [
-      ValueListenableBuilder<int>(
-        valueListenable: i18nRevision,
-        builder: (context, _, _) => NasDropdown<String>(
-          value: I18n.instance.locale,
-          items: [
-            for (final locale in supportedLocales)
-              DropdownMenuItem(value: locale.$1, child: Text(locale.$2)),
-          ],
-          onChanged: (value) {
-            if (value != null) setLocale(value);
-          },
-        ),
-      ),
-      const SizedBox(height: NasTokens.spaceXs),
-      Text(
-        SettingsStore.instance.persistent
-            ? I18n.instance.locale
-            : tr('settings.sessionOnly', {'locale': I18n.instance.locale}),
-        style: TextStyle(color: context.nasTextSecondary),
       ),
     ]);
   }
@@ -1850,10 +1881,9 @@ class _SettingsPageState extends State<SettingsPage> {
         return [_accountTab()];
       case 'appearance':
         return [
+          _prefPillsBar(),
           _layoutGallery(),
           _styleGallery(),
-          _appearance(),
-          _language(),
           const SizedBox(height: NasTokens.spaceLg),
         ];
       case 'logs':
@@ -2032,7 +2062,7 @@ class _PreviewCard extends StatelessWidget {
     return NasCard(
       onTap: onTap,
       highlight: selected,
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2040,7 +2070,7 @@ class _PreviewCard extends StatelessWidget {
             aspectRatio: 16 / 10,
             child: StyleThumb(styleId: styleId, layoutId: layoutId),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
@@ -2049,7 +2079,7 @@ class _PreviewCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: NasTokens.fontBody,
+                    fontSize: NasTokens.fontCaption + 1,
                     fontWeight: FontWeight.w600,
                     color: scheme.onSurface,
                   ),
@@ -2058,22 +2088,134 @@ class _PreviewCard extends StatelessWidget {
               if (selected)
                 Icon(
                   Icons.check_circle_rounded,
-                  size: 18,
+                  size: 15,
                   color: scheme.primary,
                 ),
             ],
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 1),
           Text(
             desc,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: NasTokens.fontCaption,
+              fontSize: NasTokens.fontCaption - 1,
               color: scheme.onSurfaceVariant,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 顶部偏好条的一个下拉选项：值 + 文案 + 可选图标 / 前置圆点。
+class _PrefOption {
+  const _PrefOption(this.value, this.label, {this.leading, this.icon});
+
+  final String value;
+  final String label;
+  final Widget? leading;
+  final IconData? icon;
+}
+
+/// 顶部偏好条的紧凑胶囊：`标签 当前值 ▾`，点开弹出选项菜单。
+class _PrefPill extends StatelessWidget {
+  const _PrefPill({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onSelected,
+    this.leading,
+    this.icon,
+  });
+
+  final String label;
+  final String value;
+  final List<_PrefOption> options;
+  final ValueChanged<String> onSelected;
+  final Widget? leading;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.nasStyle;
+    final scheme = Theme.of(context).colorScheme;
+    final sec = context.nasTextSecondary;
+    return PopupMenuButton<String>(
+      tooltip: label,
+      position: PopupMenuPosition.under,
+      onSelected: onSelected,
+      itemBuilder: (context) => [
+        for (final o in options)
+          PopupMenuItem<String>(
+            value: o.value,
+            height: 36,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (o.leading != null) ...[
+                  o.leading!,
+                  const SizedBox(width: 8),
+                ] else if (o.icon != null) ...[
+                  Icon(o.icon, size: 16, color: sec),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  o.label,
+                  style: TextStyle(
+                    fontSize: NasTokens.fontBody,
+                    color: o.value == value ? scheme.primary : scheme.onSurface,
+                    fontWeight:
+                        o.value == value ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+                if (o.value == value) ...[
+                  const SizedBox(width: 8),
+                  Icon(Icons.check_rounded, size: 16, color: scheme.primary),
+                ],
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: style.panelColor,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: style.panelBorderColor),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: NasTokens.fontCaption,
+                color: sec,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(width: 5),
+            if (leading != null) ...[
+              leading!,
+              const SizedBox(width: 4),
+            ] else if (icon != null) ...[
+              Icon(icon, size: 15, color: scheme.onSurface),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: NasTokens.fontCaption,
+                color: scheme.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 1),
+            Icon(Icons.expand_more_rounded, size: 16, color: sec),
+          ],
+        ),
       ),
     );
   }
