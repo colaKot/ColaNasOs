@@ -87,6 +87,7 @@ const STEPS = [
   { script: 'sbom.check', label: 'SBOM 与依赖一致', est: 530 },
   { script: 'i18n.glossary', label: 'i18n 占位符 / 术语', est: 520 },
   { script: 'i18n.keys.check', label: 'i18n 键存在（tr 不留裸键名）', est: 480 },
+  { script: 'i18n.ph.check', label: 'i18n 占位符与实参一致（不丢值/不露 {x}）', est: 520 },
   { script: 'compat.i18n.check', label: 'compat 中文表缺键（不留英文键名）', est: 300 },
   { script: 'scope.catalog.check', label: '权限域清单（服务端 secured ↔ 客户端勾选项）', est: 260 },
   { script: 'smoke:abi', label: '原生模块 ABI', est: 570 },

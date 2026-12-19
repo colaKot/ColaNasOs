@@ -425,27 +425,43 @@ async function thumb(params) {
   // 相册里长视频首帧多半是黑场，海报图必须从中间取。
   const at = Number(params.at) || 0;
 
+  // 回退链：少数 10bit/HEVC 或封装异常的 mp4 在首轮「快速定位 + mjpeg 直出」时会报
+  // `Could not open encoder before EOF / -22`。先明确输出 yuvj420p，再从 0 秒重试，
+  // 最后加 `-err_detect ignore_err` 容忍坏包——坏文件永远会有，接口不应把 503 甩给 UI。
+  const attempts = [
+    { at, extra: ['-vf', `scale=${size}:-2:flags=lanczos,format=yuvj420p`], tolerant: false },
+    { at: 0, extra: ['-vf', `scale=${size}:-2:flags=lanczos,format=yuvj420p`], tolerant: false },
+    { at: 0, extra: ['-err_detect', 'ignore_err', '-vf', `scale=${size}:-2:flags=lanczos,format=yuvj420p`], tolerant: true },
+  ];
+
   const started = process.hrtime.bigint();
-  await limit(() =>
-    runFfmpeg([
-      '-hide_banner',
-      '-loglevel',
-      'error',
-      '-y',
-      ...(at > 0 ? ['-ss', String(at)] : []),
-      '-i',
-      src,
-      '-vf',
-      `scale=${size}:-2:flags=lanczos`,
-      '-frames:v',
-      '1',
-      '-q:v',
-      String(quality),
-      dst,
-    ]),
+  let firstErr = null;
+  for (let i = 0; i < attempts.length; i++) {
+    const a = attempts[i];
+    try {
+      try { fs.unlinkSync(dst); } catch { /* 首次或上次失败残留 */ }
+      const args = ['-hide_banner', '-loglevel', 'error', '-y'];
+      if (a.tolerant) args.push('-err_detect', 'ignore_err');
+      if (a.at > 0) args.push('-ss', String(a.at));
+      args.push('-i', src, ...a.extra, '-frames:v', '1', '-update', '1', '-q:v', String(quality), dst);
+      await limit(() => runFfmpeg(args));
+      if (!fs.existsSync(dst) || fs.statSync(dst).size === 0) {
+        throw Object.assign(new Error('thumb output missing or empty'), { code: 'E_FFMPEG' });
+      }
+      stats.thumbs += 1;
+      return {
+        dst,
+        ms: Number(process.hrtime.bigint() - started) / 1e6,
+        attempt: i,
+      };
+    } catch (err) {
+      if (!firstErr) firstErr = err;
+    }
+  }
+  throw Object.assign(
+    new Error(`thumb failed after ${attempts.length} attempts: ${String((firstErr && firstErr.message) || firstErr)}`),
+    { code: 'E_FFMPEG' },
   );
-  stats.thumbs += 1;
-  return { dst, ms: Number(process.hrtime.bigint() - started) / 1e6 };
 }
 
 /** 图集生成单独排队且只允许 1 路：它要顺序读整片，跟播放转码抢 IO/CPU 会一起变慢 */

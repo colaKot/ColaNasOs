@@ -942,6 +942,27 @@ class _SettingsPageState extends State<SettingsPage> {
                 );
               },
             ),
+            // ⑤ 一级菜单名显示开关：只在桌面左侧栏布局出现，手机端不显示
+            ValueListenableBuilder<String>(
+              valueListenable: AppSettings.instance.layoutId,
+              builder: (context, layoutId, _) {
+                if (_isCompactShell()) return const SizedBox.shrink();
+                final kind = NasLayoutRegistry.kindOf(layoutId);
+                if (kind != NasLayoutKind.sideDouble &&
+                    kind != NasLayoutKind.singleSidebar &&
+                    kind != NasLayoutKind.sideFlyout) {
+                  return const SizedBox.shrink();
+                }
+                return ValueListenableBuilder<bool>(
+                  valueListenable: AppSettings.instance.firstLevelNames,
+                  builder: (context, show, _) => _PrefTogglePill(
+                    label: tr('settings.firstLevelName'),
+                    value: show,
+                    onChanged: AppSettings.instance.setFirstLevelNames,
+                  ),
+                );
+              },
+            ),
           ],
         ),
       ),
@@ -1888,16 +1909,23 @@ class _SettingsPageState extends State<SettingsPage> {
     _loadServer();
   }
 
+  /// 当前是否紧凑布局（手机端）：手机壳不读布局与视觉风格，画廊不必展示
+  bool _isCompactShell() {
+    final size = MediaQuery.sizeOf(context);
+    return layoutForBox(size.width, size.height) == LayoutMode.compact;
+  }
+
   /// 当前分组的内容（二级导航只换这里，不重建整页）
   List<Widget> _tabChildren() {
     switch (_tab) {
       case 'account':
         return [_accountTab()];
       case 'appearance':
+        final compact = _isCompactShell();
         return [
           _prefPillsBar(),
-          _layoutGallery(),
-          _styleGallery(),
+          if (!compact) _layoutGallery(),
+          if (!compact) _styleGallery(),
           const SizedBox(height: NasTokens.spaceLg),
         ];
       case 'logs':
@@ -2005,18 +2033,21 @@ class _SettingsPageState extends State<SettingsPage> {
         final Widget bodyWidget;
         switch (kind) {
           case NasLayoutKind.sideDouble:
-            bodyWidget = Row(
-              children: [
-                NasSubNav(
-                  groups: settingsGroups,
-                  selectedId: _tab,
-                  onSelect: _selectTab,
-                  width: 112,
-                  title: tr('ui.settings.017'),
-                  debugLabel: 'settings',
-                ),
-                Expanded(child: content),
-              ],
+            bodyWidget = ValueListenableBuilder<bool>(
+              valueListenable: AppSettings.instance.firstLevelNames,
+              builder: (context, showNames, _) => Row(
+                children: [
+                  NasSubNav(
+                    groups: settingsGroups,
+                    selectedId: _tab,
+                    onSelect: _selectTab,
+                    width: 112,
+                    title: showNames ? tr('ui.settings.017') : null,
+                    debugLabel: 'settings',
+                  ),
+                  Expanded(child: content),
+                ],
+              ),
             );
           case NasLayoutKind.singleSidebar:
             // 单列树形布局：二级标签已经进了 AppShell 的 TreeSidebar（「设置」下缩进展开），
@@ -2035,16 +2066,28 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             );
           case NasLayoutKind.dock:
+            // 底部悬浮 Dock：设置二级标签也浮到底部、挂在一级 Dock 上方
             bodyWidget = Column(
               children: [
-                NasSubTabs(
-                  groups: settingsGroups,
-                  selectedId: _tab,
-                  onSelect: _selectTab,
-                  debugLabel: 'settings',
-                  centered: true,
-                ),
                 Expanded(child: content),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 2),
+                  child: NasPanel(
+                    radius: 22,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
+                    child: NasSubTabs(
+                      groups: settingsGroups,
+                      selectedId: _tab,
+                      onSelect: _selectTab,
+                      debugLabel: 'settings',
+                      centered: true,
+                      height: 36,
+                    ),
+                  ),
+                ),
               ],
             );
           case NasLayoutKind.sideFlyout:
@@ -2076,14 +2119,22 @@ class _SettingsPageState extends State<SettingsPage> {
                                   color: Theme.of(context).colorScheme.primary,
                                 ),
                                 const SizedBox(width: 6),
-                                Text(
-                                  tr('ui.settings.017'),
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color:
-                                        Theme.of(context).colorScheme.primary,
-                                  ),
+                                ValueListenableBuilder<bool>(
+                                  valueListenable:
+                                      AppSettings.instance.firstLevelNames,
+                                  builder: (context, showNames, _) =>
+                                      showNames
+                                      ? Text(
+                                          tr('ui.settings.017'),
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.primary,
+                                          ),
+                                        )
+                                      : const SizedBox.shrink(),
                                 ),
                               ],
                             ),
@@ -2310,6 +2361,79 @@ class _PrefPill extends StatelessWidget {
             ),
             const SizedBox(width: 1),
             Icon(Icons.expand_more_rounded, size: 16, color: sec),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 顶部偏好条的布尔开关胶囊：`标签 ●—`，点一下切换，和下拉胶囊同一套外观。
+class _PrefTogglePill extends StatelessWidget {
+  const _PrefTogglePill({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.nasStyle;
+    final scheme = Theme.of(context).colorScheme;
+    final sec = context.nasTextSecondary;
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: () => onChanged(!value),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: style.panelColor,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: value
+                ? scheme.primary.withValues(alpha: 0.45)
+                : style.panelBorderColor,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: NasTokens.fontCaption + 1,
+                color: sec,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(width: 6),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 30,
+              height: 18,
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: value
+                    ? scheme.primary
+                    : scheme.onSurface.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Align(
+                alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+                child: Container(
+                  width: 14,
+                  height: 14,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),

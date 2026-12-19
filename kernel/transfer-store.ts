@@ -450,6 +450,27 @@ export class TransferStore {
     `.execute(this.db);
     return Number(res.numDeletedRows ?? 0);
   }
+
+  /**
+   * 失败记录去洪：一次中断的后台同步可能留下成千上万条逐文件 failed，
+   * 面板默认只看用户自己的传输，user 桶里最多保留最近 `keep` 条失败记录。
+   * 只删会话行，不碰磁盘文件。
+   */
+  async pruneFailedExcess(keep = 300): Promise<number> {
+    const n = Math.max(20, Math.min(Number(keep) || 300, 5000));
+    const res: any = await sql`
+      delete from transfer_sessions
+      where state = 'failed'
+        and scope <> 'background'
+        and id not in (
+          select id from transfer_sessions
+          where state = 'failed' and scope <> 'background'
+          order by updated_at desc
+          limit ${n}
+        )
+    `.execute(this.db);
+    return Number(res.numDeletedRows ?? 0);
+  }
 }
 
 /** 单机的传输会话存储（模块 register 时创建一次即可） */

@@ -444,32 +444,69 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 : NasLayoutRegistry.kindOf(layoutId);
             final pageColumn = Column(
               children: [
-                NasTopBar(
-                  title: _labelOf(currentId),
-                  // 首页不显示副标题（「存储、内存与服务状态一览」，
-                  // 2026-11-07 反馈删除）；其余 App 仍显示分组名
-                  subtitle: currentId == rootId
-                      ? null
-                      : tr(AppVisuals.groupOf(currentId).i18nKey),
-                  actions: [
-                    // 同一位置放「返回上一层」：只在当前 App 处于三级 / 四级下钻时出现。
-                    ValueListenableBuilder<int>(
+                ValueListenableBuilder<bool>(
+                  valueListenable: AppSettings.instance.firstLevelNames,
+                  builder: (context, showNames, _) {
+                    // 顶部一体栏 / 底部 Dock：不再夹大标题卡，把纵向空间全还给内容；
+                    // 左侧栏布局（左侧双栏 / 单列树形 / 悬浮二级）关掉「一级菜单名」时也隐藏标题卡。
+                    final hideTitle =
+                        kind == NasLayoutKind.topBar ||
+                        kind == NasLayoutKind.dock ||
+                        ((kind == NasLayoutKind.sideDouble ||
+                                kind == NasLayoutKind.sideFlyout ||
+                                kind == NasLayoutKind.singleSidebar) &&
+                            !showNames);
+                    if (!hideTitle) {
+                      return Padding(
+                        padding: EdgeInsets.only(bottom: gap),
+                        child: NasTopBar(
+                          title: _labelOf(currentId),
+                          // 首页不显示副标题（「存储、内存与服务状态一览」，
+                          // 2026-11-07 反馈删除）；其余 App 仍显示分组名
+                          subtitle: currentId == rootId
+                              ? null
+                              : tr(AppVisuals.groupOf(currentId).i18nKey),
+                          actions: [
+                            // 同一位置放「返回上一层」：只在当前 App 处于三级 / 四级下钻时出现。
+                            ValueListenableBuilder<int>(
+                              valueListenable: ShellBack.revision,
+                              builder: (context, _, _) {
+                                final back = ShellBack.handlerFor(currentId);
+                                if (back == null) {
+                                  return const SizedBox.shrink();
+                                }
+                                return NasIconAction(
+                                  icon: Icons.arrow_back,
+                                  tooltip: tr('common.back'),
+                                  onPressed: back,
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    // 标题卡隐藏时，下钻页面仍保留右上角返回按钮
+                    return ValueListenableBuilder<int>(
                       valueListenable: ShellBack.revision,
                       builder: (context, _, _) {
                         final back = ShellBack.handlerFor(currentId);
-                        if (back == null) {
-                          return const SizedBox.shrink();
-                        }
-                        return NasIconAction(
-                          icon: Icons.arrow_back,
-                          tooltip: tr('common.back'),
-                          onPressed: back,
+                        if (back == null) return const SizedBox.shrink();
+                        return Padding(
+                          padding: EdgeInsets.only(bottom: gap),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: NasIconAction(
+                              icon: Icons.arrow_back,
+                              tooltip: tr('common.back'),
+                              onPressed: back,
+                            ),
+                          ),
                         );
                       },
-                    ),
-                  ],
+                    );
+                  },
                 ),
-                SizedBox(height: gap),
                 Expanded(
                   // 页面内容独立图层：列表滚动 / 图片渐显只重绘内容区，
                   // 不会顺带重绘顶栏（它带 BackdropFilter 毛玻璃）。
@@ -485,17 +522,32 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               ],
             );
 
-            final rail = NasSideNav(
-              // 桌面固定 48px 纯图标轨；TV 上仍用大栏（遥控器按字找）
-              width: tv ? kTvNavWidth : (kind == NasLayoutKind.sideFlyout ? 44 : _navWidth),
-              iconOnly: !tv,
-              groups: _navGroups(),
-              selectedId: currentId,
-              onSelect: _open,
-              header: _brand(compact: !tv),
-              footer: _accountCard(compact: !tv),
-              // 测试用：一级栏与二级栏的 id 会重名（`home`），key 前缀区分
-              debugLabel: 'app',
+            final rail = ValueListenableBuilder<bool>(
+              valueListenable: AppSettings.instance.firstLevelNames,
+              builder: (context, showNames, _) {
+                // 左侧双栏 / 悬浮二级在一级菜单名显示时用「图标 + 名字」宽轨（84），
+                // 关掉后回到纯图标轨（悬浮二级 44，其余 48）；其余布局不显示左侧一级栏。
+                final namedRail =
+                    (kind == NasLayoutKind.sideDouble ||
+                        kind == NasLayoutKind.sideFlyout) &&
+                    showNames;
+                return NasSideNav(
+                  // 桌面固定 48px 纯图标轨；TV 上仍用大栏（遥控器按字找）
+                  width: tv
+                      ? kTvNavWidth
+                      : (kind == NasLayoutKind.sideFlyout
+                          ? (namedRail ? 84 : 44)
+                          : (namedRail ? 84 : _navWidth)),
+                  iconOnly: tv ? false : !namedRail,
+                  groups: _navGroups(),
+                  selectedId: currentId,
+                  onSelect: _open,
+                  header: _brand(compact: !tv),
+                  footer: _accountCard(compact: !tv),
+                  // 测试用：一级栏与二级栏的 id 会重名（`home`），key 前缀区分
+                  debugLabel: 'app',
+                );
+              },
             );
 
             final Widget bodyWidget;
@@ -530,22 +582,44 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 final bridgeKey = currentId == 'settings'
                     ? SettingsNavBridge.key
                     : AppNavBridge.keyOf(currentId);
-                final groups = currentId == 'settings'
-                    ? _settingsTreeGroups()
-                    : _staticNavGroupsFor(currentId);
                 bodyWidget = Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ValueListenableBuilder<String>(
                       valueListenable: bridgeKey,
-                      builder: (context, selectedKey, _) => TreeSidebar(
-                        appId: currentId,
-                        groups: groups,
-                        selectedId: selectedKey.isEmpty ? '-' : selectedKey,
-                        onSelectSecondary: (id) => currentId == 'settings'
-                            ? SettingsNavBridge.select(id)
-                            : AppNavBridge.select(currentId, id),
-                      ),
+                      builder: (context, selectedKey, _) {
+                        if (currentId == 'settings') {
+                          return ValueListenableBuilder<bool>(
+                            valueListenable: AppSettings.instance.firstLevelNames,
+                            builder: (context, showNames, _) => TreeSidebar(
+                              appId: currentId,
+                              groups: _settingsTreeGroups(),
+                              selectedId: selectedKey.isEmpty ? '-' : selectedKey,
+                              onSelectSecondary: SettingsNavBridge.select,
+                              showAppNames: showNames,
+                            ),
+                          );
+                        }
+                        // 订阅 AppNavShell 发布的真实分组（动态媒体库 + superAdmin 等条件项），
+                        // 首帧它还没构建完时先用静态树兜底，下一帧自动补齐。
+                        return ValueListenableBuilder<List<NasNavGroup>>(
+                          valueListenable: AppNavBridge.groupsOf(currentId),
+                          builder: (context, live, _) =>
+                              ValueListenableBuilder<bool>(
+                            valueListenable: AppSettings.instance.firstLevelNames,
+                            builder: (context, showNames, _) => TreeSidebar(
+                              appId: currentId,
+                              groups: live.isEmpty
+                                  ? _staticNavGroupsFor(currentId)
+                                  : live,
+                              selectedId: selectedKey.isEmpty ? '-' : selectedKey,
+                              onSelectSecondary: (id) =>
+                                  AppNavBridge.select(currentId, id),
+                              showAppNames: showNames,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                     SizedBox(width: gap),
                     Expanded(child: pageColumn),
@@ -569,10 +643,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             return Scaffold(
               backgroundColor: Colors.transparent,
               body: SafeArea(
-                child: Padding(
-                  padding: EdgeInsets.all(gap),
-                  child: bodyWidget,
-                ),
+                child: Padding(padding: EdgeInsets.all(gap), child: bodyWidget),
               ),
             );
           },
@@ -588,9 +659,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     required ValueChanged<String> onSelect,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    final entries = <NasNavEntry>[
-      for (final g in groups) ...g.entries,
-    ];
+    final entries = <NasNavEntry>[for (final g in groups) ...g.entries];
     return NasPanel(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       radius: 16,
@@ -622,7 +691,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                               onTap: () => onSelect(e.id),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 7),
+                                  horizontal: 10,
+                                  vertical: 7,
+                                ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -631,8 +702,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                       size: 17,
                                       color: e.id == selectedId
                                           ? scheme.primary
-                                          : scheme.onSurface
-                                              .withValues(alpha: 0.72),
+                                          : scheme.onSurface.withValues(
+                                              alpha: 0.72,
+                                            ),
                                     ),
                                     const SizedBox(width: 5),
                                     Text(
@@ -644,8 +716,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                             : FontWeight.w500,
                                         color: e.id == selectedId
                                             ? scheme.primary
-                                            : scheme.onSurface
-                                                .withValues(alpha: 0.78),
+                                            : scheme.onSurface.withValues(
+                                                alpha: 0.78,
+                                              ),
                                       ),
                                     ),
                                   ],
@@ -674,9 +747,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     required ValueChanged<String> onSelect,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    final entries = <NasNavEntry>[
-      for (final g in groups) ...g.entries,
-    ];
+    final entries = <NasNavEntry>[for (final g in groups) ...g.entries];
     return Center(
       child: NasPanel(
         radius: 24,

@@ -63,12 +63,13 @@ export const transfer: ServerModule = {
     // 列表接口会被多端高频轮询；自动清理最多一小时跑一次
     let lastAutoPrune = 0;
     const maybeAutoPrune = async (): Promise<void> => {
-      const days = readRetention();
-      if (days <= 0) return;
       if (Date.now() - lastAutoPrune < 3600_000) return;
       lastAutoPrune = Date.now();
       try {
-        await store.prune(days);
+        const days = readRetention();
+        if (days > 0) await store.prune(days);
+        // 失败记录去洪：不管保留策略是不是「永久」，user 桶最多留最近 300 条失败
+        await store.pruneFailedExcess(300);
       } catch {
         /* 清理失败不影响列表 */
       }

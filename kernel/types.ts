@@ -76,6 +76,15 @@ export interface KernelApi {
     reset(): void;
   };
   /**
+   * 进程内看门狗的忙碌标签：重操作（缩略图 / 查重 / 迁移 / 扫描）在执行前后打点，
+   * 卡顿告警会带上 `busy`，用于定位是哪一类同步重活堵了事件循环。
+   */
+  watchdog?: {
+    enterBusy(label: string): void;
+    leaveBusy(label: string): void;
+    busyLabel(): string;
+  };
+  /**
    * 媒体能力：经 media sidecar 生成缩略图 / 转码。
    * `available()` 为 false 表示本机缺 ffmpeg 或 sidecar 脚本，调用方应降级而不是报错；
    * `thumb()` 在不可用或生成失败时抛错（`MediaUnavailableError.code = 'E_MEDIA_UNAVAILABLE'`）。

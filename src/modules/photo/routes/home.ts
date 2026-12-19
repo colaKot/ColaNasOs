@@ -4,13 +4,13 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { KernelApi } from '../../../../kernel/types';
 import type { PhotoHelpers } from '../helpers';
 import { aiConfig } from '../ai/config';
-import { ownedClusterViews, visiblePathsOf } from '../ai/cluster-scope';
+import { inList, libraryIdsOf, ownedClusterViews, visiblePathsOf } from '../ai/cluster-scope';
 import { coverRanker } from '../cover';
 import { TAG, toItem, type PhotoItemRow } from '../util';
 import { favoriteOf, notTrashed } from '../state';
 
-/** 相册首页看板缓存：30 秒内重复进首页直接复用，不再把 6 条聚合重跑一遍。 */
-const SUMMARY_TTL_MS = 30_000;
+/** 相册首页看板缓存：60 秒内重复进首页直接复用，不再把 6 条聚合重跑一遍。 */
+const SUMMARY_TTL_MS = 60_000;
 const summaryCache = new Map<string, { at: number; value: unknown }>();
 
 /** 相册首页看板：把统计 / 足迹 / 人物 / 那年今日聚合成一次请求 */
@@ -34,8 +34,13 @@ export async function registerPhotoHome(
       // 看板数据不需要秒级新鲜：进首页 → 退出去 → 再进来，30 秒内没必要重算
       const hit = summaryCache.get(uid);
       if (hit && Date.now() - hit.at < SUMMARY_TTL_MS) return hit.value;
-      const owner = sql`${notTrashed('photo_items.id', uid)}
-        and library_id in (select id from photo_library_scope where owner_id = ${uid})`;
+      // 库范围先查成常量列表再注入：`in (select id from photo_library_scope …)`
+// 在 6 万张照片上会被 SQLite 选成慢计划（首页看板冷启动实测 3.8s 并阻塞事件循环）
+const libIds = await libraryIdsOf(k, uid);
+      const owner = libIds.length === 0
+        ? sql`0`
+        : sql`${notTrashed('photo_items.id', uid)}
+        and library_id in ${inList(libIds)}`;
 
       const agg = await sql<{
         n: number;

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../style.dart';
+import 'scroll_fade.dart';
 import '../tokens.dart';
 
 /// 顶部筛选 / 页签胶囊的统一样式。
@@ -53,8 +54,7 @@ class NasPillTabs extends StatelessWidget {
       ],
     );
     final content = scrollable
-        ? SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+        ? NasScrollFade(
             child: row,
           )
         : row;
@@ -92,9 +92,7 @@ class NasPillChip extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final ink = selected ? scheme.primary : scheme.onSurfaceVariant;
     return Material(
-      color: selected
-          ? scheme.primary.withValues(alpha: 0.14)
-          : spec.chipColor,
+      color: selected ? scheme.primary.withValues(alpha: 0.14) : spec.chipColor,
       borderRadius: BorderRadius.circular(999),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

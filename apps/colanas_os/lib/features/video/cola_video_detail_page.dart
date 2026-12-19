@@ -360,7 +360,7 @@ class VideoDetailPageState extends State<VideoDetailPage> {
       final url = '${ApiSession.instance.baseUrl}${res.url}';
       await Clipboard.setData(ClipboardData(text: url));
       _toast(
-        tr('video.copyUrl', {'hours': '${(res.expiresInSec / 3600).round()}'}),
+        tr('video.copyUrl', {'minutes': '${(res.expiresInSec / 60).round()}'}),
       );
     } catch (e) {
       _toast(tr('video.playUrlFailed', {'error': '$e'}));
@@ -809,7 +809,11 @@ class VideoDetailPageState extends State<VideoDetailPage> {
         Icons.cleaning_services_outlined,
         tr('video.action.scrapeCleanup'),
       ),
-      _DetailAction('exclude', Icons.block_outlined, tr('video.action.excludeScrape')),
+      _DetailAction(
+        'exclude',
+        Icons.block_outlined,
+        tr('video.action.excludeScrape'),
+      ),
       if (video) ...[
         null,
         _DetailAction(

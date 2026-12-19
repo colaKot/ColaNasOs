@@ -190,12 +190,18 @@ class _MusicFolderPageState extends State<MusicFolderPage> {
     );
     if (target == null || !mounted) return;
     try {
-      await ApiSession.instance.client.musicPlaylistAdd(
-        body: MusicPlaylistMembersBody(
-          playlistId: target.id,
-          trackIds: _selected.toList(),
-        ),
-      );
+      // 服务端单次最多接收 500 首；「全选」一个大目录可能有 900+ 首，
+      // 之前一次性提交会被 400 拒绝导致歌单建好了却一首都没进去。这里按 500 分批提交。
+      final ids = _selected.toList();
+      for (var i = 0; i < ids.length; i += 500) {
+        final end = i + 500 > ids.length ? ids.length : i + 500;
+        await ApiSession.instance.client.musicPlaylistAdd(
+          body: MusicPlaylistMembersBody(
+            playlistId: target.id,
+            trackIds: ids.sublist(i, end),
+          ),
+        );
+      }
       NasSnack.showOn(messenger, tr('music.addedTo', {'name': target.name}));
       if (mounted) {
         setState(() {

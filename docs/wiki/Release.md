@@ -14,6 +14,14 @@ npm run version:check
 
 它会一次同步：`package.json` / 四个 pubspec 的 `X.Y.Z+B`（build 号同时 +1）/ 鸿蒙 `versionCode` / `lib/core/app_version.dart`（客户端「关于」页显示的 `kAppVersion` / `kAppVersionCode`）。**单一真源是 `package.json.version`**，`app_version.dart` 由 `tool/version.js` 同步，勿手改。
 
+正式大版本（`X.Y.0`）还要生成客户端「设置 → 关于 → 更新日志」条目（单一真源 `contracts/changelog.json`，仅正式版本）：
+
+```bash
+node tool/gen-changelog.js --bump   # 从上一个 vX.Y.0 之后的提交生成草稿，人工微调分类 / 标题 / 说明（每版 ≤ 300 字）
+npm run changelog:gen               # 生成 changelog_data.g.dart
+npm run changelog:check
+```
+
 产物目录 `D<NNN>` 单调递增；更新器按版本号选目录，回滚 = 指针切回上一目录。
 
 ## 打包

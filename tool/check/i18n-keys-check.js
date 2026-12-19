@@ -91,6 +91,37 @@ function walk(dir) {
 
 for (const dir of SCAN_DIRS) walk(dir);
 
+// 契约里的文案键（apps.json 的 labelKey/titleKey 等）：这些键不经过 tr() 被静态扫描，
+// 而是运行时取，缺了同样会把键名糊到界面上（2026-12-18 侧栏出现 `sync.menu.group`）。
+const CONTRACTS = ['contracts/apps.json'];
+
+function scanContractKeys(file) {
+  const abs = path.join(root, file);
+  if (!fs.existsSync(abs)) return;
+  const data = JSON.parse(fs.readFileSync(abs, 'utf-8'));
+  const KEY_RE = /^[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9_]+)+$/;
+  const visit = (node, where) => {
+    if (Array.isArray(node)) {
+      node.forEach((n, i) => visit(n, `${where}[${i}]`));
+      return;
+    }
+    if (!node || typeof node !== 'object') return;
+    for (const [k, v] of Object.entries(node)) {
+      if (/Key$/.test(k) && typeof v === 'string') {
+        if (!KEY_RE.test(v)) continue;
+        if (known.has(v)) continue;
+        if (!missing.has(v)) missing.set(v, []);
+        missing.get(v).push(`${file}:${where}.${k}`);
+        continue;
+      }
+      visit(v, `${where}.${k}`);
+    }
+  };
+  visit(data, file);
+}
+
+for (const file of CONTRACTS) scanContractKeys(file);
+
 if (missing.size === 0) {
   console.log(`[i18n.keys] ${known.size} 个键，界面里的 tr() / 'key'.tr 全部有对应文案`);
   process.exit(0);

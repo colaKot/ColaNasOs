@@ -23,7 +23,11 @@
 <meta name="twitter:title" content="ColaNasOs — 把一台 Windows 电脑变成你的私有云 NAS">
 <meta name="twitter:description" content="Windows 自托管的私有云 NAS：AI 相册、影视库、音乐、文件与多端同步，六端共用一套服务端。">
 <meta name="twitter:image" content="https://cola.gexuan.net/assets/shots/home.webp">
-<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/favicon-180.png">
+<link rel="manifest" href="assets/manifest.json">
 <link rel="stylesheet" href="assets/site.css">
 <script type="application/ld+json">
 {
@@ -35,10 +39,10 @@
   "operatingSystem": "Windows 10, Windows 11 (x64)",
   "inLanguage": "zh-CN",
   "description": "ColaNasOs 是一款在 Windows 主机上自托管的 WindowsNas 系统：AI 相册、影视库、音乐、播客、文件与下载、多端同步与本地 AI，一套服务端六端共用。",
-  "softwareVersion": "1.13.0",
+  "softwareVersion": "1.14.0",
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "url": "https://cola.gexuan.net/",
-  "downloadUrl": "https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.13.0",
+  "downloadUrl": "https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.14.0",
   "image": "https://cola.gexuan.net/assets/shots/home.webp",
   "screenshot": "https://cola.gexuan.net/assets/shots/home.webp",
   "featureList": [
@@ -84,7 +88,7 @@
 <header class="site-header">
   <div class="wrap header__inner">
     <a class="brand" href="#top" aria-label="ColaNasOs 首页">
-      <span class="brand__mark" aria-hidden="true">C</span>
+      <img class="brand__mark" src="assets/app-icon-36.png" srcset="assets/app-icon-36.png 1x, assets/app-icon-72.png 2x" width="36" height="36" alt="">
       <span class="brand__text">
         <span class="brand__name">ColaNasOs</span>
         <span class="brand__sub">Windows NAS 系统</span>
@@ -99,7 +103,7 @@
       <a href="#faq">常见问题</a>
       <a href="#opensource">开源</a>
     </nav>
-    <a class="btn btn--primary btn--sm header__cta" href="#download">下载 v1.13.0</a>
+    <a class="btn btn--primary btn--sm header__cta" href="#download">下载 v1.14.0</a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="打开导航菜单">
       <span></span><span></span><span></span>
     </button>
@@ -112,7 +116,7 @@
   <section class="hero">
     <div class="wrap">
       <div class="hero__copy">
-        <span class="eyebrow"><b></b>v1.13.0 · Windows 10/11 x64 · 开源 GPL-3.0</span>
+        <span class="eyebrow"><b></b>v1.14.0 · Windows 10/11 x64 · 开源 GPL-3.0</span>
         <h1>把一台 Windows 电脑，<br>变成你的私有云 NAS</h1>
         <p class="hero__lead">
           ColaNasOs 是一款在 Windows 上自托管的 <strong>NAS 系统</strong>。装好服务端，这台电脑就能在局域网里提供
@@ -120,7 +124,7 @@
           电脑客户端、手机 / 平板、Android TV、Apple TV、网页与鸿蒙共用一套界面，照片、影片和文件都留在自己的硬盘里。
         </p>
         <div class="hero__actions">
-          <a class="btn btn--primary" href="#download">下载 v1.13.0</a>
+          <a class="btn btn--primary" href="#download">下载 v1.14.0</a>
           <a class="btn btn--ghost" href="#features">看看能做什么</a>
           <a class="btn btn--ghost" href="https://github.com/colaKot/ColaNasOs" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
           <a class="btn btn--ghost" href="https://gitcode.com/cocacola23/ColaNasOs" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
@@ -463,13 +467,13 @@
         <table class="table">
           <thead><tr><th>端</th><th>形态 / 产物</th><th>状态</th><th>说明</th></tr></thead>
           <tbody>
-            <tr><td>Windows 服务端</td><td><code>ColaNasOs-Server-1.13.0-Setup.exe</code></td><td><span class="badge badge--ok">已发布</span></td><td>Windows 10 / 11 x64，托盘常驻；内置内核、FFmpeg 与视觉模型。</td></tr>
-            <tr><td>Windows 桌面端</td><td><code>ColaNasOs-Client-1.13.0-Setup.exe</code><br><code>ColaNasOs-Client-1.13.0-windows-x64.zip</code></td><td><span class="badge badge--ok">已发布</span></td><td>安装版或解压即用。功能最全，也是目录同步的执行端。</td></tr>
-            <tr><td>Android 手机 / 平板</td><td><code>ColaNasOs-Client-1.13.0-android-arm64.apk</code></td><td><span class="badge badge--ok">已发布</span></td><td>手机与平板共用一个包；另有相册独立端 <code>ColaNasOs-Photo-1.13.0-android-arm64.apk</code>（<code>com.colanas.photo</code>），可与主客户端并存安装。</td></tr>
+            <tr><td>Windows 服务端</td><td><code>ColaNasOs-Server-1.14.0-Setup.exe</code></td><td><span class="badge badge--ok">已发布</span></td><td>Windows 10 / 11 x64，托盘常驻；内置内核、FFmpeg 与视觉模型。</td></tr>
+            <tr><td>Windows 桌面端</td><td><code>ColaNasOs-Client-1.14.0-Setup.exe</code><br><code>ColaNasOs-Client-1.14.0-windows-x64.zip</code></td><td><span class="badge badge--ok">已发布</span></td><td>安装版或解压即用。功能最全，也是目录同步的执行端。</td></tr>
+            <tr><td>Android 手机 / 平板</td><td><code>ColaNasOs-Client-1.14.0-android-arm64.apk</code></td><td><span class="badge badge--ok">已发布</span></td><td>手机与平板共用一个包；另有相册独立端 <code>ColaNasOs-Photo-1.14.0-android-arm64.apk</code>（<code>com.colanas.photo</code>），可与主客户端并存安装。</td></tr>
             <tr><td>网页端</td><td>浏览器打开 <code>http://主机:7788</code></td><td><span class="badge badge--ok">内置</span></td><td>零安装，适合管理和临时浏览；不能读写本地目录，因此不执行同步。</td></tr>
-            <tr><td>Android TV</td><td><code>ColaNasOs-Client-1.13.0-android-arm64-tv.apk</code></td><td><span class="badge badge--ok">已发布</span></td><td>独立安装包（走 <code>main_tv.dart</code> 入口）：遥控器焦点、大屏布局与播放页单独适配。</td></tr>
+            <tr><td>Android TV</td><td><code>ColaNasOs-Client-1.14.0-android-arm64-tv.apk</code></td><td><span class="badge badge--ok">已发布</span></td><td>独立安装包（走 <code>main_tv.dart</code> 入口）：遥控器焦点、大屏布局与播放页单独适配。</td></tr>
             <tr><td>Apple TV</td><td>AppleTV 原生壳 + Flutter 界面</td><td><span class="badge">需自行构建</span></td><td>原生壳承载同一套界面与导航；Release 暂未分发安装包。</td></tr>
-            <tr><td>鸿蒙</td><td>1.7.0 相册独立端鸿蒙包</td><td><span class="badge">本版未出包</span></td><td>v1.13.0 未构建鸿蒙包，1.7.0 的鸿蒙包仍可继续使用；更新通道不会串到主客户端。</td></tr>
+            <tr><td>鸿蒙</td><td>1.7.0 相册独立端鸿蒙包</td><td><span class="badge">本版未出包</span></td><td>v1.14.0 未构建鸿蒙包，1.7.0 的鸿蒙包仍可继续使用；更新通道不会串到主客户端。</td></tr>
           </tbody>
         </table>
       </div>
@@ -489,7 +493,7 @@
         <li class="step">
           <span class="step__no">1</span>
           <h3>装服务端</h3>
-          <p>运行 <code>ColaNasOs-Server-1.13.0-Setup.exe</code>（578.5 MB），装完只在右下角留一个托盘图标。建议右键托盘勾选「开机自动启动」。</p>
+          <p>运行 <code>ColaNasOs-Server-1.14.0-Setup.exe</code>（590.6 MB），装完只在右下角留一个托盘图标。建议右键托盘勾选「开机自动启动」。</p>
         </li>
         <li class="step">
           <span class="step__no">2</span>
@@ -533,7 +537,7 @@
           </tbody>
         </table>
       </div>
-      <p class="note"><b>v1.13.0 已知限制</b>：Windows 安装包目前仍是项目自签（免费 CA 签名由 SignPath Foundation 审核中），SmartScreen 可能提示「未知发布者」，核对下面的 SHA256 后选「仍要运行」即可；Android 包自本版起改用正式 release keystore 签名，<b>装过旧版（调试签名）的手机需先卸载再安装一次</b>，之后即可正常覆盖升级，系统提示的「未知来源」属侧载正常提示；翻译与语音合成两个模型（约 1.4 GB）不随安装包分发，在应用内按需下载。</p>
+      <p class="note"><b>v1.14.0 已知限制</b>：Windows 安装包目前仍是项目自签（免费 CA 签名由 SignPath Foundation 审核中），SmartScreen 可能提示「未知发布者」，核对下面的 SHA256 后选「仍要运行」即可；Android 包自本版起改用正式 release keystore 签名，<b>装过旧版（调试签名）的手机需先卸载再安装一次</b>，之后即可正常覆盖升级，系统提示的「未知来源」属侧载正常提示；翻译与语音合成两个模型（约 1.4 GB）不随安装包分发，在应用内按需下载。</p>
     </div>
   </section>
 
@@ -542,30 +546,30 @@
     <div class="wrap">
       <div class="section__head">
         <span class="eyebrow">下载</span>
-        <h2>下载 ColaNasOs v1.13.0</h2>
+        <h2>下载 ColaNasOs v1.14.0</h2>
         <p>六个产物对应五种用法：<b>服务端</b>装在那台常开的电脑上、<b>桌面客户端</b>装在你自己电脑上（安装版或便携包二选一）、<b>安卓客户端</b>装手机 / 平板、<b>Android TV 客户端</b>装电视盒子、<b>相册独立端</b>只装相册（可与主客户端并存）——三个安卓包身份不同、互不覆盖。Web 端随服务端内置，不需要单独下载。</p>
       </div>
 
       <details class="fold">
-        <summary>v1.13.0 更新说明</summary>
+        <summary>v1.14.0 更新说明</summary>
         <div class="fold__body">
-          <p><b>旅程更像旅程，缩略图更快更稳，AI 接入收口为一条命令</b>：相册旅程自动屏蔽家城市与日常生活照，打散后可真正重新识别，合并后的路线连成一条；回放页点地图照片点直接联动照片列表、大图与进度条。缩略图统一档位并按业务 / 分辨率分桶缓存，全库 320px 可在后台预热；设置里的 MCP 升级为「AI 接入」，一键接上 <code>colanas</code> CLI。</p>
-          <p>服务端可从 1.13.0 增量升级（变化 84 个文件、约 25.72 MB）；首次安装或跨版本请用全量包。安卓三个包沿用正式签名，可直接覆盖安装。</p>
-          <h4>相册</h4>
+          <p><b>更耐看的界面，更顺手的导航，更完整的相册与影视体验</b>：全新「设置 → 外观」把导航布局和视觉风格拆成两组独立选项，5 种布局（左侧双栏 / 顶部一体栏 / 悬浮二级 / 单列树形 / 底部 Dock）× 4 套风格（气泡 / 墨白 / 书卷 / 夜墨）任意组合、缩略图实时预览；顶部一体栏与底部 Dock 重新排布二级菜单，左侧栏支持「一级菜单名」显示开关，单列树形一级菜单加大加粗、侧栏更紧凑；手机端只保留配色、字体与语言，界面更清爽。</p>
+          <p>服务端可从 1.13.4 增量升级（变化 8 个文件、约 3.29 MB）；首次安装或跨版本请用全量包。安卓三个包沿用正式签名，可直接覆盖安装。</p>
+          <h4>外观与导航</h4>
           <ul>
-            <li>旅程回放：家城市（如广州日常）自动屏蔽与跨市切分，支持打散后真正重新识别并清除旧合并结果；合并后的路线统一为一条。</li>
-            <li>回放页点地图照片点联动下方照片列表、右侧大图与进度条；修复 Windows 地图缩放崩溃与点击小点 / 切换旅程的卡顿。</li>
-            <li>缩略图缓存重构为 320 / 640 / 1024 / 1600 四档，全库 320px 后台预热，默认配额提升到 10GB；按业务与哈希分桶存放。</li>
+            <li>5 种布局 × 4 套视觉风格自由组合，外观页顶部一行切换底色、配色、字体与语言；黑底白底都支持。</li>
+            <li>顶部一体栏二级菜单紧贴一级菜单；底部 Dock 二级菜单改为悬浮胶囊挂在 Dock 上方；单列树形长菜单加分组标题与分隔线。</li>
+            <li>左侧双栏 / 悬浮二级 / 单列树形支持「一级菜单名」开关，关闭后一级入口只留图标并隐藏顶部一级标题。</li>
           </ul>
-          <h4>AI 接入</h4>
+          <h4>相册与影视</h4>
           <ul>
-            <li>MCP 工具集合并为 <code>colanas</code> 命令行（35 条命令，stdout 单行 JSON）。</li>
-            <li>设置 → AI 接入支持一键生成只读令牌、写本机 CLI 配置、给 AI 工具写入 <code>SKILL.md</code>，并生成 <code>colanas.cmd</code> 加入 PATH。</li>
+            <li>相册 AI 识别、缩略图缓存与旅程回放持续优化。</li>
+            <li>影视 NFO 刮削、查重等多项问题修复，播放与入库更稳定。</li>
           </ul>
           <h4>其它与升级</h4>
           <ul>
-            <li>客户端升级 Flutter 3.50.3 与配套依赖，修复相册、影视、音乐与桌面端多项兼容、交互与性能问题。</li>
-            <li>服务端 1.13.0 → 1.13.0 可增量升级，跨版本或首次安装请用全量包；首次启动会跑新增迁移 205（相册旅程家城市）。</li>
+            <li>官网换用当前客户端真实截图（相册人脸精准打码）与正式应用图标；设置里新增更新日志与法律声明入口。</li>
+            <li>服务端 1.13.4 → 1.14.0 可增量升级，跨版本或首次安装请用全量包。</li>
             <li>安卓手机包、Android TV 包、相册独立端包沿用正式 release keystore，可直接覆盖安装；Windows 安装包为项目自签，首次运行 SmartScreen 会提示，核对 SHA256 后选「仍要运行」。</li>
           </ul>
         </div>
@@ -576,72 +580,72 @@
           <div class="dl-row__main">
             <div class="dl-row__name">Windows 服务端 x64</div>
             <div class="dl-row__meta">托盘 + 内核 + Web，装在常开的电脑上</div>
-            <code class="dl-row__file">ColaNasOs-Server-1.13.0-Setup.exe</code>
+            <code class="dl-row__file">ColaNasOs-Server-1.14.0-Setup.exe</code>
           </div>
-          <span class="dl-row__size">578.5 MB</span>
+          <span class="dl-row__size">590.6 MB</span>
           <div class="dl-row__links">
-            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Server-1.13.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Server-1.13.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Server-1.14.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Server-1.14.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <div class="dl-row__main">
             <div class="dl-row__name">Windows 客户端 x64 · 安装版</div>
             <div class="dl-row__meta">连服务端使用，功能最全</div>
-            <code class="dl-row__file">ColaNasOs-Client-1.13.0-Setup.exe</code>
+            <code class="dl-row__file">ColaNasOs-Client-1.14.0-Setup.exe</code>
           </div>
-          <span class="dl-row__size">29.6 MB</span>
+          <span class="dl-row__size">32.9 MB</span>
           <div class="dl-row__links">
-            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <div class="dl-row__main">
             <div class="dl-row__name">Windows 客户端 x64 · 便携包</div>
             <div class="dl-row__meta">免安装，解压即用，连服务端使用</div>
-            <code class="dl-row__file">ColaNasOs-Client-1.13.0-windows-x64.zip</code>
+            <code class="dl-row__file">ColaNasOs-Client-1.14.0-windows-x64.zip</code>
           </div>
-          <span class="dl-row__size">39.3 MB</span>
+          <span class="dl-row__size">43.8 MB</span>
           <div class="dl-row__links">
-            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-windows-x64.zip" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-windows-x64.zip" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-windows-x64.zip" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-windows-x64.zip" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <div class="dl-row__main">
             <div class="dl-row__name">Android 客户端 arm64</div>
             <div class="dl-row__meta">手机 / 平板，连服务端使用</div>
-            <code class="dl-row__file">ColaNasOs-Client-1.13.0-android-arm64.apk</code>
+            <code class="dl-row__file">ColaNasOs-Client-1.14.0-android-arm64.apk</code>
           </div>
-          <span class="dl-row__size">44.8 MB</span>
+          <span class="dl-row__size">49.4 MB</span>
           <div class="dl-row__links">
-            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <div class="dl-row__main">
             <div class="dl-row__name">Android TV 客户端 arm64</div>
             <div class="dl-row__meta">电视 / 盒子，遥控器操作</div>
-            <code class="dl-row__file">ColaNasOs-Client-1.13.0-android-arm64-tv.apk</code>
+            <code class="dl-row__file">ColaNasOs-Client-1.14.0-android-arm64-tv.apk</code>
           </div>
-          <span class="dl-row__size">44.8 MB</span>
+          <span class="dl-row__size">49.4 MB</span>
           <div class="dl-row__links">
-            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-android-arm64-tv.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-android-arm64-tv.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-android-arm64-tv.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-android-arm64-tv.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <div class="dl-row__main">
             <div class="dl-row__name">相册独立端 arm64</div>
             <div class="dl-row__meta">只装相册，可与主客户端并存</div>
-            <code class="dl-row__file">ColaNasOs-Photo-1.13.0-android-arm64.apk</code>
+            <code class="dl-row__file">ColaNasOs-Photo-1.14.0-android-arm64.apk</code>
           </div>
-          <span class="dl-row__size">44.8 MB</span>
+          <span class="dl-row__size">49.3 MB</span>
           <div class="dl-row__links">
-            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Photo-1.13.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Photo-1.13.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Photo-1.14.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Photo-1.14.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
       </div>
@@ -650,12 +654,12 @@
         <summary>查看 SHA256 校验值</summary>
         <div class="fold__body">
           <ul class="sha-list">
-            <li><span>ColaNasOs-Server-1.13.0-Setup.exe</span><code>7d31cef90fc1648d56deb2df8e5f7b79694b86c147b9ca7275a315f3a24831e4</code></li>
-            <li><span>ColaNasOs-Client-1.13.0-Setup.exe</span><code>6a1ff5413515428f4738d7649eba7c4c19fed151b422d226e21ec8a9ae798be3</code></li>
-            <li><span>ColaNasOs-Client-1.13.0-windows-x64.zip</span><code>4d9188f4c3b7ade18da48015bd3dfdb120e623f570c37eb46948882164faa178</code></li>
-            <li><span>ColaNasOs-Client-1.13.0-android-arm64.apk</span><code>3ff0947377fb07d3bad58d20ed9c193d2daec871f12aab643e4a4638ad04bdf3</code></li>
-            <li><span>ColaNasOs-Client-1.13.0-android-arm64-tv.apk</span><code>8314663d03163bb2c2aa6af1e504ba875db5f456993351c33d21cefb8f6e6eda</code></li>
-            <li><span>ColaNasOs-Photo-1.13.0-android-arm64.apk</span><code>9ed5e644621c81bbc62e88328d78020d5c22d32116c768fe18e12a9d0fb34eaa</code></li>
+            <li><span>ColaNasOs-Server-1.14.0-Setup.exe</span><code>44ac24ce1383d052cc7fdc2263e22392f85fc35f70c7b5f0f6e49231029af3a6</code></li>
+            <li><span>ColaNasOs-Client-1.14.0-Setup.exe</span><code>cf1f610013198f3a195afa4d804fd3a65be3f2ec5134cf040017639dd3a714bf</code></li>
+            <li><span>ColaNasOs-Client-1.14.0-windows-x64.zip</span><code>96236fe792075322f87da1d4993bcb3edb9c3308953b567db51b69e67692bf15</code></li>
+            <li><span>ColaNasOs-Client-1.14.0-android-arm64.apk</span><code>01d88d0aa11c461075444120ae3332edb596d8ddcfa033956131ceec39019819</code></li>
+            <li><span>ColaNasOs-Client-1.14.0-android-arm64-tv.apk</span><code>268e08ab949e39dfd00de1da1b28f7c718588051718f3cee17766157601085aa</code></li>
+            <li><span>ColaNasOs-Photo-1.14.0-android-arm64.apk</span><code>8cbf7a7e5b271409b537cd0cdc5ac023292abc8fac911efd9334b3acdbd072d2</code></li>
           </ul>
         </div>
       </details>
@@ -761,7 +765,7 @@
         </details>
         <details class="faq-item">
           <summary>为什么 Windows 提示「未知发布者」？</summary>
-          <p>v1.13.0 安装包未做代码签名，SmartScreen 会拦截未知发布者。确认文件来自本页或 GitHub Releases、并核对 SHA256 后，选择「更多信息 → 仍要运行」即可。</p>
+          <p>v1.14.0 安装包未做代码签名，SmartScreen 会拦截未知发布者。确认文件来自本页或 GitHub Releases、并核对 SHA256 后，选择「更多信息 → 仍要运行」即可。</p>
         </details>
         <details class="faq-item">
           <summary>可以给家人开账号吗？权限能分开吗？</summary>
@@ -844,7 +848,7 @@
   <div class="wrap">
     <div class="footer__cols">
       <div>
-        <div class="footer__brand"><span class="brand__mark" aria-hidden="true">C</span><b>ColaNasOs</b></div>
+        <div class="footer__brand"><img class="brand__mark" src="assets/app-icon-36.png" srcset="assets/app-icon-36.png 1x, assets/app-icon-72.png 2x" width="36" height="36" alt=""><b>ColaNasOs</b></div>
         <p>WindowsNas 系统：AI 相册、影视库、音乐、播客、文件与多端同步，一套服务端六端共用。由广州番禺粤饮越泳软件开发工作室维护，以 GPL-3.0 发布。</p>
       </div>
       <div>

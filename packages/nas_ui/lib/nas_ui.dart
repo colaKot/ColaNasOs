@@ -20,6 +20,7 @@ export 'src/components/side_nav.dart';
 export 'src/components/skeleton.dart';
 export 'src/components/states.dart';
 export 'src/components/sub_side_nav.dart';
+export 'src/components/scroll_fade.dart';
 export 'src/components/sub_tabs.dart';
 export 'src/components/top_bar.dart';
 export 'src/components/workbench_card.dart';

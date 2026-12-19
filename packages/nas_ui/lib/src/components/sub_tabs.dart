@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../style.dart';
+import 'scroll_fade.dart';
 import 'side_nav.dart';
 
 /// 横向紧凑二级导航（胶囊标签行）：用于 `topBar` / `dock` 布局与设置页。
@@ -57,17 +58,15 @@ class NasSubTabs extends StatelessWidget {
         ],
       ],
     );
-    final scroller = ScrollConfiguration(
-      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: row,
-      ),
+    final scroller = NasScrollFade(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: row,
     );
     return SizedBox(
       height: height,
-      child: centered ? Center(child: scroller) : Align(alignment: Alignment.centerLeft, child: scroller),
+      child: centered
+          ? Center(child: scroller)
+          : Align(alignment: Alignment.centerLeft, child: scroller),
     );
   }
 }
@@ -89,9 +88,8 @@ class _SubTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final fg = selected
-        ? scheme.primary
-        : scheme.onSurface.withValues(alpha: 0.72);
+    final fg =
+        selected ? scheme.primary : scheme.onSurface.withValues(alpha: 0.72);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Material(

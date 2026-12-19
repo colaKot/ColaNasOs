@@ -106,6 +106,15 @@ npm run sbom.check
 
 不要重复跑 `node tool/version.js` 做「补同步」：`--set` 已包含构建号 +1 的正确写入。
 
+正式大版本（`X.Y.0`）额外生成更新日志（仅正式版本进「设置 → 关于」的更新日志）：
+
+```bash
+node tool/gen-changelog.js --bump   # 从上一个 vX.Y.0 之后的 git 提交生成草稿写入 contracts/changelog.json
+# 人工核对并微调 contracts/changelog.json（分类 / 短标题 / 说明，每版 ≤ 300 字）
+npm run changelog:gen               # 重新生成 apps/colanas_os/lib/features/update/changelog_data.g.dart
+npm run changelog:check
+```
+
 ## Phase 3：构建本轮需要的产物
 
 先对比 `git diff <上一版 tag>..HEAD -- apps packages contracts`：客户端代码没变就不要重建 PC / APK，清单里保留它们上一版的组件即可。

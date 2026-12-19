@@ -57,6 +57,36 @@ class AppNavBridge {
   }
 
   static void select(String appId, String key) => _selects[appId]?.call(key);
+
+  // 分组（含动态媒体库、superAdmin/hasJpLibrary 等条件项）也由 AppNavShell 发布，
+  // 单列树形侧栏（AppShell 渲染）订阅同一份，避免两处各算一份导致库入口/条件项丢失。
+  static final Map<String, ValueNotifier<List<NasNavGroup>>> _groups = {};
+
+  static ValueNotifier<List<NasNavGroup>> groupsOf(String appId) =>
+      _groups.putIfAbsent(
+        appId,
+        () => ValueNotifier<List<NasNavGroup>>(const <NasNavGroup>[]),
+      );
+
+  static void publishGroups(String appId, List<NasNavGroup> groups) {
+    final notifier = groupsOf(appId);
+    if (_sameGroups(notifier.value, groups)) return;
+    notifier.value = List<NasNavGroup>.unmodifiable(groups);
+  }
+
+  static bool _sameGroups(List<NasNavGroup> a, List<NasNavGroup> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].title != b[i].title) return false;
+      final ea = a[i].entries, eb = b[i].entries;
+      if (ea.length != eb.length) return false;
+      for (var j = 0; j < ea.length; j++) {
+        if (ea[j].id != eb[j].id || ea[j].label != eb[j].label) return false;
+      }
+    }
+    return true;
+  }
 }
 
 /// 选中项的外部控制器：页面内快捷入口（如相册首页的「回忆」卡）要切换侧栏时用它。
@@ -367,7 +397,11 @@ class _AppNavShellState extends State<AppNavShell> {
   List<NasTabItem> get _mobileTabItems => [
     for (final t in _spec.mobileTabs)
       if (t == kNavMoreTabId)
-        NasTabItem(id: kNavMoreTabId, label: tr('nav.more'), icon: Icons.more_horiz)
+        NasTabItem(
+          id: kNavMoreTabId,
+          label: tr('nav.more'),
+          icon: Icons.more_horiz,
+        )
       else
         NasTabItem(id: t, label: _tabLabel(t), icon: _tabIcon(t)),
   ];
@@ -380,7 +414,8 @@ class _AppNavShellState extends State<AppNavShell> {
       covered.add(t);
       covered.addAll(_spec.mobileTabAliases[t] ?? const <String>[]);
     }
-    bool isCovered(String id) => covered.any((c) => id == c || id.startsWith('$c:'));
+    bool isCovered(String id) =>
+        covered.any((c) => id == c || id.startsWith('$c:'));
 
     final groups = buildNavGroups(
       spec: _spec,
@@ -443,7 +478,8 @@ class _AppNavShellState extends State<AppNavShell> {
       return ValueListenableBuilder<int>(
         valueListenable: ShellBack.revision,
         builder: (context, _, _) {
-          final back = ShellBack.handlerFor(widget.appId) ??
+          final back =
+              ShellBack.handlerFor(widget.appId) ??
               (_fromMoreKey != null
                   ? () => setState(() => _fromMoreKey = null)
                   : null);
@@ -495,51 +531,76 @@ class _AppNavShellState extends State<AppNavShell> {
           dynamic: widget.dynamic,
           conditions: widget.conditions,
         );
+        // 单列树形侧栏由 AppShell 渲染：把这里算好的真实分组（动态库 + 条件项）同步过去。
+        // 用 postFrame 发布，避免在 build 期间触发 AppShell 的 ValueListenableBuilder 重建。
+        if (mounted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) AppNavBridge.publishGroups(widget.appId, groups);
+          });
+        }
         switch (kind) {
           case NasLayoutKind.sideDouble:
+            return ValueListenableBuilder<bool>(
+              valueListenable: AppSettings.instance.firstLevelNames,
+              builder: (context, showNames, _) => Scaffold(
+                backgroundColor: Colors.transparent,
+                body: Row(
+                  children: [
+                    NasSubNav(
+                      groups: groups,
+                      selectedId: _key,
+                      onSelect: _select,
+                      width: 112,
+                      title: showNames ? _title : null,
+                      // 测试用：一级栏与二级栏的菜单项 id 会重名（`home`），key 前加 app 区分
+                      debugLabel: widget.appId,
+                    ),
+                    Expanded(child: contentTree),
+                  ],
+                ),
+              ),
+            );
+          case NasLayoutKind.topBar:
+            // 顶部一体栏：二级胶囊条紧贴在一级菜单通栏下面（AppShell 已隐藏模块大标题卡）
             return Scaffold(
               backgroundColor: Colors.transparent,
-              body: Row(
+              body: Column(
                 children: [
-                  NasSubNav(
+                  NasSubTabs(
                     groups: groups,
                     selectedId: _key,
                     onSelect: _select,
-                    width: 112,
-                    title: _title,
-                    // 测试用：一级栏与二级栏的菜单项 id 会重名（`home`），key 前加 app 区分
                     debugLabel: widget.appId,
                   ),
                   Expanded(child: contentTree),
                 ],
               ),
             );
-          case NasLayoutKind.topBar:
           case NasLayoutKind.dock:
+            // 底部悬浮 Dock：二级胶囊也浮到底部，挂在 AppShell 一级 Dock 上方
             return Scaffold(
               backgroundColor: Colors.transparent,
               body: Column(
                 children: [
-                  if (kind == NasLayoutKind.dock)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2, bottom: 2),
-                      child: Text(
-                        _title,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
+                  Expanded(child: contentTree),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, bottom: 2),
+                    child: NasPanel(
+                      radius: 22,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      child: NasSubTabs(
+                        groups: groups,
+                        selectedId: _key,
+                        onSelect: _select,
+                        debugLabel: widget.appId,
+                        centered: true,
+                        height: 36,
                       ),
                     ),
-                  NasSubTabs(
-                    groups: groups,
-                    selectedId: _key,
-                    onSelect: _select,
-                    debugLabel: widget.appId,
-                    centered: kind == NasLayoutKind.dock,
                   ),
-                  Expanded(child: contentTree),
                 ],
               ),
             );
@@ -563,7 +624,9 @@ class _AppNavShellState extends State<AppNavShell> {
                                 setState(() => _flyoutOpen = !_flyoutOpen),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 6),
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -659,8 +722,9 @@ class FlyoutPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var gi = 0; gi < groups.length; gi++) ...[
-                if (gi > 0 && (groups[gi].title.isNotEmpty ||
-                    groups[gi - 1].title.isNotEmpty))
+                if (gi > 0 &&
+                    (groups[gi].title.isNotEmpty ||
+                        groups[gi - 1].title.isNotEmpty))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
                     child: Container(
@@ -685,7 +749,9 @@ class FlyoutPanel extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 1),
                     child: Material(
-                      color: e.id == selectedId ? indicator : Colors.transparent,
+                      color: e.id == selectedId
+                          ? indicator
+                          : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
@@ -702,7 +768,9 @@ class FlyoutPanel extends StatelessWidget {
                                   size: 15,
                                   color: e.id == selectedId
                                       ? scheme.primary
-                                      : scheme.onSurface.withValues(alpha: 0.72),
+                                      : scheme.onSurface.withValues(
+                                          alpha: 0.72,
+                                        ),
                                 ),
                                 const SizedBox(width: 7),
                                 Expanded(
@@ -717,8 +785,9 @@ class FlyoutPanel extends StatelessWidget {
                                           : FontWeight.w500,
                                       color: e.id == selectedId
                                           ? scheme.primary
-                                          : scheme.onSurface
-                                              .withValues(alpha: 0.78),
+                                          : scheme.onSurface.withValues(
+                                              alpha: 0.78,
+                                            ),
                                     ),
                                   ),
                                 ),
@@ -740,13 +809,14 @@ class FlyoutPanel extends StatelessWidget {
 
 /// singleSidebar 布局的 208px 单列树形侧栏：一级 App 分组列出，
 /// 当前 App 展开显示它的二级项（与二级选择同一套 key / 回调）。
-class TreeSidebar extends StatelessWidget {
+class TreeSidebar extends StatefulWidget {
   const TreeSidebar({
     super.key,
     required this.appId,
     required this.groups,
     required this.selectedId,
     required this.onSelectSecondary,
+    this.showAppNames = true,
   });
 
   final String appId;
@@ -754,8 +824,60 @@ class TreeSidebar extends StatelessWidget {
   final String selectedId;
   final ValueChanged<String> onSelectSecondary;
 
+  /// 是否显示一级（App）名字；关掉后一级行只留图标
+  final bool showAppNames;
+
+  @override
+  State<TreeSidebar> createState() => _TreeSidebarState();
+}
+
+class _TreeSidebarState extends State<TreeSidebar> {
+  final ScrollController _controller = ScrollController();
+  final Map<String, GlobalKey> _appKeys = {};
+
+  GlobalKey _keyFor(String appId) => _appKeys.putIfAbsent(appId, GlobalKey.new);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _revealCurrent());
+  }
+
+  @override
+  void didUpdateWidget(covariant TreeSidebar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.appId != widget.appId ||
+        oldWidget.selectedId != widget.selectedId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _revealCurrent());
+    }
+  }
+
+  /// 切 App / 切二级项后把当前行滚进视口：展开长菜单（如影视 9 项）后
+  /// 底部应用会被挤出折叠区，用户必须摸黑滚动才能看到（2026-12-18 实测）。
+  void _revealCurrent() {
+    if (!mounted) return;
+    final appCtx = _appKeys[widget.appId]?.currentContext;
+    if (appCtx == null) return;
+    Scrollable.ensureVisible(
+      appCtx,
+      alignment: 0.12,
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOut,
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final appId = widget.appId;
+    final groups = widget.groups;
+    final selectedId = widget.selectedId;
+    final onSelectSecondary = widget.onSelectSecondary;
     final scheme = Theme.of(context).colorScheme;
     final apps = visibleAppsForCurrentUser(
       AppRegistry.apps.where((a) => a.available),
@@ -794,70 +916,102 @@ class TreeSidebar extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: ScrollConfiguration(
-              behavior:
-                  ScrollConfiguration.of(context).copyWith(scrollbars: false),
+            child: Scrollbar(
+              controller: _controller,
+              thumbVisibility: false,
+              thickness: 3,
+              radius: const Radius.circular(2),
               child: ListView(
+                controller: _controller,
                 padding: const EdgeInsets.only(bottom: 8),
                 children: [
                   for (final group in AppGroup.values) ...[
-                    Builder(builder: (context) {
-                      final inGroup = <AppDescriptor>[
-                        for (final a in apps)
-                          if (AppVisuals.groupOf(a.id) == group) a,
-                      ];
-                      if (inGroup.isEmpty) return const SizedBox.shrink();
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 10, 4, 4),
-                        child: Text(
-                          tr(group.i18nKey),
-                          style: TextStyle(
-                            fontSize: 12,
-                            letterSpacing: 0.4,
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSurfaceVariant,
+                    Builder(
+                      builder: (context) {
+                        final inGroup = <AppDescriptor>[
+                          for (final a in apps)
+                            if (AppVisuals.groupOf(a.id) == group) a,
+                        ];
+                        if (inGroup.isEmpty) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 10, 4, 4),
+                          child: Text(
+                            tr(group.i18nKey),
+                            style: TextStyle(
+                              fontSize: 12,
+                              letterSpacing: 0.4,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                      );
-                    }),
+                        );
+                      },
+                    ),
                     for (final a in apps)
                       if (AppVisuals.groupOf(a.id) == group) ...[
-                        InkWell(
-                          key: NasSideNav.keyOf('app', a.id),
-                          onTap: () => AppNavShell.onOpenApp?.call(a.id),
-                          child: SizedBox(
-                            height: 32,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    AppVisuals.iconFor(a.icon),
-                                    size: 15,
-                                    color: a.id == appId
-                                        ? scheme.primary
-                                        : scheme.onSurface
-                                            .withValues(alpha: 0.72),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      tr(a.nameKey),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: a.id == appId
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        color: a.id == appId
-                                            ? scheme.onSurface
-                                            : scheme.onSurface
-                                                .withValues(alpha: 0.78),
-                                      ),
+                        KeyedSubtree(
+                          key: _keyFor(a.id),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 1,
+                            ),
+                            child: Material(
+                              color: a.id == appId
+                                  ? context.nasStyle.navIndicator
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                key: NasSideNav.keyOf('app', a.id),
+                                onTap: () => AppNavShell.onOpenApp?.call(a.id),
+                                child: SizedBox(
+                                  height: 34,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: widget.showAppNames
+                                          ? MainAxisAlignment.start
+                                          : MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          AppVisuals.iconFor(a.icon),
+                                          size: 17,
+                                          color: a.id == appId
+                                              ? scheme.primary
+                                              : scheme.onSurface.withValues(
+                                                  alpha: 0.78,
+                                                ),
+                                        ),
+                                        if (widget.showAppNames) ...[
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              tr(a.nameKey),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                // 一级字号比二级（14）更大且加粗，层级一眼可分
+                                                fontSize: 15,
+                                                fontWeight: a.id == appId
+                                                    ? FontWeight.w800
+                                                    : FontWeight.w700,
+                                                color: a.id == appId
+                                                    ? scheme.onSurface
+                                                    : scheme.onSurface
+                                                        .withValues(
+                                                          alpha: 0.85,
+                                                        ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ),
-                                ],
+                                ),
                               ),
                             ),
                           ),
@@ -865,20 +1019,21 @@ class TreeSidebar extends StatelessWidget {
                         if (a.id == appId)
                           // 二级菜单按分组渲染：分组标题 + 分隔线，条目多的 App（如相册）不再糊成一列
                           for (var gi = 0; gi < groups.length; gi++) ...[
-                            if (gi > 0 && (groups[gi].title.isNotEmpty ||
-                                groups[gi - 1].title.isNotEmpty))
+                            if (gi > 0 &&
+                                (groups[gi].title.isNotEmpty ||
+                                    groups[gi - 1].title.isNotEmpty))
                               Padding(
-                                padding:
-                                    const EdgeInsets.fromLTRB(8, 6, 6, 2),
+                                padding: const EdgeInsets.fromLTRB(8, 6, 6, 2),
                                 child: Container(
                                   height: 1,
-                                  color: scheme.onSurface.withValues(alpha: 0.08),
+                                  color: scheme.onSurface.withValues(
+                                    alpha: 0.08,
+                                  ),
                                 ),
                               ),
                             if (groups[gi].title.isNotEmpty)
                               Padding(
-                                padding:
-                                    const EdgeInsets.fromLTRB(20, 7, 6, 3),
+                                padding: const EdgeInsets.fromLTRB(20, 7, 6, 3),
                                 child: Text(
                                   groups[gi].title,
                                   maxLines: 1,
@@ -894,7 +1049,11 @@ class TreeSidebar extends StatelessWidget {
                             for (final e in groups[gi].entries)
                               Padding(
                                 padding: const EdgeInsets.only(
-                                    left: 8, right: 2, top: 1, bottom: 1),
+                                  left: 8,
+                                  right: 2,
+                                  top: 1,
+                                  bottom: 1,
+                                ),
                                 child: Material(
                                   color: e.id == selectedId
                                       ? context.nasStyle.navIndicator
@@ -908,7 +1067,8 @@ class TreeSidebar extends StatelessWidget {
                                       height: 32,
                                       child: Padding(
                                         padding: const EdgeInsets.symmetric(
-                                            horizontal: 8),
+                                          horizontal: 8,
+                                        ),
                                         child: Row(
                                           children: [
                                             Icon(
@@ -917,7 +1077,8 @@ class TreeSidebar extends StatelessWidget {
                                               color: e.id == selectedId
                                                   ? scheme.primary
                                                   : scheme.onSurface.withValues(
-                                                      alpha: 0.66),
+                                                      alpha: 0.66,
+                                                    ),
                                             ),
                                             const SizedBox(width: 6),
                                             Expanded(
@@ -933,7 +1094,9 @@ class TreeSidebar extends StatelessWidget {
                                                   color: e.id == selectedId
                                                       ? scheme.primary
                                                       : scheme.onSurface
-                                                          .withValues(alpha: 0.76),
+                                                            .withValues(
+                                                              alpha: 0.76,
+                                                            ),
                                                 ),
                                               ),
                                             ),
@@ -944,7 +1107,7 @@ class TreeSidebar extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                            ],
+                          ],
                       ],
                   ],
                 ],

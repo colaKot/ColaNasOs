@@ -7,6 +7,7 @@ import { secured } from '../../../../kernel/route';
 import type { KernelApi } from '../../../../kernel/types';
 import { EMB_DIM, now, ref } from './schemas';
 import { notTrashed } from '../state';
+import { inList, libraryIdsOf } from './cluster-scope';
 import {
   aiConfig,
   faceTuning,
@@ -1118,6 +1119,7 @@ export async function registerPhotoFaces(app: any, k: KernelApi): Promise<void> 
       // 逐条探测（5000 张照片 × 2000 个簇 ≈ 3000 万次索引查找，实测 7.3s）。
       // 现在先从库范围 + 未删除直接扫出可见人脸（走 idx_photo_items_library →
       // idx_photo_faces_photo），再用窗口函数一次挑出封面、一次分组统计。
+      const libIds = await libraryIdsOf(k, uid);
       const inner = sql`
         with visible_face as (
           select f.id as face_id, f.cluster_id, f.photo_id, f.score, f.created_at,
@@ -1125,7 +1127,7 @@ export async function registerPhotoFaces(app: any, k: KernelApi): Promise<void> 
             from photo_faces f
             join photo_items i on i.id = f.photo_id
            where f.cluster_id is not null
-             and i.library_id in (select id from photo_library_scope where owner_id = ${uid})
+             and i.library_id in ${inList(libIds)}
              and ${notTrashed('i.id', uid)}
         ),
         ranked as (
@@ -1383,8 +1385,13 @@ export async function registerPhotoFaces(app: any, k: KernelApi): Promise<void> 
           return reply.code(500).send({ error: Err.internal, message: 'crop failed' });
         }
       }
+      const etag = `"face-${hash}"`;
+      if (String(req.headers['if-none-match'] || '').includes(etag)) {
+        return reply.code(304).header('etag', etag).send();
+      }
       reply.header('content-type', 'image/jpeg');
-      reply.header('cache-control', 'private, max-age=604800');
+      reply.header('cache-control', 'private, max-age=604800, immutable');
+      reply.header('etag', etag);
       return reply.send(fs.createReadStream(out));
     },
   );

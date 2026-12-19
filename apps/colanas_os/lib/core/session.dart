@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -191,7 +192,8 @@ class ApiSession {
     final saved = SettingsStore.instance.getString('auth.token');
     if (saved != null && saved.isNotEmpty) {
       final exp = expiryOf(saved);
-      final expired = exp != null && DateTime.now().millisecondsSinceEpoch >= exp;
+      final expired =
+          exp != null && DateTime.now().millisecondsSinceEpoch >= exp;
       if (!expired) {
         autoLoginChecking.value = true;
         try {
@@ -201,9 +203,15 @@ class ApiSession {
           authState.value = true;
           // 探一次：token 可能还在有效期内但已被服务端作废。
           // 401 会被 Transport 清掉，这里据此决定要不要走密码兜底。
+          //
+          // 启动首帧不等权限/版本拉取：`healthCheck` 最多等 800ms（服务端刚重启时
+          // 以前会把首帧拖到 5s+，见 2026-12-18 `perf.boot` 5168ms），
+          // 权限快照与服务器信息并行在后台补齐，完成后 accessRevision 通知界面重建。
           if (await _probeSession()) {
-            await refreshAccess();
-            await loadServerInfo();
+            unawaited(
+              Future.wait([refreshAccess(), loadServerInfo()])
+                  .catchError((_) => const []),
+            );
             events.start();
             return true;
           }
@@ -249,7 +257,11 @@ class ApiSession {
   /// 这时反复登录只会报错，应当停在登录页让用户看到真实原因。
   Future<bool> _probeSession() async {
     try {
-      await client.healthCheck();
+      await client.healthCheck().timeout(const Duration(milliseconds: 800));
+      return true;
+    } on TimeoutException {
+      // 服务端繁忙/刚重启：先按「本地 token 未过期」放行进桌面，
+      // 后台 refreshAccess 失败会保留旧快照，服务端 403 仍是最终兜底。
       return true;
     } on ApiError catch (e) {
       return e.statusCode != 401;
@@ -396,8 +408,9 @@ class ApiSession {
       final apps = data['allowedApps'];
       allowedApps = apps is List ? apps.map((e) => '$e').toSet() : null;
       final liveScopes = data['scopes'];
-      serverScopes =
-          liveScopes is List ? liveScopes.map((e) => '$e').toSet() : null;
+      serverScopes = liveScopes is List
+          ? liveScopes.map((e) => '$e').toSet()
+          : null;
       isAdminFromServer = data['isAdmin'] == true;
       // 快照变了要通知导航 / 工作台重建，否则新授权的应用入口要等重开客户端才出现。
       accessRevision.value++;

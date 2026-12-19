@@ -1,442 +1,127 @@
 {
   "schema": 1,
   "channel": "stable",
-  "releasedAt": "2026-12-17T09:50:56.484Z",
+  "releasedAt": "2026-12-19T10:04:27.090Z",
   "keyId": "k2026a",
   "notes": {
-    "zh": "相册旅程与缩略图体验升级：家城市/日常照屏蔽与重新识别，合并路线统一、地图照片点直接联动照片列表与大图；缩略图合并为 320/640/1024/1600 四档并支持全库 320px 后台预热、10GB 配额与按业务/分辨率分桶缓存；AI 接入由 MCP 收口为 colanas CLI；升级 Flutter 3.50.3 并修复相册、影视、音乐与桌面端多项稳定性问题。"
+    "zh": "1.14.0 正式版：全新 5 布局 × 4 风格外观系统、导航布局优化与手机端精简；相册/影视多项修复；官网与更新体验升级。"
   },
   "components": {
     "server": {
-      "semver": "1.13.0",
-      "version": 11300,
+      "semver": "1.14.0",
+      "version": 11400,
       "delta": {
         "from": [
-          "1.12.0"
+          "1.13.4"
         ],
         "files": [
           {
-            "path": "web/assets/NOTICES",
-            "size": 1522537,
-            "sha256": "69cc994366f874aef0fdf508e197a7d8bdc1309942cb5eb265b77e4de7cc15a2",
-            "br": {
-              "size": 47451,
-              "sha256": "85b982871ed00f641712ac5e1e2d4273ddf97dcab9a1257a00ff2b2415bd476d"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/0-69cc994366f8-NOTICES.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/0-69cc994366f8-NOTICES.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/canvaskit.js.symbols",
-            "size": 1363368,
-            "sha256": "d92e5bc59f105c86e22bdfded2a5382ee57429c86baa844d276bf6556afef722",
-            "br": {
-              "size": 137617,
-              "sha256": "8bae4d0e5f89d8885f4ae1bdfc7e02875c82a8488d14d6cf0ad3f13a6f1b99fd"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/1-d92e5bc59f10-canvaskit.js.symbols.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/1-d92e5bc59f10-canvaskit.js.symbols.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/canvaskit.wasm",
-            "size": 7315452,
-            "sha256": "f3c2ff164f324217ebe1d84900110e425c0195fc63f34e8b58de842a047e0c1c",
-            "br": {
-              "size": 2271173,
-              "sha256": "d4ce92a09d0e953a1e3d10fa67443dff5eb32ce030f7100f3652f9cc798fd210"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/2-f3c2ff164f32-canvaskit.wasm.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/2-f3c2ff164f32-canvaskit.wasm.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/canvaskit.wasm.gz",
-            "size": 2952948,
-            "sha256": "65dd81656ef4a04a1158e22e6164e669da33e66bcdce7701b86302a7440a28c4",
-            "br": {
-              "size": 2952960,
-              "sha256": "6f4a08c73e2ad224c8d3642781979fa35d9125c2b2c58a317c870976f28b8bea"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/3-65dd81656ef4-canvaskit.wasm.gz.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/3-65dd81656ef4-canvaskit.wasm.gz.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/chromium/canvaskit.js.symbols",
-            "size": 1242746,
-            "sha256": "9673748931b829c2aa06964e578a2db47263579ab156b32670fb08f83ae6f372",
-            "br": {
-              "size": 120752,
-              "sha256": "3c52fae5649fde4ead822b399c84c31a74cc9f9f33b6ce8bae9c0bebc43fa4ca"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/4-9673748931b8-canvaskit.js.symbols.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/4-9673748931b8-canvaskit.js.symbols.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/chromium/canvaskit.wasm",
-            "size": 5463539,
-            "sha256": "e269e717aad848981ed07db8573b4f7923ccd557d2e696f2944f541f4ff3df9f",
-            "br": {
-              "size": 1551043,
-              "sha256": "08faf498932d9a23452c7b9a2dae4e49c6124bd5f9a987ca0d0bb1e3796e994b"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/5-e269e717aad8-canvaskit.wasm.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/5-e269e717aad8-canvaskit.wasm.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/chromium/canvaskit.wasm.gz",
-            "size": 2093201,
-            "sha256": "1d7122273a330ea8a9877cf3c616376cd04acbdd483c70b355bf011ffc12cccb",
-            "br": {
-              "size": 2093209,
-              "sha256": "e210118c2e3010e8bccdb93d8099b027c5a4a6cd204000a41bc1291afc8481a4"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/6-1d7122273a33-canvaskit.wasm.gz.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/6-1d7122273a33-canvaskit.wasm.gz.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/skwasm.js.symbols",
-            "size": 1550388,
-            "sha256": "d54fc40630a92e8f06a42784e8ae8a231f52390bf6083e1daa2853626586192a",
-            "br": {
-              "size": 150077,
-              "sha256": "4faa25cc46838db964761987c3665335c8763f09c58cb9f0a0e672e24d6d601e"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/7-d54fc40630a9-skwasm.js.symbols.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/7-d54fc40630a9-skwasm.js.symbols.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/skwasm.wasm",
-            "size": 3612593,
-            "sha256": "eee8d9962314004a929380cfcc44ccdec7319710647529265fb9abd3a05cc2a7",
-            "br": {
-              "size": 1216263,
-              "sha256": "8bcdba820a249d697893daa90a6c96398f611993591321e2bd1211a007a50b98"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/8-eee8d9962314-skwasm.wasm.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/8-eee8d9962314-skwasm.wasm.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/skwasm.wasm.gz",
-            "size": 1562791,
-            "sha256": "9f385e4224519c8c4fe0bcbd4b278a36616573834d8dc764237bf2c376431cf3",
-            "br": {
-              "size": 1560311,
-              "sha256": "079602d8f90f55a55bd859a78553e4e5ab124726084b3036c37515bb57373286"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/9-9f385e422451-skwasm.wasm.gz.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/9-9f385e422451-skwasm.wasm.gz.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/skwasm_heavy.js.symbols",
-            "size": 1682276,
-            "sha256": "c4ab331060550d2f7bc9228c3c9983fece3b48d805ba7b8d65fa0f824d64efd3",
-            "br": {
-              "size": 168342,
-              "sha256": "46d5d3c4ba32912c4a767604d0f4510a337606d04e791fbdee494924c179c21f"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/10-c4ab33106055-skwasm_heavy.js.symbols.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/10-c4ab33106055-skwasm_heavy.js.symbols.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/skwasm_heavy.wasm",
-            "size": 5232730,
-            "sha256": "7f038b46cf04e0237a80a506cfab62af7195d487a4a00949c99274737a88373b",
-            "br": {
-              "size": 1863306,
-              "sha256": "301d77b6b791718430598c6d61c185e014830a57b8609f0d433f5581a7c9417b"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/11-7f038b46cf04-skwasm_heavy.wasm.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/11-7f038b46cf04-skwasm_heavy.wasm.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/skwasm_heavy.wasm.gz",
-            "size": 2319194,
-            "sha256": "63e3290a427b41ab4c9d6df340fed977182febb38a335f929c7708dce0fc2e6a",
-            "br": {
-              "size": 2314401,
-              "sha256": "2a615a78043a0fc76e971b42d6618c4f6a8b59418880753d56f3afe85423adb6"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/12-63e3290a427b-skwasm_heavy.wasm.gz.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/12-63e3290a427b-skwasm_heavy.wasm.gz.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/webparagraph/canvaskit.js.symbols",
-            "size": 967481,
-            "sha256": "f4a7075d029e64cbec18b97af282636cd05b60ca23f2544c245598aa22a355e4",
-            "br": {
-              "size": 95937,
-              "sha256": "820853bac31d2147b7ad07f5025ddaa68755734e994dabc43d2e4dfca79e4407"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/13-f4a7075d029e-canvaskit.js.symbols.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/13-f4a7075d029e-canvaskit.js.symbols.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/webparagraph/canvaskit.wasm",
-            "size": 3753480,
-            "sha256": "01f0337c620a2afe20b92578ab5ec8db8e5bb6eccdef751d30bac9d1d683988e",
-            "br": {
-              "size": 1064015,
-              "sha256": "b4381e0987618c75a86b4ab7f38c103d52ee9c7998d7d1ba23e4ec2d63edea6d"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/14-01f0337c620a-canvaskit.wasm.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/14-01f0337c620a-canvaskit.wasm.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/webparagraph/canvaskit.wasm.gz",
-            "size": 1425567,
-            "sha256": "e5ec2e9ef7c3ab9093619b0800c75d7c0ccda4ea0d15caae4202c8c7f5b51033",
-            "br": {
-              "size": 1424975,
-              "sha256": "34844c928d7cac1c537fb70f2a4f3f97a40a221e45d9226defd5fa42da28d0c6"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/15-e5ec2e9ef7c3-canvaskit.wasm.gz.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/15-e5ec2e9ef7c3-canvaskit.wasm.gz.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/wimp.js.symbols",
-            "size": 1810678,
-            "sha256": "b4e6b5e59310f865ab097071de91a01f17447704d29b83ce8618d6bf0fa70118",
-            "br": {
-              "size": 135320,
-              "sha256": "be3e2edcffad47d761269d1a55a7ce7a19d0c038a7bd50581024856b1d22fa99"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/16-b4e6b5e59310-wimp.js.symbols.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/16-b4e6b5e59310-wimp.js.symbols.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/wimp.wasm",
-            "size": 3605233,
-            "sha256": "ff8c68c4930436f8b0e9e18d75e8dd643c4f0c6fc26acb52de6ed7196b05d113",
-            "br": {
-              "size": 1140710,
-              "sha256": "67be24f1554efca0c2d4798265e95f79a9d21bbc714b71645cacd5394fa73f2d"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/17-ff8c68c49304-wimp.wasm.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/17-ff8c68c49304-wimp.wasm.br"
-            ]
-          },
-          {
-            "path": "web/canvaskit/wimp.wasm.gz",
-            "size": 1473874,
-            "sha256": "4f4726211cf7c78a80eb61dbccf51a8dfe92f5cc10984bf7894b15a490e09a84",
-            "br": {
-              "size": 1472385,
-              "sha256": "40cf83e15b9b59ac9488cf88bbc2b1ff52f0020bd64d04a5ebd4848d455e8010"
-            },
-            "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/18-4f4726211cf7-wimp.wasm.gz.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/18-4f4726211cf7-wimp.wasm.gz.br"
-            ]
-          },
-          {
             "path": "web/main.dart.js",
-            "size": 6909166,
-            "sha256": "4972b83c7638fc9862bbfbb30ba3c8f22dbd7c6b3b16778594da61f8a4752ed6",
+            "size": 6985071,
+            "sha256": "1a59bd34325c23c5fe0038f4dc40c1a59b149e105d0bdfbe32f972ba7a121be5",
             "br": {
-              "size": 1405685,
-              "sha256": "37d1f8e084773f56a089e8e0a1a4c38158130df810ba9f045c8fe91a812c6691"
+              "size": 1423379,
+              "sha256": "e6d779b603453f01a56032f19acb7f9512fdb63b15a7a955f77dff76aa9efc41"
             },
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/19-4972b83c7638-main.dart.js.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/19-4972b83c7638-main.dart.js.br"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/0-1a59bd34325c-main.dart.js.br"
             ]
           },
           {
             "path": "web/main.dart.js.gz",
-            "size": 1911771,
-            "sha256": "a21915fd5ed21e81359c6e8de980818caf3640fcd9d94ae6d56f7b70373d3863",
+            "size": 1934897,
+            "sha256": "88437bd88fdd9d1ec21d25929b6176fd66e0b6ff06ba9a15dec3b1b62ada15f6",
             "br": {
-              "size": 1911779,
-              "sha256": "6232b213ce5c8f31f5d4fac714ad119e4838021c807361b35dc61f63fc72469f"
+              "size": 1934905,
+              "sha256": "358495355fa57727374aafab62eda8506ff5ed2a8fbe7455112e4b4c733e70cd"
             },
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/20-a21915fd5ed2-main.dart.js.gz.br",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/20-a21915fd5ed2-main.dart.js.gz.br"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/1-88437bd88fdd-main.dart.js.gz.br"
             ]
           }
         ],
         "bundles": [
           {
-            "name": "smallfiles-86954e49bb32.brb",
-            "size": 1795159,
-            "sha256": "86954e49bb32f08d4a6f104e700b39662929c2bd9814be3b1bb7ec66436543df",
+            "name": "smallfiles-542affe5509d.brb",
+            "size": 14412,
+            "sha256": "542affe5509d1742eb163586e9589ebdc8d6ffa5b5b02ac567674ca113200185",
             "members": [
-              "kernel/access-policy.js",
-              "kernel/index.js",
-              "kernel/migrations/manifest.js",
-              "kernel/modules.js",
-              "src/modules/ai-access/index.js",
-              "src/modules/auth/api-token.js",
-              "src/modules/files/thumb-prewarm.js",
-              "src/modules/files/thumb.js",
-              "src/modules/files/thumbs-cache.js",
-              "src/modules/photo/ai/settings.js",
-              "src/modules/photo/cover.js",
-              "src/modules/photo/geo/china.js",
-              "src/modules/photo/index.js",
-              "src/modules/photo/journey/cluster.js",
-              "src/modules/photo/journey/index.js",
-              "src/modules/photo/journey/schemas.js",
-              "src/modules/photo/journey/skeleton.js",
-              "src/modules/photo/journey/store.js",
-              "src/modules/photo/migrations.js",
-              "src/modules/photo/routes/home.js",
-              "src/modules/photo/schemas.js",
-              "src/modules/video/routes/scrape.js",
               "version.json",
               "web/.last_build_id",
-              "web/assets/AssetManifest.bin",
-              "web/assets/AssetManifest.bin.json",
-              "web/assets/AssetManifest.bin.json.gz",
-              "web/assets/FontManifest.json",
-              "web/assets/assets/i18n/en-US.json",
-              "web/assets/assets/i18n/en-US.json.gz",
-              "web/assets/assets/i18n/zh-CN.json",
-              "web/assets/assets/i18n/zh-CN.json.gz",
-              "web/assets/fonts/MaterialIcons-Regular.otf",
-              "web/assets/fonts/MaterialIcons-Regular.otf.gz",
-              "web/assets/packages/cupertino_icons/assets/CupertinoIcons.ttf",
-              "web/assets/packages/flutter_map/lib/assets/fonts/icons/AttributionLayerInfoIcons.ttf",
-              "web/assets/packages/flutter_map/lib/assets/fonts/icons/AttributionLayerInfoIcons.ttf.gz",
-              "web/assets/packages/material_ui/shaders/ink_sparkle.frag",
               "web/build-stamp.json",
-              "web/canvaskit/canvaskit.js",
-              "web/canvaskit/canvaskit.js.gz",
-              "web/canvaskit/canvaskit.js.symbols.gz",
-              "web/canvaskit/chromium/canvaskit.js",
-              "web/canvaskit/chromium/canvaskit.js.gz",
-              "web/canvaskit/chromium/canvaskit.js.symbols.gz",
-              "web/canvaskit/skwasm.js",
-              "web/canvaskit/skwasm.js.gz",
-              "web/canvaskit/skwasm.js.symbols.gz",
-              "web/canvaskit/skwasm_heavy.js",
-              "web/canvaskit/skwasm_heavy.js.gz",
-              "web/canvaskit/skwasm_heavy.js.symbols.gz",
-              "web/canvaskit/webparagraph/canvaskit.js",
-              "web/canvaskit/webparagraph/canvaskit.js.gz",
-              "web/canvaskit/webparagraph/canvaskit.js.symbols.gz",
-              "web/canvaskit/wimp.js",
-              "web/canvaskit/wimp.js.gz",
-              "web/canvaskit/wimp.js.symbols.gz",
-              "web/flutter.js",
-              "web/flutter.js.gz",
-              "web/flutter.js.map.gz",
               "web/flutter_bootstrap.js",
               "web/flutter_bootstrap.js.gz",
               "web/version.json"
             ],
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/smallfiles-86954e49bb32.brb",
-              "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/smallfiles-86954e49bb32.brb"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/smallfiles-542affe5509d.brb"
             ]
           }
         ],
         "urlBase": [
-          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0",
-          "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0"
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0"
         ],
         "manifest": {
-          "size": 71824,
-          "sha256": "8f4ee34de704841e1608ea6296b4e19cab35459d4157b195c8545558465de5ca",
+          "size": 72780,
+          "sha256": "2fe88961a2b97934b180d1571fda24edcd442acb236332ac809c55229f1077d3",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/manifest-D11300-8f4ee34de704.json",
-            "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/manifest-D11300-8f4ee34de704.json"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/manifest-D11400-2fe88961a2b9.json"
           ]
         }
       },
       "full": {
-        "size": 606551567,
-        "sha256": "7d31cef90fc1648d56deb2df8e5f7b79694b86c147b9ca7275a315f3a24831e4",
+        "size": 619329957,
+        "sha256": "44ac24ce1383d052cc7fdc2263e22392f85fc35f70c7b5f0f6e49231029af3a6",
         "urls": [
-          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Server-1.13.0-Setup.exe",
-          "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Server-1.13.0-Setup.exe"
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Server-1.14.0-Setup.exe"
         ]
       }
     },
     "client_pc": {
-      "semver": "1.13.0",
-      "version": 11300,
-      "versionCode": 175,
+      "semver": "1.14.0",
+      "version": 11400,
+      "versionCode": 180,
       "assets": {
         "setup": {
-          "size": 31028980,
-          "sha256": "6a1ff5413515428f4738d7649eba7c4c19fed151b422d226e21ec8a9ae798be3",
+          "size": 34524328,
+          "sha256": "cf1f610013198f3a195afa4d804fd3a65be3f2ec5134cf040017639dd3a714bf",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-Setup.exe",
-            "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-Setup.exe"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-Setup.exe"
           ]
         },
         "portable": {
-          "size": 41165704,
-          "sha256": "4d9188f4c3b7ade18da48015bd3dfdb120e623f570c37eb46948882164faa178",
+          "size": 45940901,
+          "sha256": "96236fe792075322f87da1d4993bcb3edb9c3308953b567db51b69e67692bf15",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-windows-x64.zip",
-            "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-windows-x64.zip"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-windows-x64.zip"
           ]
         }
       }
     },
     "client_android": {
-      "semver": "1.13.0",
-      "version": 11300,
-      "versionCode": 175,
+      "semver": "1.14.0",
+      "version": 11400,
+      "versionCode": 180,
       "assets": {
         "apk": {
-          "size": 46975751,
-          "sha256": "3ff0947377fb07d3bad58d20ed9c193d2daec871f12aab643e4a4638ad04bdf3",
+          "size": 51788271,
+          "sha256": "01d88d0aa11c461075444120ae3332edb596d8ddcfa033956131ceec39019819",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-android-arm64.apk",
-            "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-android-arm64.apk"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-android-arm64.apk"
           ]
         },
         "apk_tv": {
-          "size": 46975751,
-          "sha256": "8314663d03163bb2c2aa6af1e504ba875db5f456993351c33d21cefb8f6e6eda",
+          "size": 51788277,
+          "sha256": "268e08ab949e39dfd00de1da1b28f7c718588051718f3cee17766157601085aa",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-android-arm64-tv.apk",
-            "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Client-1.13.0-android-arm64-tv.apk"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-android-arm64-tv.apk"
           ]
         },
         "apk_photo": {
-          "size": 46975750,
-          "sha256": "9ed5e644621c81bbc62e88328d78020d5c22d32116c768fe18e12a9d0fb34eaa",
+          "size": 51722733,
+          "sha256": "8cbf7a7e5b271409b537cd0cdc5ac023292abc8fac911efd9334b3acdbd072d2",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Photo-1.13.0-android-arm64.apk",
-            "https://github.com/colaKot/ColaNasOs/releases/download/v1.13.0/ColaNasOs-Photo-1.13.0-android-arm64.apk"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Photo-1.14.0-android-arm64.apk"
           ]
         }
       }

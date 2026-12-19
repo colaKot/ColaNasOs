@@ -76,7 +76,24 @@ const MAX_SIZE = 2048;
 
 /** 生成失败负缓存：坏文件不该让网格每次滚动都重新起一次 ffmpeg（默认 5 分钟）。 */
 const FAIL_TTL_MS = 5 * 60_000;
+/** 兜底占位图的负缓存：坏文件一天内不再重试（用户再进页面也不会重复打 ffmpeg） */
+const PLACEHOLDER_TTL_MS = 24 * 3600_000;
 const failed = new Map<string, number>();
+
+/** 64x64 浅灰 JPEG（#E9EDF2）：缩略图生成失败时返回 200 + 占位图，而不是 503 破图 */
+const PLACEHOLDER_JPEG = Buffer.from(
+  '/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYyLjI4LjEwMwD/2wBDAAgMDA4MDhAQEBAQEBMSExQUFBMTExMUFBQVFRUZGRkVFRUUFBUVGBgZGRscGxoaGRocHB4eHiQkIiIqKiszMz7/xABMAAEBAAAAAAAAAAAAAAAAAAAABwEBAQAAAAAAAAAAAAAAAAAAAAIQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCABAAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwC2ALQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//Z',
+  'base64',
+);
+
+function sendPlaceholder(reply: FastifyReply, state: 'placeholder' | 'placeholder-cached'): FastifyReply {
+  return reply
+    .code(200)
+    .header('Content-Type', 'image/jpeg')
+    .header('Content-Length', String(PLACEHOLDER_JPEG.length))
+    .header('x-colanas-thumb', state)
+    .send(PLACEHOLDER_JPEG);
+}
 
 /** 并发闸门：条数可配（预览设置里改），改了立刻重建 limiter。 */
 let limiter = createLimiter(8);
@@ -144,6 +161,7 @@ async function generate(
 
   const job = (async () => {
     const tmp = `${out}.${process.pid}-${Date.now()}.tmp.jpg`;
+    k.watchdog?.enterBusy('thumb');
     try {
       if (background) {
         await bgLimiter(() => k.media.thumb(src, tmp, size, atSec));
@@ -154,6 +172,8 @@ async function generate(
     } catch (err) {
       await fsp.rm(tmp, { force: true }).catch(() => undefined);
       throw err;
+    } finally {
+      k.watchdog?.leaveBusy('thumb');
     }
   })();
 
@@ -296,7 +316,7 @@ export async function warmThumbCache(
     return 'generated';
   } catch {
     if (failed.size > 5000) failed.clear();
-    failed.set(target.key, Date.now() + FAIL_TTL_MS);
+    failed.set(target.key, Date.now() + PLACEHOLDER_TTL_MS);
     return 'skipped';
   }
 }
@@ -370,7 +390,7 @@ export async function thumbHandler(
     }
     const failUntil = failed.get(key);
     if (failUntil && failUntil > Date.now()) {
-      return reply.code(503).send({ error: Err.unavailable, message: '缩略图生成失败（已缓存失败结果）' });
+      return sendPlaceholder(reply, 'placeholder-cached');
     }
     try {
       await fsp.mkdir(path.dirname(out), { recursive: true });
@@ -382,9 +402,10 @@ export async function thumbHandler(
       const message = String((err as Error).message || err);
       // 负缓存：刷新一次就是几十个同样的坏文件，不拦就会一直重起 ffmpeg
       if (failed.size > 5000) failed.clear();
-      failed.set(key, Date.now() + FAIL_TTL_MS);
+      failed.set(key, Date.now() + PLACEHOLDER_TTL_MS);
       k.log.warn({ err: message, path: rel, size }, 'thumbnail generation failed');
-      return reply.code(503).send({ error: Err.unavailable, message: `缩略图生成失败：${message}` });
+      // 坏文件也返回 200 + 占位图：UI 不再破图，且 24h 内不再重试 ffmpeg
+      return sendPlaceholder(reply, 'placeholder');
     }
   }
 
@@ -393,7 +414,7 @@ export async function thumbHandler(
   try {
     outStat = await fsp.stat(finalPath);
   } catch {
-    return reply.code(503).send({ error: Err.unavailable, message: '缩略图生成失败' });
+    return sendPlaceholder(reply, 'placeholder');
   }
 
   reply

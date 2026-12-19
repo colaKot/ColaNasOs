@@ -29,13 +29,12 @@ class SyncVersioningConfig {
     int? keepCount,
     int? keepDays,
     int? maxTotalMB,
-  }) =>
-      SyncVersioningConfig(
-        enabled: enabled ?? this.enabled,
-        keepCount: keepCount ?? this.keepCount,
-        keepDays: keepDays ?? this.keepDays,
-        maxTotalMB: maxTotalMB ?? this.maxTotalMB,
-      );
+  }) => SyncVersioningConfig(
+    enabled: enabled ?? this.enabled,
+    keepCount: keepCount ?? this.keepCount,
+    keepDays: keepDays ?? this.keepDays,
+    maxTotalMB: maxTotalMB ?? this.maxTotalMB,
+  );
 
   factory SyncVersioningConfig.fromJson(Map<String, dynamic>? json) {
     final j = json ?? const <String, dynamic>{};
@@ -54,11 +53,11 @@ class SyncVersioningConfig {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'enabled': enabled,
-        'keepCount': keepCount,
-        'keepDays': keepDays,
-        'maxTotalMB': maxTotalMB,
-      };
+    'enabled': enabled,
+    'keepCount': keepCount,
+    'keepDays': keepDays,
+    'maxTotalMB': maxTotalMB,
+  };
 }
 
 /// 任务级策略（与服务端 `sync_json` 同结构）
@@ -87,14 +86,13 @@ class SyncTaskConfig {
     String? conflictStrategy,
     bool? deleteExtra,
     SyncVersioningConfig? versioning,
-  }) =>
-      SyncTaskConfig(
-        realtime: realtime ?? this.realtime,
-        intervalMinutes: intervalMinutes ?? this.intervalMinutes,
-        conflictStrategy: conflictStrategy ?? this.conflictStrategy,
-        deleteExtra: deleteExtra ?? this.deleteExtra,
-        versioning: versioning ?? this.versioning,
-      );
+  }) => SyncTaskConfig(
+    realtime: realtime ?? this.realtime,
+    intervalMinutes: intervalMinutes ?? this.intervalMinutes,
+    conflictStrategy: conflictStrategy ?? this.conflictStrategy,
+    deleteExtra: deleteExtra ?? this.deleteExtra,
+    versioning: versioning ?? this.versioning,
+  );
 
   factory SyncTaskConfig.fromJson(Map<String, dynamic>? json) {
     final j = json ?? const <String, dynamic>{};
@@ -102,13 +100,15 @@ class SyncTaskConfig {
     final rawInterval = j['intervalMinutes'];
     return SyncTaskConfig(
       realtime: j['realtime'] == true,
-      intervalMinutes:
-          rawInterval == null ? 10 : (rawInterval as num).toInt().clamp(0, 1440),
-      conflictStrategy: const [
-        'prefer_newer',
-        'prefer_local',
-        'prefer_remote',
-      ].contains(strategy)
+      intervalMinutes: rawInterval == null
+          ? 10
+          : (rawInterval as num).toInt().clamp(0, 1440),
+      conflictStrategy:
+          const [
+            'prefer_newer',
+            'prefer_local',
+            'prefer_remote',
+          ].contains(strategy)
           ? strategy
           : 'manual',
       deleteExtra: j['deleteExtra'] != false,
@@ -121,12 +121,12 @@ class SyncTaskConfig {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'realtime': realtime,
-        'intervalMinutes': intervalMinutes,
-        'conflictStrategy': conflictStrategy,
-        'deleteExtra': deleteExtra,
-        'versioning': versioning.toJson(),
-      };
+    'realtime': realtime,
+    'intervalMinutes': intervalMinutes,
+    'conflictStrategy': conflictStrategy,
+    'deleteExtra': deleteExtra,
+    'versioning': versioning.toJson(),
+  };
 }
 
 /// 同步任务（服务端 `sync_tasks`）
@@ -184,53 +184,49 @@ class SyncTask {
       excludeRemote.isEmpty && includeRemote.isEmpty ? include : includeRemote;
 
   factory SyncTask.fromJson(Map<String, dynamic> json) => SyncTask(
-        id: '${json['id']}',
-        deviceId: '${json['deviceId'] ?? ''}',
-        deviceName: '${json['deviceName'] ?? ''}',
-        name: '${json['name'] ?? ''}',
-        mode: '${json['mode'] ?? 'bidirectional'}',
-        status: '${json['status'] ?? 'idle'}',
-        localDir: '${json['localDir'] ?? ''}',
-        remoteDir: '${json['remoteDir'] ?? ''}',
-        include: ((json['include'] as List?) ?? const [])
-            .map((e) => '$e')
-            .toList(),
-        exclude: ((json['exclude'] as List?) ?? const [])
-            .map((e) => '$e')
-            .toList(),
-        includeRemote: ((json['includeRemote'] as List?) ?? const [])
-            .map((e) => '$e')
-            .toList(),
-        excludeRemote: ((json['excludeRemote'] as List?) ?? const [])
-            .map((e) => '$e')
-            .toList(),
-        filterConfig: SyncFilterConfig.fromJson(
-          (json['filterConfig'] as Map?)?.cast<String, dynamic>(),
-        ),
-        syncConfig: SyncTaskConfig.fromJson(
-          (json['syncConfig'] as Map?)?.cast<String, dynamic>(),
-        ),
-        createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
-        updatedAt: (json['updatedAt'] as num?)?.toInt() ?? 0,
-        lastRunAt: (json['lastRunAt'] as num?)?.toInt(),
-        lastError: json['lastError'] == null ? null : '${json['lastError']}',
-      );
+    id: '${json['id']}',
+    deviceId: '${json['deviceId'] ?? ''}',
+    deviceName: '${json['deviceName'] ?? ''}',
+    name: '${json['name'] ?? ''}',
+    mode: '${json['mode'] ?? 'bidirectional'}',
+    status: '${json['status'] ?? 'idle'}',
+    localDir: '${json['localDir'] ?? ''}',
+    remoteDir: '${json['remoteDir'] ?? ''}',
+    include: ((json['include'] as List?) ?? const []).map((e) => '$e').toList(),
+    exclude: ((json['exclude'] as List?) ?? const []).map((e) => '$e').toList(),
+    includeRemote: ((json['includeRemote'] as List?) ?? const [])
+        .map((e) => '$e')
+        .toList(),
+    excludeRemote: ((json['excludeRemote'] as List?) ?? const [])
+        .map((e) => '$e')
+        .toList(),
+    filterConfig: SyncFilterConfig.fromJson(
+      (json['filterConfig'] as Map?)?.cast<String, dynamic>(),
+    ),
+    syncConfig: SyncTaskConfig.fromJson(
+      (json['syncConfig'] as Map?)?.cast<String, dynamic>(),
+    ),
+    createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+    updatedAt: (json['updatedAt'] as num?)?.toInt() ?? 0,
+    lastRunAt: (json['lastRunAt'] as num?)?.toInt(),
+    lastError: json['lastError'] == null ? null : '${json['lastError']}',
+  );
 
   Map<String, dynamic> toUpsertBody() => <String, dynamic>{
-        'id': id,
-        'name': name,
-        'deviceId': deviceId,
-        'deviceName': deviceName,
-        'mode': mode,
-        'localDir': localDir,
-        'remoteDir': remoteDir,
-        'include': include,
-        'exclude': exclude,
-        'includeRemote': includeRemote,
-        'excludeRemote': excludeRemote,
-        'filterConfig': filterConfig.toJson(),
-        'syncConfig': syncConfig.toJson(),
-      };
+    'id': id,
+    'name': name,
+    'deviceId': deviceId,
+    'deviceName': deviceName,
+    'mode': mode,
+    'localDir': localDir,
+    'remoteDir': remoteDir,
+    'include': include,
+    'exclude': exclude,
+    'includeRemote': includeRemote,
+    'excludeRemote': excludeRemote,
+    'filterConfig': filterConfig.toJson(),
+    'syncConfig': syncConfig.toJson(),
+  };
 }
 
 /// 三向比对返回的单个动作
@@ -254,14 +250,14 @@ class SyncPlanAction {
   final int remoteMtimeMs;
 
   factory SyncPlanAction.fromJson(Map<String, dynamic> json) => SyncPlanAction(
-        kind: '${json['kind']}',
-        path: '${json['path']}',
-        reason: '${json['reason'] ?? ''}',
-        size: (json['size'] as num?)?.toInt() ?? 0,
-        mtimeMs: (json['mtimeMs'] as num?)?.toInt() ?? 0,
-        remoteSize: (json['remoteSize'] as num?)?.toInt() ?? 0,
-        remoteMtimeMs: (json['remoteMtimeMs'] as num?)?.toInt() ?? 0,
-      );
+    kind: '${json['kind']}',
+    path: '${json['path']}',
+    reason: '${json['reason'] ?? ''}',
+    size: (json['size'] as num?)?.toInt() ?? 0,
+    mtimeMs: (json['mtimeMs'] as num?)?.toInt() ?? 0,
+    remoteSize: (json['remoteSize'] as num?)?.toInt() ?? 0,
+    remoteMtimeMs: (json['remoteMtimeMs'] as num?)?.toInt() ?? 0,
+  );
 }
 
 /// 同步阶段（scanning → planning → transferring → cleaning → reporting）
@@ -314,16 +310,15 @@ class SyncProgress {
     int? bytesDone,
     String? currentPath,
     String? error,
-  }) =>
-      SyncProgress(
-        phase: phase ?? this.phase,
-        totalActions: totalActions ?? this.totalActions,
-        doneActions: doneActions ?? this.doneActions,
-        bytesTotal: bytesTotal ?? this.bytesTotal,
-        bytesDone: bytesDone ?? this.bytesDone,
-        currentPath: currentPath ?? this.currentPath,
-        error: error ?? this.error,
-      );
+  }) => SyncProgress(
+    phase: phase ?? this.phase,
+    totalActions: totalActions ?? this.totalActions,
+    doneActions: doneActions ?? this.doneActions,
+    bytesTotal: bytesTotal ?? this.bytesTotal,
+    bytesDone: bytesDone ?? this.bytesDone,
+    currentPath: currentPath ?? this.currentPath,
+    error: error ?? this.error,
+  );
 }
 
 class SyncRunResult {
@@ -401,16 +396,14 @@ class SyncEngine {
     final text = errors.join('; ');
     return text.length <= 1800 ? text : '${text.substring(0, 1800)}…';
   }
+
   void _throwIfCancelled(String id) {
     if (_cancel.contains(id)) throw const _SyncCancelled();
   }
 
   Future<SyncRunResult> run(SyncTask task) async {
     if (!fs.canSync) {
-      return const SyncRunResult(
-        ok: false,
-        error: 'sync_requires_desktop',
-      );
+      return const SyncRunResult(ok: false, error: 'sync_requires_desktop');
     }
     if (!_running.add(task.id)) {
       return const SyncRunResult(ok: false, error: 'sync_already_running');
@@ -452,7 +445,8 @@ class SyncEngine {
           .map((e) => SyncPlanAction.fromJson(Map<String, dynamic>.from(e)))
           .toList();
 
-      final bytesTotal = (plan['stats'] is Map
+      final bytesTotal =
+          (plan['stats'] is Map
               ? ((plan['stats'] as Map)['bytes'] as num?)?.toInt()
               : null) ??
           0;
@@ -493,7 +487,11 @@ class SyncEngine {
               if (ok) {
                 uploaded += 1;
                 bytes += action.size;
-                applied.add({'path': action.path, 'kind': 'upload', 'ok': true});
+                applied.add({
+                  'path': action.path,
+                  'kind': 'upload',
+                  'ok': true,
+                });
               } else {
                 skipped += 1;
               }
@@ -512,7 +510,11 @@ class SyncEngine {
               });
               downloaded += 1;
               bytes += action.remoteSize;
-              applied.add({'path': action.path, 'kind': 'download', 'ok': true});
+              applied.add({
+                'path': action.path,
+                'kind': 'download',
+                'ok': true,
+              });
             } catch (e) {
               if (_isCancel(e)) rethrow;
               failed += 1;
@@ -544,11 +546,7 @@ class SyncEngine {
             break;
           case 'conflict':
             conflicts += 1;
-            applied.add({
-              'path': action.path,
-              'kind': 'conflict',
-              'ok': false,
-            });
+            applied.add({'path': action.path, 'kind': 'conflict', 'ok': false});
             break;
           default:
             skipped += 1;
@@ -563,8 +561,9 @@ class SyncEngine {
         // （客户端只看到 Write failed 10053）。分批还能让单批失败不连累其余。
         const chunkSize = 500;
         for (var i = 0; i < deleteRemote.length; i += chunkSize) {
-          final end =
-              i + chunkSize > deleteRemote.length ? deleteRemote.length : i + chunkSize;
+          final end = i + chunkSize > deleteRemote.length
+              ? deleteRemote.length
+              : i + chunkSize;
           final part = deleteRemote.sublist(i, end);
           // 删除是幂等的：服务端可能已经删完，只是响应写回时连接被断
           // （客户端只看到 Write failed 10053），重试一次就能确认，避免
@@ -574,10 +573,7 @@ class SyncEngine {
           for (var attempt = 0; attempt < 2 && !batchOk; attempt += 1) {
             try {
               final res = await ApiSession.instance.client.syncDeleteRemote(
-                body: <String, dynamic>{
-                  'taskId': task.id,
-                  'paths': part,
-                },
+                body: <String, dynamic>{'taskId': task.id, 'paths': part},
               );
               final removed = (res['removed'] as num?)?.toInt() ?? 0;
               deleted += removed;
@@ -610,8 +606,8 @@ class SyncEngine {
       final status = failed > 0
           ? 'failed'
           : conflicts > 0
-              ? 'partial'
-              : 'done';
+          ? 'partial'
+          : 'done';
       try {
         await ApiSession.instance.client.syncReport(
           body: <String, dynamic>{
@@ -652,10 +648,7 @@ class SyncEngine {
     } catch (e) {
       final cancelled = _isCancel(e);
       final message = cancelled ? 'sync_cancelled' : '$e';
-      _set(
-        task.id,
-        SyncProgress(phase: SyncPhase.failed, error: message),
-      );
+      _set(task.id, SyncProgress(phase: SyncPhase.failed, error: message));
       try {
         await ApiSession.instance.client.syncReport(
           body: <String, dynamic>{
@@ -764,11 +757,18 @@ class SyncEngine {
   ) async {
     final remoteRel = joinPosix([task.remoteDir, action.path]);
     final token = ApiSession.instance.token ?? '';
-    final uri = Uri.parse('${ApiSession.instance.baseUrl}/api/v1/files/download')
-        .replace(queryParameters: {'path': remoteRel});
+    final uri = Uri.parse(
+      '${ApiSession.instance.baseUrl}/api/v1/files/download',
+    ).replace(queryParameters: {'path': remoteRel});
     await fs.download(
       uri: uri,
-      headers: {'authorization': 'Bearer $token', 'accept': '*/*'},
+      // 标成后台搬运：同步一次上千个文件，不能把「传输记录」里用户自己的下载淹掉
+      // （2026-12-18 实测这里缺 header，72k 条同步下载失败记录全落到 user 桶里）
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': '*/*',
+        'x-colanas-transfer-scope': 'background',
+      },
       localPath: _localPath(task, action.path),
       mtimeMs: action.remoteMtimeMs,
       onProgress: onProgress,

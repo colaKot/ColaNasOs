@@ -843,25 +843,17 @@ export async function rebuildTrack(
 /**
  * 列表请求前调一次：照片数 / 最新时间没变就直接读预计算结果。
  *
- * 进程启动后每条 track 的首次访问**强制重算一次**：分段 / 选片策略改了
- * （例如改成「横屏优先」）时 fingerprint 没变，光靠增量判断用户会一直看到
- * 旧策略选出的封面。dev.bat 的 watch-kernel 改代码就重启，正好触发重算；
- * 正式服务端重启也只是多花一次按人重算，人工指定的封面仍会保留。
+ * 以前进程启动后每条 track 首次访问都会无条件 rebuildTrack：27k 张照片的
+ * 人物实测阻塞事件循环 9.8 秒，连带整个服务端所有接口排队。现在只要库里的
+ * track_state 与当前 fingerprint 一致就直接复用落库的分段；分段/选片策略
+ * 升级时可调用手动重建接口（POST /photo/growth/rebuild）刷一次。
  */
-const warmedTracks = new Set<string>();
-
 export async function ensureBuilt(
   k: KernelApi,
   owner: string,
   personId: string,
   granularity: GrowthGranularity,
 ): Promise<boolean> {
-  const key = `${owner}|${personId}|${granularity}`;
-  if (!warmedTracks.has(key)) {
-    await rebuildTrack(k, owner, personId, granularity);
-    warmedTracks.add(key);
-    return true;
-  }
   const state = (
     await sql<{ asset_count: number; last_asset_at: number; version: number }>`
       select asset_count, last_asset_at, version from photo_growth_track_state

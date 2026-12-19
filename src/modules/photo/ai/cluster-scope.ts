@@ -24,6 +24,29 @@ export interface ClusterView {
 }
 
 /**
+ * 当前账号可见的相册库 id 列表。
+ *
+ * 重查询里要把结果直接展开成常量列表（`library_id in ('a','b')`），**不要写**
+ * `library_id in (select id from photo_library_scope where owner_id=?)`：
+ * SQLite 对 6 万张照片 / 7 万张人脸的表会把子查询计划选成按簇全扫，
+ * 实测 `faces/clusters` 605ms → 179ms、`activities/summary` 236ms → 42ms。
+ */
+export async function libraryIdsOf(k: KernelApi, uid: string): Promise<string[]> {
+  const rows = (
+    await sql<{ id: string }>`
+      select id from photo_library_scope where owner_id = ${uid}
+    `.execute(k.db)
+  ).rows;
+  return rows.map((r) => String(r.id));
+}
+
+/** 把 id 列表拼成 `in (...)` 的右侧；空列表给一个恒假条件 */
+export function inList(ids: string[]) {
+  if (ids.length === 0) return sql`(select null where 0)`;
+  return sql`(${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`;
+}
+
+/**
  * 一次性算出全部簇的可见统计。
  *
  * 实现与 `/photo/faces/clusters` 的 CTE 同口径：先从「相册来源 + 未删除」扫出可见人脸，
@@ -43,12 +66,8 @@ export async function ownedClusterViews(
   // 先把「这个账号能看的库 id」查出来，再以常量列表注入。
   // 直接在 join 条件里写 `library_id in (select ... from photo_library_scope ...)`
   // 会让 SQLite 选错计划：本机 6 千多张人脸实测 1.6s，改成 id 列表后 0.2s。
-  const libIds = (
-    await sql<{ id: string }>`
-      select id from photo_library_scope where owner_id = ${uid}
-    `.execute(k.db)
-  ).rows.map((r) => String(r.id));
-  if (libIds.length === 0) return new Map();
+  const libIds = await libraryIdsOf(k, uid);
+  if (libIds.length === 0) return new Map<string, ClusterView>();
   const libFilter = sql.join(
     libIds.map((id) => sql`${id}`),
     sql`, `,
@@ -111,7 +130,7 @@ export async function ownedClusterViews(
   return out;
 }
 
-const CACHE_TTL_MS = 10_000;
+const CACHE_TTL_MS = 30_000;
 const viewCache = new Map<string, { at: number; views: Map<string, ClusterView> }>();
 
 /** 可见照片的 rel_path（用于给人脸簇挑一个当前账号能看到的封面路径） */

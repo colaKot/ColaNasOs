@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_media/nas_media.dart';
@@ -51,6 +53,11 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
   List<PhotoSceneTagSummaryItem> _scenes = const [];
   List<PhotoSceneSummaryItem> _activities = const [];
   List<PhotoFaceClusterItem> _clusters = const [];
+
+  /// 人物头像分批渲染预算：首帧只请求视口内约 18 张，其余每 90ms 放一批，
+  /// 避免一次 50+ 个 Image.network 同时解码（2026-12-18 实测 0.86s 全是空白圆圈）。
+  int _faceBudget = 18;
+  Timer? _faceTimer;
   List<PhotoSmartRule> _rules = const [];
 
   /// 场景详情：photoId → gate（用于「只看高置信」过滤与角标）
@@ -92,6 +99,7 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
 
   @override
   void dispose() {
+    _faceTimer?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -135,6 +143,7 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
           setState(() {
             _clusters = [..._clusters, ...page];
             _loading = false; // 第一批到了就先出画面
+            _scheduleFaceReveal(_clusters.length);
           });
         },
       );
@@ -146,6 +155,7 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
         _clusters = clusters;
         _rules = rules.items;
         _loading = false;
+        _scheduleFaceReveal(clusters.length);
       });
     } catch (e) {
       if (!mounted) return;
@@ -168,7 +178,9 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
       );
       if (!mounted) return;
       setState(() {
-        _photos = res.items.map((i) => _PhotoRef(i.id, i.path, takenAt: i.takenAt)).toList();
+        _photos = res.items
+            .map((i) => _PhotoRef(i.id, i.path, takenAt: i.takenAt))
+            .toList();
         _sceneGateOf = {for (final i in res.items) i.id: (i.gate ?? '')};
       });
     } catch (e) {
@@ -198,7 +210,8 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
 
   Future<void> _openCluster(PhotoFaceClusterItem cluster) async {
     setState(() {
-      _title = cluster.name ??
+      _title =
+          cluster.name ??
           tr('photo.faceCluster.unnamed', {'id': cluster.id.substring(0, 6)});
       _activeCluster = cluster;
       _photos = const [];
@@ -211,7 +224,14 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
       if (!mounted) return;
       setState(
         () => _photos = faces
-            .map((i) => _PhotoRef(i.photoId, i.path, faceId: i.id, takenAt: i.takenAt))
+            .map(
+              (i) => _PhotoRef(
+                i.photoId,
+                i.path,
+                faceId: i.id,
+                takenAt: i.takenAt,
+              ),
+            )
             .toList(),
       );
     } catch (e) {
@@ -225,7 +245,10 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
   Future<void> _reloadClusters() async {
     try {
       final clusters = await ApiSession.instance.client.photoFaceClustersAll();
-      if (mounted) setState(() => _clusters = clusters);
+      if (mounted) {
+        setState(() => _clusters = clusters);
+        _scheduleFaceReveal(clusters.length);
+      }
     } catch (_) {
       // 刷新失败不影响刚做完的那一步
     }
@@ -295,9 +318,7 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('photo.smartRule.delete')),
-        content: Text(
-          tr('photo.smartRule.deleteConfirm', {'name': rule.name}),
-        ),
+        content: Text(tr('photo.smartRule.deleteConfirm', {'name': rule.name})),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -352,7 +373,9 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: Text(
-            rule == null ? tr('photo.smartRule.new') : tr('photo.smartRule.edit'),
+            rule == null
+                ? tr('photo.smartRule.new')
+                : tr('photo.smartRule.edit'),
           ),
           content: SizedBox(
             width: 440,
@@ -593,7 +616,10 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
       final c = ApiSession.instance.client;
       if (rule == null) {
         await c.photoSmartRuleCreate(
-          body: PhotoSmartRuleCreateBody(name: payload.$1, conditions: payload.$2),
+          body: PhotoSmartRuleCreateBody(
+            name: payload.$1,
+            conditions: payload.$2,
+          ),
         );
       } else {
         await c.photoSmartRuleUpdate(
@@ -686,18 +712,28 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
       late String text;
       if (kind == 'ocr') {
         final res = await c.photoAiOcr(body: const PhotoAiBatchBody(limit: 20));
-        text = tr('photo.analyzeOcr', {'count': '${res.ocr}', 'remaining': '${res.remaining}'});
+        text = tr('photo.analyzeOcr', {
+          'count': '${res.ocr}',
+          'remaining': '${res.remaining}',
+        });
       } else if (kind == 'activity') {
         final res = await c.photoAiActivities(
           body: const PhotoAiBatchBody(limit: 20),
         );
-        text = tr('photo.analyzeActivity', {'count': '${res.processed}', 'remaining': '${res.remaining}'});
+        text = tr('photo.analyzeActivity', {
+          'count': '${res.processed}',
+          'remaining': '${res.remaining}',
+        });
       } else {
         final res = await c.photoAiAnalyze(
           body: const PhotoAiAnalyzeBody(limit: 20),
         );
-        text =
-            tr('photo.analyzeAll', {'count': '${res.processed}', 'faces': '${res.faces}', 'scenes': '${res.scenes}', 'remaining': '${res.remaining}'});
+        text = tr('photo.analyzeAll', {
+          'count': '${res.processed}',
+          'faces': '${res.faces}',
+          'scenes': '${res.scenes}',
+          'remaining': '${res.remaining}',
+        });
       }
       if (!mounted) return;
       NasSnack.show(context, text);
@@ -794,7 +830,8 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
     if (ids.isEmpty) return;
     final target = await _pickClusterTarget(_clusterMultiSel);
     if (target == null || !mounted) return;
-    final targetName = target.name ??
+    final targetName =
+        target.name ??
         tr('photo.faceCluster.unnamed', {'id': target.id.substring(0, 6)});
     var moved = 0;
     var done = 0;
@@ -815,11 +852,13 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
       _clusterMultiSel.clear();
     });
     if (done > 0) {
-      _toast(tr('photo.face.mergedMany', {
-        'count': '$done',
-        'name': targetName,
-        'faces': '$moved',
-      }));
+      _toast(
+        tr('photo.face.mergedMany', {
+          'count': '$done',
+          'name': targetName,
+          'faces': '$moved',
+        }),
+      );
     }
     await _load();
   }
@@ -839,9 +878,18 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
         _searchHint = unmatched.isEmpty
             ? (res.tags.isEmpty
                   ? tr('ui.photo.hfe6c48')
-                  : tr('photo.searchRecognized', {'labels': res.tags.map((t) => t.label).join(' + ')}))
-            : tr('photo.searchRecognizedUnmatched', {'labels': res.tags.map((t) => t.label).join(' + '), 'unmatched': unmatched.join(tr('photo.searchUnmatchedSeparator'))});
-        _photos = res.items.map((i) => _PhotoRef(i.id, i.path, takenAt: i.takenAt)).toList();
+                  : tr('photo.searchRecognized', {
+                      'labels': res.tags.map((t) => t.label).join(' + '),
+                    }))
+            : tr('photo.searchRecognizedUnmatched', {
+                'labels': res.tags.map((t) => t.label).join(' + '),
+                'unmatched': unmatched.join(
+                  tr('photo.searchUnmatchedSeparator'),
+                ),
+              });
+        _photos = res.items
+            .map((i) => _PhotoRef(i.id, i.path, takenAt: i.takenAt))
+            .toList();
       });
     } catch (e) {
       if (!mounted) return;
@@ -856,7 +904,12 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
   /// 一眼就能对上内容，和 AI 人脸的头像墙保持同一套观感。
   Widget _coverGrid(List<Widget> tiles, String emptyHint) {
     if (tiles.isEmpty) {
-      return Center(child: Text(emptyHint, style: TextStyle(color: context.nasTextSecondary)));
+      return Center(
+        child: Text(
+          emptyHint,
+          style: TextStyle(color: context.nasTextSecondary),
+        ),
+      );
     }
     return GridView.builder(
       padding: const EdgeInsets.all(NasTokens.spaceSm),
@@ -975,7 +1028,20 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
   /// 面对一屏这样的条目，用户根本没法认人 —— 必须点开照片墙去猜。
   /// 头像来自 `/photo/face/image`（服务端按 bbox 裁出来的正方形人脸图）。
 
-  Widget _faceTile(PhotoFaceClusterItem c) {
+  void _scheduleFaceReveal(int total) {
+    _faceTimer?.cancel();
+    _faceBudget = 18;
+    if (total <= _faceBudget) return;
+    _faceTimer = Timer.periodic(const Duration(milliseconds: 90), (t) {
+      if (!mounted || _faceBudget >= total) {
+        t.cancel();
+        return;
+      }
+      setState(() => _faceBudget += 18);
+    });
+  }
+
+  Widget _faceTile(PhotoFaceClusterItem c, int index) {
     final scheme = Theme.of(context).colorScheme;
     final style = context.nasStyle;
     // 人物条目用面板材质（半透明 + 风格描边），不再让卡片落到 scheme.surface
@@ -1027,7 +1093,10 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: c.coverFaceId == null
-                          ? Icon(Icons.face_outlined, color: context.nasTextSecondary)
+                          ? Icon(
+                              Icons.face_outlined,
+                              color: context.nasTextSecondary,
+                            )
                           : Image.network(
                               '${ApiSession.instance.baseUrl}/api/v1/photo/face/image'
                               '?id=${Uri.encodeComponent(c.coverFaceId!)}&size=320',
@@ -1044,7 +1113,10 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                       right: 0,
                       bottom: 0,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
                         decoration: BoxDecoration(
                           // 张数角标：用面板合成出**不透明**的同色系，不再压黑
                           color: solidPanel,
@@ -1053,7 +1125,10 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                         ),
                         child: Text(
                           '${c.size}',
-                          style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700),
+                          style: const TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
@@ -1268,9 +1343,13 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                       top: 2,
                       right: 2,
                       child: Icon(
-                        picked ? Icons.check_circle : Icons.radio_button_unchecked,
+                        picked
+                            ? Icons.check_circle
+                            : Icons.radio_button_unchecked,
                         size: 20,
-                        color: picked ? Theme.of(context).colorScheme.primary : Colors.white,
+                        color: picked
+                            ? Theme.of(context).colorScheme.primary
+                            : Colors.white,
                       ),
                     ),
                   ],
@@ -1292,8 +1371,11 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
           return AlertDialog(
             title: Text(
               tr('photo.face.manageTitle', {
-                'name': cluster.name ??
-                    tr('photo.faceCluster.unnamed', {'id': cluster.id.substring(0, 6)}),
+                'name':
+                    cluster.name ??
+                    tr('photo.faceCluster.unnamed', {
+                      'id': cluster.id.substring(0, 6),
+                    }),
               }),
             ),
             content: SizedBox(
@@ -1312,13 +1394,22 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                           selecting = !selecting;
                           if (!selecting) selected.clear();
                         }),
-                        icon: Icon(selecting ? Icons.close : Icons.checklist, size: 16),
+                        icon: Icon(
+                          selecting ? Icons.close : Icons.checklist,
+                          size: 16,
+                        ),
                         label: Text(
-                          selecting ? tr('photo.face.batchExit') : tr('photo.face.batchSelect'),
+                          selecting
+                              ? tr('photo.face.batchExit')
+                              : tr('photo.face.batchSelect'),
                         ),
                       ),
                       if (selecting) ...[
-                        Text(tr('photo.face.batchSelected', {'count': '${selected.length}'})),
+                        Text(
+                          tr('photo.face.batchSelected', {
+                            'count': '${selected.length}',
+                          }),
+                        ),
                         TextButton(
                           onPressed: () => setDialogState(
                             () => selected.addAll(faces.map((f) => f.id)),
@@ -1326,7 +1417,8 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                           child: Text(tr('photo.face.batchAll')),
                         ),
                         TextButton(
-                          onPressed: () => setDialogState(() => selected.clear()),
+                          onPressed: () =>
+                              setDialogState(() => selected.clear()),
                           child: Text(tr('photo.face.batchNone')),
                         ),
                       ],
@@ -1335,11 +1427,12 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                   const SizedBox(height: 6),
                   Expanded(
                     child: GridView.builder(
-                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 96,
-                        mainAxisSpacing: NasTokens.spaceSm,
-                        crossAxisSpacing: NasTokens.spaceSm,
-                      ),
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 96,
+                            mainAxisSpacing: NasTokens.spaceSm,
+                            crossAxisSpacing: NasTokens.spaceSm,
+                          ),
                       itemCount: faces.length,
                       itemBuilder: (c, i) => tile(faces[i]),
                     ),
@@ -1362,7 +1455,10 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                   child: Text(tr('photo.face.batchDelete')),
                 ),
               ],
-              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('common.close'))),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(tr('common.close')),
+              ),
             ],
           );
         },
@@ -1408,7 +1504,9 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(tr('photo.face.batchDelete')),
-          content: Text(tr('photo.face.batchDeleteConfirm', {'count': '${ids.length}'})),
+          content: Text(
+            tr('photo.face.batchDeleteConfirm', {'count': '${ids.length}'}),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -1446,7 +1544,10 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
     }
   }
 
-  Future<void> _faceMemberActions(PhotoFaceItem face, PhotoFaceClusterItem cluster) async {
+  Future<void> _faceMemberActions(
+    PhotoFaceItem face,
+    PhotoFaceClusterItem cluster,
+  ) async {
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -1521,11 +1622,8 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
     NasMenuEntry(
       label: tr('photo.locate.action'),
       icon: Icons.my_location,
-      onSelected: () => locatePhotoInTimeline(
-        context,
-        id: ref.id,
-        takenAt: ref.takenAt,
-      ),
+      onSelected: () =>
+          locatePhotoInTimeline(context, id: ref.id, takenAt: ref.takenAt),
     ),
     NasMenuEntry(
       label: tr('photo.face.batchSelect'),
@@ -1728,14 +1826,19 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
   static const _mergeSimKey = 'photo.face.mergeSim';
 
   double get _mergeSim =>
-      double.tryParse(SettingsStore.instance.getString(_mergeSimKey) ?? '') ?? 0.76;
+      double.tryParse(SettingsStore.instance.getString(_mergeSimKey) ?? '') ??
+      0.76;
 
   Future<void> _openMergeCandidates() async {
     final sim = _mergeSim;
     PhotoFaceMergeCandidateList res;
     try {
       res = await ApiSession.instance.client.photoFaceMergeCandidates(
-        body: PhotoFaceMergeCandidateBody(minSim: sim, minEvidence: 2, limit: 20),
+        body: PhotoFaceMergeCandidateBody(
+          minSim: sim,
+          minEvidence: 2,
+          limit: 20,
+        ),
       );
     } catch (e) {
       _toast('$e');
@@ -1750,9 +1853,7 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
         builder: (ctx, setLocal) => AlertDialog(
           title: Row(
             children: [
-              Expanded(
-                child: Text(tr('photo.face.candidatesTitle')),
-              ),
+              Expanded(child: Text(tr('photo.face.candidatesTitle'))),
               // 阈值就地可调：不同人像库的分布差很多，写死一个数不可能都对
               for (final s in const [0.70, 0.76, 0.85])
                 Padding(
@@ -1762,7 +1863,10 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                     label: Text(s.toStringAsFixed(2)),
                     selected: (sim - s).abs() < 0.001,
                     onSelected: (_) async {
-                      await SettingsStore.instance.setString(_mergeSimKey, '$s');
+                      await SettingsStore.instance.setString(
+                        _mergeSimKey,
+                        '$s',
+                      );
                       if (!ctx.mounted) return;
                       Navigator.pop(ctx);
                       await _openMergeCandidates();
@@ -1808,7 +1912,10 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                           onPressed: () async {
                             try {
                               await ApiSession.instance.client.photoFaceMerge(
-                                body: PhotoFaceMergeBody(fromId: p.fromId, toId: p.toId),
+                                body: PhotoFaceMergeBody(
+                                  fromId: p.fromId,
+                                  toId: p.toId,
+                                ),
                               );
                               if (!ctx.mounted) return;
                               setLocal(() => pending.removeAt(i));
@@ -1824,7 +1931,10 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
                   ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('common.close'))),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(tr('common.close')),
+            ),
           ],
         ),
       ),
@@ -1839,8 +1949,14 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
         title: Text(tr('photo.face.mergeUndo')),
         content: Text(tr('photo.face.mergeUndoBody')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('common.cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('common.ok'))),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('common.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('common.ok')),
+          ),
         ],
       ),
     );
@@ -1850,10 +1966,12 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
         body: const PhotoFaceMergeUndoBody(limit: 3),
       );
       if (!mounted) return;
-      _toast(tr('photo.face.mergeUndone', {
-        'restored': '${res.restored}',
-        'faces': '${res.faces}',
-      }));
+      _toast(
+        tr('photo.face.mergeUndone', {
+          'restored': '${res.restored}',
+          'faces': '${res.faces}',
+        }),
+      );
       await _load();
     } catch (e) {
       if (!mounted) return;
@@ -1867,14 +1985,21 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
       height: size,
       child: ClipOval(
         child: faceId == null
-            ? Icon(Icons.face_outlined, size: size * 0.8, color: context.nasTextSecondary)
+            ? Icon(
+                Icons.face_outlined,
+                size: size * 0.8,
+                color: context.nasTextSecondary,
+              )
             : Image.network(
                 '${ApiSession.instance.baseUrl}/api/v1/photo/face/image'
                 '?id=${Uri.encodeComponent(faceId)}&size=320',
                 headers: ApiSession.instance.authHeaders,
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) =>
-                    Icon(Icons.face_outlined, size: size * 0.8, color: context.nasTextSecondary),
+                errorBuilder: (_, _, _) => Icon(
+                  Icons.face_outlined,
+                  size: size * 0.8,
+                  color: context.nasTextSecondary,
+                ),
               ),
       ),
     );
@@ -1893,7 +2018,10 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
         children: [
           Text(
             tr('photo.face.clusterCount', {'count': '${_clusters.length}'}),
-            style: TextStyle(fontSize: NasTokens.fontCaption, color: context.nasTextSecondary),
+            style: TextStyle(
+              fontSize: NasTokens.fontCaption,
+              color: context.nasTextSecondary,
+            ),
           ),
           const Spacer(),
           // 多选摆在「合并建议」前面：批量隐藏 / 解散是整理人物列表时最常做的事
@@ -1979,7 +2107,8 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
             label: tr('photo.face.unhideSelected'),
             icon: Icons.visibility_outlined,
             enabled: !empty,
-            onPressed: () => _setClustersHidden(_clusterMultiSel.toList(), false),
+            onPressed: () =>
+                _setClustersHidden(_clusterMultiSel.toList(), false),
           ),
         // 选中的几个一起并进指定的一组（目标从「没被选中」的簇里挑）
         NasSelectionAction(
@@ -2017,10 +2146,11 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
         _clusterMulti = false;
         _clusterMultiSel.clear();
       });
-      _toast(tr(
-        hidden ? 'photo.face.hiddenDone' : 'photo.face.unhiddenDone',
-        {'count': '${res.affected}'},
-      ));
+      _toast(
+        tr(hidden ? 'photo.face.hiddenDone' : 'photo.face.unhiddenDone', {
+          'count': '${res.affected}',
+        }),
+      );
       await _load();
     } catch (e) {
       if (!mounted) return;
@@ -2082,8 +2212,14 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
         title: Text(tr('photo.face.dissolve')),
         content: Text(tr('photo.face.dissolveBody', {'count': '${c.size}'})),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('common.cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('common.ok'))),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('common.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('common.ok')),
+          ),
         ],
       ),
     );
@@ -2107,12 +2243,19 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
         ? _photos.where((p) => _sceneGateOf[p.id] == 'confident').toList()
         : _photos;
     if (visible.isEmpty) return Center(child: Text(tr('ui.photo.066')));
-    final selectable = [for (final p in visible) if (p.faceId != null) p.faceId!];
+    final selectable = [
+      for (final p in visible)
+        if (p.faceId != null) p.faceId!,
+    ];
     return NasSelectionOverlay(
       bar: (_clusterSelecting && _activeCluster != null)
           ? NasSelectionFloatingBar(
-              title: tr('photo.face.batchSelected', {'count': '${_clusterSelected.length}'}),
-              allSelected: selectable.isNotEmpty && _clusterSelected.length >= selectable.length,
+              title: tr('photo.face.batchSelected', {
+                'count': '${_clusterSelected.length}',
+              }),
+              allSelected:
+                  selectable.isNotEmpty &&
+                  _clusterSelected.length >= selectable.length,
               onToggleAll: () => setState(() {
                 if (_clusterSelected.length >= selectable.length) {
                   _clusterSelected.clear();
@@ -2152,7 +2295,10 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
             Align(
               alignment: Alignment.centerRight,
               child: Padding(
-                padding: const EdgeInsets.only(right: NasTokens.spaceSm, top: 2),
+                padding: const EdgeInsets.only(
+                  right: NasTokens.spaceSm,
+                  top: 2,
+                ),
                 child: TextButton.icon(
                   onPressed: () => setState(() => _clusterSelecting = true),
                   icon: const Icon(Icons.checklist, size: 18),
@@ -2161,152 +2307,157 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
               ),
             ),
           if (sceneMode)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              NasTokens.spaceMd,
-              NasTokens.spaceSm,
-              NasTokens.spaceMd,
-              0,
-            ),
-            child: Row(
-              children: [
-                NasChip(
-                  label: Text(tr('photo.scene.confidentOnly')),
-                  selected: _gateConfidentOnly,
-                  onSelected: (v) => setState(() => _gateConfidentOnly = v),
-                ),
-                const SizedBox(width: NasTokens.spaceXs),
-                Text(
-                  tr('photo.scene.gateCount', {
-                    'cl': '${_sceneGateOf.values.where((g) => g == 'confident').length}',
-                    'total': '${_sceneGateOf.length}',
-                  }),
-                  style: TextStyle(
-                    fontSize: NasTokens.fontMicro,
-                    color: context.nasTextSecondary,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                NasTokens.spaceMd,
+                NasTokens.spaceSm,
+                NasTokens.spaceMd,
+                0,
+              ),
+              child: Row(
+                children: [
+                  NasChip(
+                    label: Text(tr('photo.scene.confidentOnly')),
+                    selected: _gateConfidentOnly,
+                    onSelected: (v) => setState(() => _gateConfidentOnly = v),
                   ),
-                ),
-              ],
-            ),
-          ),
-        if (_searchHint.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              NasTokens.spaceMd,
-              NasTokens.spaceSm,
-              NasTokens.spaceMd,
-              0,
-            ),
-            child: Row(
-              children: [
-                if (_searchTags.isNotEmpty) ...[
-                  Expanded(
-                    child: Wrap(
-                      spacing: NasTokens.spaceXs,
-                      children: [
-                        for (final t in _searchTags) Chip(label: Text(t.label)),
-                      ],
+                  const SizedBox(width: NasTokens.spaceXs),
+                  Text(
+                    tr('photo.scene.gateCount', {
+                      'cl':
+                          '${_sceneGateOf.values.where((g) => g == 'confident').length}',
+                      'total': '${_sceneGateOf.length}',
+                    }),
+                    style: TextStyle(
+                      fontSize: NasTokens.fontMicro,
+                      color: context.nasTextSecondary,
                     ),
                   ),
-                ] else
-                  const Spacer(),
-              ],
+                ],
+              ),
             ),
-          ),
-        if (_searchHint.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: NasTokens.spaceMd),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                _searchHint,
-                style: TextStyle(
-                  color: context.nasTextSecondary,
-                  fontSize: NasTokens.fontCaption,
+          if (_searchHint.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                NasTokens.spaceMd,
+                NasTokens.spaceSm,
+                NasTokens.spaceMd,
+                0,
+              ),
+              child: Row(
+                children: [
+                  if (_searchTags.isNotEmpty) ...[
+                    Expanded(
+                      child: Wrap(
+                        spacing: NasTokens.spaceXs,
+                        children: [
+                          for (final t in _searchTags)
+                            Chip(label: Text(t.label)),
+                        ],
+                      ),
+                    ),
+                  ] else
+                    const Spacer(),
+                ],
+              ),
+            ),
+          if (_searchHint.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: NasTokens.spaceMd,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  _searchHint,
+                  style: TextStyle(
+                    color: context.nasTextSecondary,
+                    fontSize: NasTokens.fontCaption,
+                  ),
                 ),
               ),
             ),
-          ),
-        Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.all(NasTokens.spaceSm),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 180,
-              mainAxisSpacing: NasTokens.spaceSm,
-              crossAxisSpacing: NasTokens.spaceSm,
-            ),
-            itemCount: visible.length,
-            itemBuilder: (context, i) {
-              final ref = visible[i];
-              final cluster = _activeCluster;
-              // 只有人脸簇详情里的照片带 faceId，才能做「设封面 / 移出 / 移动」；
-              // 场景 / 活动 / 规则 / 搜索的结果仍然是纯查看。
-              final canMenu = cluster != null && ref.faceId != null;
-              void openViewer() => openPhotoViewer(
-                context,
-                // 点开大图：只传当前这一份列表（人脸簇 / 场景 / 规则各自独立），
-                // 从哪个列表打开就在哪个列表里左右翻页，不会串到时间轴去。
-                photos: [
-                  for (final p in visible)
-                    ViewerPhoto(id: p.id, path: p.path),
-                ],
-                initialIndex: i,
-                title: _title,
-              );
-              final faceId = ref.faceId;
-              final picked = faceId != null && _clusterSelected.contains(faceId);
-              final cover = NasCoverImage(
-                url: _media.thumbnail(ref.path, size: 320),
-                headers: ApiSession.instance.authHeaders,
-                icon: Icons.image_outlined,
-              );
-              final tile = GestureDetector(
-                onTap: () {
-                  // 选择模式下单击是勾选 / 取消，不再打开大图
-                  if (canMenu && _clusterSelecting && faceId != null) {
-                    setState(() {
-                      if (picked) {
-                        _clusterSelected.remove(faceId);
-                      } else {
-                        _clusterSelected.add(faceId);
-                      }
-                    });
-                    return;
-                  }
-                  openViewer();
-                },
-                onLongPress: canMenu
-                    ? () => _clusterPhotoActions(cluster, ref)
-                    : null,
-                child: canMenu && _clusterSelecting
-                    ? NasSelectionCover(selected: picked, child: cover)
-                    : cover,
-              );
-              if (!canMenu) {
-                // 场景 / 活动 / 规则 / 搜索结果：没有簇级动作，但「定位到时间轴」通用
-                return NasContextMenuRegion(
-                  entries: [
-                    NasMenuEntry(
-                      label: tr('photo.locate.action'),
-                      icon: Icons.my_location,
-                      onSelected: () => locatePhotoInTimeline(
-                        context,
-                        id: ref.id,
-                        takenAt: ref.takenAt,
-                      ),
-                    ),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.all(NasTokens.spaceSm),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 180,
+                mainAxisSpacing: NasTokens.spaceSm,
+                crossAxisSpacing: NasTokens.spaceSm,
+              ),
+              itemCount: visible.length,
+              itemBuilder: (context, i) {
+                final ref = visible[i];
+                final cluster = _activeCluster;
+                // 只有人脸簇详情里的照片带 faceId，才能做「设封面 / 移出 / 移动」；
+                // 场景 / 活动 / 规则 / 搜索的结果仍然是纯查看。
+                final canMenu = cluster != null && ref.faceId != null;
+                void openViewer() => openPhotoViewer(
+                  context,
+                  // 点开大图：只传当前这一份列表（人脸簇 / 场景 / 规则各自独立），
+                  // 从哪个列表打开就在哪个列表里左右翻页，不会串到时间轴去。
+                  photos: [
+                    for (final p in visible)
+                      ViewerPhoto(id: p.id, path: p.path),
                   ],
+                  initialIndex: i,
+                  title: _title,
+                );
+                final faceId = ref.faceId;
+                final picked =
+                    faceId != null && _clusterSelected.contains(faceId);
+                final cover = NasCoverImage(
+                  url: _media.thumbnail(ref.path, size: 320),
+                  headers: ApiSession.instance.authHeaders,
+                  icon: Icons.image_outlined,
+                );
+                final tile = GestureDetector(
+                  onTap: () {
+                    // 选择模式下单击是勾选 / 取消，不再打开大图
+                    if (canMenu && _clusterSelecting && faceId != null) {
+                      setState(() {
+                        if (picked) {
+                          _clusterSelected.remove(faceId);
+                        } else {
+                          _clusterSelected.add(faceId);
+                        }
+                      });
+                      return;
+                    }
+                    openViewer();
+                  },
+                  onLongPress: canMenu
+                      ? () => _clusterPhotoActions(cluster, ref)
+                      : null,
+                  child: canMenu && _clusterSelecting
+                      ? NasSelectionCover(selected: picked, child: cover)
+                      : cover,
+                );
+                if (!canMenu) {
+                  // 场景 / 活动 / 规则 / 搜索结果：没有簇级动作，但「定位到时间轴」通用
+                  return NasContextMenuRegion(
+                    entries: [
+                      NasMenuEntry(
+                        label: tr('photo.locate.action'),
+                        icon: Icons.my_location,
+                        onSelected: () => locatePhotoInTimeline(
+                          context,
+                          id: ref.id,
+                          takenAt: ref.takenAt,
+                        ),
+                      ),
+                    ],
+                    child: tile,
+                  );
+                }
+                // Web / PC 右键；移动端由上面的 onLongPress 出底部弹窗。
+                return NasContextMenuRegion(
+                  entries: _clusterPhotoMenuEntries(cluster, ref),
                   child: tile,
                 );
-              }
-              // Web / PC 右键；移动端由上面的 onLongPress 出底部弹窗。
-              return NasContextMenuRegion(
-                entries: _clusterPhotoMenuEntries(cluster, ref),
-                child: tile,
-              );
-            },
+              },
+            ),
           ),
-        ),
         ],
       ),
     );
@@ -2359,42 +2510,50 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
   Widget _buildPage(BuildContext context) {
     final showingPhotos = _title != null;
     return Scaffold(
-      appBar: widget.embedded ? null : AppBar(
-        title: Text(showingPhotos ? _title! : tr('ui.photo.069')),
-        leading: showingPhotos
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: _backToGrid,
-              )
-            : null,
-        actions: [
-          if (!showingPhotos && _analyzing)
-            Padding(
-              padding: EdgeInsets.only(right: NasTokens.spaceMd),
-              child: Center(
-                child: SizedBox(
-                  width: NasTokens.iconSm,
-                  height: NasTokens.iconSm,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            )
-          else if (!showingPhotos)
-            PopupMenuButton<String>(
-              icon: Icon(Icons.auto_awesome),
-              tooltip: tr('ui.photo.070'),
-              onSelected: _analyze,
-              itemBuilder: (ctx) => [
-                PopupMenuItem(value: 'all', child: Text(tr('ui.photo.071'))),
-                PopupMenuItem(value: 'ocr', child: Text(tr('ui.photo.072'))),
-                PopupMenuItem(
-                  value: 'activity',
-                  child: Text(tr('ui.photo.073')),
-                ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: Text(showingPhotos ? _title! : tr('ui.photo.069')),
+              leading: showingPhotos
+                  ? IconButton(
+                      icon: const Icon(Icons.arrow_back),
+                      onPressed: _backToGrid,
+                    )
+                  : null,
+              actions: [
+                if (!showingPhotos && _analyzing)
+                  Padding(
+                    padding: EdgeInsets.only(right: NasTokens.spaceMd),
+                    child: Center(
+                      child: SizedBox(
+                        width: NasTokens.iconSm,
+                        height: NasTokens.iconSm,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  )
+                else if (!showingPhotos)
+                  PopupMenuButton<String>(
+                    icon: Icon(Icons.auto_awesome),
+                    tooltip: tr('ui.photo.070'),
+                    onSelected: _analyze,
+                    itemBuilder: (ctx) => [
+                      PopupMenuItem(
+                        value: 'all',
+                        child: Text(tr('ui.photo.071')),
+                      ),
+                      PopupMenuItem(
+                        value: 'ocr',
+                        child: Text(tr('ui.photo.072')),
+                      ),
+                      PopupMenuItem(
+                        value: 'activity',
+                        child: Text(tr('ui.photo.073')),
+                      ),
+                    ],
+                  ),
               ],
             ),
-        ],
-      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -2413,76 +2572,81 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
           ? _photoGrid()
           : switch (widget.section) {
               'scenes' => _coverGrid([
-                  for (final s in _scenes)
-                    _coverTile(
-                      label: s.label,
-                      subtitle: tr('photo.scene.gateCount', {
-                        'cl': '${s.confident}',
-                        'total': '${s.count}',
-                      }),
-                      coverPath: s.coverPath,
-                      onTap: () => _openLabel(s.label),
-                      progress: s.count > 0 ? s.confident / s.count : null,
-                    ),
-                ], tr('ui.photo.h531110')),
+                for (final s in _scenes)
+                  _coverTile(
+                    label: s.label,
+                    subtitle: tr('photo.scene.gateCount', {
+                      'cl': '${s.confident}',
+                      'total': '${s.count}',
+                    }),
+                    coverPath: s.coverPath,
+                    onTap: () => _openLabel(s.label),
+                    progress: s.count > 0 ? s.confident / s.count : null,
+                  ),
+              ], tr('ui.photo.h531110')),
               'activities' => _coverGrid([
-                  for (final a in _activities)
-                    _coverTile(
-                      label: a.label,
-                      subtitle: tr('photo.count', {'count': '${a.count}'}),
-                      coverPath: a.coverPath,
-                      icon: Icons.sports_handball_outlined,
-                      onTap: () => _openActivity(a.label),
-                    ),
-                ], tr('ui.photo.h6a8cef')),
+                for (final a in _activities)
+                  _coverTile(
+                    label: a.label,
+                    subtitle: tr('photo.count', {'count': '${a.count}'}),
+                    coverPath: a.coverPath,
+                    icon: Icons.sports_handball_outlined,
+                    onTap: () => _openActivity(a.label),
+                  ),
+              ], tr('ui.photo.h6a8cef')),
               'rules' => _rulesPane(),
               'search' => _searchPane(),
               _ => NasSelectionOverlay(
-                  bar: _clusterMulti ? _clusterMultiBar() : null,
-                  child: Column(
-                    children: [
-                      if (_clusters.isNotEmpty) _faceToolbar(),
-                      // 人脸墙 + 人物关系放在同一个滚动里：关系模块就在人脸列表下方，
-                      // 不用再单独占一个二级菜单（2026-12-09 用户要求）。
-                      Expanded(
-                        child: _clusters.isEmpty
-                            ? Center(
-                                child: Text(
-                                  tr('ui.photo.hfadc6b'),
-                                  style: TextStyle(color: context.nasTextSecondary),
+                bar: _clusterMulti ? _clusterMultiBar() : null,
+                child: Column(
+                  children: [
+                    if (_clusters.isNotEmpty) _faceToolbar(),
+                    // 人脸墙 + 人物关系放在同一个滚动里：关系模块就在人脸列表下方，
+                    // 不用再单独占一个二级菜单（2026-12-09 用户要求）。
+                    Expanded(
+                      child: _clusters.isEmpty
+                          ? Center(
+                              child: Text(
+                                tr('ui.photo.hfadc6b'),
+                                style: TextStyle(
+                                  color: context.nasTextSecondary,
                                 ),
-                              )
-                            : CustomScrollView(
-                                slivers: [
-                                  SliverPadding(
-                                    padding: const EdgeInsets.all(NasTokens.spaceSm),
-                                    sliver: SliverGrid(
-                                      gridDelegate:
-                                          const SliverGridDelegateWithMaxCrossAxisExtent(
-                                        maxCrossAxisExtent: 132,
-                                        mainAxisSpacing: NasTokens.spaceSm,
-                                        crossAxisSpacing: NasTokens.spaceSm,
-                                        childAspectRatio: 0.82,
-                                      ),
-                                      delegate: SliverChildBuilderDelegate(
-                                        (context, i) => _faceTile(_clusters[i]),
-                                        childCount: _clusters.length,
-                                      ),
-                                    ),
-                                  ),
-                                  SliverToBoxAdapter(
-                                    child: PhotoFaceRelationsSection(
-                                      clusters: {
-                                        for (final c in _clusters) c.id: c,
-                                      },
-                                    ),
-                                  ),
-                                ],
                               ),
-                      ),
-                    ],
-                  ),
+                            )
+                          : CustomScrollView(
+                              slivers: [
+                                SliverPadding(
+                                  padding: const EdgeInsets.all(
+                                    NasTokens.spaceSm,
+                                  ),
+                                  sliver: SliverGrid(
+                                    gridDelegate:
+                                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                                          maxCrossAxisExtent: 132,
+                                          mainAxisSpacing: NasTokens.spaceSm,
+                                          crossAxisSpacing: NasTokens.spaceSm,
+                                          childAspectRatio: 0.82,
+                                        ),
+                                    delegate: SliverChildBuilderDelegate(
+                                      (context, i) =>
+                                          _faceTile(_clusters[i], i),
+                                      childCount: _clusters.length,
+                                    ),
+                                  ),
+                                ),
+                                SliverToBoxAdapter(
+                                  child: PhotoFaceRelationsSection(
+                                    clusters: {
+                                      for (final c in _clusters) c.id: c,
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                  ],
                 ),
+              ),
             },
     );
   }

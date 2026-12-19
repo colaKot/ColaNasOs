@@ -636,8 +636,7 @@ class _DiscoverHeader extends StatelessWidget {
             const SizedBox(height: 10),
             // 风格（多选）
             _titleRow(theme, 'discover_genre'),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+            NasScrollFade(
               child: Row(
                 children: c.genres.map((g) {
                   final id = (g['id'] as num?)?.toInt() ?? 0;
@@ -657,8 +656,7 @@ class _DiscoverHeader extends StatelessWidget {
             const SizedBox(height: 10),
             // 年代（原语言栏改为年代）
             _titleRow(theme, 'discover_year'),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+            NasScrollFade(
               child: Row(
                 children: kDiscoverYears.map((y) {
                   return Padding(
@@ -676,8 +674,7 @@ class _DiscoverHeader extends StatelessWidget {
             ),
             // 国家/地区（跟在年代后面，四个档 + 不限）
             _titleRow(theme, 'discover_country'),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+            NasScrollFade(
               child: Row(
                 children: kDiscoverCountries.map((y) {
                   return Padding(

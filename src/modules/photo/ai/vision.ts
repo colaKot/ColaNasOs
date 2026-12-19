@@ -8,6 +8,7 @@ import { applyAlbumRulesForItems } from '../album-rules';
 import { assignCluster, fromBuffer } from './face';
 import { invalidatePhotoVectorIndex, searchPhotoVectors } from './vector-index';
 import { notTrashed } from '../state';
+import { inList, libraryIdsOf } from './cluster-scope';
 import { aiAvailable, ensureSidecar, ffmpegPath } from './sidecar';
 import {
   aiConfig,
@@ -444,6 +445,18 @@ export async function runAnalyzeBatch(
 }
 
 export async function registerPhotoVision(app: any, k: KernelApi): Promise<void> {
+  // 活动/场景多标签分布是相册首页与收藏/活动页共用的只读聚合：
+  // scene-tags 要扫 54 万行并窗口排序，实测每次 400~600ms，且同一次进相册会连调 2~3 次。
+  // 按账号缓存 30 秒，避免在页面切换时反复扫同一张表。
+  const summaryCache = new Map<string, { at: number; data: unknown }>();
+  const cachedSummary = (key: string) => {
+    const hit = summaryCache.get(key);
+    return hit && Date.now() - hit.at < 30_000 ? hit.data : null;
+  };
+  const saveSummary = (key: string, data: unknown) => {
+    if (summaryCache.size > 16) summaryCache.clear();
+    summaryCache.set(key, { at: Date.now(), data });
+  };
   // 后台识别任务：一次点击把整库跑完，内核重启后由队列 recover() 接着跑。
   //
   // 为什么不能像以前那样在客户端循环：客户端一关 / 服务端一重启就断，
@@ -809,6 +822,9 @@ export async function registerPhotoVision(app: any, k: KernelApi): Promise<void>
     }),
     async (req: FastifyRequest) => {
       const uid = String((req as any).user?.sub || '');
+      const hit = cachedSummary(`activities|${uid}`);
+      if (hit) return hit;
+      const libIds = await libraryIdsOf(k, uid);
       // 集合式聚合：先按可见范围扫一遍活动，再用窗口函数给每个标签挑封面。
       // 老写法对每个 label 再跑两条相关子查询（label 索引 + 按时间排序），
       // 标签一多就是成百上千次重复排序。
@@ -824,7 +840,7 @@ export async function registerPhotoVision(app: any, k: KernelApi): Promise<void>
               from photo_activities a
               join photo_items i on i.id = a.photo_id
              where a.score >= 0.078
-               and i.library_id in (select id from photo_library_scope where owner_id = ${uid})
+               and i.library_id in ${inList(libIds)}
                and ${notTrashed('i.id', uid)}
           ),
           ranked as (
@@ -839,7 +855,7 @@ export async function registerPhotoVision(app: any, k: KernelApi): Promise<void>
            group by label order by n desc limit 100
         `.execute(k.db)
       ).rows;
-      return {
+      const result = {
         items: rows.map((r) => ({
           label: r.label,
           count: Number(r.n),
@@ -847,6 +863,8 @@ export async function registerPhotoVision(app: any, k: KernelApi): Promise<void>
           coverPath: r.cover_path ?? null,
         })),
       };
+      saveSummary(`activities|${uid}`, result);
+      return result;
     },
   );
 
@@ -864,17 +882,22 @@ export async function registerPhotoVision(app: any, k: KernelApi): Promise<void>
     }),
     async (req: FastifyRequest) => {
       const uid = String((req as any).user?.sub || '');
+      const hit = cachedSummary(`scenes|${uid}`);
+      if (hit) return hit;
+      const libIds = await libraryIdsOf(k, uid);
       const rows = (
         await sql<{ label: string; n: number }>`
           select s.label, count(*) as n
             from photo_scenes s
             join photo_items i on i.id = s.photo_id
            where ${notTrashed('i.id', uid)}
-             and i.library_id in (select id from photo_library_scope where owner_id = ${uid})
+             and i.library_id in ${inList(libIds)}
            group by s.label order by n desc limit 100
         `.execute(k.db)
       ).rows;
-      return { items: rows.map((r) => ({ label: r.label, count: Number(r.n) })) };
+      const result = { items: rows.map((r) => ({ label: r.label, count: Number(r.n) })) };
+      saveSummary(`scenes|${uid}`, result);
+      return result;
     },
   );
 
@@ -892,6 +915,9 @@ export async function registerPhotoVision(app: any, k: KernelApi): Promise<void>
     }),
     async (req: FastifyRequest) => {
       const uid = String((req as any).user?.sub || '');
+      const hit = cachedSummary(`scene-tags|${uid}`);
+      if (hit) return hit;
+      const libIds = await libraryIdsOf(k, uid);
       // 与活动分布同构的集合式聚合：一次扫描 + 一次窗口排序，避免按标签重复查封面。
       const rows = (
         await sql<{
@@ -905,7 +931,7 @@ export async function registerPhotoVision(app: any, k: KernelApi): Promise<void>
             select t.label, t.photo_id, t.gate, t.score, i.rel_path, i.taken_at
               from photo_scene_tags t
               join photo_items i on i.id = t.photo_id
-             where i.library_id in (select id from photo_library_scope where owner_id = ${uid})
+             where i.library_id in ${inList(libIds)}
                and ${notTrashed('i.id', uid)}
           ),
           ranked as (
@@ -925,7 +951,7 @@ export async function registerPhotoVision(app: any, k: KernelApi): Promise<void>
            limit 120
         `.execute(k.db)
       ).rows;
-      return {
+      const result = {
         items: rows.map((r) => ({
           label: r.label,
           count: Number(r.n) || 0,
@@ -935,6 +961,8 @@ export async function registerPhotoVision(app: any, k: KernelApi): Promise<void>
           coverPath: r.cover_path ?? null,
         })),
       };
+      saveSummary(`scene-tags|${uid}`, result);
+      return result;
     },
   );
 

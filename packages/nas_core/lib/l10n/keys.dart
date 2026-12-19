@@ -2988,6 +2988,7 @@ class I18nKeys {
   static const settingsDbCompactHint = 'settings.dbCompactHint';
   static const settingsDeleteTitle = 'settings.deleteTitle';
   static const settingsFont = 'settings.font';
+  static const settingsFirstLevelName = 'settings.firstLevelName';
   static const settingsFontMono = 'settings.font.mono';
   static const settingsFontSans = 'settings.font.sans';
   static const settingsFontSerif = 'settings.font.serif';
@@ -3236,6 +3237,7 @@ class I18nKeys {
   static const syncInclude = 'sync.include';
   static const syncLastRunAt = 'sync.lastRunAt';
   static const syncLocalDir = 'sync.localDir';
+  static const syncMenuGroup = 'sync.menu.group';
   static const syncMenuHelp = 'sync.menu.help';
   static const syncMenuTasks = 'sync.menu.tasks';
   static const syncMenuTransfer = 'sync.menu.transfer';
@@ -4713,4 +4715,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 4222;
+const int i18nKeyCount = 4224;

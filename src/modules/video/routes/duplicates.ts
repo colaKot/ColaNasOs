@@ -300,6 +300,10 @@ const LTX_RE = /(^|[._\-\s])ltx([._\-\s]|$)/i;
 /** 永久删除失败时的落点目录名（与文件同卷，rename 进去，绝不复制） */
 const PENDING_DELETE_DIR = '.colanas-pending-delete';
 
+/** 查重结果短缓存（60s）：同一筛选下重复进入页面不再全量重算四钥匙并查集 */
+const DUP_CACHE_TTL_MS = 60_000;
+const dupRouteCache = new Map<string, { at: number; value: Record<string, unknown> }>();
+
 /** 重复视频：四钥匙并查集分组，只返回 >= 2 条的分组 */
 export async function registerVideoDuplicates(
   app: FastifyInstance,
@@ -325,7 +329,28 @@ export async function registerVideoDuplicates(
         excludeActors?: string;
       };
       const limit = Math.max(1, Math.min(Number(q.limit) || 100, 500));
+      // 缓存键带上 SQLite total_changes()：任意写操作（刮削/改名/删除/测试改库）都会让它变，
+      // 避免 60s 内拿到过期分组；没有写操作时连续进页面才命中缓存。
+      let dbChanges: number;
+      try {
+        const fp = await sql<{ n: number }>`select total_changes() as n`.execute(k.db);
+        dbChanges = Number(fp.rows[0]?.n ?? 0);
+      } catch {
+        dbChanges = Date.now(); // 取不到就不缓存
+      }
+      const cacheKey = `${q.libraryId || ''}|${limit}|${q.excludeActors || ''}|${dbChanges}`;
+      const cached = dupRouteCache.get(cacheKey);
+      if (cached && Date.now() - cached.at < DUP_CACHE_TTL_MS) {
+        return { ...cached.value, tookMs: Date.now() - started };
+      }
+      const finish = (value: Record<string, unknown>) => {
+        if (dupRouteCache.size > 32) dupRouteCache.clear();
+        dupRouteCache.set(cacheKey, { at: Date.now(), value });
+        return { ...value, tookMs: Date.now() - started };
+      };
 
+      k.watchdog?.enterBusy('video.duplicates');
+      try {
       // ① 轻量投影：只取判重需要的列。
       // 离线 SMB 来源不参与查重：文件不在线，列出来「删除」必然失败。
       const offline = await offlineSmbPrefixes(k.db);
@@ -342,7 +367,7 @@ export async function registerVideoDuplicates(
       ).rows;
 
       if (rows.length < 2) {
-        return { groups: [], totalGroups: 0, scanned: rows.length, tookMs: Date.now() - started };
+        return finish({ groups: [], totalGroups: 0, scanned: rows.length });
       }
 
       // ② 每行算钥匙（**不再用文件名片名**）：
@@ -645,12 +670,14 @@ export async function registerVideoDuplicates(
                 }),
             );
 
-      return {
+      return finish({
         groups: visible,
         totalGroups: visible.length,
         scanned: rows.length,
-        tookMs: Date.now() - started,
-      };
+      });
+      } finally {
+        k.watchdog?.leaveBusy('video.duplicates');
+      }
     },
   );
 
@@ -754,6 +781,7 @@ export async function registerVideoDuplicates(
       const body = (req.body || {}) as { ids?: string[]; permanent?: boolean };
       const ids = (body.ids || []).filter((v) => typeof v === 'string' && v.trim() !== '');
       if (ids.length === 0) throw httpError(400, 'ids required');
+      dupRouteCache.clear();
       return deleteVideoItems(k, ids, { permanent: body.permanent === true });
     },
   );
@@ -780,6 +808,7 @@ export async function registerVideoDuplicates(
       const body = (req.body || {}) as { ids?: string[]; permanent?: boolean };
       const ids = (body.ids || []).filter((v) => typeof v === 'string' && v.trim() !== '');
       if (ids.length === 0) throw httpError(400, 'ids required');
+      dupRouteCache.clear();
       // maxAttempts=1：重跑会把已经在回收站的文件再移一次，只会产生噪音失败
       const taskId = await k.tasks.enqueue(
         'video.items.delete',

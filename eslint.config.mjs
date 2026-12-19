@@ -42,6 +42,10 @@ export default [
       // IDE 内置浏览器/调试器留下的临时 Chrome profile（第三方编译产物）
       '.tmp-chrome-profile/**',
       '.tmp-*/**',
+      // UI 巡检测试的一次性脚本与截图（2026-12-18 实测产物，不参与 lint）
+      'tool/tmp/**',
+      // UI 巡览回归脚本（Electron 注入页面读语义树，风格与 lint 规则冲突，单独维护）
+      'tool/e2e/ui-audit/**',
       'contracts/openapi.json',
       '**/*.d.ts',
       // Flutter 构建产物（web 的 main.dart.js 有 7 万+ 行，误扫会淹没有用输出）

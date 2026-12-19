@@ -327,6 +327,39 @@ export async function findNfoFile(absPath: string): Promise<{ file: string; scop
  *   裸 `poster` / `folder` / `cover`（一部片一个文件夹的老写法）
  *   最后才用与视频同名的图（不含 -fanart / -backdrop / -logo 这类，它们不是海报）
  */
+// 目录清单短缓存：网络盘（SMB/UNC）上一次 readdir 就要几百毫秒，而旧实现是
+// 对 48 个候选名逐个 fsp.access（串行），一屏 6 张海报同时兜底时实测各卡 12 秒。
+// 改成每个目录只列一次，后续按小写文件名直接查表；15 秒内同一目录复用。
+const dirListingCache = new Map<string, { at: number; files: Map<string, string> }>();
+async function listDirFiles(dir: string): Promise<Map<string, string>> {
+  const hit = dirListingCache.get(dir);
+  if (hit && Date.now() - hit.at < 15_000) return hit.files;
+  const files = new Map<string, string>();
+  try {
+    const entries = await fsp.readdir(dir, { withFileTypes: true });
+    for (const e of entries) {
+      if (e.isFile()) files.set(e.name.toLowerCase(), e.name);
+    }
+  } catch {
+    /* 目录读不了按空处理，与旧 exists 全部 false 一致 */
+  }
+  if (dirListingCache.size > 128) dirListingCache.clear();
+  dirListingCache.set(dir, { at: Date.now(), files });
+  return files;
+}
+
+async function findNamedImage(dir: string, names: string[]): Promise<string | null> {
+  const files = await listDirFiles(dir);
+  if (files.size === 0) return null;
+  for (const name of names) {
+    for (const ext of ['.jpg', '.jpeg', '.png', '.webp']) {
+      const actual = files.get(`${name}${ext}`.toLowerCase());
+      if (actual) return path.join(dir, actual);
+    }
+  }
+  return null;
+}
+
 export async function findLocalPoster(absPath: string): Promise<string | null> {
   const dir = path.dirname(absPath);
   const stem = stemOf(absPath);
@@ -344,13 +377,7 @@ export async function findLocalPoster(absPath: string): Promise<string | null> {
     'thumb',
     stem,
   ];
-  for (const name of names) {
-    for (const ext of ['.jpg', '.jpeg', '.png', '.webp']) {
-      const file = path.join(dir, name + ext);
-      if (await exists(file)) return file;
-    }
-  }
-  return null;
+  return findNamedImage(dir, names);
 }
 
 /**
@@ -373,13 +400,7 @@ export async function findLocalFanart(absPath: string): Promise<string | null> {
     'backdrop',
     'landscape',
   ];
-  for (const name of names) {
-    for (const ext of ['.jpg', '.jpeg', '.png', '.webp']) {
-      const file = path.join(dir, name + ext);
-      if (await exists(file)) return file;
-    }
-  }
-  return null;
+  return findNamedImage(dir, names);
 }
 
 /**

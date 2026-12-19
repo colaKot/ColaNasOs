@@ -3366,6 +3366,7 @@
       "name": {}
     },
     "settings.font": {},
+    "settings.firstLevelName": {},
     "settings.font.mono": {},
     "settings.font.sans": {},
     "settings.font.serif": {},
@@ -3671,6 +3672,7 @@
       "time": {}
     },
     "sync.localDir": {},
+    "sync.menu.group": {},
     "sync.menu.help": {},
     "sync.menu.tasks": {},
     "sync.menu.transfer": {},
@@ -4770,7 +4772,9 @@
     },
     "video.dup.autoSelect": {},
     "video.dup.autoSelectEmpty": {},
-    "video.dup.btime": {},
+    "video.dup.btime": {
+      "date": {}
+    },
     "video.dup.clearSelection": {},
     "video.dup.deleteConfirm": {
       "count": {}
@@ -4795,7 +4799,9 @@
     "video.dup.hint2": {},
     "video.dup.keep": {},
     "video.dup.keys": {},
-    "video.dup.mtime": {},
+    "video.dup.mtime": {
+      "date": {}
+    },
     "video.dup.permanentHint": {},
     "video.dup.poster": {},
     "video.dup.selectRest": {},

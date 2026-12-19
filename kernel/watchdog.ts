@@ -43,6 +43,8 @@ export interface WatchdogMetrics {
    * 旧口径记的就是 0）。排查卡顿看这个数。
    */
   loopMaxMs?: number;
+  /** 阻塞窗口内主线程正在跑的重操作标签（`thumb`/`video.duplicates`/`db.migrate`…），用于归因 */
+  busy?: string;
   rssMb: number;
   stage: string;
   uptimeSec: number;
@@ -93,6 +95,8 @@ export class Watchdog {
   private loopBreaks = 0;
   private lastRssWarnAt = 0;
   private workerStarts = new Map<string, number[]>();
+  private busy = new Map<string, number>();
+  private busyWindow = new Set<string>();
   private lastMetrics: WatchdogMetrics;
 
   constructor(private readonly opts: WatchdogOptions) {
@@ -118,6 +122,7 @@ export class Watchdog {
     this.schedule(10_000, () => this.sampleCpu());
     this.schedule(60_000, () => this.sampleRss());
     this.schedule(3_000, () => this.beat());
+    if (!this.busyWindow.has('startup')) this.busyWindow.add('startup');
     this.emit('info', { stage: this.stage }, 'watchdog started');
   }
 
@@ -134,6 +139,23 @@ export class Watchdog {
   mark(stage: string): void {
     this.stage = stage;
     this.emit('info', { stage }, `stage: ${stage}`);
+  }
+
+  /** 主线程重操作归因：`enterBusy('thumb')` / `leaveBusy('thumb')` 必须成对调用 */
+  enterBusy(label: string): void {
+    this.busy.set(label, (this.busy.get(label) ?? 0) + 1);
+    this.busyWindow.add(label);
+  }
+
+  leaveBusy(label: string): void {
+    const n = (this.busy.get(label) ?? 0) - 1;
+    if (n <= 0) this.busy.delete(label);
+    else this.busy.set(label, n);
+  }
+
+  /** 当前正在跑的重操作标签（逗号分隔） */
+  busyLabel(): string {
+    return [...this.busy.keys()].sort().join(',') || 'idle';
   }
 
   /** 由 sidecar supervisor / worker 池调用 */
@@ -174,17 +196,20 @@ export class Watchdog {
     this.loop.reset();
     this.lastMetrics.loopDelayMs = Math.round(meanMs);
     this.lastMetrics.loopMaxMs = Math.round(maxMs);
+    const busy = [...this.busyWindow].sort().join(',') || 'idle';
+    this.busyWindow.clear();
+    this.lastMetrics.busy = busy;
 
     // 单次超过 500ms 就留痕（带当前 stage），不等到「连续 3 次超 3 秒」——
     // 那种条件下 5 秒级的一次性卡顿根本不会报警，事后无从追。
     if (maxMs >= this.thresholds.loopWarnMs) {
-      this.emit('warn', { maxMs: Math.round(maxMs), stage: this.stage }, 'event loop blocked');
+      this.emit('warn', { maxMs: Math.round(maxMs), stage: this.stage, busy }, 'event loop blocked');
     }
 
     if (meanMs > this.thresholds.loopDelayMs) {
       this.loopBreaks += 1;
       if (this.loopBreaks >= this.thresholds.loopBreaks) {
-        this.emit('error', { meanMs: Math.round(meanMs), maxMs: Math.round(maxMs) }, 'event loop blocked');
+        this.emit('error', { meanMs: Math.round(meanMs), maxMs: Math.round(maxMs), stage: this.stage, busy }, 'event loop blocked');
         this.loopBreaks = 0;
       }
     } else {

@@ -38,6 +38,12 @@ class AppSettings {
   /// 界面字体：`system` / `sans`
   final ValueNotifier<String> fontId = ValueNotifier<String>(NasFonts.system);
 
+  /// 左侧栏布局（左侧双栏 / 单列树形）下是否显示一级菜单名字。
+  ///
+  /// 默认显示；关掉后左侧一级入口只留图标、隐藏顶部一级标题，给内容腾空间。
+  /// 持久化键 `ui.firstLevelNames`。
+  final ValueNotifier<bool> firstLevelNames = ValueNotifier<bool>(true);
+
   /// 流畅模式：关闭面板毛玻璃模糊（`NasEffects.reduceBlur`）。
   ///
   /// **默认关**：极光玻璃是默认观感，不能因为少数机器卡就默认降级。
@@ -76,6 +82,7 @@ class AppSettings {
           styleId,
           layoutId,
           fontId,
+          firstLevelNames,
           tvMode,
           reduceBlur,
           capabilityNotice,
@@ -110,6 +117,10 @@ class AppSettings {
     if (font != null && NasFonts.visibleIds.contains(font)) {
       fontId.value = font;
     }
+
+    // 左侧栏一级菜单名字：未保存过默认显示
+    firstLevelNames.value =
+        SettingsStore.instance.getBool('ui.firstLevelNames') ?? true;
 
     reduceBlur.value = SettingsStore.instance.getBool('ui.reduceBlur') == true;
 
@@ -187,6 +198,12 @@ class AppSettings {
   Future<void> setFont(String id) async {
     fontId.value = NasFonts.visibleIds.contains(id) ? id : NasFonts.system;
     await SettingsStore.instance.setString('theme.font', fontId.value);
+  }
+
+  /// 左侧栏布局下是否显示一级菜单名字（默认显示）
+  Future<void> setFirstLevelNames(bool on) async {
+    firstLevelNames.value = on;
+    await SettingsStore.instance.setBool('ui.firstLevelNames', on);
   }
 
   /// 流畅模式：关掉面板毛玻璃模糊（GPU 省一层 BackdropFilter）

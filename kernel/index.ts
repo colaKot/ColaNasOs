@@ -389,6 +389,11 @@ export async function startKernel(opts: KernelOptions) {
       snapshot: () => cacheStats.snapshot(),
       reset: () => cacheStats.reset(),
     },
+    watchdog: {
+      enterBusy: (label) => watchdog.enterBusy(label),
+      leaveBusy: (label) => watchdog.leaveBusy(label),
+      busyLabel: () => watchdog.busyLabel(),
+    },
     media: {
       thumb: (src, dst, size, atSec) => mediaBridge.thumb(src, dst, size, atSec),
       trickplayTile: (src, dst, opts) => mediaBridge.trickplayTile(src, dst, opts),
