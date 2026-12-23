@@ -28,7 +28,7 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/favicon-180.png">
 <link rel="manifest" href="assets/manifest.json">
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site.css?v=20261223">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -101,6 +101,7 @@
       <a href="#install">安装</a>
       <a href="#download">下载</a>
       <a href="#faq">常见问题</a>
+      <a href="#community">交流群</a>
       <a href="#opensource">开源</a>
     </nav>
     <a class="btn btn--primary btn--sm header__cta" href="#download">下载 v1.14.0</a>
@@ -128,6 +129,7 @@
           <a class="btn btn--ghost" href="#features">看看能做什么</a>
           <a class="btn btn--ghost" href="https://github.com/colaKot/ColaNasOs" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
           <a class="btn btn--ghost" href="https://gitcode.com/cocacola23/ColaNasOs" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+          <a class="btn btn--ghost" href="#community">QQ 群 668590846</a>
         </div>
         <ul class="hero__facts">
           <li><b>13</b><span>个内置应用</span></li>
@@ -787,6 +789,23 @@
     </div>
   </section>
 
+  <!-- ============================================================ 交流群 -->
+  <section class="section" id="community">
+    <div class="wrap">
+      <div class="community">
+        <div>
+          <span class="eyebrow">加入交流群</span>
+          <h2>QQ 交流群：<span class="community__num">668590846</span></h2>
+          <p>安装使用、功能建议和版本更新会第一时间在群里同步，也欢迎来聊 NAS、影音与本地 AI。</p>
+        </div>
+        <div class="community__actions">
+          <button class="btn btn--primary community__copy" type="button" data-copy="668590846">复制群号</button>
+          <span class="community__tip">打开 QQ 搜索群号即可加入</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ============================================================ 开源 -->
   <section class="section section--alt" id="opensource">
     <div class="wrap">
@@ -870,6 +889,7 @@
           <li><a href="https://gitcode.com/cocacola23/ColaNasOs" target="_blank" rel="noopener noreferrer">GitCode 仓库（国内）</a></li>
           <li><a href="https://gitcode.com/cocacola23/ColaNasOs/releases" target="_blank" rel="noopener noreferrer">GitCode 下载（国内）</a></li>
           <li><a href="https://github.com/colaKot/ColaNasOs/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a></li>
+          <li><a href="#community">QQ 交流群：668590846</a></li>
           <li><a href="https://www.gexuan.net/" target="_blank" rel="noopener noreferrer">工作室官网</a></li>
           <li><a href="mailto:cola23@126.com">cola23@126.com</a></li>
         </ul>
@@ -896,6 +916,20 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
   document.addEventListener('click', function (e) {
     if (document.body.classList.contains('nav-open') && !e.target.closest('.site-header')) setOpen(false);
+  });
+})();
+
+(function () {
+  var btn = document.querySelector('.community__copy');
+  if (!btn || !navigator.clipboard) return;
+  var timer = null;
+  btn.addEventListener('click', function () {
+    navigator.clipboard.writeText(btn.getAttribute('data-copy') || '').then(function () {
+      var old = btn.textContent;
+      btn.textContent = '已复制';
+      clearTimeout(timer);
+      timer = setTimeout(function () { btn.textContent = old; }, 1800);
+    }).catch(function () {});
   });
 })();
 </script>

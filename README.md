@@ -19,6 +19,10 @@
   <code>Windows 10/11 x64</code> · <code>GPL-3.0</code> · <code>v1.14.0</code> · <code>Flutter</code> · <code>Electron</code> · <code>本地 AI</code>
 </p>
 
+<p align="center">
+  <b>QQ 交流群：<code>668590846</code></b>　欢迎加入交流、反馈问题与获取更新
+</p>
+
 > 在一台 Windows 主机上，把照片、影视、音乐、文件、下载、同步与本地 AI 收进同一个自托管 NAS 系统；桌面 / 手机 / Web / Android TV / Apple TV / 鸿蒙六端共用一套 Flutter 界面。独立实现，代码、界面与数据模型均为自有。
 
 ## 界面预览
@@ -177,7 +181,9 @@ Wiki 的源文件在 [`docs/wiki/`](docs/wiki)，改完跑 `node tool/sync-wiki.
 | 09 | **任务清单** |
 | 10 | **完成定义 DoD** |
 
-## 支持
+## 支持与交流
+
+遇到使用问题、想提功能建议，或者想第一时间看到版本更新，欢迎加入 **QQ 交流群：668590846**。也欢迎通过 Issue / PR 反馈问题、补充文档。
 
 如果 ColaNasOs 对你有帮助，欢迎扫码支持这个项目继续维护下去。
 
@@ -185,7 +191,7 @@ Wiki 的源文件在 [`docs/wiki/`](docs/wiki)，改完跑 `node tool/sync-wiki.
   <img src="docs/assets/donate-wechat.webp" width="220" alt="微信收款码" />
 </p>
 
-微信扫码即可（收款码，金额随意）。也欢迎通过 Issue / PR 反馈问题、补充文档。
+微信扫码即可（收款码，金额随意）。
 
 ## Code signing policy / 代码签名策略
 

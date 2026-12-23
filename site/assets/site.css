@@ -321,6 +321,19 @@ ul { margin: 0; padding: 0; list-style: none; }
 .faq-item[open] summary::before { content: "−"; }
 .faq-item p { padding: 0 0 14px 20px; font-size: 13.8px; color: var(--muted); line-height: 1.8; }
 
+/* ---------- 交流群 ---------- */
+.community {
+  display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 26px 28px; box-shadow: var(--shadow);
+}
+.community h2 { font-size: clamp(22px, 2.8vw, 30px); margin: 10px 0 8px; letter-spacing: -0.02em; }
+.community__num { color: var(--primary-ink); letter-spacing: 0.03em; }
+.community p { color: var(--muted); font-size: 14.5px; max-width: 660px; }
+.community__actions { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.community__copy { min-width: 128px; cursor: pointer; }
+.community__tip { font-size: 12px; color: var(--muted); }
+
 /* ---------- 开源 ---------- */
 .repos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .repo { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow-sm); }
@@ -377,6 +390,8 @@ ul { margin: 0; padding: 0; list-style: none; }
   .dl-row__links { grid-column: 1 / -1; justify-content: flex-start; }
   .dl-row__size { text-align: right; }
   .footer__cols { grid-template-columns: 1fr; gap: 20px; }
+  .community { padding: 22px 20px; }
+  .community__actions { align-items: flex-start; }
 }
 @media (max-width: 560px) {
   .wrap { padding: 0 16px; }
