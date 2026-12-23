@@ -1,24 +1,64 @@
-# ColaNasOs
+<div align="center">
+  <img src="docs/readme/icon.png" width="84" height="84" alt="ColaNasOs" />
+  <h1>ColaNasOs</h1>
+  <p><b>Windows NAS 系统 · 把一台 Windows 电脑变成你的私有云 NAS</b><br/>
+  AI 相册 · 影视库 · 音乐与播客 · 文件与下载 · 多端同步 · 本地 AI</p>
+</div>
 
-> **Windows NAS 系统 / WindowsNas** —— 在一台 Windows 主机上，把照片、影视、音乐、文件、下载、同步与本地 AI 收进同一个自托管 NAS OS；桌面 / 手机 / Web / Android TV / Apple TV / 鸿蒙六端共用一套 Flutter 界面。独立实现，代码、界面与数据模型均为自有。
+[![ColaNasOs — 把一台 Windows 电脑变成你的私有云 NAS](docs/readme/hero.png)](https://cola.gexuan.net/)
 
-**检索关键词**：Windows NAS · WindowsNas · NAS 系统 · NAS OS · 自托管 NAS · 家庭 NAS · personal NAS · Flutter NAS · Electron NAS · 本地 AI NAS · AI 相册 · 人脸识别 · 人脸聚类 · 场景识别 · OCR 图片文字识别 · CLIP 语义检索 · 以图搜图 · 语音合成 TTS · AI 播客 · ONNX Runtime · llama.cpp · 私有 AI NAS
+<p align="center">
+  <a href="https://cola.gexuan.net/"><b>官网</b></a> ·
+  <a href="https://cola.gexuan.net/#download">在线下载</a> ·
+  <a href="https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.14.0">GitCode Releases</a> ·
+  <a href="https://github.com/colaKot/ColaNasOs/releases/tag/v1.14.0">GitHub Releases</a> ·
+  <a href="https://github.com/colaKot/ColaNasOs/wiki">Wiki 文档</a>
+</p>
 
-## 项目亮点
+<p align="center">
+  <code>Windows 10/11 x64</code> · <code>GPL-3.0</code> · <code>v1.14.0</code> · <code>Flutter</code> · <code>Electron</code> · <code>本地 AI</code>
+</p>
+
+> 在一台 Windows 主机上，把照片、影视、音乐、文件、下载、同步与本地 AI 收进同一个自托管 NAS 系统；桌面 / 手机 / Web / Android TV / Apple TV / 鸿蒙六端共用一套 Flutter 界面。独立实现，代码、界面与数据模型均为自有。
+
+## 界面预览
+
+真实客户端截图，桌面端与 Web 共用同一套界面（相册人物已做打码处理）。点击图片可进入官网查看完整介绍。
+
+| 相册 · 时间轴 | 影视库 |
+| :---: | :---: |
+| [![相册时间轴](docs/readme/shots/photo-timeline.jpg)](https://cola.gexuan.net/#apps) | [![影视库](docs/readme/shots/video.jpg)](https://cola.gexuan.net/#apps) |
+| 时间轴、年份索引、地图与 AI 检索；人脸、场景、OCR 与语义搜索都在本机推理。 | 多影视库与多来源，NFO / TMDB 刮削、剧集、字幕、HLS 续转与下载自动入库。 |
+
+| 相册 · 旅程回放 | 发现 · 影视榜单 |
+| :---: | :---: |
+| [![相册旅程回放](docs/readme/shots/photo-journey.jpg)](https://cola.gexuan.net/#features) | [![发现](docs/readme/shots/discover.jpg)](https://cola.gexuan.net/#features) |
+| 按拍摄时间与定位把出行照片串成旅程，每一趟都能直接回放。 | TMDB / 豆瓣榜单与多维筛选，按评分、年份、类型与地区找片。 |
+
+| 播客 · AI 新闻 | 设置 · 外观 |
+| :---: | :---: |
+| [![播客 AI 新闻](docs/readme/shots/blog.jpg)](https://cola.gexuan.net/#features) | [![设置外观](docs/readme/shots/settings-appearance.jpg)](https://cola.gexuan.net/#features) |
+| 每天聚合新闻、生成文稿并用本地 TTS 朗读，形成自己的音频电台。 | 5 种导航布局 × 4 套视觉风格自由组合，底色、配色、字体与语言一行切换。 |
+
+| 工作台首页 | 系统监控 |
+| :---: | :---: |
+| [![工作台首页](docs/readme/shots/home.jpg)](https://cola.gexuan.net/) | [![系统监控](docs/readme/shots/monitor.jpg)](https://cola.gexuan.net/#features) |
+| 系统状态、硬盘容量与内置应用入口一屏总览，连接本机或局域网里的服务端。 | CPU、显卡、内存与磁盘实时状态，配合任务队列、日志与 Web 终端排障。 |
+
+## 核心亮点
 
 - **为 Windows NAS 而生**：面向单台 Windows 主机设计，装好即用；Fastify + SQLite 内核直接读写本机目录，不依赖云账号或额外数据库服务，一个 Electron 外壳 + `utilityProcess` 内核即可跑起来。
-- **契约驱动，改一处生成全链路**：`contracts/openapi.json` / `apps.json` / `i18n.json` 是唯一真源，`build → gen → gen:client → api:doc → sdk → gen:i18n → migrate:verify` 一条链生成 Dart `ApiClient` 与 DTO、TypeScript/Python SDK、API 文档和多语言骨架；另有破坏性变更检测、生成物一致性、迁移清单与菜单双向对账兜底。
 - **六端一套代码**：`desktop / mobile / web / tv_android / tv_apple / harmony` 由同一份 Flutter 代码与同一份导航契约驱动，二级侧栏、页面栈、权限域在各端一致；Apple TV 另有原生壳，鸿蒙端保留独立工程骨架。端能力矩阵按 `contracts/apps.json#capabilities` 的 6 类能力 × 6 端档位收敛。
-- **一套多选交互**：相册、影视、音乐的选中态统一走 `packages/nas_ui` 的选择态基座 —— 工具栏勾选进入、卡片勾选角标、内联操作条（全选 / 业务动作 / 关闭），不再各页各写一套。
-- **大规模媒体库也不卡**：日志倒读真分页、图片墙滚到底再加载、记忆列表每页 10 条、人脸结果渐进返回，数万到数十万张照片不会一次全量拉取。
 - **本地 AI 全离线**：人脸检测与对齐、人脸聚类与人物关系、365 类场景、CLIP 语义检索、OCR、活动识别、短文本翻译、TTS 朗读，全部由 ONNX Runtime / llama.cpp 在本机推理，图片不上传。
 - **媒体链路闭环**：TMDB / 豆瓣评分与刮削、NFO 读写与「用户手改优先」冲突合并、剧集识别、字幕、海报缓存、HLS 分片续转；下载完成经文件监控自动入库并触发「入库即刮」。
+- **大规模媒体库也不卡**：日志倒读真分页、图片墙滚到底再加载、记忆列表每页 10 条、人脸结果渐进返回，数万到数十万张照片不会一次全量拉取。
+- **契约驱动，改一处生成全链路**：`contracts/openapi.json` / `apps.json` / `i18n.json` 是唯一真源，`build → gen → gen:client → api:doc → sdk → gen:i18n → migrate:verify` 一条链生成 Dart `ApiClient` 与 DTO、TypeScript/Python SDK、API 文档和多语言骨架；另有破坏性变更检测、生成物一致性、迁移清单与菜单双向对账兜底。
+- **一套多选交互**：相册、影视、音乐的选中态统一走 `packages/nas_ui` 的选择态基座 —— 工具栏勾选进入、卡片勾选角标、内联操作条（全选 / 业务动作 / 关闭），不再各页各写一套。
 - **内置下载器与优雅退出**：随包内置 transmission-daemon 与同源 Web UI 代理，也支持外部 RPC；退出应用前先 `torrent-stop` 发 `stopped` 公告再停进程，内核热重启不打断做种，也不会被 tracker 当成新的做种位置。
 - **鉴权与隔离**：JWT 密钥落盘持久化（重启不踢客户端）、自动登录与多端口服务发现、子账号权限域、路径越界拦截、分片上传与 Range 下载。
-- **开发体验**：`dev.bat` 一键起开发内核（7888，改服务端秒级自动重启）+ Flutter 5173 热重载；正式服务端固定 7788，两套互不干扰；验收按改动范围选步，数十个定向 smoke 覆盖各模块。
-- **可验证的交付**：错误码登记、i18n 缺键检查、权限域清单、迁移顺序对账、行为用例覆盖矩阵，全部纳入本地门禁。
 - **外观自由定制**：5 种导航布局（左侧双栏 / 顶部一体栏 / 悬浮二级 / 单列树形 / 底部 Dock）× 4 套视觉风格（气泡 / 墨白 / 书卷 / 夜墨）任意组合，外观页顶部一行切换底色、配色、字体与语言，每个选项带实时缩略预览；手机端只保留配色、字体与语言。
 - **电视端按遥控器设计**：TV 独立入口用顶部 tab + D-pad 逐行焦点；返回键先回当前栏目 tab、在 tab 上连按两次才退出；播放器把操作栏与快进/暂停拆成独立键位。大屏按视口等比缩放，4K 电视也能一屏看到多行海报。
+- **开发体验与可验证交付**：`dev.bat` 一键起开发内核（7888，改服务端秒级自动重启）+ Flutter 5173 热重载；正式服务端固定 7788，两套互不干扰。错误码登记、i18n 缺键检查、权限域清单、迁移顺序对账、行为用例覆盖矩阵全部纳入本地门禁，数十个定向 smoke 覆盖各模块。
 
 ## 最新变化（v1.14.0 正式版）
 
@@ -57,6 +97,52 @@ Electron 44.9.3（外壳）+ `utilityProcess` 内核（TypeScript / Fastify / Ky
 - **客户端**：`packages/nas_core`（API / 模型 / i18n）+ `packages/nas_ui`（主题 / 组件）+ `apps/colanas_os`（各功能模块），导航来自 `contracts/apps.json#nav`。
 - **Sidecar**：ONNX 推理、FFmpeg 抽帧与转码、索引与同步进程，由内核统一管理启动与心跳。
 
+## 下载与安装
+
+当前版本 **v1.14.0**：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.14.0)，GitHub 备份 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v1.14.0)，官网下载页：<https://cola.gexuan.net/#download>。
+
+| 平台 | 产物 | 说明 |
+| --- | --- | --- |
+| Windows 服务端 | `ColaNasOs-Server-1.14.0-Setup.exe` | 安装版：托盘 + 内核 + Web 界面 + 本地 AI 运行时 |
+| Windows 客户端 | `ColaNasOs-Client-1.14.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
+| Windows 客户端便携 | `ColaNasOs-Client-1.14.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
+| Android 客户端 | `ColaNasOs-Client-1.14.0-android-arm64.apk` | arm64 手机 / 平板 |
+| Android TV 客户端 | `ColaNasOs-Client-1.14.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
+| Android 相册独立端 | `ColaNasOs-Photo-1.14.0-android-arm64.apk` | 只做相册（`com.colanas.photo`），可与主客户端并存；更新通道与主包分开 |
+
+本版未构建鸿蒙安装包；1.7.0 的相册独立端鸿蒙包仍可继续使用。
+
+服务端与客户端分开打包：服务端负责内核与 Web 界面，客户端是 Flutter 桌面端，可以只装在另一台电脑上连局域网服务端。
+
+### 从源码运行
+
+本地起服务端（**默认方式**，内核与 Flutter 都热更新）：
+
+```bat
+dev.bat
+```
+
+- 开发内核 **7888**（改服务端 1s 内自动重启）+ Flutter 页面 5173（保存即热重载）；正式服务端固定 7788，两套互不干扰。
+- 只有需要验证「桌面形态 / 生产配置」时才用 `start.bat`（Electron 壳 + 无 dev-token / 无 CORS）。
+- 交付或验收需要刷新 `apps/colanas_os/build/web` 时用 `build-web.bat`。
+
+首次准备与门禁：
+
+```bash
+npm install            # 依赖精确锁定（见 package.json）
+npm run build          # tsc 编译（增量）
+npm test               # node:test 单元测试
+npm run smoke:db       # DB 完整性 / 迁移 / 任务队列验收
+npm run smoke:api      # 鉴权 / 越权 / 路径越界 / 队列验收
+npm run smoke:upload   # 分片上传：check / chunk / merge
+npm run smoke:download # 下载：Range / ETag / If-Range
+npm run gen            # 从运行实例导出 contracts/openapi.json
+npm run gen:client     # OpenAPI → Dart ApiClient + DTO（packages/nas_core）
+npm run verify         # 全量门禁
+```
+
+> 冒烟与生成脚本会自动自举 Electron 运行时（`ELECTRON_RUN_AS_NODE=1`），因为 `better-sqlite3` 是 Electron ABI。
+
 ## AI 接入（colanas）
 
 设置 → **AI 接入** → **一键接入**：自动生成只读令牌、保存 CLI 连接配置、给本机检测到的 AI 工具（豆包工作 / Trae CN / Codex / Claude Code / Cursor 等）写入 `SKILL.md`，并生成 `%LOCALAPPDATA%\ColaNasOs\bin\colanas.cmd` 加入用户 PATH。之后 AI 工具直接运行命令行即可查询文件 / 相册 / 影视 / 音乐 / 监控，或在源码仓库里做工程诊断与端到端测试：
@@ -72,68 +158,24 @@ colanas test kernel-boot --port 7901
 
 ## 文档
 
-Wiki（公开）：**<https://github.com/colaKot/ColaNasOs/wiki>** —— 安装使用、架构、契约、开发、发版、运维。
+Wiki（公开）：**[github.com/colaKot/ColaNasOs/wiki](https://github.com/colaKot/ColaNasOs/wiki)** —— 安装使用、架构、契约、开发、发版、运维。  
 Wiki 的源文件在 [`docs/wiki/`](docs/wiki)，改完跑 `node tool/sync-wiki.js` 推送。
 
 主索引：[`docs/00-索引.md`](docs/00-索引.md)
 
-| 册  | 内容                                   |
-| --- | -------------------------------------- |
-| 00  | 索引与版本                             |
-| 01  | 架构总览                               |
-| 02  | 服务端内核                             |
-| 03  | 契约与接口                             |
-| 04  | 客户端                                 |
-| 05  | 工程与交付                             |
-| 06  | 产品与运维                             |
-| 07  | 附录（功能需求 / 数据需求 / 页面清单） |
-| 08  | **施工手册**                           |
-| 09  | **任务清单**                           |
-| 10  | **完成定义 DoD**                       |
-
-## 快速开始
-
-下载安装（当前版本 **1.14.0**）：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.14.0)，GitHub 备份 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v1.14.0)。官网下载页：<https://cola.gexuan.net/#download>。
-
-| 平台 | 产物 | 说明 |
-| --- | --- | --- |
-| Windows 服务端 | `ColaNasOs-Server-1.14.0-Setup.exe` | 安装版：托盘 + 内核 + Web 界面 + 本地 AI 运行时 |
-| Windows 客户端 | `ColaNasOs-Client-1.14.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
-| Windows 客户端便携 | `ColaNasOs-Client-1.14.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
-| Android 客户端 | `ColaNasOs-Client-1.14.0-android-arm64.apk` | arm64 手机 / 平板 |
-| Android TV 客户端 | `ColaNasOs-Client-1.14.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
-| Android 相册独立端 | `ColaNasOs-Photo-1.14.0-android-arm64.apk` | 只做相册（`com.colanas.photo`），可与主客户端并存；更新通道与主包分开 |
-
-本版未构建鸿蒙安装包；1.7.0 的相册独立端鸿蒙包仍可继续使用。
-
-服务端与客户端分开打包：服务端负责内核与 Web 界面，客户端是 Flutter 桌面端，可以只装在另一台电脑上连局域网服务端。
-
-本地起服务端（**默认方式**，内核与 Flutter 都热更新）：
-
-```bat
-dev.bat
-```
-
-- 开发内核 **7888**（改服务端 1s 内自动重启）+ Flutter 页面 5173（保存即热重载）；正式服务端固定 7788，两套互不干扰。
-- 只有需要验证「桌面形态 / 生产配置」时才用 `start.bat`（Electron 壳 + 无 dev-token / 无 CORS）。
-- 交付或验收需要刷新 `apps/colanas_os/build/web` 时用 `build-web.bat`。
-
-首次准备与门禁：
-
-```bash
-npm install          # 依赖精确锁定（见 package.json）
-npm run build        # tsc 编译（增量）
-npm test             # node:test 单元测试
-npm run smoke:db     # DB 完整性 / 迁移 / 任务队列验收
-npm run smoke:api    # 鉴权 / 越权 / 路径越界 / 队列验收
-npm run smoke:upload # 分片上传：check / chunk / merge
-npm run smoke:download # 下载：Range / ETag / If-Range
-npm run gen          # 从运行实例导出 contracts/openapi.json
-npm run gen:client   # OpenAPI → Dart ApiClient + DTO（packages/nas_core）
-npm run verify       # 全量门禁
-```
-
-> 冒烟与生成脚本会自动自举 Electron 运行时（`ELECTRON_RUN_AS_NODE=1`），因为 `better-sqlite3` 是 Electron ABI。
+| 册 | 内容 |
+| --- | --- |
+| 00 | 索引与版本 |
+| 01 | 架构总览 |
+| 02 | 服务端内核 |
+| 03 | 契约与接口 |
+| 04 | 客户端 |
+| 05 | 工程与交付 |
+| 06 | 产品与运维 |
+| 07 | 附录（功能需求 / 数据需求 / 页面清单） |
+| 08 | **施工手册** |
+| 09 | **任务清单** |
+| 10 | **完成定义 DoD** |
 
 ## 支持
 
@@ -205,3 +247,7 @@ GPL-3.0。第三方组件见 `docs/06-产品与运维.md` 的「第三方上游�
 主干功能已成型：13 个应用开放（`ai` 入口保留未开放）、6 端界面、16 个服务端域、458 条 API 路径，契约生成链与定向验收门禁保持全绿。当前迭代重点与待办见 `docs/09-任务清单.md`、`docs/10-DoD.md`。
 
 冷启动 → `/health` 约 1.2 s；`flutter analyze lib` 0 error，服务端 `tsc` / ESLint / 生成物一致性 / 迁移清单 / i18n / 文件监控 / 影视等定向验收通过。
+
+---
+
+<sub><b>检索关键词</b>：Windows NAS · WindowsNas · NAS 系统 · NAS OS · 自托管 NAS · 家庭 NAS · personal NAS · Flutter NAS · Electron NAS · 本地 AI NAS · AI 相册 · 人脸识别 · 人脸聚类 · 场景识别 · OCR 图片文字识别 · CLIP 语义检索 · 以图搜图 · 语音合成 TTS · AI 播客 · ONNX Runtime · llama.cpp · 私有 AI NAS</sub>
