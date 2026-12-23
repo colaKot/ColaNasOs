@@ -59,7 +59,7 @@ function trimLine(text: string): string {
 export function parseLrc(raw: string): LyricsResult {
   const meta: Record<string, string> = {};
   let offsetMs = 0;
-  const lines: LyricsLine[] = [];
+  const lines: (LyricsLine & { timeMs: number })[] = [];
   let sawTime = false;
   const plain: string[] = [];
 
@@ -87,9 +87,8 @@ export function parseLrc(raw: string): LyricsResult {
       const min = Number(match[1]);
       const sec = Number(match[2]);
       const fracRaw = match[3] ?? '';
-      // 两位是 1/100 秒，三位是毫秒
-      const frac =
-        fracRaw.length === 0 ? 0 : fracRaw.length >= 3 ? Number(fracRaw) : Number(fracRaw) * 10;
+      // 时间戳小数部分按十进制秒换算为毫秒，与位数无关。
+      const frac = Number(fracRaw.padEnd(3, '0'));
       times.push(min * 60_000 + sec * 1000 + frac);
     }
 
@@ -100,7 +99,7 @@ export function parseLrc(raw: string): LyricsResult {
     }
     sawTime = true;
     if (!text) continue;
-    for (const t of times) lines.push({ timeMs: Math.max(0, t + offsetMs), text });
+    for (const t of times) lines.push({ timeMs: t, text });
   }
 
   if (!sawTime) {
@@ -112,7 +111,9 @@ export function parseLrc(raw: string): LyricsResult {
     };
   }
 
-  lines.sort((a, b) => (a.timeMs ?? 0) - (b.timeMs ?? 0));
+  // offset 是整份歌词的元信息，读完再统一应用（标签也可能在文件末尾）。
+  for (const line of lines) line.timeMs = Math.max(0, line.timeMs + offsetMs);
+  lines.sort((a, b) => a.timeMs - b.timeMs);
   return {
     source: 'embedded',
     synced: true,

@@ -5,12 +5,32 @@ import path from 'node:path';
 import test, { after, describe } from 'node:test';
 import {
   attachTranslation,
+  parseLrc,
   readLyrics,
   translationLrcCandidates,
   type LyricsLine,
 } from '../src/modules/music/lyrics';
 
 const line = (timeMs: number, text: string): LyricsLine => ({ timeMs, text });
+
+describe('music · LRC 时间轴', () => {
+  test('全局 offset 放在末尾时与放在开头一致（包含一行多时间戳）', () => {
+    const body = '[00:02.00][00:04.00]重复歌词\n[00:06.00]末句';
+    const expected = [line(2500, '重复歌词'), line(4500, '重复歌词'), line(6500, '末句')];
+    assert.deepEqual(parseLrc(`[offset:500]\n${body}`).lines, expected);
+    assert.deepEqual(parseLrc(`${body}\n[offset:500]`).lines, expected);
+  });
+
+  test('负 offset 在所有行生效，并将负时间钳制为 0', () => {
+    const result = parseLrc('[00:00.20]第一句\n[offset:-500]\n[00:03.00]第二句');
+    assert.deepEqual(result.lines, [line(0, '第一句'), line(2500, '第二句')]);
+  });
+
+  test('一、二、三位小数分别表示十分之一秒、百分之一秒和毫秒', () => {
+    const result = parseLrc('[00:01.5]一\n[00:02.05]二\n[00:03.005]三');
+    assert.deepEqual(result.lines, [line(1500, '一'), line(2050, '二'), line(3005, '三')]);
+  });
+});
 
 describe('music · 歌词双语对照', () => {
   test('同步歌词按时间轴最近配对（1.2s 内）', () => {
@@ -71,6 +91,21 @@ describe('music · 译文旁挂文件', () => {
 
     const byEnglish = translationLrcCandidates(audio, 'en-US').map((p) => path.basename(p));
     assert.deepEqual(byEnglish, ['Alpha.en.lrc', 'Alpha.zh-CN.lrc']);
+  });
+
+  test('readLyrics 在译文尾部校正 offset 后仍能配对', async () => {
+    const translatedAudio = path.join(dir, 'Offset.mp3');
+    fs.writeFileSync(translatedAudio, '');
+    fs.writeFileSync(path.join(dir, 'Offset.lrc'), '[00:01.00]第一句\n[00:05.00]第二句');
+    fs.writeFileSync(
+      path.join(dir, 'Offset.en.lrc'),
+      '[00:03.00]first\n[00:07.00]second\n[offset:-2000]',
+    );
+    const result = await readLyrics(translatedAudio, { lang: 'en' });
+    assert.deepEqual(result.lines, [
+      { timeMs: 1000, text: '第一句', translation: 'first' },
+      { timeMs: 5000, text: '第二句', translation: 'second' },
+    ]);
   });
 
   test('readLyrics 按 lang 选中对应译文并逐行贴上', async () => {
