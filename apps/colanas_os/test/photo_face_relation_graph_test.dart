@@ -2,64 +2,78 @@ import 'package:colanas_os/features/photo/photo_face_relation_graph.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  group('PhotoRelationLayout', () {
-    test('keeps every node, including isolated people, inside the world', () {
-      final nodes = [
-        for (var i = 0; i < 143; i += 1)
-          PhotoRelationNode(
-            id: 'n$i',
-            name: i.isEven ? '人物$i' : '',
-            size: i + 1,
-          ),
-      ];
-      final edges = <PhotoRelationEdge>[
-        for (var i = 0; i < 142; i += 1)
-          PhotoRelationEdge(a: 'n$i', b: 'n${i + 1}', photos: i + 1),
-        const PhotoRelationEdge(a: 'n0', b: 'n4', photos: 50),
-      ];
-      final layout = PhotoRelationLayout.compute(nodes: nodes, edges: edges);
+  final nodes = [
+    const PhotoRelationNode(id: 'a', name: '我', size: 100),
+    const PhotoRelationNode(id: 'b', name: '老婆', size: 90),
+    const PhotoRelationNode(id: 'c', name: '', size: 20),
+    const PhotoRelationNode(id: 'd', name: '', size: 10),
+  ];
+  final byId = {for (final n in nodes) n.id: n};
 
-      expect(layout.positions.length, nodes.length);
-      for (final node in nodes) {
-        final p = layout.positions[node.id]!;
-        expect(p.dx.isFinite, isTrue);
-        expect(p.dy.isFinite, isTrue);
-        expect(p.dx, inInclusiveRange(0, PhotoRelationLayout.worldSize.width));
-        expect(p.dy, inInclusiveRange(0, PhotoRelationLayout.worldSize.height));
-      }
-      expect(layout.degree['n0'], 2);
-      expect(layout.degree['n70'], 2);
+  group('relationNeighborsOf', () {
+    test('sorts all neighbors by shared photos, keeps one edge per person', () {
+      final rows = relationNeighborsOf(
+        centerId: 'a',
+        edges: const [
+          PhotoRelationEdge(a: 'a', b: 'b', photos: 3),
+          PhotoRelationEdge(a: 'b', b: 'a', photos: 7),
+          PhotoRelationEdge(a: 'c', b: 'a', photos: 1),
+          PhotoRelationEdge(a: 'd', b: 'c', photos: 99),
+        ],
+        nodeOf: (id) => byId[id],
+      );
+      expect(rows.map((r) => r.node.id).toList(), ['b', 'c']);
+      expect(rows.first.photos, 7);
     });
 
-    test('is deterministic for the same input', () {
-      final nodes = [
-        for (var i = 0; i < 12; i += 1)
-          PhotoRelationNode(id: 'p$i', name: '', size: 1),
-      ];
+    test('returns every neighbor without artificial truncation', () {
       final edges = [
-        for (var i = 0; i < 11; i += 1)
-          PhotoRelationEdge(a: 'p$i', b: 'p${i + 1}', photos: i + 1),
+        for (var i = 0; i < 120; i += 1)
+          PhotoRelationEdge(a: 'a', b: 'x$i', photos: i + 1),
       ];
-      final a = PhotoRelationLayout.compute(nodes: nodes, edges: edges);
-      final b = PhotoRelationLayout.compute(
-        nodes: nodes.reversed.toList(),
-        edges: edges.reversed.toList(),
+      final map = <String, PhotoRelationNode>{
+        'a': nodes[0],
+        for (var i = 0; i < 120; i += 1)
+          'x$i': PhotoRelationNode(id: 'x$i', name: '', size: 1),
+      };
+      final rows = relationNeighborsOf(
+        centerId: 'a',
+        edges: edges,
+        nodeOf: (id) => map[id],
       );
-      for (final node in nodes) {
-        expect(
-          (a.positions[node.id]! - b.positions[node.id]!).distance,
-          closeTo(0, 1e-6),
-        );
-      }
+      expect(rows.length, 120);
+      expect(rows.first.photos, 120);
+      expect(rows.last.photos, 1);
     });
 
-    test('empty input does not throw', () {
-      final layout = PhotoRelationLayout.compute(
-        nodes: const [],
-        edges: const [],
+    test('empty center returns empty list', () {
+      final rows = relationNeighborsOf(
+        centerId: 'nobody',
+        edges: const [PhotoRelationEdge(a: 'a', b: 'b', photos: 2)],
+        nodeOf: (id) => byId[id],
       );
-      expect(layout.positions, isEmpty);
-      expect(layout.degree, isEmpty);
+      expect(rows, isEmpty);
+    });
+  });
+
+  group('defaultRelationCenterId', () {
+    test('picks the person with the highest total shared photos', () {
+      final id = defaultRelationCenterId(
+        nodes: nodes,
+        edges: const [
+          PhotoRelationEdge(a: 'a', b: 'b', photos: 10),
+          PhotoRelationEdge(a: 'c', b: 'a', photos: 8),
+          PhotoRelationEdge(a: 'd', b: 'b', photos: 9),
+        ],
+      );
+      expect(id, 'b'); // b = 19, a = 18
+    });
+
+    test('empty nodes returns null', () {
+      expect(
+        defaultRelationCenterId(nodes: const [], edges: const []),
+        isNull,
+      );
     });
   });
 }

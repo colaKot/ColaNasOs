@@ -2588,7 +2588,14 @@ class I18nKeys {
   static const photoRelationsEmptyWall = 'photo.relations.emptyWall';
   static const photoRelationsFilteredListCount = 'photo.relations.filteredListCount';
   static const photoRelationsFit = 'photo.relations.fit';
+  static const photoRelationsFocusAll = 'photo.relations.focusAll';
+  static const photoRelationsFocusCenterLabel = 'photo.relations.focusCenterLabel';
+  static const photoRelationsFocusHint = 'photo.relations.focusHint';
+  static const photoRelationsFocusMore = 'photo.relations.focusMore';
+  static const photoRelationsFocusMoreFull = 'photo.relations.focusMoreFull';
+  static const photoRelationsFocusOn = 'photo.relations.focusOn';
   static const photoRelationsFullscreen = 'photo.relations.fullscreen';
+  static const photoRelationsFullscreenBack = 'photo.relations.fullscreenBack';
   static const photoRelationsFullscreenTitle = 'photo.relations.fullscreenTitle';
   static const photoRelationsGraphHint = 'photo.relations.graphHint';
   static const photoRelationsHint = 'photo.relations.hint';
@@ -2607,6 +2614,7 @@ class I18nKeys {
   static const photoRelationsPhotos = 'photo.relations.photos';
   static const photoRelationsScopeAll = 'photo.relations.scopeAll';
   static const photoRelationsScopeWall = 'photo.relations.scopeWall';
+  static const photoRelationsResetCenter = 'photo.relations.resetCenter';
   static const photoRelationsSearchEmpty = 'photo.relations.searchEmpty';
   static const photoRelationsSearchHint = 'photo.relations.searchHint';
   static const photoRelationsSearchListCount = 'photo.relations.searchListCount';
@@ -4743,4 +4751,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 4252;
+const int i18nKeyCount = 4260;

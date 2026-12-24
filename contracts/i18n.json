@@ -2839,7 +2839,26 @@
       "count": {}
     },
     "photo.relations.fit": {},
+    "photo.relations.focusAll": {
+      "count": {}
+    },
+    "photo.relations.focusCenterLabel": {
+      "name": {}
+    },
+    "photo.relations.focusHint": {},
+    "photo.relations.focusMore": {
+      "shown": {},
+      "rest": {}
+    },
+    "photo.relations.focusMoreFull": {
+      "shown": {},
+      "rest": {}
+    },
+    "photo.relations.focusOn": {
+      "name": {}
+    },
     "photo.relations.fullscreen": {},
+    "photo.relations.fullscreenBack": {},
     "photo.relations.fullscreenTitle": {
       "nodes": {},
       "edges": {}
@@ -2884,6 +2903,7 @@
     "photo.relations.scopeWall": {
       "count": {}
     },
+    "photo.relations.resetCenter": {},
     "photo.relations.searchEmpty": {
       "query": {}
     },

@@ -51,16 +51,12 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
   int _loadedCount = 0;
 
   _RelationScope _scope = _RelationScope.all;
+
+  /// 当前关系圈的中心人物；列表「只看 TA 的关系」也以他为准。
   String? _selectedId;
   bool _onlySelected = false;
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
-
-  PhotoRelationLayout _layout = const PhotoRelationLayout(
-    positions: {},
-    degree: {},
-  );
-  String _layoutKey = '';
 
   @override
   void initState() {
@@ -164,7 +160,7 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
             _serverTotal = total;
             _loadedCount = offset;
             _loadingMore = !allLoaded;
-            _rebuildLayout();
+            _ensureCenter();
           });
         }
         if (allLoaded || pageEdges == 0 || added == 0) break;
@@ -173,10 +169,7 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
       setState(() {
         _loading = false;
         _loadingMore = false;
-        if (_selectedId != null && !_nodes.any((n) => n.id == _selectedId)) {
-          _selectedId = null;
-          _onlySelected = false;
-        }
+        _ensureCenter();
       });
       if (_nodes.isNotEmpty) widget.onPeopleCount?.call(_nodes.length);
     } catch (e) {
@@ -203,30 +196,33 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
         .toList(growable: false);
   }
 
-  void _rebuildLayout() {
-    final nodes = _scopedNodes;
-    final edges = _scopedEdges;
-    var sig = 0;
-    for (final n in nodes) {
-      sig = Object.hash(sig, n.id);
+  void _ensureCenter() {
+    final scopedNodes = _scopedNodes;
+    final scopedEdges = _scopedEdges;
+    if (scopedNodes.isEmpty || scopedEdges.isEmpty) {
+      _selectedId = null;
+      _onlySelected = false;
+      return;
     }
-    for (final e in edges) {
-      sig = Object.hash(sig, e.key, e.photos);
+    final valid =
+        _selectedId != null &&
+        scopedEdges.any((e) => e.a == _selectedId || e.b == _selectedId);
+    if (!valid) {
+      _selectedId = defaultRelationCenterId(
+        nodes: scopedNodes,
+        edges: scopedEdges,
+      );
+      _onlySelected = false;
     }
-    final key = '${_scope.name}:${nodes.length}:${edges.length}:$sig';
-    if (key == _layoutKey) return;
-    _layoutKey = key;
-    _layout = PhotoRelationLayout.compute(nodes: nodes, edges: edges);
   }
 
   void _setScope(_RelationScope scope) {
     if (scope == _scope) return;
     setState(() {
       _scope = scope;
-      _selectedId = null;
       _onlySelected = false;
-      _layoutKey = '';
-      _rebuildLayout();
+      _selectedId = null;
+      _ensureCenter();
     });
   }
 
@@ -267,18 +263,34 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
         .toList(growable: false);
   }
 
-  void _selectNode(PhotoRelationNode? n) {
-    if (n == null || n.id == _selectedId) {
-      setState(() {
-        _selectedId = null;
-        _onlySelected = false;
-      });
-      return;
-    }
+  void _focusNode(PhotoRelationNode node) {
+    if (node.id == _selectedId) return;
     setState(() {
-      _selectedId = n.id;
+      _selectedId = node.id;
       _onlySelected = false;
     });
+  }
+
+  String? get _defaultCenterId => defaultRelationCenterId(
+    nodes: _scopedNodes,
+    edges: _scopedEdges,
+  );
+
+  void _resetCenter() {
+    final id = _defaultCenterId;
+    if (id == null) return;
+    setState(() {
+      _selectedId = id;
+      _onlySelected = false;
+    });
+  }
+
+  List<PhotoRelationNeighbor> _neighborsOf(String centerId, List<PhotoRelationEdge> edges) {
+    return relationNeighborsOf(
+      centerId: centerId,
+      edges: edges,
+      nodeOf: _nodeById,
+    );
   }
 
   /// 同框照片：先给一面缩略图墙，点开大图后能缩放、左右翻（PhotoViewerPage）。
@@ -415,25 +427,16 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
   Future<void> _openFullscreen() async {
     final nodes = _scopedNodes;
     final edges = _scopedEdges;
-    if (nodes.isEmpty || edges.isEmpty) return;
+    final centerId = _selectedId ?? _defaultCenterId;
+    if (nodes.isEmpty || edges.isEmpty || centerId == null) return;
     await showDialog<void>(
       context: context,
       builder: (ctx) => _RelationFullscreenDialog(
         nodes: nodes,
         edges: edges,
-        layout: _layout,
-        selectedId: _selectedId,
+        initialCenterId: centerId,
         labelOf: _label,
-        edgeLabelOf: (e) {
-          final a = _nodeById(e.a);
-          final b = _nodeById(e.b);
-          return '${_label(a)} ↔ ${_label(b)} · ${tr('photo.relations.photos', {'count': '${e.photos}'})}';
-        },
-        onEdgeTap: (e) {
-          final a = _nodeById(e.a);
-          final b = _nodeById(e.b);
-          if (a != null && b != null) _openPairPhotos(a, b);
-        },
+        nodeOf: _nodeById,
         onOpenPerson: _openPerson,
       ),
     );
@@ -449,8 +452,8 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
             : 720.0;
         final compact = width < 620;
         final graphHeight = compact
-            ? (height * 0.36).clamp(210.0, 320.0)
-            : (height * 0.44).clamp(250.0, 410.0);
+            ? (height * 0.41).clamp(250.0, 330.0)
+            : (height * 0.46).clamp(290.0, 410.0);
         final scopedNodes = _scopedNodes;
         final scopedEdges = _scopedEdges;
         final visibleEdges = _visibleEdges;
@@ -721,17 +724,13 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
             icon: const Icon(Icons.photo_library_outlined, size: 18),
             onPressed: () => _openPerson(node),
           ),
-          IconButton(
-            tooltip: tr('photo.relations.clearSelection'),
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.close, size: 17),
-            onPressed: () {
-              setState(() {
-                _selectedId = null;
-                _onlySelected = false;
-              });
-            },
-          ),
+          if (node.id != _defaultCenterId)
+            IconButton(
+              tooltip: tr('photo.relations.resetCenter'),
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.home_outlined, size: 18),
+              onPressed: _resetCenter,
+            ),
         ],
       ),
     );
@@ -744,6 +743,9 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
   ) {
     final style = context.nasStyle;
     final scheme = Theme.of(context).colorScheme;
+    final center = _selectedNode;
+    if (center == null) return const SizedBox.shrink();
+    final neighbors = _neighborsOf(center.id, edges);
     return Container(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.34),
@@ -751,50 +753,12 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
         border: Border.all(color: style.panelBorderColor),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: PhotoFaceRelationGraph(
-              nodes: nodes,
-              edges: edges,
-              layout: _layout,
-              selectedId: _selectedId,
-              labelOf: _label,
-              edgeLabelOf: (e) {
-                final a = _nodeById(e.a);
-                final b = _nodeById(e.b);
-                return '${_label(a)} ↔ ${_label(b)} · ${tr('photo.relations.photos', {'count': '${e.photos}'})}';
-              },
-              onNodeTap: _selectNode,
-              onEdgeTap: (e) {
-                final a = _nodeById(e.a);
-                final b = _nodeById(e.b);
-                if (a != null && b != null) _openPairPhotos(a, b);
-              },
-              backgroundOnTap: _selectedId == null
-                  ? null
-                  : () {
-                      setState(() {
-                        _selectedId = null;
-                        _onlySelected = false;
-                      });
-                    },
-            ),
-          ),
-          Positioned(
-            left: 10,
-            top: 8,
-            child: IgnorePointer(
-              child: Text(
-                tr('photo.relations.graphHint'),
-                style: TextStyle(
-                  fontSize: NasTokens.fontMicro,
-                  color: context.nasTextSecondary,
-                ),
-              ),
-            ),
-          ),
-        ],
+      child: PhotoFaceRelationFocusChart(
+        center: center,
+        neighbors: neighbors,
+        labelOf: _label,
+        onNeighborTap: _focusNode,
+        onCenterTap: _openPerson,
       ),
     );
   }
@@ -887,9 +851,9 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
             children: [
-              _avatar(a, 28),
+              _focusAvatar(a, 28),
               const SizedBox(width: 4),
-              _avatar(b, 28),
+              _focusAvatar(b, 28),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -925,6 +889,19 @@ class _PhotoFaceRelationsSectionState extends State<PhotoFaceRelationsSection> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// 列表里的圆头像：点一下把这个人设为上方关系圈的中心。
+  Widget _focusAvatar(PhotoRelationNode? n, double size) {
+    if (n == null) return _avatar(null, size);
+    return Tooltip(
+      message: tr('photo.relations.focusOn', {'name': _label(n)}),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => _focusNode(n),
+        child: _avatar(n, size),
       ),
     );
   }
@@ -1032,21 +1009,17 @@ class _RelationFullscreenDialog extends StatefulWidget {
   const _RelationFullscreenDialog({
     required this.nodes,
     required this.edges,
-    required this.layout,
-    required this.selectedId,
+    required this.initialCenterId,
     required this.labelOf,
-    required this.edgeLabelOf,
-    required this.onEdgeTap,
+    required this.nodeOf,
     required this.onOpenPerson,
   });
 
   final List<PhotoRelationNode> nodes;
   final List<PhotoRelationEdge> edges;
-  final PhotoRelationLayout layout;
-  final String? selectedId;
+  final String initialCenterId;
   final String Function(PhotoRelationNode node) labelOf;
-  final String Function(PhotoRelationEdge edge) edgeLabelOf;
-  final ValueChanged<PhotoRelationEdge> onEdgeTap;
+  final PhotoRelationNode? Function(String id) nodeOf;
   final ValueChanged<PhotoRelationNode> onOpenPerson;
 
   @override
@@ -1055,28 +1028,45 @@ class _RelationFullscreenDialog extends StatefulWidget {
 }
 
 class _RelationFullscreenDialogState extends State<_RelationFullscreenDialog> {
-  String? _selectedId;
+  late String _centerId;
+  final List<String> _history = [];
 
   @override
   void initState() {
     super.initState();
-    _selectedId = widget.selectedId;
+    _centerId = widget.initialCenterId;
   }
 
-  PhotoRelationNode? get _selected {
-    if (_selectedId == null) return null;
-    for (final n in widget.nodes) {
-      if (n.id == _selectedId) return n;
-    }
-    return null;
+  PhotoRelationNode? get _center => widget.nodeOf(_centerId);
+
+  void _focus(PhotoRelationNode node) {
+    if (node.id == _centerId) return;
+    setState(() {
+      _history.add(_centerId);
+      _centerId = node.id;
+    });
+  }
+
+  void _back() {
+    if (_history.isEmpty) return;
+    setState(() {
+      _centerId = _history.removeLast();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
     final scheme = Theme.of(context).colorScheme;
-    final selected = _selected;
+    final center = _center;
     final pad = screen.width > 1200 ? 40.0 : 14.0;
+    final neighbors = center == null
+        ? const <PhotoRelationNeighbor>[]
+        : relationNeighborsOf(
+            centerId: center.id,
+            edges: widget.edges,
+            nodeOf: widget.nodeOf,
+          );
     return Dialog(
       insetPadding: EdgeInsets.all(pad),
       child: SizedBox(
@@ -1089,8 +1079,21 @@ class _RelationFullscreenDialogState extends State<_RelationFullscreenDialog> {
             children: [
               Row(
                 children: [
-                  Icon(Icons.hub_outlined, size: 18, color: scheme.primary),
-                  const SizedBox(width: 6),
+                  if (_history.isNotEmpty)
+                    IconButton(
+                      tooltip: tr('photo.relations.fullscreenBack'),
+                      icon: const Icon(Icons.arrow_back, size: 20),
+                      onPressed: _back,
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Icon(
+                        Icons.hub_outlined,
+                        size: 18,
+                        color: scheme.primary,
+                      ),
+                    ),
                   Expanded(
                     child: Text(
                       tr('photo.relations.fullscreenTitle', {
@@ -1114,41 +1117,37 @@ class _RelationFullscreenDialogState extends State<_RelationFullscreenDialog> {
               ),
               const SizedBox(height: 4),
               Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(NasTokens.radiusMd),
-                  child: ColoredBox(
-                    color: scheme.surfaceContainerHighest.withValues(
-                      alpha: 0.34,
-                    ),
-                    child: PhotoFaceRelationGraph(
-                      nodes: widget.nodes,
-                      edges: widget.edges,
-                      layout: widget.layout,
-                      selectedId: _selectedId,
-                      labelOf: widget.labelOf,
-                      edgeLabelOf: widget.edgeLabelOf,
-                      onNodeTap: (n) {
-                        setState(() {
-                          _selectedId = n == null || n.id == _selectedId
-                              ? null
-                              : n.id;
-                        });
-                      },
-                      onEdgeTap: widget.onEdgeTap,
-                      backgroundOnTap: _selectedId == null
-                          ? null
-                          : () => setState(() => _selectedId = null),
-                    ),
-                  ),
-                ),
+                child: center == null
+                    ? const SizedBox.shrink()
+                    : ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          NasTokens.radiusMd,
+                        ),
+                        child: ColoredBox(
+                          color: scheme.surfaceContainerHighest.withValues(
+                            alpha: 0.34,
+                          ),
+                          child: PhotoFaceRelationFocusChart(
+                            dense: true,
+                            maxRows: 8,
+                            center: center,
+                            neighbors: neighbors,
+                            labelOf: widget.labelOf,
+                            onNeighborTap: _focus,
+                            onCenterTap: widget.onOpenPerson,
+                          ),
+                        ),
+                      ),
               ),
-              if (selected != null) ...[
+              if (center != null) ...[
                 const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
                       child: Text(
-                        widget.labelOf(selected),
+                        tr('photo.relations.focusCenterLabel', {
+                          'name': widget.labelOf(center),
+                        }),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -1158,7 +1157,7 @@ class _RelationFullscreenDialogState extends State<_RelationFullscreenDialog> {
                       ),
                     ),
                     TextButton.icon(
-                      onPressed: () => widget.onOpenPerson(selected),
+                      onPressed: () => widget.onOpenPerson(center),
                       icon: const Icon(Icons.photo_library_outlined, size: 17),
                       label: Text(tr('photo.relations.openPerson')),
                     ),
