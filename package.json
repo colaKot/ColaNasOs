@@ -1,6 +1,6 @@
 {
   "name": "colanas_os_server",
-  "version": "1.14.0",
+  "version": "1.14.4",
   "private": true,
   "description": "ColaNasOs - an independent personal NAS operating system",
   "license": "GPL-3.0",
@@ -15,6 +15,7 @@
     "behavior:matrix.check": "node dist/tool/check/behavior-matrix.js --check",
     "bench": "node tool/bench/report.js",
     "bench:client": "node tool/bench/client.js",
+    "bench:server": "node tool/qa/bench-server.js",
     "bench:media": "node tool/check/media-smoke.js --count=500",
     "build": "tsc -p tsconfig.json",
     "build:ends": "node tool/build-ends.js",

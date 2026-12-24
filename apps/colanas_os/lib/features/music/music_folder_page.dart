@@ -229,7 +229,7 @@ class _MusicFolderPageState extends State<MusicFolderPage> {
       active: _stack.isNotEmpty,
       onBack: _back,
       child: NasSelectionOverlay(
-        bar: _selecting && _selected.isNotEmpty ? _selectBar() : null,
+        bar: _selecting ? _selectBar() : null,
         child: Column(
           children: [
             _toolbar(context),
@@ -391,6 +391,7 @@ class _MusicFolderPageState extends State<MusicFolderPage> {
         NasSelectionAction(
           label: tr('music.folder.addToPlaylist'),
           icon: Icons.playlist_add,
+          enabled: _selected.isNotEmpty,
           onPressed: _addToPlaylist,
         ),
       ],

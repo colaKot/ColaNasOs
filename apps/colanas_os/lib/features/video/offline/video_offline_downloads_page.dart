@@ -482,6 +482,9 @@ class _VideoOfflineDownloadsPageState extends State<VideoOfflineDownloadsPage> {
           localSubtitles: [
             for (final rel in item.subtitlePaths) store.absolute(rel),
           ],
+          localTrickplayDir: item.trickplayDir.isEmpty
+              ? null
+              : store.absolute(item.trickplayDir),
         ),
       ),
     );

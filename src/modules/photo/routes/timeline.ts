@@ -12,7 +12,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { KernelApi } from '../../../../kernel/types';
 import type { PhotoHelpers } from '../helpers';
 import { scoreSemantic } from '../ai/semantic';
-import { ownedClusterViews } from '../ai/cluster-scope';
+import { inList, libraryIdsOf, ownedClusterViews } from '../ai/cluster-scope';
 
 /** 时间轴 / 搜索 */
 export async function registerPhotoTimeline(app: FastifyInstance, k: KernelApi, h: PhotoHelpers): Promise<void> {
@@ -358,9 +358,10 @@ export async function registerPhotoTimeline(app: FastifyInstance, k: KernelApi, 
       }),
       async (req: FastifyRequest) => {
         const uid = String((req as any).user?.sub || '');
-        const libs = await sql<{ n: number }>`
-          select count(*) as n from photo_library_scope where owner_id = ${uid}
-        `.execute(k.db);
+        // 库范围展开成常量列表：`in (select id from photo_library_scope …)` 在 6 万+ 照片上
+        // 会被 SQLite 选成慢计划，本接口 5 条聚合各扫一遍，实测 819ms；常量列表后降到几十毫秒。
+        const libIds = await libraryIdsOf(k, uid);
+        const libFilter = inList(libIds);
         const agg = await sql<{
           n: number;
           earliest: number | null;
@@ -373,14 +374,14 @@ export async function registerPhotoTimeline(app: FastifyInstance, k: KernelApi, 
                  sum(case when mime like 'video/%' then 1 else 0 end) as videos
             from photo_items
            where ${notTrashed('photo_items.id', uid)}
-             and library_id in (select id from photo_library_scope where owner_id = ${uid})
+             and library_id in ${libFilter}
         `.execute(k.db);
         const years = await sql<{ year: number; count: number }>`
           select cast(strftime('%Y', taken_at, 'unixepoch', 'localtime') as integer) as year,
                  count(*) as count
             from photo_items
            where ${notTrashed('photo_items.id', uid)}
-             and library_id in (select id from photo_library_scope where owner_id = ${uid})
+             and library_id in ${libFilter}
            group by year
            order by year desc
         `.execute(k.db);
@@ -388,26 +389,26 @@ export async function registerPhotoTimeline(app: FastifyInstance, k: KernelApi, 
         const today = await sql<{ n: number }>`
           select count(*) as n from photo_items
            where ${notTrashed('photo_items.id', uid)} and created_at >= ${todayStart}
-             and library_id in (select id from photo_library_scope where owner_id = ${uid})
+             and library_id in ${libFilter}
         `.execute(k.db);
         const active = await sql<{ n: number }>`
           select count(distinct date(taken_at, 'unixepoch', 'localtime')) as n
             from photo_items
            where ${notTrashed('photo_items.id', uid)}
-             and library_id in (select id from photo_library_scope where owner_id = ${uid})
+             and library_id in ${libFilter}
         `.execute(k.db);
         const since = Math.floor(Date.now() / 1000) - 365 * 86400;
         const days = await sql<{ date: string; count: number }>`
           select date(taken_at, 'unixepoch', 'localtime') as date, count(*) as count
             from photo_items
            where ${notTrashed('photo_items.id', uid)} and taken_at >= ${since}
-             and library_id in (select id from photo_library_scope where owner_id = ${uid})
+             and library_id in ${libFilter}
            group by date
            order by date asc
         `.execute(k.db);
         const row = agg.rows[0];
         return {
-          libraries: Number(libs.rows[0]?.n) || 0,
+          libraries: libIds.length,
           items: Number(row?.n) || 0,
           earliest: row?.earliest ?? null,
           latest: row?.latest ?? null,

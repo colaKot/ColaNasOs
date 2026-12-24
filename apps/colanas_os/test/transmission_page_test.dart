@@ -229,13 +229,22 @@ void main() {
   testWidgets('多选：浮层条统计已选并可全选，批量暂停发一次请求', (tester) async {
     await pumpPage(tester);
 
-    // 工具栏 checklist 进多选
+    // 工具栏 checklist 进多选：还没选任何一项，右下角操作条就要出现，业务动作置灰
     await tester.tap(find.byIcon(Icons.checklist));
     await tester.pumpAndSettle();
+    expect(find.text('${tr('transmission.selectedCount')} 0'), findsOneWidget);
+    FilledButton barButton(String label) => tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text(label),
+        matching: find.byWidgetPredicate((w) => w is FilledButton),
+      ),
+    );
+    expect(barButton(tr('transmission.batchPause')).onPressed, isNull);
 
     await tester.tap(find.text('SIVR-530'));
     await tester.pumpAndSettle();
     expect(find.textContaining(tr('transmission.selectedCount')), findsOneWidget);
+    expect(barButton(tr('transmission.batchPause')).onPressed, isNotNull);
 
     await tester.tap(find.text(tr('ui.selection.all')));
     await tester.pumpAndSettle();
@@ -248,6 +257,52 @@ void main() {
     );
     expect((action as Map)['action'], 'pause');
     expect((action['hashes'] as List).length, 4);
+
+    await unmount(tester);
+  });
+
+  testWidgets('轮询失败：惯性显示上次列表和速度，不闪「下载器不可用」', (tester) async {
+    await pumpPage(tester);
+    expect(find.text('MIDE-500-U.2025.1080p.mkv'), findsOneWidget);
+
+    final okTorrents = transport.routes['GET /api/v1/pt/torrents']!;
+    final okPeers = transport.routes['GET /api/v1/pt/torrents/peers']!;
+    // 模拟下载高峰 RPC 超时：接口回 ok=false + 空列表（旧逻辑会把整页清成不可用）
+    transport.routes['GET /api/v1/pt/torrents'] = <String, dynamic>{
+      'ok': false,
+      'message': '下载器暂时无响应：This operation was aborted',
+      'webPath': '/transmission/web/',
+      'webTicket': 't',
+      'webReady': true,
+      'session': <String, dynamic>{
+        'downRate': 0,
+        'upRate': 0,
+        'downLimitKB': 0,
+        'upLimitKB': 0,
+      },
+      'items': <Map<String, dynamic>>[],
+    };
+    transport.routes['GET /api/v1/pt/torrents/peers'] = <String, dynamic>{
+      'ok': false,
+      'items': <Map<String, dynamic>>[],
+    };
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // 列表、速度都还在，只多一行失联提示
+    expect(find.text('MIDE-500-U.2025.1080p.mkv'), findsOneWidget);
+    expect(find.text('SIVR-530'), findsOneWidget);
+    expect(find.text(tr('transmission.noDaemon')), findsNothing);
+    expect(find.textContaining('↓ 100 KB/s'), findsNWidgets(2));
+    expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
+
+    // 下一轮恢复：提示消失
+    transport.routes['GET /api/v1/pt/torrents'] = okTorrents;
+    transport.routes['GET /api/v1/pt/torrents/peers'] = okPeers;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.cloud_off_outlined), findsNothing);
+    expect(find.text('MIDE-500-U.2025.1080p.mkv'), findsOneWidget);
 
     await unmount(tester);
   });

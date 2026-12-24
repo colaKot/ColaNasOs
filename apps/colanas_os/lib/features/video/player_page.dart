@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert' show jsonDecode;
+import 'dart:io' show File;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
@@ -9,6 +11,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
+import 'package:path/path.dart' as p;
 
 import '../../core/app_settings.dart';
 import '../../core/android_notification_permission.dart';
@@ -91,6 +94,7 @@ class PlayerPage extends StatefulWidget {
     this.startAt,
     this.onPosition,
     this.localSubtitles = const <String>[],
+    this.localTrickplayDir,
     this.mixedLibrary = false,
     this.previewItem,
   });
@@ -148,6 +152,10 @@ class PlayerPage extends StatefulWidget {
   /// 本地外挂字幕的绝对路径（离线下载时抓下来的 WebVTT）。
   /// 在线播放走 `/video/subtitle` 接口，这里只服务「文件就在本机」的场景。
   final List<String> localSubtitles;
+
+  /// 离线进度条预览目录（绝对路径）：里面有 index.json 和 s000.webp…。
+  /// 传了就直接读本地图集，不再走网络；断网也能拖动进度条看缩略图。
+  final String? localTrickplayDir;
 
   /// 从图片 / 视频混合库进入：这类库的播放页不放快退 / 快进按钮，
   /// 改为在右侧常驻「播放列表 + 删除当前影片」。
@@ -330,6 +338,7 @@ class _PlayerPageState extends State<PlayerPage>
   // —— 进度条缩略图预览（Trickplay）
   /// 服务端图集索引；null = 未开启 / 未生成 / 加载失败，拖动只显示时间
   VideoTrickplayIndex? _trickIndex;
+  String? _trickLocalDir;
   bool _trickAsked = false;
   /// 预览浮层要显示的目标时间（毫秒）；null = 不显示
   double? _trickPreviewMs;
@@ -5780,8 +5789,30 @@ class _PlayerPageState extends State<PlayerPage>
   /// 拉一次图集索引。服务端开关关闭 / 还没生成 / 时长不够都会返回 ready=false，
   /// 这里静默降级为「只显示时间」，任何失败都不影响播放。
   Future<void> _loadTrickplay() async {
+    if (_tvMode || _trickAsked) return;
+    final localDir = widget.localTrickplayDir;
+    if (localDir != null && localDir.isNotEmpty) {
+      _trickAsked = true;
+      try {
+        final file = File(p.join(localDir, 'index.json'));
+        if (!await file.exists()) return;
+        final idx = VideoTrickplayIndex.fromJson(
+          jsonDecode(await file.readAsString()) as Map<String, dynamic>,
+        );
+        if (!mounted || idx.ready != true) return;
+        if ((idx.count ?? 0) <= 0 || (idx.sprites ?? 0) <= 0) return;
+        if ((idx.cellW ?? 0) <= 0 || (idx.cellH ?? 0) <= 0) return;
+        setState(() {
+          _trickLocalDir = localDir;
+          _trickIndex = idx;
+        });
+      } catch (_) {
+        // 本地图集损坏就静默降级为只显示时间
+      }
+      return;
+    }
     final id = widget.itemId;
-    if (id == null || _tvMode || _trickAsked) return;
+    if (id == null) return;
     _trickAsked = true;
     try {
       final idx = await ApiSession.instance.client.videoTrickplayIndex(id: id);
@@ -5792,6 +5823,39 @@ class _PlayerPageState extends State<PlayerPage>
     } catch (_) {
       // 静默：预览是锦上添花，不能因为图集问题弹错打断播放
     }
+  }
+
+  Widget _trickSpriteImage(int n, VideoTrickplayIndex idx, double sheetW, double sheetH) {
+    Widget onError() {
+      // 记住失败，60s 内不再重试；本次直接不显示图（只剩时间）
+      _trickFailedAt[n] = DateTime.now();
+      return const SizedBox.shrink();
+    }
+
+    final localDir = _trickLocalDir;
+    if (localDir != null) {
+      final ext = '${idx.ext ?? 'webp'}'.replaceAll('.', '');
+      return Image.file(
+        File(p.join(localDir, 's${n.toString().padLeft(3, '0')}.$ext')),
+        width: sheetW,
+        height: sheetH,
+        fit: BoxFit.fill,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => onError(),
+      );
+    }
+    return Image.network(
+      _trickSpriteUrl(n),
+      width: sheetW,
+      height: sheetH,
+      fit: BoxFit.fill,
+      gaplessPlayback: true,
+      // 预览卡 168/264 逻辑像素，手机端要把单帧再放大 2 倍多；
+      // low 是最近邻，放大后锯齿明显，medium 双线性看着更干净
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (_, _, _) => onError(),
+    );
   }
 
   String _trickSpriteUrl(int n) {
@@ -5922,21 +5986,7 @@ class _PlayerPageState extends State<PlayerPage>
                         minHeight: sheetH,
                         maxHeight: sheetH,
                         alignment: Alignment(ax, ay),
-                        child: Image.network(
-                          _trickSpriteUrl(n),
-                          width: sheetW,
-                          height: sheetH,
-                          fit: BoxFit.fill,
-                          gaplessPlayback: true,
-                          // 预览卡 168/264 逻辑像素，手机端要把单帧再放大 2 倍多；
-                          // low 是最近邻，放大后锯齿明显，medium 双线性看着更干净
-                          filterQuality: FilterQuality.medium,
-                          errorBuilder: (_, _, _) {
-                            // 记住失败，60s 内不再重试；本次直接不显示图（只剩时间）
-                            _trickFailedAt[n] = DateTime.now();
-                            return const SizedBox.shrink();
-                          },
-                        ),
+                        child: _trickSpriteImage(n, idx, sheetW, sheetH),
                       ),
                     ),
                   ),

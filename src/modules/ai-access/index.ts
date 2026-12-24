@@ -173,6 +173,10 @@ async function runAiInstall(args: string[], timeoutMs: number): Promise<Record<s
   return JSON.parse(line) as Record<string, unknown>;
 }
 
+/** 状态检测每次要拉起 ai_install.js 子进程（约 1.5s）并读配置；设置页会反复轮询，缓存 30 秒。一键接入后立即失效。 */
+const AI_ACCESS_STATUS_TTL_MS = 30_000;
+let aiAccessStatusMemo: { at: number; data: Record<string, unknown> } | null = null;
+
 export async function registerAiAccess(app: FastifyInstance, _k?: unknown): Promise<void> {
   app.get(
     '/api/v1/ai-access/status',
@@ -185,10 +189,13 @@ export async function registerAiAccess(app: FastifyInstance, _k?: unknown): Prom
       },
     }),
     async (_req: FastifyRequest) => {
+      if (aiAccessStatusMemo && Date.now() - aiAccessStatusMemo.at < AI_ACCESS_STATUS_TTL_MS) {
+        return aiAccessStatusMemo.data;
+      }
       const cliDir = resolveCliDir();
       const st = await runAiInstall(['--status'], 15_000);
       const cfg = readCliConfig();
-      return {
+      const data = {
         ...(st as Record<string, unknown>),
         cliScript: path.join(cliDir, 'colanas_cli.js'),
         connected: cfg.tokenConfigured,
@@ -198,6 +205,8 @@ export async function registerAiAccess(app: FastifyInstance, _k?: unknown): Prom
         platform: process.platform,
         node: process.version,
       };
+      aiAccessStatusMemo = { at: Date.now(), data };
+      return data;
     },
   );
 
@@ -224,6 +233,7 @@ export async function registerAiAccess(app: FastifyInstance, _k?: unknown): Prom
       const fallbackUrl = `http://${host}`;
       const cfgPath = writeCliConfig(requestedUrl || fallbackUrl, token);
       const inst = await runAiInstall([], 30_000);
+      aiAccessStatusMemo = null;
       const cfg = readCliConfig();
       return {
         ...(inst as Record<string, unknown>),

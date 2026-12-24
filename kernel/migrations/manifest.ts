@@ -270,6 +270,8 @@ export const MIGRATION_ORDER: readonly string[] = Object.freeze([
   '204_video_sub_fetch_tries',
   // 旅程回放 P2：设置家（省 / 市）与是否屏蔽家所在城市的本地旅程
   '205_photo_journey_home',
+  // 人脸覆盖索引：相册首页 / 人物列表不再回表读 photo_faces.emb 大字段（冷缓存 5s → <1s）
+  '206_photo_face_covering_indexes',
 ]);
 
 export interface OrderCheck {

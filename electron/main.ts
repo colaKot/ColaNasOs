@@ -54,6 +54,59 @@ function trace(stage: string): void {
 }
 trace(`boot pid=${process.pid} packaged=${app.isPackaged}`);
 
+/**
+ * 外壳生命周期打点：始终写 `<dataDir>/logs/lifecycle.log`，不依赖环境变量。
+ * 2026-12-20 服务端在 09:07 无声消失，既没有崩溃事件也没有退出日志；
+ * 这里把启动 / 内核退出 / 看门狗重启 / 未捕获异常 / 干净退出都记下来，
+ * 再配合 kernel-host 里的独立哨兵，下次能直接定位是崩溃、强杀还是正常退出。
+ */
+const SHELL_LIFECYCLE_FILE = path.join(dataDir, 'logs', 'lifecycle.log');
+function lifecycle(event: string, extra: Record<string, unknown> = {}): void {
+  try {
+    fs.mkdirSync(path.dirname(SHELL_LIFECYCLE_FILE), { recursive: true });
+    try {
+      if (fs.statSync(SHELL_LIFECYCLE_FILE).size > 4 * 1024 * 1024) {
+        fs.renameSync(SHELL_LIFECYCLE_FILE, `${SHELL_LIFECYCLE_FILE}.1`);
+      }
+    } catch {
+      /* 文件还不存在或改名失败都直接写 */
+    }
+    let ver = '';
+    try {
+      ver = app.getVersion();
+    } catch {
+      /* ready 前取不到版本：留空 */
+    }
+    fs.appendFileSync(
+      SHELL_LIFECYCLE_FILE,
+      `${JSON.stringify({
+        at: new Date().toISOString(),
+        event,
+        pid: process.pid,
+        shellPid: process.ppid,
+        appVersion: ver,
+        ...extra,
+      })}\n`,
+      'utf-8',
+    );
+  } catch {
+    /* 日志失败不影响服务 */
+  }
+}
+
+process.on('uncaughtException', (err) => {
+  lifecycle('shell-uncaught-exception', { error: err?.stack || String(err) });
+  console.error('[shell] uncaughtException', err);
+});
+process.on('unhandledRejection', (reason) => {
+  lifecycle('shell-unhandled-rejection', { error: String(reason) });
+  console.error('[shell] unhandledRejection', reason);
+});
+process.on('exit', (code) => {
+  lifecycle('shell-process-exit', { code });
+});
+lifecycle('shell-boot', { packaged: app.isPackaged });
+
 /** 进程外看门狗：内核 5 分钟无心跳（或 always 模式下 CPU 持续打满）即杀进程重启 */
 const guard = new WatchdogSupervisor();
 let watchdogTimer: NodeJS.Timeout | null = null;
@@ -278,6 +331,7 @@ function startKernel(): void {
       if (Number.isFinite(p) && p > 0) kernelPort = p;
       kernelReady = true;
       trace(`kernel listening port=${kernelPort}`);
+      lifecycle('shell-kernel-ready', { kernelPid: kernel?.pid || 0, port: kernelPort });
       // 托盘提示里直接给地址：用户鼠标悬停就知道服务在哪
       tray?.setToolTip(trayTip(kernelUrl()));
       // 启动期间攒下的「打开网页」请求：现在真的可以开了
@@ -298,6 +352,7 @@ function startKernel(): void {
 
   kernel.on('exit', (code) => {
     trace(`kernel exit code=${code}`);
+    lifecycle('shell-kernel-exit', { kernelPid: kernel?.pid || 0, code, quitting });
     kernel = null;
     kernelReady = false;
     tray?.setToolTip(trayTip('内核重启中'));
@@ -547,6 +602,15 @@ function rebuildTrayMenu(): void {
   );
 }
 
+app.on('child-process-gone', (_event, details) => {
+  lifecycle('shell-child-process-gone', {
+    processType: details.type,
+    reason: details.reason,
+    exitCode: details.exitCode,
+    serviceName: details.serviceName || '',
+    name: details.name || '',
+  });
+});
 app.whenReady().then(() => {
   trace('app ready');
   // 托盘勾选状态来源是数据目录里的设置；顺带按当前 exe 路径对账系统启动项
@@ -602,12 +666,14 @@ app.whenReady().then(() => {
     const decision = guard.check(Date.now());
     if (decision.action === 'restart' && !watchdogGaveUp) {
       console.error('[watchdog] kernel unresponsive, restart:', decision);
+      lifecycle('shell-watchdog-restart', { decision });
       crashes = 0;
       stopKernel();
       healBeforeRestart();
       startKernel();
     } else if (decision.action === 'giveup' && !watchdogGaveUp) {
       watchdogGaveUp = true;
+      lifecycle('shell-watchdog-giveup', { decision });
       const msg = '内核多次无响应，已停止自动重启（详见 watchdog.log）。';
       console.error('[watchdog]', msg);
       dialog.showErrorBox('ColaNasOs', msg);
@@ -624,6 +690,7 @@ app.on('before-quit', (e) => {
   // 先拦住这次退出，等内核把下载器停干净（最多 4s）再真正退出。
   // 不拦的话 Electron 会立刻走进程销毁，内核来不及发 tracker 的 stopped。
   e.preventDefault();
+  lifecycle('shell-quit-requested');
   quitting = true;
   if (watchdogTimer) clearInterval(watchdogTimer);
   void (async () => {
@@ -633,6 +700,7 @@ app.on('before-quit', (e) => {
       /* 内核已崩/已退：忽略 */
     }
     stopKernel();
+    lifecycle('shell-clean-exit');
     app.exit(0);
   })();
 });

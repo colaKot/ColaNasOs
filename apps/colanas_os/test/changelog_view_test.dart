@@ -36,26 +36,33 @@ void main() {
     tester.view.physicalSize = const Size(1200, 4000);
     addTearDown(tester.view.reset);
 
+    // 版本与条目取自当前内置日志，避免每次发版（新增最新版本）就要改测试常量。
+    final entries = builtinChangelog();
+    final latest = entries[0];
+    final older = entries[1];
+    final latestSnippet = latest.changes.first.description.substring(0, 6);
+    final olderSnippet = older.changes.first.description.substring(0, 6);
+
     await tester.pumpWidget(host(const ChangelogSection()));
     await tester.pumpAndSettle();
 
-    expect(find.text('v1.13.0'), findsNothing);
+    expect(find.text('v${latest.version}'), findsNothing);
     await tester.tap(find.text('更新日志'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ChangelogView), findsOneWidget);
-    expect(find.text('v1.13.0'), findsOneWidget);
-    expect(find.text('v1.12.0'), findsOneWidget);
+    expect(find.text('v${latest.version}'), findsOneWidget);
+    expect(find.text('v${older.version}'), findsOneWidget);
     expect(find.text('新版本'), findsOneWidget);
-    // 最新版本展开：1.13.0 的条目可见
-    expect(find.textContaining('家城市自动屏蔽'), findsOneWidget);
-    // 旧版本默认折叠：1.12.0 的独有条目不可见
-    expect(find.textContaining('Trip/Stop/Leg'), findsNothing);
+    // 最新版本展开：最新版的条目可见
+    expect(find.textContaining(latestSnippet), findsOneWidget);
+    // 旧版本默认折叠：旧一版的独有条目不可见
+    expect(find.textContaining(olderSnippet), findsNothing);
 
-    // 点 1.12.0 标题行可展开
-    await tester.tap(find.text('v1.12.0'));
+    // 点旧一版标题行可展开
+    await tester.tap(find.text('v${older.version}'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Trip/Stop/Leg'), findsOneWidget);
+    expect(find.textContaining(olderSnippet), findsOneWidget);
   });
 
   testWidgets('分类筛选、取消筛选与展开/收起所有', (tester) async {

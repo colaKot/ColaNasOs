@@ -19,6 +19,7 @@ import {
   scopeCond,
 } from '../image-scope';
 import { TAG, imageToMediaRow, toItem, type MediaRow } from '../util';
+import { localDirAvailable, pruneVideoFolders } from '../stale-cleanup';
 import {
   bindVideoListCacheInvalidation,
   videoListCacheClear,
@@ -104,6 +105,33 @@ export function registerVideoImageFolders(
       if (roots.length === 0) return empty;
 
       const scopeRoots = currentPath ? [currentPath] : roots;
+      // 懒清理：被外部删掉 / 移走的目录，不等周期扫描，打开页面就清掉索引并让它消失。
+      // 盘符离线（移动硬盘拔出）或 SMB 来源一律跳过，避免把断网误判成删除。
+      if (currentPath && !(await localDirAvailable(currentPath))) {
+        const removed = await pruneVideoFolders(k.db, lib.id, [currentPath]);
+        if (removed > 0) videoListCacheClear();
+        const root = requireRoot(currentPath, roots);
+        return {
+          path: currentPath,
+          parentPath: parentFolderOf(currentPath, root),
+          segments: folderSegments(currentPath, root),
+          folders: [],
+          selfCount: 0,
+          selfImageCount: 0,
+          selfVideoCount: 0,
+          hasSubFolders: false,
+        };
+      }
+      if (!currentPath) {
+        const missingRoots: string[] = [];
+        for (const r of roots) {
+          if (!(await localDirAvailable(r))) missingRoots.push(r);
+        }
+        if (missingRoots.length > 0) {
+          const removed = await pruneVideoFolders(k.db, lib.id, missingRoots);
+          if (removed > 0) videoListCacheClear();
+        }
+      }
       const offline = await offlineSmbPrefixes(k.db);
       // 文件夹聚合是整库 group by（最重的一条），同样按「库 + 当前目录 + 离线前缀」缓存。
       const cacheKey = videoListCacheKey('folders', {
@@ -202,6 +230,17 @@ export function registerVideoImageFolders(
       };
       fold(imgRows, 'image');
       fold(vidRows, 'video');
+
+      // 当前层的子文件夹逐个核对本地目录，已不存在的整棵子树清掉，卡片也不再返回。
+      const checks = await Promise.all(
+        [...map.entries()].map(async ([p]) => ({ path: p, ok: await localDirAvailable(p) })),
+      );
+      const gonePaths = checks.filter((x) => !x.ok).map((x) => x.path);
+      if (gonePaths.length > 0) {
+        const removed = await pruneVideoFolders(k.db, lib.id, gonePaths);
+        for (const p of gonePaths) map.delete(p);
+        if (removed > 0) videoListCacheClear();
+      }
 
       const imageCoverIds = [...map.values()]
         .filter((e) => e.coverKind === 'image' && e.coverId)

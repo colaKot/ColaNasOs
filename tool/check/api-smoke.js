@@ -161,15 +161,18 @@ process.chdir(root);
   k.queue.register('noop', async () => 0);
   await k.queue.stop();
   const id = await k.queue.enqueue('noop', { a: 1 });
-  const claimed = await k.queue.claim(1);
-  const wasRunning =
-    claimed.length === 1 && claimed[0].state === 'running' && claimed[0].attempts === 1;
+  // 不限定 limit=1：内核启动后可能已有别的后台任务入队（例如 video 的 8s 头像回填定时器，
+  // 高负载并发跑门禁时会落在本用例之前），limit=1 偶发领到别的任务，导致本任务 attempts 仍为 0。
+  // 这里按任务 id 断言，recover 计数只要求 ≥1（包含同时被领走的其它任务）。
+  const claimed = await k.queue.claim(50);
+  const mine = claimed.find((t) => t.id === id);
+  const wasRunning = !!mine && mine.state === 'running' && mine.attempts === 1;
   const recovered = await k.queue.recover();
   const after = await k.queue.get(id);
   check(
     'queue_claim_recover',
-    wasRunning && recovered === 1 && after.state === 'pending' && after.attempts === 1,
-    `claimed=${claimed.length} recovered=${recovered} state=${after && after.state} attempts=${after && after.attempts}`,
+    wasRunning && recovered >= 1 && after.state === 'pending' && after.attempts === 1,
+    `claimed=${claimed.length} mine=${mine ? mine.state + '/' + mine.attempts : 'missing'} recovered=${recovered} state=${after && after.state} attempts=${after && after.attempts}`,
   );
 
   await app.close();

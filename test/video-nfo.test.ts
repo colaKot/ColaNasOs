@@ -5,6 +5,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import {
   buildNfo,
+  clearLocalArtCache,
   decodeEntities,
   findLocalPoster,
   findNfoFile,
@@ -166,6 +167,8 @@ describe('video · NFO 落盘与本地图片发现', () => {
       await fsp.writeFile(video, '');
       assert.equal(await findLocalPoster(video), null);
       await fsp.writeFile(path.join(dir, 'poster.jpg'), 'x');
+      // 目录清单有 15 秒短缓存：刚写入的新图需要先失效（生产里最迟 15 秒可见）
+      clearLocalArtCache();
       assert.equal(await findLocalPoster(video), path.join(dir, 'poster.jpg'));
     } finally {
       await fsp.rm(dir, { recursive: true, force: true });
@@ -189,6 +192,7 @@ describe('video · NFO 落盘与本地图片发现', () => {
       assert.equal(ing.poster, null);
 
       await fsp.writeFile(path.join(dir, 'Gamma.2021-poster.jpg'), 'x');
+      clearLocalArtCache();
       const ing2 = await ingestNfo(withNfo);
       assert.equal(ing2.poster, path.join(dir, 'Gamma.2021-poster.jpg'));
 

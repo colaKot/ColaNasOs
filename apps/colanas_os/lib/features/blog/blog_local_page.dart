@@ -424,7 +424,7 @@ class _LocalBlogPageState extends State<LocalBlogPage> {
       );
     }
     return NasSelectionOverlay(
-      bar: _selecting && _selected.isNotEmpty ? _selectionBar() : null,
+      bar: _selecting ? _selectionBar() : null,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(
           NasTokens.spaceLg,
@@ -652,11 +652,13 @@ class _LocalBlogPageState extends State<LocalBlogPage> {
         NasSelectionAction(
           label: tr('blog.local.addToCollection'),
           icon: Icons.playlist_add,
+          enabled: _selected.isNotEmpty,
           onPressed: _addSelectedToCollection,
         ),
         NasSelectionAction(
           label: tr('blog.local.delete'),
           icon: Icons.delete_outline,
+          enabled: _selected.isNotEmpty,
           danger: true,
           onPressed: _deleteSelected,
         ),

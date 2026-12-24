@@ -44,7 +44,9 @@ class NasSubTabs extends StatelessWidget {
             Container(
               width: 1,
               height: 16,
-              margin: const EdgeInsets.symmetric(horizontal: 8),
+              // 相册等二级项多的 App 在 topBar / dock 下横向很挤：收窄分隔线与胶囊内边距，
+              // 尽量让 17 项在 1440 宽下少截断（溢出的可滚动 + 右侧渐隐仍保留）。
+              margin: const EdgeInsets.symmetric(horizontal: 4),
               color: scheme.onSurface.withValues(alpha: 0.12),
             ),
           for (final entry in visibleGroups[gi].entries)
@@ -59,7 +61,7 @@ class NasSubTabs extends StatelessWidget {
       ],
     );
     final scroller = NasScrollFade(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
       child: row,
     );
     return SizedBox(
@@ -99,7 +101,7 @@ class _SubTab extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

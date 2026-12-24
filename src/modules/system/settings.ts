@@ -243,6 +243,15 @@ function cacheDirs(k: KernelApi): string[] {
   );
 }
 
+/**
+ * /system/cache/info 结果短缓存（30 秒；清理缓存后立即失效）。
+ * 统计要对缩略图目录逐文件同步 stat，十万级缓存时一次 2 秒+，会把整个事件循环卡住；
+ * 设置页往往连续调用多次，缓存后只有首次开销。
+ */
+const CACHE_INFO_TTL_MS = 30_000;
+let cacheInfoMemo: { at: number; bytes: number; files: number } | null = null;
+let cacheInfoPending: Promise<{ bytes: number; files: number }> | null = null;
+
 /** pino 数字等级 → 可读等级 */
 const LOG_LEVELS: Record<number, string> = {
   10: 'trace',
@@ -481,14 +490,27 @@ export function registerSystemSettings(app: FastifyInstance, k: KernelApi): void
       },
     }),
     async () => {
-      let bytes = 0;
-      let files = 0;
-      for (const dir of cacheDirs(k)) {
-        const r = sizeOfDir(dir);
-        bytes += r.bytes;
-        files += r.files;
+      if (cacheInfoMemo && Date.now() - cacheInfoMemo.at < CACHE_INFO_TTL_MS) {
+        return { bytes: cacheInfoMemo.bytes, files: cacheInfoMemo.files };
       }
-      return { bytes, files };
+      // 并发请求合并：同一时刻只跑一趟同步遍历
+      if (!cacheInfoPending) {
+        cacheInfoPending = Promise.resolve().then(() => {
+          let bytes = 0;
+          let files = 0;
+          for (const dir of cacheDirs(k)) {
+            const r = sizeOfDir(dir);
+            bytes += r.bytes;
+            files += r.files;
+          }
+          cacheInfoMemo = { at: Date.now(), bytes, files };
+          return { bytes, files };
+        });
+        void cacheInfoPending.finally(() => {
+          cacheInfoPending = null;
+        });
+      }
+      return cacheInfoPending;
     },
   );
 
@@ -512,6 +534,7 @@ export function registerSystemSettings(app: FastifyInstance, k: KernelApi): void
         files += r.files;
       }
       k.cache.reset();
+      cacheInfoMemo = null;
       app.log.info({ freedBytes, files }, 'system cache cleared');
       return { ok: true, freedBytes, files };
     },

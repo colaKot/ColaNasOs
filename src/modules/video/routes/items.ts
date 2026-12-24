@@ -13,10 +13,17 @@ import { effectiveSources, offlineCond, offlineSmbPrefixes, sourceRootCond, sour
 import { jpTagCond, resolutionCond } from '../jp-filter';
 import {
   bindVideoListCacheInvalidation,
+  videoListCacheClear,
   videoListCacheGet,
   videoListCacheKey,
   videoListCacheSet,
 } from '../list-cache';
+import {
+  localDirAvailable,
+  localFileAvailable,
+  pruneVideoFolders,
+  pruneVideoRelPaths,
+} from '../stale-cleanup';
 import { ONLINE_NO, normalizeConnType } from '../smb';
 import {
   FolderMode,
@@ -334,6 +341,13 @@ export async function registerVideoItems(app: FastifyInstance, k: KernelApi, h: 
           return reply.code(400).send({ error: Err.badRequest, message: 'invalid folder path' });
         }
 
+        // 子目录已经被删掉时不再返回缓存里的幽灵条目：清掉该目录索引并直接给空页
+        if (folderPath && lib && !(await localDirAvailable(folderPath))) {
+          const removed = await pruneVideoFolders(k.db, lib.id, [folderPath]);
+          if (removed > 0) videoListCacheClear();
+          return { items: [], nextCursor: null };
+        }
+
         // 图片 / 混合库的列表：整库扫描 + 同名排除很重，按「用户 + 完整查询」
         // 缓存 20s；扫描完成 / SMB 上线会让缓存整体失效。
         const cacheKey = wantImage && lib ? videoListCacheKey('list', q, uid) : null;
@@ -522,10 +536,13 @@ export async function registerVideoItems(app: FastifyInstance, k: KernelApi, h: 
           const merged = mergeRows(vs, is);
           const { page, last } = sortPage(merged, limit);
           const cleaned = dropSharedArtwork(page);
+          // 当前页逐条核对本地文件是否还在：已删除的清索引并从返回里剔除，避免裂图 / 点了不能播
+          const aliveMixed = await filterMissingLocalRows(k.db, lib?.id, cleaned);
+          if (aliveMixed.pruned > 0) videoListCacheClear();
           // 瀑布流按封面图自己的比例开格子（同名图片当封面时尤其重要）
-          await attachCoverSize(k, cleaned);
+          await attachCoverSize(k, aliveMixed.rows);
           return put({
-            items: await withRank(k, cleaned.map(toItem)),
+            items: await withRank(k, aliveMixed.rows.map(toItem)),
             nextCursor: last
               ? encodeSortCursor(
                   last.sort_key ?? '',
@@ -619,8 +636,10 @@ export async function registerVideoItems(app: FastifyInstance, k: KernelApi, h: 
 
         const rows = res.rows.slice(0, limit);
         const next = res.rows.length > limit && rows.length > 0 ? rows[rows.length - 1] : null;
+        const aliveVideos = await filterMissingLocalRows(k.db, lib?.id, dropSharedArtwork(rows));
+        if (aliveVideos.pruned > 0) videoListCacheClear();
         return put({
-          items: await withRank(k, dropSharedArtwork(rows).map(toItem)),
+          items: await withRank(k, aliveVideos.rows.map(toItem)),
           nextCursor: next ? encodeSortCursor(next.sort_key ?? '', next.id) : null,
         });
       },
@@ -897,13 +916,32 @@ export async function registerVideoItems(app: FastifyInstance, k: KernelApi, h: 
         },
       }),
       async (req, reply) => {
-        const body = (req.body || {}) as { id?: string; position?: string; percent?: number };
+        const body = (req.body || {}) as { id?: string; position?: string; percent?: number; updatedAt?: number };
         const row = body.id ? await h.loadItem(body.id) : null;
         if (!row) return reply.code(404).send({ error: Err.notFound, message: 'video not found' });
 
         const percent = Math.max(0, Math.min(100, Math.round(Number(body.percent) || 0)));
         const position = String(body.position ?? '').slice(0, 200);
         const owner = req.user?.sub ?? '';
+        const clientAt = Number(body.updatedAt);
+        const clientUpdatedAt =
+          Number.isFinite(clientAt) && clientAt > 0 ? Math.floor(clientAt) : null;
+        const existing = (
+          await sql<{ position: string; percent: number; updated_at: number }>`
+            select position, percent, updated_at from video_progress
+             where item_id = ${row.id} and owner_id = ${owner}
+          `.execute(k.db)
+        ).rows[0];
+        // 多端防回滚（参考 Audiobookshelf 的 playback session 合并）：离线端带着本地保存时刻回写时，
+        // 若服务端已有更新的进度（例如另一台设备刚在线看完），保留服务端值并把权威进度返回给客户端。
+        if (clientUpdatedAt !== null && existing && Number(existing.updated_at) > clientUpdatedAt) {
+          return {
+            itemId: row.id,
+            position: existing.position,
+            percent: Number(existing.percent),
+            updatedAt: Number(existing.updated_at),
+          };
+        }
         // 毫秒时间戳 + 单调递增：同一毫秒内连续保存两条（连看两集）也要有确定顺序，
         // 否则「最近在看」会按标题次键抖动。取该用户当前最大值 +1 兜底。
         const prev = await sql<{ m: number | null }>`
@@ -918,6 +956,11 @@ export async function registerVideoItems(app: FastifyInstance, k: KernelApi, h: 
             percent = excluded.percent,
             updated_at = excluded.updated_at
         `.execute(k.db);
+        // 进度百分比发生变化才广播（约每 1% 一次）：同一账号其它在线端的「继续观看」据此刷新，
+        // 又不会因为每次位置心跳都触发全量重载。事件全局可见，只放不透明的条目 id 与进度值。
+        if (!existing || Number(existing.percent) !== percent) {
+          k.events.emit('video.progress.updated', { itemId: row.id, percent, updatedAt: now });
+        }
 
         return { itemId: row.id, position, percent, updatedAt: now };
       },
@@ -1988,4 +2031,37 @@ async function recentSeriesOf(
   ];
   merged.sort((a, b) => b.at - a.at);
   return merged.slice(0, limit).map((x) => x.out as never);
+}
+
+/**
+ * 列表页兜底清理：逐条核对本地文件是否还存在，不存在的从结果里剔除并删索引。
+ * 只检查当前页（最多 limit 条），成本是几十次 stat；SMB / 离线盘由 localFileAvailable 跳过。
+ */
+async function filterMissingLocalRows<
+  T extends { rel_path?: string | null; media_type?: string | null },
+>(
+  db: any,
+  libraryId: string | undefined,
+  rows: T[],
+): Promise<{ rows: T[]; pruned: number }> {
+  if (rows.length === 0) return { rows, pruned: 0 };
+  const checks = await Promise.all(
+    rows.map(async (r) => ({
+      row: r,
+      ok: r.rel_path ? await localFileAvailable(String(r.rel_path)) : true,
+    })),
+  );
+  const alive = checks.filter((x) => x.ok).map((x) => x.row);
+  const gone = checks.filter((x) => !x.ok).map((x) => x.row);
+  if (gone.length === 0 || !libraryId) return { rows: alive, pruned: 0 };
+  const videoRels: string[] = [];
+  const imageRels: string[] = [];
+  for (const r of gone) {
+    const p = String(r.rel_path || '');
+    if (!p) continue;
+    if (r.media_type === 'image') imageRels.push(p);
+    else videoRels.push(p);
+  }
+  const pruned = await pruneVideoRelPaths(db, libraryId, videoRels, imageRels);
+  return { rows: alive, pruned };
 }

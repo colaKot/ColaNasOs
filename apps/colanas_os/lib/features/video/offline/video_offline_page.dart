@@ -458,6 +458,9 @@ class _VideoOfflinePageState extends State<VideoOfflinePage> {
           localSubtitles: [
             for (final rel in item.subtitlePaths) store.absolute(rel),
           ],
+          localTrickplayDir: item.trickplayDir.isEmpty
+              ? null
+              : store.absolute(item.trickplayDir),
         ),
       ),
     );
@@ -621,6 +624,9 @@ class _VideoOfflineSeriesPageState extends State<VideoOfflineSeriesPage> {
           localSubtitles: [
             for (final rel in item.subtitlePaths) store.absolute(rel),
           ],
+          localTrickplayDir: item.trickplayDir.isEmpty
+              ? null
+              : store.absolute(item.trickplayDir),
         ),
       ),
     );

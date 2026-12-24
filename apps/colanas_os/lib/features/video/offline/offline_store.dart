@@ -168,7 +168,7 @@ class OfflineStore {
     String targetRoot, {
     void Function(int done, int total)? onProgress,
   }) async {
-    const dirs = <String>['videos', 'posters', 'backdrops', 'subtitles', 'index'];
+    const dirs = <String>['videos', 'posters', 'backdrops', 'subtitles', 'trickplay', 'index'];
     final files = <File>[];
     for (final dir in dirs) {
       final from = Directory(p.join(root, dir));

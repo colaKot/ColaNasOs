@@ -237,6 +237,16 @@ export async function startKernel(opts: KernelOptions) {
   const watchdog = createWatchdog({ dataDir: opts.dataDir, log: app.log, onBeat: opts.onBeat });
   watchdog.start();
   watchdog.mark('db');
+  // 请求级归因：记录在途请求，watchdog 报「event loop blocked」时用 suspects 指出当时卡在哪个接口
+  app.addHook('onRequest', async (req) => {
+    watchdog.noteOpStart(`req:${req.id}`, `${req.method} ${req.url.split('?')[0]}`);
+  });
+  app.addHook('onResponse', async (req) => {
+    watchdog.noteOpEnd(`req:${req.id}`);
+  });
+  app.addHook('onRequestAbort', async (req) => {
+    watchdog.noteOpEnd(`req:${req.id}`);
+  });
 
   // 启动完整性检查（§47）：失败直接拒绝启动，交由上层重启/告警
   const integrity = checkIntegrity(raw);
@@ -281,10 +291,18 @@ export async function startKernel(opts: KernelOptions) {
     );
   }
 
-  const queue = await TaskQueue.create(db, raw, (level, message, meta) => {
-    if (level === 'warn') app.log.warn({ meta }, message);
-    else app.log.info({ meta }, message);
-  });
+  const queue = await TaskQueue.create(
+    db,
+    raw,
+    (level, message, meta) => {
+      if (level === 'warn') app.log.warn({ meta }, message);
+      else app.log.info({ meta }, message);
+    },
+    (phase, id, label) => {
+      if (phase === 'start') watchdog.noteOpStart(id, label);
+      else watchdog.noteOpEnd(id);
+    },
+  );
   let recovered = 0;
   if (background.enabled) {
     recovered = await queue.recover();

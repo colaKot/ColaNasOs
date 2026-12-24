@@ -86,6 +86,10 @@ async function waitFor(fn, timeoutMs = 6000, stepMs = 100) {
   process.env.COLANAS_DEV_TOKEN = '1';
   process.env.COLANAS_FILES_ROOT = filesRoot;
   process.env.COLANAS_WATCH_DEBOUNCE_MS = '100';
+  // 本用例验收的是「事件 → 增量扫描」链路本身；生产默认的 5 分钟扫描冷却会把
+  // 第 2 步之后的事件攒到冷却结束（远超 6s 等待窗口），这里只关闭冷却窗口，
+  // 不放宽任何断言。冷却逻辑见 src/modules/library-watch.ts 的 watchCooldownMs。
+  process.env.COLANAS_WATCH_COOLDOWN_MS = '0';
   process.env.LOG_LEVEL = 'warn';
 
   const k = await startKernel({ dataDir, port: 0, listen: false });

@@ -3248,6 +3248,7 @@
     "transmission.sort.size": "By size",
     "transmission.sort.smart": "Smart (by state)",
     "transmission.sources": "Sources {count}",
+    "transmission.staleData": "Downloader is not responding; showing data from {time}. Retrying automatically.",
     "transmission.state.completed": "Completed",
     "transmission.state.downloading": "Downloading",
     "transmission.state.error": "Error",

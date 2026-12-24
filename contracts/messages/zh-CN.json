@@ -3248,6 +3248,7 @@
     "transmission.sort.size": "按体积",
     "transmission.sort.smart": "智能排序（状态优先）",
     "transmission.sources": "来源 {count}",
+    "transmission.staleData": "下载器暂时无响应，显示的是 {time} 的数据，稍后自动重试",
     "transmission.state.completed": "已完成",
     "transmission.state.downloading": "下载中",
     "transmission.state.error": "出错",

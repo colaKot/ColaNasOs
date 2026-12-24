@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --bg: #f5f7fc;
+    --ink: #121722;
+    --ink-2: #33405a;
+    --muted: #5f6b7e;
+    --line: #e3e8f2;
+    --primary: #2f6fed;
+    --primary-ink: #1e56c9;
+    --teal: #0fb8b3;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1600px; height: 760px; overflow: hidden; }
+  body {
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(720px 520px at 78% 22%, rgba(47, 111, 237, 0.16), transparent 62%),
+      radial-gradient(520px 420px at 96% 92%, rgba(15, 184, 179, 0.14), transparent 65%),
+      radial-gradient(640px 480px at 6% 100%, rgba(47, 111, 237, 0.08), transparent 68%),
+      var(--bg);
+    position: relative;
+  }
+  .dots {
+    position: absolute; inset: 0;
+    background-image: radial-gradient(rgba(47, 111, 237, 0.12) 1px, transparent 1px);
+    background-size: 26px 26px;
+    mask-image: linear-gradient(115deg, transparent 0%, #000 36%, #000 74%, transparent 100%);
+  }
+  .brand {
+    position: absolute; left: 76px; top: 54px; display: flex; align-items: center; gap: 12px;
+  }
+  .brand img { width: 44px; height: 44px; border-radius: 11px; box-shadow: 0 6px 16px rgba(47,111,237,.18); }
+  .brand .name { font-size: 24px; font-weight: 800; letter-spacing: .2px; line-height: 1.1; }
+  .brand .sub { font-size: 12px; color: var(--muted); letter-spacing: 1.2px; margin-top: 3px; }
+  .ver {
+    position: absolute; right: 76px; top: 30px;
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 14px; font-weight: 600; color: var(--ink-2);
+    background: rgba(255,255,255,.78); border: 1px solid var(--line);
+    border-radius: 999px; padding: 8px 15px;
+    box-shadow: 0 4px 14px rgba(24,44,94,.06);
+  }
+  .ver b { color: var(--primary-ink); font-weight: 800; }
+  .ver .sep { width: 1px; height: 12px; background: #cfd7e6; }
+
+  .copy { position: absolute; left: 76px; top: 132px; width: 660px; }
+  h1 { margin: 0; font-size: 60px; line-height: 1.2; letter-spacing: -1.5px; font-weight: 800; }
+  h1 em {
+    font-style: normal;
+    background: linear-gradient(92deg, #2f6fed 0%, #1e56c9 55%, #0fb8b3 110%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .lead { margin: 22px 0 0; font-size: 18.5px; line-height: 1.75; color: var(--muted); width: 590px; }
+  .lead strong { color: var(--ink-2); font-weight: 700; }
+  .chips { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 24px; width: 610px; }
+  .chip {
+    font-size: 14px; font-weight: 600; color: var(--ink-2);
+    background: rgba(255,255,255,.86); border: 1px solid var(--line);
+    border-radius: 999px; padding: 7px 14px;
+    box-shadow: 0 3px 10px rgba(24,44,94,.05);
+  }
+  .chip.hot { color: var(--primary-ink); background: #e8f0ff; border-color: #cddfff; }
+  .stats {
+    display: flex; gap: 34px; margin-top: 34px; padding-top: 22px; border-top: 1px solid #dfe6f3; width: 600px;
+  }
+  .stat b { display: block; font-size: 25px; font-weight: 800; letter-spacing: -.4px; color: var(--ink); line-height: 1.15; }
+  .stat span { display: block; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+  .foot { position: absolute; left: 76px; bottom: 30px; font-size: 12.5px; color: #7d879b; letter-spacing: .3px; }
+  .foot b { color: var(--primary-ink); font-weight: 700; }
+
+  /* 右侧截图舞台 */
+  .stage { position: absolute; left: 762px; top: 100px; width: 790px; height: 620px; }
+  .win {
+    position: absolute; background: #fff; border-radius: 16px; overflow: hidden;
+    border: 1px solid rgba(207,215,230,.9);
+    box-shadow: 0 26px 60px rgba(24, 44, 94, 0.20), 0 4px 14px rgba(24,44,94,.08);
+  }
+  .win .bar {
+    height: 30px; background: #f7f9fd; border-bottom: 1px solid #e7ecf5;
+    display: flex; align-items: center; padding: 0 12px; gap: 6px;
+  }
+  .win .bar i { width: 8px; height: 8px; border-radius: 50%; display: block; }
+  .win .bar i:nth-child(1){ background:#ff5f57; } .win .bar i:nth-child(2){ background:#febc2e; } .win .bar i:nth-child(3){ background:#28c840; }
+  .win .bar em { margin-left: 8px; font-style: normal; font-size: 10px; color: #7a869b; font-weight: 600; }
+  .win img { display: block; width: 100%; }
+  .win.back { width: 420px; right: -8px; top: 0; transform: rotate(2.4deg); }
+  .win.back .bar { height: 24px; }
+  .win.back .bar i { width: 6px; height: 6px; }
+  .win.main { width: 660px; left: 0; top: 134px; transform: rotate(-1.6deg); z-index: 3; }
+  .win.small { width: 330px; left: 372px; top: 410px; transform: rotate(1.8deg); z-index: 4; border-radius: 14px; }
+  .win.small .bar { height: 24px; }
+  .win.small .bar i { width: 6px; height: 6px; }
+  .float {
+    position: absolute; z-index: 6; display: inline-flex; align-items: center; gap: 7px;
+    background: rgba(255,255,255,.94); border: 1px solid #dbe3f2; border-radius: 12px;
+    padding: 8px 12px; font-size: 12.5px; font-weight: 700; color: var(--ink-2);
+    box-shadow: 0 12px 26px rgba(24,44,94,.16);
+  }
+  .float i { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); display: block; }
+  .float.f1 { left: 16px; top: 100px; transform: rotate(-2deg); }
+  .float.f2 { right: 6px; top: 300px; transform: rotate(2deg); }
+  .float.f2 i { background: var(--teal); }
+</style>
+</head>
+<body>
+  <div class="dots"></div>
+  <div class="brand">
+    <img src="../../site/assets/app-icon.png" alt="">
+    <div>
+      <div class="name">ColaNasOs</div>
+      <div class="sub">WINDOWS NAS SYSTEM</div>
+    </div>
+  </div>
+  <div class="ver"><b>v1.14.0</b><span class="sep"></span>Windows 10/11 x64<span class="sep"></span>开源 GPL-3.0</div>
+
+  <div class="copy">
+    <h1>把一台 Windows 电脑，<br>变成你的<em>私有云 NAS</em></h1>
+    <p class="lead">在一台 Windows 主机上，把<strong>相册、影视、音乐、播客、文件、下载、同步与本地 AI</strong>收进同一个自托管 NAS 系统；桌面、手机、Web、Android TV、Apple TV、鸿蒙六端共用一套界面。</p>
+    <div class="chips">
+      <span class="chip hot">AI 相册</span>
+      <span class="chip hot">影视库</span>
+      <span class="chip hot">本地 AI</span>
+      <span class="chip">音乐 · 播客</span>
+      <span class="chip">文件与下载</span>
+      <span class="chip">多端同步</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>13</b><span>个内置应用</span></div>
+      <div class="stat"><b>6 端</b><span>同一套界面与账号</span></div>
+      <div class="stat"><b>5 × 4</b><span>布局 × 视觉风格</span></div>
+      <div class="stat"><b>本地</b><span>照片与 AI 不出门</span></div>
+    </div>
+  </div>
+  <div class="foot"><b>cola.gexuan.net</b> · QQ 交流群 <b>668590846</b> · 自托管 Windows NAS</div>
+
+  <div class="stage">
+    <div class="win back">
+      <div class="bar"><i></i><i></i><i></i><em>ColaNasOs — 影视库</em></div>
+      <img src="../../site/assets/shots/video.webp" alt="">
+    </div>
+    <div class="win main">
+      <div class="bar"><i></i><i></i><i></i><em>ColaNasOs — 工作台首页</em></div>
+      <img src="../../site/assets/shots/home.webp" alt="">
+    </div>
+    <div class="win small">
+      <div class="bar"><i></i><i></i><i></i><em>相册 · 时间轴</em></div>
+      <img src="../../site/assets/shots/photo-timeline.webp" alt="">
+    </div>
+    <div class="float f1"><i></i>5 布局 × 4 风格</div>
+    <div class="float f2"><i></i>AI 相册 · 本地推理</div>
+  </div>
+</body>
+</html>

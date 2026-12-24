@@ -23,6 +23,7 @@ import {
   ONLINE_NO,
 } from './smb';
 import { absRootOf, effectiveSources, relPrefixOf, type VideoSourceRow } from './sources';
+import { pruneVideoFolders } from './stale-cleanup';
 
 /**
  * 影视库扫描：每个来源目录 → video_items / image_items。
@@ -179,8 +180,10 @@ export async function scanVideoLibrary(
   const skippedSources: string[] = [];
   const missingVideo: string[] = [];
   const missingImage: string[] = [];
-  // 只有「扫全库」才有资格判定缺失：子目录扫描 / 单来源扫描的 seen 集不完整
-  const fullLibrary = !subDir && !only;
+  // 没有 subDir 就代表这一来源被完整扫过（哪怕 opts.sourceRoot 只指定了一个来源），
+  // seen 集合对本来源是完整的，可以安全清理缺失行；以前把「单来源扫描」也排除在外，
+  // 导致文件监控 / 周期校验永远不会清掉外部删掉的文件。
+  const fullLibrary = !subDir;
 
   let srcDone = 0;
   // 多来源时条目数要跨来源累加，否则第二个来源从 0 开始（用户看到 800/800 → 3/400）
@@ -236,6 +239,26 @@ export async function scanVideoLibrary(
       // 目录不可读时不能继续：否则 seen 为空、missing 变成全部，
       // 一旦打开 prune 会把整库索引误删。
       await fsp.access(rootAbs);
+      // 监控报告的是「某个子目录被删了」：该目录已经不存在，不能当普通子目录扫（扫空集也不会触发
+      // prune）。这里直接按目录前缀清掉这个目录下的所有索引行，点进去就不会再看到幽灵条目。
+      if (subDir && !unc) {
+        const prefix = subDir.replace(/^[/\\]+|[/\\]+$/g, '');
+        if (prefix) {
+          try {
+            const subAbs = resolveAnyPath(rootAbs, prefix);
+            await fsp.stat(subAbs);
+          } catch (e) {
+            const code = (e as NodeJS.ErrnoException)?.code;
+            if (code === 'ENOENT' || code === 'ENOTDIR') {
+              const folderRel = `${relPrefixOf(src).replace(/\/+$/, '')}/${prefix}`;
+              const pruned = await pruneVideoFolders(db, lib.id, [folderRel]);
+              total.pruned += pruned;
+              total.missing += pruned;
+              continue;
+            }
+          }
+        }
+      }
     } catch (err) {
       // 以前这里是 `return 全 0`，连 last_scan_at 都不写 —— 用户看到的是
       // 「扫完了，库还是空的，也没报错」。现在把原因带出去。

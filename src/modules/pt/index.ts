@@ -73,8 +73,25 @@ const TAG = ['pt'];
  */
 const PT_RPC_TTL_MS = 3_000;
 const PT_RPC_TIMEOUT_MS = 4_000;
+/** 列表 RPC 单独放宽：下载高峰 torrent-get 偶尔超过 4s，慢一点拿到也比只吃旧快照强 */
+const PT_LIST_TIMEOUT_MS = 8_000;
 const ptRpcCache = new Map<string, { at: number; value: unknown }>();
 const ptRpcInflight = new Map<string, Promise<unknown>>();
+/**
+ * `/pt/torrents` 最近一次成功读到的快照（按下载器 URL）。
+ *
+ * 下载器忙 / 超时的时候旧逻辑把这次失败当成「没探测到下载器」并返回空列表，
+ * 页面就整页闪成「下载器不可用」。失败时先回这份快照，让页面惯性显示上一帧；
+ * 此时 `ok=false` 只表示「这次没刷新成功」，不代表没下载器。
+ */
+const ptTorrentsLastGood = new Map<
+  string,
+  {
+    at: number;
+    session: { downRate: number; upRate: number; downLimitKB: number; upLimitKB: number };
+    items: any[];
+  }
+>();
 
 async function cachedPtRpc<T>(
   key: string,
@@ -1870,21 +1887,38 @@ export const pt: ServerModule = {
           };
         // 3s 缓存 + 在途合并：多端同时轮询只打一次 RPC，下载器卡住也不叠加
         const res = await cachedPtRpc(`list:${cfg.url}`, () =>
-          torrentList(cfg, { timeoutMs: PT_RPC_TIMEOUT_MS }),
+          torrentList(cfg, { timeoutMs: PT_LIST_TIMEOUT_MS }),
         );
-        // 自动发现的地址连不上（下载器被关了）：清掉探测缓存，下次重新找，
-        // 别让用户一直看到 "fetch failed"。
-        if (!res.ok && !configured) {
-          resetTransmissionProbe();
+        const mode = downloaderMode();
+        const modeSuffix =
+          mode === 'embedded'
+            ? `（内置 transmission 下载器 ${cfg.url}）`
+            : configured
+              ? ''
+              : `（自动发现 ${cfg.url}）`;
+        if (!res.ok) {
+          // cfg 已经解析到了 = 下载器存在，只是这次没读出来（忙 / 超时 / 连接失败）。
+          // 超时类不清探测缓存：下载器还活着，只是慢；连接失败才重置，让自动发现重新找。
+          // 别再把这种情况说成「没探测到下载器」——只有 cfg 为 null 才是真的没有。
+          const transient = /abort|timeout|timed out/i.test(res.message);
+          if (!configured && !transient) resetTransmissionProbe();
+          const last = ptTorrentsLastGood.get(cfg.url);
+          const at = last ? new Date(last.at).toTimeString().slice(0, 8) : '';
           return {
             ok: false,
-            message:
-              '没探测到下载器：装一个 transmission（默认 127.0.0.1:9091），或在「发现 → 设置」里填 RPC 地址。',
+            message: last
+              ? `下载器暂时无响应，显示的是 ${at} 的数据（${res.message}）${modeSuffix}`
+              : `下载器暂时无响应：${res.message}${modeSuffix}`,
             webPath,
             webTicket,
             webReady,
-            session: { downRate: 0, upRate: 0, downLimitKB: 0, upLimitKB: 0 },
-            items: [] as any[],
+            session: last?.session ?? {
+              downRate: 0,
+              upRate: 0,
+              downLimitKB: 0,
+              upLimitKB: 0,
+            },
+            items: last?.items ?? ([] as any[]),
           };
         }
         const ledger = (
@@ -1895,12 +1929,9 @@ export const pt: ServerModule = {
              where d.uid = ${uidOf(req)} and coalesce(d.info_hash, '') <> ''
           `.execute(k.db)
         ).rows;
-        const limits = res.ok
-          ? await cachedPtRpc(`limits:${cfg.url}`, () =>
-              sessionLimits(cfg, { timeoutMs: PT_RPC_TIMEOUT_MS }),
-            )
-          : // 列表都读不到就别再打一次 session-get，白白多等一个超时
-            { ok: false, message: 'skipped', limits: { downLimitKB: 0, upLimitKB: 0 } };
+        const limits = await cachedPtRpc(`limits:${cfg.url}`, () =>
+          sessionLimits(cfg, { timeoutMs: PT_RPC_TIMEOUT_MS }),
+        );
         const byHash = new Map<string, { posterPath: string | null; title: string }>();
         for (const r of ledger) {
           const h = String(r.info_hash || '');
@@ -1910,46 +1941,45 @@ export const pt: ServerModule = {
             title: String(r.media_title || ''),
           });
         }
+        const session = {
+          // 全局速度直接用各任务的速率求和：少打一次 session-stats
+          downRate: res.items.reduce((sum, t) => sum + (t.rateDownload || 0), 0),
+          upRate: res.items.reduce((sum, t) => sum + (t.rateUpload || 0), 0),
+          downLimitKB: limits.limits.downLimitKB,
+          upLimitKB: limits.limits.upLimitKB,
+        };
+        const items = res.items.map((t) => {
+          const extra = byHash.get(t.hashString);
+          return {
+            hash: t.hashString,
+            name: t.name,
+            status: t.status,
+            percent: t.percentDone,
+            rateDownload: t.rateDownload,
+            rateUpload: t.rateUpload,
+            sizeBytes: t.totalSize,
+            downloadedBytes: t.downloadedEver,
+            uploadedBytes: t.uploadedEver,
+            uploadRatio: t.uploadRatio,
+            eta: t.eta,
+            addedAt: t.addedDate,
+            error: t.errorString,
+            downloadDir: t.downloadDir,
+            title: extra?.title ?? '',
+            posterPath: extra?.posterPath ?? null,
+          };
+        });
+        // 记下这次成功快照：下次 RPC 偶发超时时拿它兜底（惯性显示上一帧）
+        ptTorrentsLastGood.set(cfg.url, { at: Date.now(), session, items });
         return {
-          ok: res.ok,
+          ok: true,
           // 说清楚在用哪个下载器，否则用户不知道消息从哪来
-          message:
-            downloaderMode() === 'embedded'
-              ? `${res.message}（内置 transmission 下载器 ${cfg.url}）`
-              : configured
-                ? res.message
-                : `${res.message}（自动发现 ${cfg.url}）`,
+          message: `${res.message}${modeSuffix}`,
           webPath,
           webTicket,
           webReady,
-          session: {
-            // 全局速度直接用各任务的速率求和：少打一次 session-stats
-            downRate: res.items.reduce((sum, t) => sum + (t.rateDownload || 0), 0),
-            upRate: res.items.reduce((sum, t) => sum + (t.rateUpload || 0), 0),
-            downLimitKB: limits.limits.downLimitKB,
-            upLimitKB: limits.limits.upLimitKB,
-          },
-          items: res.items.map((t) => {
-            const extra = byHash.get(t.hashString);
-            return {
-              hash: t.hashString,
-              name: t.name,
-              status: t.status,
-              percent: t.percentDone,
-              rateDownload: t.rateDownload,
-              rateUpload: t.rateUpload,
-              sizeBytes: t.totalSize,
-              downloadedBytes: t.downloadedEver,
-              uploadedBytes: t.uploadedEver,
-              uploadRatio: t.uploadRatio,
-              eta: t.eta,
-              addedAt: t.addedDate,
-              error: t.errorString,
-              downloadDir: t.downloadDir,
-              title: extra?.title ?? '',
-              posterPath: extra?.posterPath ?? null,
-            };
-          }),
+          session,
+          items,
         };
       },
     );

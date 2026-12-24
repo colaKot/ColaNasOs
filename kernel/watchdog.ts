@@ -83,6 +83,21 @@ const DEFAULTS: WatchdogThresholds = {
 
 const LOG_MAX_BYTES = 5 * 1024 * 1024;
 
+interface OpRecord {
+  label: string;
+  start: number;
+  end: number | null;
+}
+
+export interface BlockedSuspect {
+  /** 操作标签：`GET /api/v1/...` 或 `task:<type>` */
+  op: string;
+  /** 与阻塞采样窗口的最大重叠时长 */
+  overlapMs: number;
+  /** 与阻塞采样窗口的累计重叠时长（同标签多个并发请求时可能大于 overlapMs） */
+  totalMs: number;
+}
+
 export class Watchdog {
   private readonly thresholds: WatchdogThresholds;
   private readonly logFile: string;
@@ -98,6 +113,10 @@ export class Watchdog {
   private busy = new Map<string, number>();
   private busyWindow = new Set<string>();
   private lastMetrics: WatchdogMetrics;
+  /** 在途请求 / 任务：id → 记录；recentOps 保留最近若干条（含已结束）供阻塞窗口归因 */
+  private readonly activeOps = new Map<string, OpRecord>();
+  private readonly recentOps: OpRecord[] = [];
+  private lastLoopSampleAt = Date.now();
 
   constructor(private readonly opts: WatchdogOptions) {
     this.thresholds = { ...DEFAULTS, ...(opts.thresholds ?? {}) };
@@ -158,6 +177,43 @@ export class Watchdog {
     return [...this.busy.keys()].sort().join(',') || 'idle';
   }
 
+  /**
+   * 登记一个在途操作（HTTP 请求 / 队列任务），阻塞发生时用来归因。
+   * 只在内存里留最近 256 条，结束时间在 noteOpEnd 补齐；不参与任何业务逻辑。
+   */
+  noteOpStart(id: string, label: string): void {
+    const rec: OpRecord = { label, start: Date.now(), end: null };
+    this.activeOps.set(id, rec);
+    this.recentOps.push(rec);
+    if (this.recentOps.length > 256) this.recentOps.splice(0, this.recentOps.length - 256);
+  }
+
+  noteOpEnd(id: string): void {
+    const rec = this.activeOps.get(id);
+    if (!rec) return;
+    rec.end = Date.now();
+    this.activeOps.delete(id);
+  }
+
+  /** 最近一个采样窗口内处于在途状态的操作，按与阻塞窗口的最大重叠时长排序 */
+  private blockedSuspects(windowStart: number, now: number): BlockedSuspect[] {
+    const agg = new Map<string, { overlap: number; total: number }>();
+    for (const rec of this.recentOps) {
+      const end = rec.end ?? now;
+      if (rec.start >= now || end <= windowStart) continue;
+      const overlap = Math.min(end, now) - Math.max(rec.start, windowStart);
+      if (overlap <= 0) continue;
+      const cur = agg.get(rec.label) ?? { overlap: 0, total: 0 };
+      cur.overlap = Math.max(cur.overlap, overlap);
+      cur.total += overlap;
+      agg.set(rec.label, cur);
+    }
+    return [...agg.entries()]
+      .map(([op, v]) => ({ op, overlapMs: Math.round(v.overlap), totalMs: Math.round(v.total) }))
+      .sort((a, b) => b.overlapMs - a.overlapMs)
+      .slice(0, 5);
+  }
+
   /** 由 sidecar supervisor / worker 池调用 */
   noteWorkerStart(name: string): void {
     const now = Date.now();
@@ -190,6 +246,9 @@ export class Watchdog {
   }
 
   private sampleLoop(): void {
+    const now = Date.now();
+    const windowStart = this.lastLoopSampleAt;
+    this.lastLoopSampleAt = now;
     const meanMs = this.loop.mean / 1e6;
     // 最坏值才是「卡顿」的真相：均值会被采样窗口稀释
     const maxMs = Number.isFinite(this.loop.max) ? this.loop.max / 1e6 : 0;
@@ -199,17 +258,27 @@ export class Watchdog {
     const busy = [...this.busyWindow].sort().join(',') || 'idle';
     this.busyWindow.clear();
     this.lastMetrics.busy = busy;
+    // 阻塞归因：看这个窗口里有哪些接口 / 任务在途（长流式下载等异步请求也会列入，供排查参考）
+    const suspects = this.blockedSuspects(windowStart, now);
 
-    // 单次超过 500ms 就留痕（带当前 stage），不等到「连续 3 次超 3 秒」——
+    // 单次超过 500ms 就留痕（带当前 stage 与在途操作），不等到「连续 3 次超 3 秒」——
     // 那种条件下 5 秒级的一次性卡顿根本不会报警，事后无从追。
     if (maxMs >= this.thresholds.loopWarnMs) {
-      this.emit('warn', { maxMs: Math.round(maxMs), stage: this.stage, busy }, 'event loop blocked');
+      this.emit(
+        'warn',
+        { maxMs: Math.round(maxMs), stage: this.stage, busy, ...(suspects.length ? { suspects } : {}) },
+        'event loop blocked',
+      );
     }
 
     if (meanMs > this.thresholds.loopDelayMs) {
       this.loopBreaks += 1;
       if (this.loopBreaks >= this.thresholds.loopBreaks) {
-        this.emit('error', { meanMs: Math.round(meanMs), maxMs: Math.round(maxMs), stage: this.stage, busy }, 'event loop blocked');
+        this.emit(
+          'error',
+          { meanMs: Math.round(meanMs), maxMs: Math.round(maxMs), stage: this.stage, busy, ...(suspects.length ? { suspects } : {}) },
+          'event loop blocked',
+        );
         this.loopBreaks = 0;
       }
     } else {

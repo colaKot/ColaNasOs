@@ -15235,6 +15235,11 @@
             "minimum": 0,
             "maximum": 100,
             "type": "integer"
+          },
+          "updatedAt": {
+            "minimum": 0,
+            "description": "客户端本地保存时刻毫秒时间戳；旧于服务端已有进度时不覆盖",
+            "type": "integer"
           }
         }
       },

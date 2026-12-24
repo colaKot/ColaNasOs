@@ -455,6 +455,9 @@ class OfflineDownloadManager {
       for (final sub in item.subtitlePaths) {
         await _deleteQuietly(File(store.absolute(sub)));
       }
+      if (item.trickplayDir.isNotEmpty) {
+        await _deleteQuietlyDir(Directory(store.absolute(item.trickplayDir)));
+      }
     }
 
     for (final poster in posterCandidates) {
@@ -493,11 +496,14 @@ class OfflineDownloadManager {
     final item = store.item(itemId);
     if (item == null) return;
     if ((item.playbackMs - positionMs).abs() < 5000) return; // 5s 内不重复写盘
+    final savedAt = DateTime.now().millisecondsSinceEpoch;
     item.playbackMs = positionMs;
+    item.playbackUpdatedAt = savedAt;
     await store.saveLibrary();
     // 顺手回写服务端：离线看完的那一集，回到网页端不该还是「没看过」。
     // 失败无所谓（断网时本来就连不上），本地这份才是离线场景的真相。
-    unawaited(_syncProgress(item, positionMs));
+    // 带上本地保存时刻：服务端据此拒绝比云端更旧的写入，避免旧设备把新进度冲掉。
+    unawaited(_syncProgress(item, positionMs, savedAt));
   }
 
   /// 把本地进度同步给服务端。
@@ -505,17 +511,30 @@ class OfflineDownloadManager {
   /// `position` 的格式是 **毫秒数转成的字符串** —— 与短剧连播页同一个口径
   /// （详情页的续播提示按 `int.tryParse` 解析）。别写成 `12:34`，那边会退化成
   /// 「按百分比估」的旧路径。
-  Future<void> _syncProgress(LocalMediaItem item, int positionMs) async {
+  Future<void> _syncProgress(LocalMediaItem item, int positionMs, int savedAt) async {
     if (item.durationMs <= 0 || positionMs <= 0) return;
     final percent = ((positionMs / item.durationMs) * 100).clamp(0.0, 100.0).round();
     try {
-      await ApiSession.instance.client.videoProgressSave(
+      final res = await ApiSession.instance.client.videoProgressSave(
         body: VideoProgressBody(
           id: item.id,
           percent: percent,
           position: '$positionMs',
+          updatedAt: savedAt,
         ),
       );
+      // 本次写入比云端旧被拒：服务端返回了权威进度（例如另一台设备在线看得更远）。
+      // 回填本地续播点；只有本地此后没有更新的保存（playbackUpdatedAt <= savedAt）才覆盖。
+      final serverPos = int.tryParse(res.position) ?? -1;
+      if (serverPos >= 0 && res.position != '$positionMs') {
+        final store = _store;
+        final cur = store?.item(item.id);
+        if (store != null && cur != null && cur.playbackUpdatedAt <= savedAt) {
+          cur.playbackMs = serverPos;
+          cur.playbackUpdatedAt = res.updatedAt;
+          await store.saveLibrary();
+        }
+      }
     } catch (_) {
       // 离线 / 条目已被删：不打扰用户
     }
@@ -873,6 +892,10 @@ class OfflineDownloadManager {
     // 外挂字幕：服务端把 srt / ass 统一转成 WebVTT 返回，落到 subtitles/ 供播放器切换
     final subtitleRels = req.fetchSubtitles ? await _fetchSubtitles(store, req) : <String>[];
 
+    // 进度条预览：把服务端已生成好的图集索引 + 雪碧图一起存进离线目录，
+    // 断网时拖动进度条也能看到缩略图（服务端没生成则返回 null，静默跳过）
+    final trickplayRel = await _fetchTrickplay(store, req);
+
     // 封面：整剧一张，多集共用同一份文件（按 URL 摘要命名，天然去重）
     final posterRel = await _downloadPoster(store, req);
 
@@ -921,6 +944,7 @@ class OfflineDownloadManager {
         container: artifact.container,
         spec: task.spec,
         subtitlePaths: subtitleRels,
+        trickplayDir: trickplayRel ?? '',
         downloadedAt: nowMs,
       ),
     );
@@ -1001,6 +1025,41 @@ class OfflineDownloadManager {
     return const <VideoSubtitleFile>[];
   }
 
+  /// 把服务端现有的 Trickplay 图集（index.json + 雪碧图）落到 `trickplay/<摘要>/`。
+  ///
+  /// 服务端没生成 / 开关关闭 / 网络失败一律返回 null，不拖垮已完成的下载。
+  Future<String?> _fetchTrickplay(OfflineStore store, OfflineRequest req) async {
+    try {
+      final idx = await ApiSession.instance.client.videoTrickplayIndex(id: req.itemId);
+      final sprites = idx.sprites ?? 0;
+      if (idx.ready != true || sprites <= 0 || (idx.count ?? 0) <= 0) return null;
+      final rel = 'trickplay/${sha1.convert(utf8.encode(req.itemId))}';
+      final dir = Directory(store.absolute(rel));
+      await dir.create(recursive: true);
+      final ext = '${idx.ext ?? 'webp'}'.replaceAll('.', '');
+      final base = ApiSession.instance.baseUrl;
+      final id = Uri.encodeQueryComponent(req.itemId);
+      for (var n = 0; n < sprites; n++) {
+        final file = File(p.join(dir.path, 's${n.toString().padLeft(3, '0')}.$ext'));
+        if (await file.exists() && await file.length() > 0) continue;
+        final ok = await OfflineTransfer.fetchToFile(
+          uri: Uri.parse('$base/api/v1/video/trickplay/sprite?id=$id&n=$n'),
+          headers: ApiSession.instance.authHeaders,
+          target: file,
+        );
+        if (!ok) {
+          await _deleteQuietlyDir(dir);
+          return null;
+        }
+      }
+      await File(p.join(dir.path, 'index.json'))
+          .writeAsString(jsonEncode(idx.toJson()), flush: true);
+      return rel;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<String?> _downloadPoster(OfflineStore store, OfflineRequest req) async {
     final candidates = <String>[
       if (req.posterUrl != null) req.posterUrl!,
@@ -1042,6 +1101,14 @@ class OfflineDownloadManager {
       if (await file.exists()) await file.delete();
     } catch (_) {
       // 被播放器占用：留给下次启动的 reconcile
+    }
+  }
+
+  Future<void> _deleteQuietlyDir(Directory dir) async {
+    try {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (_) {
+      // 被占用：留一点残留不影响播放
     }
   }
 }

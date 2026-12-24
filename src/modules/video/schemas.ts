@@ -675,6 +675,10 @@ export const ProgressBody = Type.Object(
       Type.String({ maxLength: 200, description: '播放位置（如 `120s`），缺省为空' }),
     ),
     percent: Type.Integer({ minimum: 0, maximum: 100 }),
+    /** 客户端本地保存时刻（毫秒时间戳）。离线看完回写时带上；比服务端已存进度旧则忽略，避免回滚。缺省表示“现在” */
+    updatedAt: Type.Optional(
+      Type.Integer({ minimum: 0, description: '客户端本地保存时刻毫秒时间戳；旧于服务端已有进度时不覆盖' }),
+    ),
   },
   { $id: 'VideoProgressBody' },
 );

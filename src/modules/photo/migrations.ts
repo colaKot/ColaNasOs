@@ -1436,4 +1436,24 @@ export const PHOTO_MIGRATIONS: Migration[] = [
         `.execute(db);
       },
     },
+    {
+      // 人脸覆盖索引：photo_faces 每行带 `emb`（~4KB 向量），整表约 280MB。
+      // 首页看板 / 人物列表 / 封面打分只读簇号、照片、分数、时间与框尺寸，
+      // 没有覆盖索引时 SQLite 必须按 rowid 回表读整行，冷缓存下 5 万次随机读
+      // 实测把相册首页卡到 5 秒（并同步阻塞事件循环）。这两个索引把上述查询
+      // 变成 index-only scan，完全绕开 emb 大字段。
+      id: '206_photo_face_covering_indexes',
+      async up(db) {
+        await sql`
+          create index if not exists idx_photo_faces_cluster_cover
+            on photo_faces(cluster_id, photo_id, score, created_at, box_width, box_height, id)
+        `.execute(db);
+        await sql`
+          create index if not exists idx_photo_faces_photo_cover
+            on photo_faces(photo_id, cluster_id, score, created_at, box_width, box_height, id)
+        `.execute(db);
+        // 让优化器立刻知道覆盖索引比旧的窄索引更划算（否则可能继续回表读 emb）
+        await sql`analyze photo_faces`.execute(db);
+      },
+    },
 ];

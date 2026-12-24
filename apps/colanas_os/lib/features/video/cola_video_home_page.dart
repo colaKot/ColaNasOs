@@ -40,6 +40,7 @@ class _VideoHomePageState extends State<VideoHomePage> {
   VideoHomeResponse? _home;
   VideoStatsResponse? _stats;
   late final void Function() _unsub;
+  late final void Function() _unsubProgress;
 
   /// 手机端底部浮动胶囊：0 = 主页，1..n = 各影视库（就这么切库）
   int _libIndex = 0;
@@ -57,12 +58,14 @@ class _VideoHomePageState extends State<VideoHomePage> {
     super.initState();
     // 扫描完成后自动刷新首页（和列表页共用同一个刷新信号）
     _unsub = listenScanDone('video', _load);
+    _unsubProgress = listenVideoProgress(_load);
     _load();
   }
 
   @override
   void dispose() {
     _unsub();
+    _unsubProgress();
     super.dispose();
   }
 

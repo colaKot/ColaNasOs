@@ -120,8 +120,10 @@ export function bindLibraryWatch<T extends WatchableLibrary>(spec: LibraryWatchS
   }
   const root = filesRoot();
   const maxSubDirs = spec.maxSubDirs ?? DEFAULT_MAX_SUB_DIRS;
+  // 环境变量是全局覆盖（测试 / 运维排障用，0 = 不限制），优先于各模块写死的值；
+  // 以前 spec.watchCooldownMs 在前，photo/music 显式设置了 10 分钟，导致这个覆盖对它们无效。
   const cooldownMs =
-    spec.watchCooldownMs ?? watchCooldownFromEnv() ?? DEFAULT_WATCH_COOLDOWN_MS;
+    watchCooldownFromEnv() ?? spec.watchCooldownMs ?? DEFAULT_WATCH_COOLDOWN_MS;
   /** 每库最近一次 watch 扫描完成的时间（冷却判断用） */
   const lastScanAt = new Map<string, number>();
   /** 冷却结束时统一放行一次 drain（事件不丢，只是攒着） */

@@ -14,6 +14,12 @@ import 'perf_diagnostics.dart';
 class HttpTransport implements Transport {
   HttpTransport({this.timeout = const Duration(seconds: 30)});
 
+  /// 少数接口天然比普通请求慢：内嵌字幕首次抽取要整片读容器（4K 11GB 实测约 66s），
+  /// 仍按 30s 会客户端先超时并触发重试，所以单独放宽等待时间。
+  static const Map<String, Duration> _slowPathTimeouts = <String, Duration>{
+    '/api/v1/video/subtitle': Duration(seconds: 150),
+  };
+
   final Duration timeout;
   final http.Client _client = http.Client();
 
@@ -45,9 +51,10 @@ class HttpTransport implements Transport {
     final clock = Stopwatch()..start();
     var status = 0;
     var bytes = 0;
+    final effectiveTimeout = _slowPathTimeouts[url.path] ?? timeout;
     try {
-      final response = await _client.send(request).timeout(timeout);
-      final data = await response.stream.toBytes().timeout(timeout);
+      final response = await _client.send(request).timeout(effectiveTimeout);
+      final data = await response.stream.toBytes().timeout(effectiveTimeout);
       status = response.statusCode;
       bytes = data.length;
       clock.stop();

@@ -107,9 +107,16 @@ export class TaskQueue {
     private readonly db: any,
     private readonly raw: any,
     private readonly log?: (level: 'warn' | 'info', message: string, meta?: unknown) => void,
+    /** 可选：任务开始/结束通知（给 watchdog 做事件循环阻塞归因，不参与业务逻辑） */
+    private readonly onOp?: (phase: 'start' | 'end', id: string, label: string) => void,
   ) {}
 
-  static async create(db: any, raw: any, log?: (level: 'warn' | 'info', message: string, meta?: unknown) => void): Promise<TaskQueue> {
+  static async create(
+    db: any,
+    raw: any,
+    log?: (level: 'warn' | 'info', message: string, meta?: unknown) => void,
+    onOp?: (phase: 'start' | 'end', id: string, label: string) => void,
+  ): Promise<TaskQueue> {
     await sql`
       create table if not exists tasks (
         id text primary key,
@@ -153,7 +160,7 @@ export class TaskQueue {
       }
     }
 
-    return new TaskQueue(db, raw, log);
+    return new TaskQueue(db, raw, log, onOp);
   }
 
   // ------------------------------------------------------------ 生产者
@@ -344,6 +351,8 @@ export class TaskQueue {
       },
     };
 
+    const opId = `task:${task.id}`;
+    this.onOp?.('start', opId, `task:${task.type}`);
     try {
       const payload = task.payload ? JSON.parse(task.payload) : null;
       const result = await handler(payload, ctx);
@@ -353,6 +362,8 @@ export class TaskQueue {
       const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
       await this.fail(task.id, message.slice(0, 500));
       this.log?.('warn', 'task failed', { id: task.id, type: task.type, attempt: task.attempts, error: message });
+    } finally {
+      this.onOp?.('end', opId, `task:${task.type}`);
     }
   }
 

@@ -3524,6 +3524,7 @@ class I18nKeys {
   static const transmissionSortSize = 'transmission.sort.size';
   static const transmissionSortSmart = 'transmission.sort.smart';
   static const transmissionSources = 'transmission.sources';
+  static const transmissionStaleData = 'transmission.staleData';
   static const transmissionStateCompleted = 'transmission.state.completed';
   static const transmissionStateDownloading = 'transmission.state.downloading';
   static const transmissionStateError = 'transmission.state.error';
@@ -4715,4 +4716,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 4224;
+const int i18nKeyCount = 4225;

@@ -4030,6 +4030,9 @@
     "transmission.sources": {
       "count": {}
     },
+    "transmission.staleData": {
+      "time": {}
+    },
     "transmission.state.completed": {},
     "transmission.state.downloading": {},
     "transmission.state.error": {},

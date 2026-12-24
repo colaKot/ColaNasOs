@@ -687,9 +687,7 @@ class _BlogCollectionDetailPageState extends State<BlogCollectionDetailPage> {
           : _error != null
               ? NasErrorState(message: _error!, onRetry: _load)
               : NasSelectionOverlay(
-                  bar: _selecting && _selected.isNotEmpty
-                      ? _selectionBar(items)
-                      : null,
+                  bar: _selecting ? _selectionBar(items) : null,
                   child: Column(
                     children: [
                       _infoCard(context, res),
@@ -722,6 +720,7 @@ class _BlogCollectionDetailPageState extends State<BlogCollectionDetailPage> {
         NasSelectionAction(
           label: tr('blog.collection.removeItem'),
           icon: Icons.playlist_remove,
+          enabled: _selected.isNotEmpty,
           onPressed: _removeSelected,
         ),
       ],

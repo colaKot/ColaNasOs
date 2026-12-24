@@ -95,6 +95,44 @@ const activeHls = new Map();
 /** 被主动取消的 dir（用于把「kill 导致的非零退出」标成 E_CANCELED，避免上层误判并重试） */
 const canceledHls = new Set();
 
+/**
+ * Trickplay / 抽帧子进程降为低于正常优先级（参考 Jellyfin TrickplayOptions.ProcessPriority = BelowNormal）。
+ * 图集生成是后台任务，用户临时开始播放/转码时不应和前台抢 CPU。
+ * Windows 下 Node 的 spawn 没有 priority 选项：用一个常驻 powershell 小助手，每行一个 pid 设置
+ * PriorityClass=BelowNormal（启动一次，之后每次只写一行，开销可忽略）；POSIX 用 renice。
+ */
+let priorityHelper = null;
+function lowerChildPriority(child) {
+  const pid = child && child.pid;
+  if (!pid) return;
+  // 排障 / 基准对照用：=0 可关闭降优先级（默认开启）
+  if (process.env.COLANAS_TRICKPLAY_LOW_PRIORITY === '0') return;
+  try {
+    if (process.platform === 'win32') {
+      if (!priorityHelper || priorityHelper.exitCode !== null) {
+        const script =
+          'while ($null -ne ($line = [Console]::In.ReadLine())) { try { [System.Diagnostics.Process]::GetProcessById([int]$line).PriorityClass = "BelowNormal" } catch {} }';
+        priorityHelper = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+          windowsHide: true,
+          stdio: ['pipe', 'ignore', 'ignore'],
+        });
+        priorityHelper.on('error', () => {
+          priorityHelper = null;
+        });
+        priorityHelper.on('exit', () => {
+          priorityHelper = null;
+        });
+        priorityHelper.unref?.();
+      }
+      priorityHelper.stdin.write(`${pid}\n`);
+    } else {
+      spawn('renice', ['-n', '10', '-p', String(pid)], { stdio: 'ignore' }).unref?.();
+    }
+  } catch {
+    /* 降优先级失败不影响功能，按原优先级运行 */
+  }
+}
+
 function runFfmpeg(args, timeoutMs = 120_000, opts = {}) {
   return new Promise((resolve, reject) => {
     // `cwd` 只给 HLS 用：ffmpeg 的 `-hls_fmp4_init_filename` 是相对**进程工作目录**解析的，
@@ -108,6 +146,7 @@ function runFfmpeg(args, timeoutMs = 120_000, opts = {}) {
       stdio: ['ignore', wantProgress ? 'pipe' : 'ignore', 'pipe'],
       cwd: opts.cwd || undefined,
     });
+    if (opts.lowPriority) lowerChildPriority(child);
     const hlsKey = opts.hlsKey || null;
     if (hlsKey) activeHls.set(hlsKey, child);
     // 取消可能恰好落在「attempt 已查过取消标记、ffmpeg 刚 fork 出来还没登记」的缝隙里，
@@ -409,7 +448,9 @@ async function extractSubtitle(params) {
         '-c:s', format,
         dst,
       ],
-      120_000,
+      // 4K 大文件要整片顺序读容器才能抽完字幕（11GB 实测约 66s，20GB+ 可能更久）；
+      // 服务端已做同目标去重，这里给足单次抽取时间，避免误杀后留下半成品。
+      300_000,
     ),
   );
   if (!fs.existsSync(dst)) throw Object.assign(new Error('subtitle output missing'), { code: 'E_FFMPEG' });
@@ -560,7 +601,7 @@ async function seekSampleSprite(o) {
     const workers = Math.max(1, Math.min(o.frames, o.workers || 3));
     const frameArgs = (useHw, t, file) => [
       '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
-      '-threads', String(o.threads || 2),
+      '-threads', String(o.threads || 1),
       ...(useHw ? hwArgs : []),
       // 只解关键帧（跳过 B/P 帧），不整段解码
       '-skip_frame', 'nokey',
@@ -573,7 +614,7 @@ async function seekSampleSprite(o) {
     ];
     const grab = async (t, file, useHw) => {
       try {
-        await runFfmpeg(frameArgs(useHw, t, file), 60_000);
+        await runFfmpeg(frameArgs(useHw, t, file), 60_000, { lowPriority: true });
       } catch {
         return false;
       }
@@ -623,6 +664,7 @@ async function seekSampleSprite(o) {
         o.out,
       ],
       120_000,
+      { lowPriority: true },
     );
   } finally {
     await fsp.rm(dir, { recursive: true, force: true }).catch(() => undefined);
@@ -651,6 +693,12 @@ async function trickplay(params) {
   const cols = Math.max(1, Math.min(Math.round(Number(params.cols) || 10), 16));
   const rows = Math.max(1, Math.min(Math.round(Number(params.rows) || 10), 16));
   const quality = Math.max(40, Math.min(Math.round(Number(params.quality) || 75), 95));
+  // 后台图集生成默认单 ffmpeg 单线程（参考 Jellyfin TrickplayOptions.ProcessThreads=1）、
+// 保留 3 个抽帧 worker 并配合 subprocess BelowNormal：实测吞吐只慢 ~2%（老配置 8.2s → 新 8.4s），
+// 但线程数从 6 降到 3 且优先级更低，边看边生成时更不容易跟播放转码抢资源。
+  // 可用环境变量调回更大（COLANAS_TRICKPLAY_THREADS / COLANAS_TRICKPLAY_WORKERS）。
+  const tpThreads = Math.max(1, Math.min(Math.round(Number(process.env.COLANAS_TRICKPLAY_THREADS) || 1), 8));
+  const tpWorkers = Math.max(1, Math.min(Math.round(Number(process.env.COLANAS_TRICKPLAY_WORKERS) || 3), 8));
 
   const forced = String(process.env.COLANAS_TRICKPLAY_FORMAT || '').trim().toLowerCase();
   const ext =
@@ -683,7 +731,7 @@ async function trickplay(params) {
     '-sn',
     '-dn',
     '-threads',
-    '2',
+    String(tpThreads),
     '-pix_fmt',
     'yuv420p',
   ];
@@ -734,8 +782,8 @@ async function trickplay(params) {
           rows,
           thumbW,
           encoderArgs,
-          threads: 2,
-          workers: 3,
+          threads: tpThreads,
+          workers: tpWorkers,
           hwArgs: seekHwArgs,
         }),
       );
@@ -787,7 +835,7 @@ async function trickplay(params) {
     let lastErr = null;
     for (const extra of variants) {
       try {
-        await runFfmpeg([...extra, ...common, ...encoderArgs, out], 5 * 60_000);
+        await runFfmpeg([...extra, ...common, ...encoderArgs, out], 5 * 60_000, { lowPriority: true });
         if (fs.existsSync(out) && fs.statSync(out).size > 0) return;
         lastErr = new Error('empty sprite');
       } catch (err) {

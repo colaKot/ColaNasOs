@@ -1096,6 +1096,76 @@ function makeVideo(out, size, seconds, fps = 25) {
   ).json();
   check('history_finished_hit', pl.items.length === 1 && pl.items[0].percent === 96, 'n=' + pl.items.length);
 
+  // 23.1 多端/离线进度防回滚：旧时间戳的回写不能覆盖云端更新的进度
+  const freshRow = (
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/video/progress/save',
+      headers: bearer,
+      payload: { id: betaItem.id, position: '00:59:00', percent: 96, updatedAt: Date.now() + 5000 },
+    })
+  ).json();
+  const staleRes = await app.inject({
+    method: 'POST',
+    url: '/api/v1/video/progress/save',
+    headers: bearer,
+    payload: { id: betaItem.id, position: '00:05:00', percent: 10, updatedAt: Date.now() - 60_000 },
+  });
+  const staleBody = staleRes.json();
+  check(
+    'progress_stale_ignored',
+    staleRes.statusCode === 200 &&
+      staleBody.percent === 96 &&
+      staleBody.position === '00:59:00' &&
+      staleBody.updatedAt >= freshRow.updatedAt,
+    JSON.stringify(staleBody),
+  );
+  const afterStale = (
+    await app.inject({ method: 'GET', url: '/api/v1/video/progress/list?state=finished', headers: bearer })
+  ).json();
+  check(
+    'progress_stale_not_persisted',
+    afterStale.items.length === 1 && afterStale.items[0].percent === 96,
+    'n=' + afterStale.items.length + ' pct=' + (afterStale.items[0] || {}).percent,
+  );
+  // 比云端更新的客户端时间戳（离线看完晚于云端）应当正常生效
+  const newerRes = await app.inject({
+    method: 'POST',
+    url: '/api/v1/video/progress/save',
+    headers: bearer,
+    payload: { id: betaItem.id, position: '01:02:00', percent: 98, updatedAt: Date.now() + 60_000 },
+  });
+  const newerBody = newerRes.json();
+  check(
+    'progress_newer_applied',
+    newerRes.statusCode === 200 && newerBody.percent === 98 && newerBody.position === '01:02:00',
+    JSON.stringify(newerBody),
+  );
+  // 事件环形历史 256 条、单次最多取 100：翻到最新一页再找进度广播（当前 bearer 没有 events:read，另签一个）
+  const evTok = (
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/dev-token',
+      payload: { sub: 'u1', scopes: ['events:read'] },
+    })
+  ).json().token;
+  const evHeaders = { authorization: 'Bearer ' + evTok };
+  let evSince = 0;
+  let progEvents = 0;
+  for (let page = 0; page < 5; page += 1) {
+    const evRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/events/recent?since=${evSince}&limit=100`,
+      headers: evHeaders,
+    });
+    const evBody = evRes.json() || {};
+    const items = evBody.items || [];
+    progEvents += items.filter((e) => e.topic === 'video.progress.updated').length;
+    if (typeof evBody.nextSeq !== 'number' || evBody.nextSeq <= evSince || items.length === 0) break;
+    evSince = evBody.nextSeq;
+  }
+  check('progress_event_emitted', progEvents >= 1, 'events=' + progEvents);
+
   r = await app.inject({
     method: 'POST',
     url: '/api/v1/video/progress/clear',

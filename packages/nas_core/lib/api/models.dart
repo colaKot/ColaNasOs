@@ -13474,23 +13474,27 @@ class VideoProgressBody {
   final String id;
   final String? position;
   final int percent;
+  final int? updatedAt;
 
   const VideoProgressBody({
     required this.id,
     this.position,
     required this.percent,
+    this.updatedAt,
   });
 
   factory VideoProgressBody.fromJson(Map<String, dynamic> json) => VideoProgressBody(
         id: json['id'] as String,
         position: json['position'] == null ? null : json['position'] as String,
         percent: json['percent'] as int,
+        updatedAt: json['updatedAt'] == null ? null : json['updatedAt'] as int,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
         if (position != null) 'position': position!,
         'percent': percent,
+        if (updatedAt != null) 'updatedAt': updatedAt!,
       };
 }
 

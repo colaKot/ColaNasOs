@@ -166,7 +166,14 @@ async function waitFor(fn, timeoutMs = 8000, stepMs = 50) {
   const pausedRow = await queue.get(pauseId);
   check('pause_endpoint', pauseRes.statusCode === 200, 'status=' + pauseRes.statusCode);
   check('pause_state', Boolean(pausedRow) && pausedRow.state === 'paused', pausedRow && pausedRow.state);
-  check('pause_not_claimed', (await queue.claim(1)).length === 0, 'paused task was claimed');
+  // 只断言「暂停的这条」没被领走：内核启动后可能已有别的后台任务入队（如 video 8s 头像回填），
+// 「claim(1) 必须为空」在高负载并发跑门禁时会偶发被别的任务打破，并不代表 paused 被领了。
+  const claimedWhilePaused = await queue.claim(50);
+  check(
+    'pause_not_claimed',
+    !claimedWhilePaused.some((t) => t.id === pauseId),
+    'paused task was claimed',
+  );
 
   const resumeRes = await app.inject({
     method: 'POST',

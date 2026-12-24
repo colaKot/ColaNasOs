@@ -40,6 +40,32 @@ void Function() listenScanDone(
   };
 }
 
+/// 订阅「观看进度被其它端更新」（服务端 `video.progress.updated`，按进度百分比变化节流广播）。
+/// 同一账号另一台设备看完/同步离线进度后，首页「继续观看」据此刷新；1.2s 合并多集连播的连续事件。
+void Function() listenVideoProgress(
+  void Function() onChanged, {
+  Duration throttle = const Duration(milliseconds: 1200),
+}) {
+  final events = ApiSession.instance.events;
+  Timer? timer;
+
+  void handler(String topic, Map<String, dynamic> data) {
+    if (topic != 'video.progress.updated') return;
+    timer?.cancel();
+    timer = Timer(throttle, () {
+      timer = null;
+      onChanged();
+    });
+  }
+
+  events.addListener(handler);
+  return () {
+    timer?.cancel();
+    timer = null;
+    events.removeListener(handler);
+  };
+}
+
 /// 订阅「SMB 来源上线 / 掉线」（服务端 `video.smb.online`，只在状态**翻转**时发）。
 ///
 /// 离线 SMB 库的内容被服务端过滤掉（列表 / 搜索 / 海报都看不到），探到在线后

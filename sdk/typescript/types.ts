@@ -3983,6 +3983,7 @@ export type VideoProgressBody = {
   "id": string;
   "position"?: string;
   "percent": number;
+  "updatedAt"?: number;
 };
 
 export type VideoProgress = {

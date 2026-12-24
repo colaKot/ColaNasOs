@@ -100,8 +100,10 @@ class LocalMediaItem {
     this.container = '',
     this.spec = const <String, dynamic>{},
     this.subtitlePaths = const <String>[],
+    this.trickplayDir = '',
     this.downloadedAt = 0,
     this.playbackMs = 0,
+    this.playbackUpdatedAt = 0,
     this.sourceMissing = false,
   });
 
@@ -129,10 +131,18 @@ class LocalMediaItem {
 
   /// 外挂字幕，相对路径；按顺序挂给播放器
   final List<String> subtitlePaths;
+
+  /// 离线进度条预览（Trickplay）：相对目录，内含 index.json 与 s000.webp…；
+  /// 空串表示这部片没预览（服务端没生成 / 图标关闭），播放器静默退回只显示时间
+  final String trickplayDir;
   final int downloadedAt;
 
   /// 本地播放进度（毫秒）。离线时也写，联网后再同步给服务端
   int playbackMs;
+
+  /// 本地进度最后一次保存的时刻（毫秒时间戳）。回写服务端时带上，
+  /// 服务端据此拒绝比云端已有进度更旧的写入（多端防回滚）。
+  int playbackUpdatedAt;
 
   /// 服务端已经找不到这个条目（文件改名 / 删库）。只影响「重新下载」，不影响离线播放
   bool sourceMissing;
@@ -169,8 +179,10 @@ class LocalMediaItem {
     'container': container,
     'spec': spec,
     if (subtitlePaths.isNotEmpty) 'subtitlePaths': subtitlePaths,
+    if (trickplayDir.isNotEmpty) 'trickplayDir': trickplayDir,
     'downloadedAt': downloadedAt,
     'playbackMs': playbackMs,
+    'playbackUpdatedAt': playbackUpdatedAt,
     'sourceMissing': sourceMissing,
   };
 
@@ -192,8 +204,10 @@ class LocalMediaItem {
     subtitlePaths: (json['subtitlePaths'] as List<dynamic>? ?? const <dynamic>[])
         .map((e) => '$e')
         .toList(),
+    trickplayDir: '${json['trickplayDir'] ?? ''}',
     downloadedAt: (json['downloadedAt'] as num?)?.toInt() ?? 0,
     playbackMs: (json['playbackMs'] as num?)?.toInt() ?? 0,
+    playbackUpdatedAt: (json['playbackUpdatedAt'] as num?)?.toInt() ?? 0,
     sourceMissing: json['sourceMissing'] == true,
   );
 }

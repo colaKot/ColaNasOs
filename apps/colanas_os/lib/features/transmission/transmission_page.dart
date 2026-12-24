@@ -108,6 +108,14 @@ class _TransmissionPageState extends State<TransmissionPage> {
   final Set<String> _completedHashes = <String>{};
   Timer? _timer;
 
+  /// 轮询防叠加 / 防乱序：只认最后一次发起的请求
+  int _loadSeq = 0;
+  bool _refreshInFlight = false;
+
+  /// 最近一次轮询没拿到下载器响应，但列表还在沿用上一次成功的数据
+  bool _stale = false;
+  DateTime? _lastOkAt;
+
   static const _kCompact = 'transmission.compact';
   static const _kColumns = 'transmission.columns';
   static const _kSort = 'transmission.sort';
@@ -175,6 +183,10 @@ class _TransmissionPageState extends State<TransmissionPage> {
   // ------------------------------------------------------------------ 数据
 
   Future<void> _load({bool silent = false}) async {
+    // 上一轮还没回来就不叠加：下载器慢的时候，5s 定时器会和上一次请求撞在一起
+    if (silent && _refreshInFlight) return;
+    final seq = ++_loadSeq;
+    _refreshInFlight = true;
     if (!silent) {
       setState(() {
         _loading = true;
@@ -187,23 +199,46 @@ class _TransmissionPageState extends State<TransmissionPage> {
         _fetchPeers(),
         _fetchNet(),
       ]);
+      if (!mounted || seq != _loadSeq) return;
       final res = results[0] as Map<String, dynamic>;
       final peers = results[1] as Map<String, Map<String, dynamic>>?;
       final net = results[2] as Map<String, dynamic>?;
-      if (!mounted) return;
       final list = (res['items'] as List? ?? const [])
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
-      final hashes = list.map((e) => _hashOf(e)).toSet();
+      final ok = res['ok'] != false;
       final session = (res['session'] as Map?) ?? const {};
+      final hint = (res['message'] ?? '').toString();
+      final source = hint.contains('内置 transmission')
+          ? tr('transmission.builtin')
+          : hint.contains('自动发现')
+              ? tr('transmission.external')
+              : '';
+
+      // 已经有列表在显示时，这次轮询失败只标记「暂时失联」：不清空列表，
+      // 也不把速度和端口统计清零。下载负载高时 RPC 偶尔超时，
+      // 整页闪成「下载器不可用」比晚几秒刷新更糟（惯性显示上一帧）。
+      if (!ok && list.isEmpty && _items.isNotEmpty) {
+        setState(() {
+          _ready = false;
+          _stale = true;
+          _hint = hint;
+          if (source.isNotEmpty) _source = source;
+          _loading = false;
+          _error = '';
+        });
+        return;
+      }
+
+      final hashes = list.map((e) => _hashOf(e)).toSet();
       // 轮询后列表变了：选择态里已经不存在的任务要清掉（先算好再进 setState，
       // 免得 controller 的 notify 在 setState 回调里再触发一次重建）
       final alive = _sel.ids.where(hashes.contains).toList();
       if (alive.length != _sel.count) _sel.selectAll(alive);
       setState(() {
         _items = list;
-        _peers = peers ?? const {};
+        if (peers != null) _peers = peers;
         if (net != null) {
           _upTotal = (net['upTotal'] as num?)?.toInt() ?? 0;
           _peerPort = (net['peerPort'] as num?)?.toInt() ?? 0;
@@ -214,26 +249,31 @@ class _TransmissionPageState extends State<TransmissionPage> {
         _upRate = (session['upRate'] as num?)?.toInt() ?? 0;
         _downLimitKB = (session['downLimitKB'] as num?)?.toInt() ?? 0;
         _upLimitKB = (session['upLimitKB'] as num?)?.toInt() ?? 0;
-        _hint = (res['message'] ?? '').toString();
+        _hint = hint;
         _webPath = (res['webPath'] ?? '').toString();
         _webTicket = (res['webTicket'] ?? '').toString();
         _webReady = res['webReady'] == true;
-        _source = _hint.contains('内置 transmission')
-            ? tr('transmission.builtin')
-            : _hint.contains('自动发现')
-                ? tr('transmission.external')
-                : '';
-        _ready = res['ok'] != false;
+        if (source.isNotEmpty) _source = source;
+        _ready = ok;
+        _stale = !ok;
+        if (ok) _lastOkAt = DateTime.now();
         _error = '';
         _loading = false;
       });
-      unawaited(_syncCompleted(list));
+      if (ok) unawaited(_syncCompleted(list));
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
-        _error = '$e';
         _loading = false;
+        _error = '$e';
+        // 有旧列表就继续显示，只标成暂时失联；从来没加载出数据才落到错误页
+        if (_items.isNotEmpty) {
+          _ready = false;
+          _stale = true;
+        }
       });
+    } finally {
+      if (seq == _loadSeq) _refreshInFlight = false;
     }
   }
 
@@ -281,8 +321,10 @@ class _TransmissionPageState extends State<TransmissionPage> {
         },
       );
       final data = res.json;
+      // 没拿到就返回 null，调用方保留上一次的连接数，别把表格清成 0
+      if (data is! Map || data['ok'] == false) return null;
       final out = <String, Map<String, dynamic>>{};
-      if (data is Map && data['items'] is List) {
+      if (data['items'] is List) {
         for (final e in data['items'] as List) {
           if (e is! Map) continue;
           final hash = '${e['hash'] ?? ''}';
@@ -309,7 +351,9 @@ class _TransmissionPageState extends State<TransmissionPage> {
         },
       );
       final data = res.json;
-      return data is Map ? Map<String, dynamic>.from(data) : null;
+      // 同样：失败返回 null，保留上次的累计上传 / 端口结论
+      if (data is! Map || data['ok'] == false) return null;
+      return Map<String, dynamic>.from(data);
     } catch (_) {
       return null;
     }
@@ -755,14 +799,48 @@ class _TransmissionPageState extends State<TransmissionPage> {
 
   Widget _downloadView() {
     return NasSelectionOverlay(
-      bar: _sel.active && _sel.isNotEmpty ? _batchBar() : null,
+      bar: _sel.active ? _batchBar() : null,
       child: Column(
         children: [
           _statusBar(),
+          if (_stale && _items.isNotEmpty) _staleHint(),
           _portHint(),
           _toolbar(),
           const Divider(height: 1),
           Expanded(child: _list()),
+        ],
+      ),
+    );
+  }
+
+  /// 轮询失败但还在沿用上次数据时的一行小提示（不占地方、不盖列表）
+  Widget _staleHint() {
+    final scheme = Theme.of(context).colorScheme;
+    final at = _lastOkAt ?? DateTime.now();
+    final clock = '${at.hour.toString().padLeft(2, '0')}:'
+        '${at.minute.toString().padLeft(2, '0')}:'
+        '${at.second.toString().padLeft(2, '0')}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        NasTokens.spaceMd,
+        0,
+        NasTokens.spaceMd,
+        NasTokens.spaceXs,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.cloud_off_outlined, size: 14, color: scheme.tertiary),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              tr('transmission.staleData', {'time': clock}),
+              style: TextStyle(
+                fontSize: NasTokens.fontMicro,
+                color: context.nasTextSecondary,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1067,21 +1145,25 @@ class _TransmissionPageState extends State<TransmissionPage> {
         NasSelectionAction(
           label: tr('transmission.batchStart'),
           icon: Icons.play_arrow,
+          enabled: _sel.isNotEmpty,
           onPressed: () => _runAction(_sel.ids.toList(), 'resume'),
         ),
         NasSelectionAction(
           label: tr('transmission.batchPause'),
           icon: Icons.pause,
+          enabled: _sel.isNotEmpty,
           onPressed: () => _runAction(_sel.ids.toList(), 'pause'),
         ),
         NasSelectionAction(
           label: tr('transmission.batchVerify'),
           icon: Icons.fact_check_outlined,
+          enabled: _sel.isNotEmpty,
           onPressed: () => _runAction(_sel.ids.toList(), 'verify'),
         ),
         NasSelectionAction(
           label: tr('transmission.batchRemove'),
           icon: Icons.delete_outline,
+          enabled: _sel.isNotEmpty,
           danger: true,
           onPressed: () => _confirmRemove(_sel.ids.toList()),
         ),
