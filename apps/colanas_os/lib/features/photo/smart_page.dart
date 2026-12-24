@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
@@ -82,6 +83,12 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
 
   /// 列表里是否连「已隐藏」的人物一起列出来（隐藏只是不显示，数据还在）
   bool _includeHidden = false;
+
+  /// 窄屏下人物页的两个分段：0 人物墙 / 1 人物关系
+  int _faceMobilePane = 0;
+
+  /// 关系工作区加载完回报的总人数，窄屏页签用它显示计数
+  int _relationPeopleCount = 0;
 
   bool _loading = true;
   bool _analyzing = false;
@@ -1042,142 +1049,187 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
   }
 
   Widget _faceTile(PhotoFaceClusterItem c, int index) {
-    final scheme = Theme.of(context).colorScheme;
-    final style = context.nasStyle;
-    // 人物条目用面板材质（半透明 + 风格描边），不再让卡片落到 scheme.surface
-    // 那种近黑底上（2026-11-14 反馈：人物列表卡片发黑，和极光背景割裂）。
-    final solidPanel = Color.alphaBlend(style.panelColor, style.baseColor);
     final named = (c.name ?? '').trim().isNotEmpty;
     final selected = _clusterMultiSel.contains(c.id);
-    final label = named
-        ? c.name!
-        : tr('photo.faceCluster.unnamed', {'id': c.id.substring(0, 6)});
-    // 桌面 / Web 右键：重命名 / 合并 / 解散 / 管理人脸（与长按同一批动作）。
-    // 多选态下不给右键菜单：这时点/长按都是勾选，弹菜单只会让人以为点错了。
-    return NasContextMenuRegion(
-      entries: _clusterMulti ? const <NasMenuEntry>[] : _faceMenuEntries(c),
-      child: GestureDetector(
-        onLongPress: () {
-          if (_clusterMulti) {
-            _toggleClusterSel(c.id);
-            return;
-          }
-          _faceActions(c);
-        },
-        child: NasCard(
-          padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
-          radius: NasTokens.radiusMd,
-          highlight: named || selected,
-          onTap: () {
-            if (_clusterMulti) {
-              _toggleClusterSel(c.id);
-              return;
-            }
-            _openCluster(c);
-          },
-          child: Column(
-            children: [
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: named
-                              ? scheme.primary.withValues(alpha: 0.6)
-                              : scheme.outlineVariant,
-                          width: named ? 2 : 1,
-                        ),
+    final label = named ? c.name!.trim() : tr('photo.relations.unnamed');
+    return _FaceWallTile(
+      key: ValueKey('face-wall-${c.id}'),
+      cluster: c,
+      label: label,
+      named: named,
+      selected: selected,
+      multi: _clusterMulti,
+      avatarVisible: index < _faceBudget,
+      menuEntries: _clusterMulti ? const <NasMenuEntry>[] : _faceMenuEntries(c),
+      onTap: () {
+        if (_clusterMulti) {
+          _toggleClusterSel(c.id);
+          return;
+        }
+        _openCluster(c);
+      },
+      onLongPress: () {
+        if (_clusterMulti) {
+          _toggleClusterSel(c.id);
+          return;
+        }
+        _faceActions(c);
+      },
+      onRename: () => _renameCluster(c),
+    );
+  }
+
+  /// 人物墙所在列：工具栏 + 无框头像墙。桌面宽屏时与关系工作区左右并列。
+  Widget _faceWallPane() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_clusters.isNotEmpty) _faceToolbar(),
+        Expanded(
+          child: _clusters.isEmpty
+              ? Center(
+                  child: Text(
+                    tr('ui.photo.hfadc6b'),
+                    style: TextStyle(color: context.nasTextSecondary),
+                  ),
+                )
+              : CustomScrollView(
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(
+                        NasTokens.spaceMd,
+                        NasTokens.spaceSm,
+                        NasTokens.spaceMd,
+                        NasTokens.spaceLg,
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: c.coverFaceId == null
-                          ? Icon(
-                              Icons.face_outlined,
-                              color: context.nasTextSecondary,
-                            )
-                          : Image.network(
-                              '${ApiSession.instance.baseUrl}/api/v1/photo/face/image'
-                              '?id=${Uri.encodeComponent(c.coverFaceId!)}&size=320',
-                              headers: ApiSession.instance.authHeaders,
-                              cacheWidth: 200,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => Icon(
-                                Icons.face_outlined,
-                                color: context.nasTextSecondary,
-                              ),
+                      sliver: SliverGrid(
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 126,
+                              mainAxisSpacing: 16,
+                              crossAxisSpacing: 2,
+                              mainAxisExtent: 138,
                             ),
-                    ),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          // 张数角标：用面板合成出**不透明**的同色系，不再压黑
-                          color: solidPanel,
-                          borderRadius: BorderRadius.circular(99),
-                          border: Border.all(color: style.panelBorderColor),
-                        ),
-                        child: Text(
-                          '${c.size}',
-                          style: const TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        delegate: SliverChildBuilderDelegate(
+                          (context, i) => _faceTile(_clusters[i], i),
+                          childCount: _clusters.length,
                         ),
                       ),
                     ),
-                    // 命名入口放右上角，避免长按才想得起来（多选态下先收起来）
-                    if (!_clusterMulti)
-                      Positioned(
-                        right: -2,
-                        top: -2,
-                        child: IconButton(
-                          tooltip: tr('ui.photo.074'),
-                          visualDensity: VisualDensity.compact,
-                          iconSize: 15,
-                          onPressed: () => _renameCluster(c),
-                          icon: const Icon(Icons.edit_outlined),
-                        ),
-                      ),
-                    // 多选态：左上角勾选圈（头像压在上面，必须画在之后）
-                    if (_clusterMulti)
-                      Positioned(
-                        left: 0,
-                        top: 0,
-                        child: Icon(
-                          selected
-                              ? Icons.check_circle
-                              : Icons.radio_button_unchecked,
-                          size: 20,
-                          color: selected
-                              ? scheme.primary
-                              : context.nasTextSecondary,
-                        ),
-                      ),
                   ],
                 ),
+        ),
+      ],
+    );
+  }
+
+  Widget _facePaneSwitch(BuildContext context) {
+    final style = context.nasStyle;
+    final scheme = Theme.of(context).colorScheme;
+    Widget tab(int index, String label) {
+      final active = _faceMobilePane == index;
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(99),
+          onTap: () => setState(() => _faceMobilePane = index),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            decoration: BoxDecoration(
+              color: active
+                  ? scheme.primary.withValues(alpha: 0.14)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(99),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: NasTokens.fontCaption,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                color: active ? scheme.primary : context.nasTextSecondary,
               ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: NasTokens.fontMicro,
-                  fontWeight: named ? FontWeight.w700 : FontWeight.w400,
-                  color: named ? null : context.nasTextSecondary,
+            ),
+          ),
+        ),
+      );
+    }
+
+    final relationLabel = _relationPeopleCount > 0
+        ? tr('photo.relations.tabLabel', {
+            'count': '$_relationPeopleCount',
+          })
+        : tr('photo.relations.tabLabelNoCount');
+    return Container(
+      margin: const EdgeInsets.fromLTRB(
+        NasTokens.spaceMd,
+        NasTokens.spaceSm,
+        NasTokens.spaceMd,
+        0,
+      ),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(style.panelColor, style.baseColor),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: style.panelBorderColor),
+      ),
+      child: Row(
+        children: [
+          tab(
+            0,
+            tr('photo.face.wallTitle', {'count': '${_clusters.length}'}),
+          ),
+          tab(1, relationLabel),
+        ],
+      ),
+    );
+  }
+
+  void _onRelationPeopleCount(int count) {
+    if (!mounted || count == _relationPeopleCount) return;
+    setState(() => _relationPeopleCount = count);
+  }
+
+  /// 人物页主体：宽屏左右分栏（人物墙 56% / 人物关系 44%），
+  /// 窄屏用页签切换，关系区不再埋在长人脸墙的底部。
+  Widget _facesWorkspace() {
+    final relationClusters = {for (final c in _clusters) c.id: c};
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 1080) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 56, child: _faceWallPane()),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: context.nasStyle.panelBorderColor,
+              ),
+              Expanded(
+                flex: 44,
+                child: PhotoFaceRelationsSection(
+                  clusters: relationClusters,
+                  onPeopleCount: _onRelationPeopleCount,
                 ),
               ),
             ],
-          ),
-        ),
-      ),
+          );
+        }
+        return Column(
+          children: [
+            _facePaneSwitch(context),
+            Expanded(
+              child: _faceMobilePane == 0
+                  ? _faceWallPane()
+                  : PhotoFaceRelationsSection(
+                      clusters: relationClusters,
+                      onPeopleCount: _onRelationPeopleCount,
+                    ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -2005,65 +2057,93 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
     );
   }
 
-  /// 人脸区顶栏：多选 / 候选合并 / 撤消 / 显示已隐藏（比藏在长按里好找）
+  /// 人物墙顶栏：标题 + 多选 / 候选合并 / 撤销 / 显示已隐藏。
+  /// 窄栏下动作收进一条可横滑的按钮行，避免挤爆标题。
   Widget _faceToolbar() {
+    final title = Text(
+      tr('photo.face.wallTitle', {'count': '${_clusters.length}'}),
+      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+    );
+    final actions = <Widget>[
+      // 多选摆在「合并建议」前面：批量隐藏 / 解散是整理人物列表时最常做的事
+      TextButton.icon(
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        onPressed: () {
+          setState(() {
+            _clusterMulti = true;
+            _clusterMultiSel.clear();
+          });
+        },
+        icon: const Icon(Icons.checklist, size: 18),
+        label: Text(tr('photo.face.batchSelect')),
+      ),
+      TextButton.icon(
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        onPressed: _openMergeCandidates,
+        icon: const Icon(Icons.auto_fix_high, size: 18),
+        label: Text(tr('photo.face.candidates')),
+      ),
+      IconButton(
+        tooltip: tr('photo.face.mergeUndo'),
+        visualDensity: VisualDensity.compact,
+        icon: const Icon(Icons.undo, size: 20),
+        onPressed: _undoMerge,
+      ),
+      // 隐藏只是不显示：给一个能翻回来的开关，否则藏了就再也找不回
+      IconButton(
+        tooltip: tr(
+          _includeHidden
+              ? 'photo.face.hideHidden'
+              : 'photo.face.showHidden',
+        ),
+        visualDensity: VisualDensity.compact,
+        icon: Icon(
+          _includeHidden
+              ? Icons.visibility_outlined
+              : Icons.visibility_off_outlined,
+          size: 20,
+        ),
+        onPressed: () {
+          setState(() => _includeHidden = !_includeHidden);
+          _load();
+        },
+      ),
+    ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         NasTokens.spaceMd,
-        NasTokens.spaceXs,
+        NasTokens.spaceSm,
         NasTokens.spaceSm,
         0,
       ),
-      child: Row(
-        children: [
-          Text(
-            tr('photo.face.clusterCount', {'count': '${_clusters.length}'}),
-            style: TextStyle(
-              fontSize: NasTokens.fontCaption,
-              color: context.nasTextSecondary,
-            ),
-          ),
-          const Spacer(),
-          // 多选摆在「合并建议」前面：批量隐藏 / 解散是整理人物列表时最常做的事
-          TextButton.icon(
-            onPressed: () {
-              setState(() {
-                _clusterMulti = true;
-                _clusterMultiSel.clear();
-              });
-            },
-            icon: const Icon(Icons.checklist, size: 18),
-            label: Text(tr('photo.face.batchSelect')),
-          ),
-          TextButton.icon(
-            onPressed: _openMergeCandidates,
-            icon: const Icon(Icons.auto_fix_high, size: 18),
-            label: Text(tr('photo.face.candidates')),
-          ),
-          IconButton(
-            tooltip: tr('photo.face.mergeUndo'),
-            icon: const Icon(Icons.undo, size: 20),
-            onPressed: _undoMerge,
-          ),
-          // 隐藏只是不显示：给一个能翻回来的开关，否则藏了就再也找不回
-          IconButton(
-            tooltip: tr(
-              _includeHidden
-                  ? 'photo.face.hideHidden'
-                  : 'photo.face.showHidden',
-            ),
-            icon: Icon(
-              _includeHidden
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
-              size: 20,
-            ),
-            onPressed: () {
-              setState(() => _includeHidden = !_includeHidden);
-              _load();
-            },
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, c) {
+          if (c.maxWidth < 520) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                title,
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: actions),
+                ),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              title,
+              const Spacer(),
+              ...actions,
+            ],
+          );
+        },
       ),
     );
   }
@@ -2598,56 +2678,234 @@ class _PhotoSmartPageState extends State<PhotoSmartPage> {
               'search' => _searchPane(),
               _ => NasSelectionOverlay(
                 bar: _clusterMulti ? _clusterMultiBar() : null,
-                child: Column(
-                  children: [
-                    if (_clusters.isNotEmpty) _faceToolbar(),
-                    // 人脸墙 + 人物关系放在同一个滚动里：关系模块就在人脸列表下方，
-                    // 不用再单独占一个二级菜单（2026-12-09 用户要求）。
-                    Expanded(
-                      child: _clusters.isEmpty
-                          ? Center(
-                              child: Text(
-                                tr('ui.photo.hfadc6b'),
-                                style: TextStyle(
-                                  color: context.nasTextSecondary,
+                child: _facesWorkspace(),
+              ),
+            },
+    );
+  }
+}
+
+/// 人物墙上的一个人：无框圆形头像，名字 + 张数做轻注释。
+///
+/// 不再套卡片、常驻描边、张数角标和编辑铅笔；悬停才浮出重命名入口，
+/// 多选态只保留左上角勾选圈与选中态。
+class _FaceWallTile extends StatefulWidget {
+  const _FaceWallTile({
+    super.key,
+    required this.cluster,
+    required this.label,
+    required this.named,
+    required this.selected,
+    required this.multi,
+    required this.avatarVisible,
+    required this.menuEntries,
+    required this.onTap,
+    required this.onLongPress,
+    required this.onRename,
+  });
+
+  final PhotoFaceClusterItem cluster;
+  final String label;
+  final bool named;
+  final bool selected;
+  final bool multi;
+  final bool avatarVisible;
+  final List<NasMenuEntry> menuEntries;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final VoidCallback onRename;
+
+  @override
+  State<_FaceWallTile> createState() => _FaceWallTileState();
+}
+
+class _FaceWallTileState extends State<_FaceWallTile> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final style = context.nasStyle;
+    final panel = Color.alphaBlend(style.panelColor, style.baseColor);
+    final secondary = context.nasTextSecondary;
+
+    return LayoutBuilder(
+      builder: (context, c) {
+        final avatar = math.min(90.0, math.max(58.0, c.maxWidth - 12));
+        final halo = widget.selected ? 6.0 : (_hover ? 4.0 : 0.0);
+        final inset = widget.selected ? 3.0 : (_hover ? 2.0 : 0.0);
+        final face = widget.cluster.coverFaceId;
+
+        return NasContextMenuRegion(
+          entries: widget.menuEntries,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              splashColor: scheme.primary.withValues(alpha: 0.10),
+              highlightColor: Colors.transparent,
+              hoverColor: Colors.transparent,
+              mouseCursor: SystemMouseCursors.click,
+              onTap: widget.onTap,
+              onLongPress: widget.onLongPress,
+              onHover: (v) {
+                if (_hover != v) setState(() => _hover = v);
+              },
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: avatar + 12,
+                    height: avatar + 12,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 150),
+                          curve: Curves.easeOut,
+                          width: avatar + halo,
+                          height: avatar + halo,
+                          padding: EdgeInsets.all(inset),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: widget.selected
+                                ? scheme.primary.withValues(alpha: 0.24)
+                                : _hover
+                                ? scheme.primary.withValues(alpha: 0.16)
+                                : Colors.transparent,
+                            boxShadow: _hover && !widget.selected
+                                ? [
+                                    BoxShadow(
+                                      color: scheme.primary.withValues(
+                                        alpha: 0.16,
+                                      ),
+                                      blurRadius: 14,
+                                      spreadRadius: 2,
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: ClipOval(
+                            child: !widget.avatarVisible || face == null
+                                ? ColoredBox(
+                                    color: scheme.surfaceContainerHighest,
+                                    child: Icon(
+                                      Icons.face_outlined,
+                                      size: avatar * 0.38,
+                                      color: secondary,
+                                    ),
+                                  )
+                                : Image.network(
+                                    '${ApiSession.instance.baseUrl}/api/v1/photo/face/image'
+                                    '?id=${Uri.encodeComponent(face)}&size=320',
+                                    headers: ApiSession.instance.authHeaders,
+                                    cacheWidth: 220,
+                                    fit: BoxFit.cover,
+                                    gaplessPlayback: true,
+                                    errorBuilder: (_, _, _) => ColoredBox(
+                                      color: scheme.surfaceContainerHighest,
+                                      child: Icon(
+                                        Icons.face_outlined,
+                                        size: avatar * 0.38,
+                                        color: secondary,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        if (widget.multi)
+                          Positioned(
+                            left: 0,
+                            top: 0,
+                            child: Container(
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: widget.selected
+                                    ? scheme.primary
+                                    : panel,
+                                border: Border.all(
+                                  color: widget.selected
+                                      ? scheme.primary
+                                      : style.panelBorderColor,
                                 ),
                               ),
-                            )
-                          : CustomScrollView(
-                              slivers: [
-                                SliverPadding(
-                                  padding: const EdgeInsets.all(
-                                    NasTokens.spaceSm,
+                              child: Icon(
+                                widget.selected
+                                    ? Icons.check
+                                    : Icons.circle_outlined,
+                                size: 15,
+                                color: widget.selected
+                                    ? scheme.onPrimary
+                                    : secondary,
+                              ),
+                            ),
+                          ),
+                        if (_hover && !widget.multi)
+                          Positioned(
+                            right: 0,
+                            top: 0,
+                            child: Tooltip(
+                              message: tr('ui.photo.074'),
+                              child: Material(
+                                color: panel,
+                                shape: CircleBorder(
+                                  side: BorderSide(
+                                    color: style.panelBorderColor,
                                   ),
-                                  sliver: SliverGrid(
-                                    gridDelegate:
-                                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                                          maxCrossAxisExtent: 132,
-                                          mainAxisSpacing: NasTokens.spaceSm,
-                                          crossAxisSpacing: NasTokens.spaceSm,
-                                          childAspectRatio: 0.82,
-                                        ),
-                                    delegate: SliverChildBuilderDelegate(
-                                      (context, i) =>
-                                          _faceTile(_clusters[i], i),
-                                      childCount: _clusters.length,
+                                ),
+                                elevation: 1,
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: widget.onRename,
+                                  child: SizedBox(
+                                    width: 24,
+                                    height: 24,
+                                    child: Icon(
+                                      Icons.edit_outlined,
+                                      size: 13,
+                                      color: secondary,
                                     ),
                                   ),
                                 ),
-                                SliverToBoxAdapter(
-                                  child: PhotoFaceRelationsSection(
-                                    clusters: {
-                                      for (final c in _clusters) c.id: c,
-                                    },
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
+                          ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: NasTokens.fontCaption,
+                      fontWeight: widget.named
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: widget.named ? null : secondary,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    tr('photo.count', {'count': '${widget.cluster.size}'}),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: secondary.withValues(alpha: 0.86),
+                    ),
+                  ),
+                ],
               ),
-            },
+            ),
+          ),
+        );
+      },
     );
   }
 }

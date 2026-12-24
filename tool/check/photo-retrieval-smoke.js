@@ -180,10 +180,35 @@ process.chdir(root);
   check(
     'relations_edges',
     r.statusCode === 200 &&
+      rel.total === 3 &&
+      rel.offset === 0 &&
+      rel.limit === 200 &&
       rel.nodes.length === 3 &&
       rel.edges.length === 3 &&
       rel.edges.some((e) => e.photos === 2),
-    `nodes=${rel.nodes.length} edges=${rel.edges.length}`,
+    `nodes=${rel.nodes.length} edges=${rel.edges.length} total=${rel.total}`,
+  );
+
+  r = await get('/api/v1/photo/faces/relations?limit=2&offset=1');
+  const relPage = r.json();
+  check(
+    'relations_page',
+    r.statusCode === 200 &&
+      relPage.total === 3 &&
+      relPage.offset === 1 &&
+      relPage.limit === 2 &&
+      relPage.edges.length === 2 &&
+      relPage.nodes.length === 3 &&
+      new Set(relPage.edges.map((e) => `${e.a}|${e.b}`)).size === 2,
+    `nodes=${relPage.nodes.length} edges=${relPage.edges.length} total=${relPage.total}`,
+  );
+
+  r = await get('/api/v1/photo/faces/relations?limit=2&offset=99');
+  const relTail = r.json();
+  check(
+    'relations_tail',
+    r.statusCode === 200 && relTail.total === 3 && relTail.edges.length === 0 && relTail.nodes.length === 0,
+    `nodes=${relTail.nodes.length} edges=${relTail.edges.length} total=${relTail.total}`,
   );
 
   // ---- 批量删除：预演 → 执行 → 撤销

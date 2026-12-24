@@ -1599,9 +1599,10 @@ class ApiClient {
   }
 
   /// 人物关系图：同框共现边 + 证据张数
-  Future<Map<String, dynamic>> photoFaceRelations({String? limit}) async {
+  Future<Map<String, dynamic>> photoFaceRelations({String? limit, String? offset}) async {
     final query = <String, String>{
       if (limit != null) 'limit': limit,
+      if (offset != null) 'offset': offset,
     };
     final res = await transport.send('GET', _uri('/api/v1/photo/faces/relations', query), headers: await _headers());
     return _asMap(_decode(res));

@@ -139,6 +139,10 @@ const RelationsResponse = Type.Object({
       { additionalProperties: true },
     ),
   ),
+  // 分页口径：total 是全部同框关系数，limit/offset 只影响本次返回的边。
+  total: Type.Optional(Type.Integer()),
+  offset: Type.Optional(Type.Integer()),
+  limit: Type.Optional(Type.Integer()),
 });
 
 const IdsBody = Type.Object({
@@ -344,14 +348,36 @@ export async function registerPhotoRetrieval(app: any, k: KernelApi): Promise<vo
         operationId: 'photoFaceRelations',
         tags: TAG,
         summary: '人物关系图：同框共现边 + 证据张数',
-        querystring: Type.Object({ limit: Type.Optional(Type.String()) }),
+        querystring: Type.Object({
+          limit: Type.Optional(Type.String()),
+          offset: Type.Optional(Type.String()),
+        }),
         response: { 200: RelationsResponse },
       },
     }),
     async (req: FastifyRequest) => {
-      const q = (req.query || {}) as { limit?: string };
+      const q = (req.query || {}) as { limit?: string; offset?: string };
       const limit = Math.max(1, Math.min(Number(q.limit) || 200, 1000));
+      const offset = Math.max(0, Number(q.offset) || 0);
       const owner = String(req.user?.sub || '');
+
+      // 总数单独取一次：分页时 offset 超过末尾也要能如实告诉客户端已经拿完。
+      const total = Number(
+        (
+          await sql<{ n: number }>`
+            select count(*) as n from (
+              select fa.cluster_id as a, fb.cluster_id as b
+                from photo_faces fa
+                join photo_faces fb on fb.photo_id = fa.photo_id and fa.cluster_id < fb.cluster_id
+                join photo_items i on i.id = fa.photo_id
+               where ${notTrashed('i.id', owner)}
+                 and i.library_id in (select id from photo_library_scope where owner_id = ${owner})
+                 and fa.cluster_id is not null and fb.cluster_id is not null
+               group by fa.cluster_id, fb.cluster_id
+            ) t
+          `.execute(k.db)
+        ).rows[0]?.n ?? 0,
+      );
 
       const edges = (
         await sql<{ a: string; b: string; n: number }>`
@@ -363,7 +389,8 @@ export async function registerPhotoRetrieval(app: any, k: KernelApi): Promise<vo
              and i.library_id in (select id from photo_library_scope where owner_id = ${owner})
              and fa.cluster_id is not null and fb.cluster_id is not null
            group by fa.cluster_id, fb.cluster_id
-           order by n desc limit ${limit}
+           order by n desc, a asc, b asc
+           limit ${limit} offset ${offset}
         `.execute(k.db)
       ).rows;
 
@@ -400,6 +427,9 @@ export async function registerPhotoRetrieval(app: any, k: KernelApi): Promise<vo
           coverFaceId: n.coverFaceId,
         })),
         edges: edges.map((e) => ({ a: e.a, b: e.b, photos: Number(e.n) })),
+        total,
+        offset,
+        limit,
       };
     },
   );

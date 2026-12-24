@@ -16,10 +16,10 @@ class PhotoFaceRelationsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: embedded ? null : AppBar(title: Text(tr('photo.relations.title'))),
-      body: const SingleChildScrollView(
-        child: PhotoFaceRelationsSection(),
-      ),
+      appBar: embedded
+          ? null
+          : AppBar(title: Text(tr('photo.relations.title'))),
+      body: const PhotoFaceRelationsSection(standalone: true),
     );
   }
 }

@@ -2128,6 +2128,9 @@
     "photo.face.clusterCount": {
       "count": {}
     },
+    "photo.face.wallTitle": {
+      "count": {}
+    },
     "photo.face.clusterSelected": {
       "count": {}
     },
@@ -2825,14 +2828,47 @@
       "count": {}
     },
     "photo.pruneConfirmNoCount": {},
+    "photo.relations.clearSearch": {},
+    "photo.relations.clearSelection": {},
     "photo.relations.empty": {},
+    "photo.relations.emptyFilter": {},
     "photo.relations.emptyHint": {},
+    "photo.relations.emptyWall": {},
+    "photo.relations.filteredListCount": {
+      "name": {},
+      "count": {}
+    },
+    "photo.relations.fit": {},
+    "photo.relations.fullscreen": {},
+    "photo.relations.fullscreenTitle": {
+      "nodes": {},
+      "edges": {}
+    },
+    "photo.relations.graphHint": {},
     "photo.relations.hint": {
       "nodes": {},
       "edges": {}
     },
+    "photo.relations.hintWall": {
+      "nodes": {},
+      "total": {},
+      "edges": {}
+    },
+    "photo.relations.listCount": {
+      "count": {}
+    },
+    "photo.relations.loading": {},
+    "photo.relations.loadingProgress": {
+      "loaded": {},
+      "total": {}
+    },
+    "photo.relations.neighbors": {
+      "count": {}
+    },
     "photo.relations.noEdges": {},
     "photo.relations.noPhotos": {},
+    "photo.relations.onlyThis": {},
+    "photo.relations.openPerson": {},
     "photo.relations.pairEmpty": {},
     "photo.relations.pairOpen": {},
     "photo.relations.pairTitle": {
@@ -2842,12 +2878,33 @@
     "photo.relations.photos": {
       "count": {}
     },
+    "photo.relations.scopeAll": {
+      "count": {}
+    },
+    "photo.relations.scopeWall": {
+      "count": {}
+    },
+    "photo.relations.searchEmpty": {
+      "query": {}
+    },
+    "photo.relations.searchHint": {},
+    "photo.relations.searchListCount": {
+      "query": {},
+      "count": {}
+    },
     "photo.relations.showAll": {
       "count": {}
     },
+    "photo.relations.showAllEdges": {},
     "photo.relations.showLess": {},
+    "photo.relations.tabLabel": {
+      "count": {}
+    },
+    "photo.relations.tabLabelNoCount": {},
     "photo.relations.title": {},
     "photo.relations.unnamed": {},
+    "photo.relations.zoomIn": {},
+    "photo.relations.zoomOut": {},
     "photo.removeFailed": {
       "error": {}
     },

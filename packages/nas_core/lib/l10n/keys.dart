@@ -2118,6 +2118,7 @@ class I18nKeys {
   static const photoFaceCandidates = 'photo.face.candidates';
   static const photoFaceCandidatesTitle = 'photo.face.candidatesTitle';
   static const photoFaceClusterCount = 'photo.face.clusterCount';
+  static const photoFaceWallTitle = 'photo.face.wallTitle';
   static const photoFaceClusterSelected = 'photo.face.clusterSelected';
   static const photoFaceCoverSet = 'photo.face.coverSet';
   static const photoFaceDissolve = 'photo.face.dissolve';
@@ -2579,19 +2580,45 @@ class I18nKeys {
   static const photoPreviewSaved = 'photo.preview.saved';
   static const photoPruneConfirm = 'photo.pruneConfirm';
   static const photoPruneConfirmNoCount = 'photo.pruneConfirmNoCount';
+  static const photoRelationsClearSearch = 'photo.relations.clearSearch';
+  static const photoRelationsClearSelection = 'photo.relations.clearSelection';
   static const photoRelationsEmpty = 'photo.relations.empty';
+  static const photoRelationsEmptyFilter = 'photo.relations.emptyFilter';
   static const photoRelationsEmptyHint = 'photo.relations.emptyHint';
+  static const photoRelationsEmptyWall = 'photo.relations.emptyWall';
+  static const photoRelationsFilteredListCount = 'photo.relations.filteredListCount';
+  static const photoRelationsFit = 'photo.relations.fit';
+  static const photoRelationsFullscreen = 'photo.relations.fullscreen';
+  static const photoRelationsFullscreenTitle = 'photo.relations.fullscreenTitle';
+  static const photoRelationsGraphHint = 'photo.relations.graphHint';
   static const photoRelationsHint = 'photo.relations.hint';
+  static const photoRelationsHintWall = 'photo.relations.hintWall';
+  static const photoRelationsListCount = 'photo.relations.listCount';
+  static const photoRelationsLoading = 'photo.relations.loading';
+  static const photoRelationsLoadingProgress = 'photo.relations.loadingProgress';
+  static const photoRelationsNeighbors = 'photo.relations.neighbors';
   static const photoRelationsNoEdges = 'photo.relations.noEdges';
   static const photoRelationsNoPhotos = 'photo.relations.noPhotos';
+  static const photoRelationsOnlyThis = 'photo.relations.onlyThis';
+  static const photoRelationsOpenPerson = 'photo.relations.openPerson';
   static const photoRelationsPairEmpty = 'photo.relations.pairEmpty';
   static const photoRelationsPairOpen = 'photo.relations.pairOpen';
   static const photoRelationsPairTitle = 'photo.relations.pairTitle';
   static const photoRelationsPhotos = 'photo.relations.photos';
+  static const photoRelationsScopeAll = 'photo.relations.scopeAll';
+  static const photoRelationsScopeWall = 'photo.relations.scopeWall';
+  static const photoRelationsSearchEmpty = 'photo.relations.searchEmpty';
+  static const photoRelationsSearchHint = 'photo.relations.searchHint';
+  static const photoRelationsSearchListCount = 'photo.relations.searchListCount';
   static const photoRelationsShowAll = 'photo.relations.showAll';
+  static const photoRelationsShowAllEdges = 'photo.relations.showAllEdges';
   static const photoRelationsShowLess = 'photo.relations.showLess';
+  static const photoRelationsTabLabel = 'photo.relations.tabLabel';
+  static const photoRelationsTabLabelNoCount = 'photo.relations.tabLabelNoCount';
   static const photoRelationsTitle = 'photo.relations.title';
   static const photoRelationsUnnamed = 'photo.relations.unnamed';
+  static const photoRelationsZoomIn = 'photo.relations.zoomIn';
+  static const photoRelationsZoomOut = 'photo.relations.zoomOut';
   static const photoRemoveFailed = 'photo.removeFailed';
   static const photoScanAutoWatch = 'photo.scan.autoWatch';
   static const photoScanOff = 'photo.scan.off';
@@ -4716,4 +4743,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 4225;
+const int i18nKeyCount = 4252;

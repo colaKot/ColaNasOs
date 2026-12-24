@@ -1527,7 +1527,7 @@ AI 设置（配置 / 进度 / 任务队列） · `photoAiConfig`
 
 人物关系图：同框共现边 + 证据张数 · `photoFaceRelations`
 
-- 参数：`limit` · 查询 · string · 可选
+- 参数：`limit` · 查询 · string · 可选<br>`offset` · 查询 · string · 可选
 - 响应：200 object
 
 #### `POST /api/v1/photo/faces/rescan-missing`

@@ -30034,6 +30034,14 @@
             "in": "query",
             "name": "limit",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "offset",
+            "required": false
           }
         ],
         "security": [
@@ -30102,6 +30110,15 @@
                           }
                         }
                       }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    },
+                    "limit": {
+                      "type": "integer"
                     }
                   }
                 }
