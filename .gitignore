@@ -86,3 +86,8 @@ dist_release/
 
 # 本地自签代码签名证书（私钥，绝不入库；npm run cert:dev 生成）
 .devcert/
+
+# 本地宣传片制作工程（node_modules / 浏览器配置 / 中间渲染动辄数 GB，不入库）
+tool/demo-video/
+# 成片视频与封面的本地归档（体积大，统一放 G:\work\ColaNasOs\video，不入库）
+video/
