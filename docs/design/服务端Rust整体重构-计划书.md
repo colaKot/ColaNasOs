@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v34（2026-12-26 第三十一轮 access-policy 映射细节与 EventBus 环形历史核对，见 §13.36）；v33（第三十轮 Migrator 事务语义与 tool/migrate.js 运维工具核对，见 §13.35）；v32（第二十九轮 secret-box 密钥来源更正与完整行为核对，见 §13.34）；v31（第二十八轮 文件覆盖与 electron 6 文件清单核对，见 §13.33）；v30（第二十七轮 crates.io 全量版本复核与 aes-gcm 正名，见 §13.32）；v29（第二十六轮 OpenAPI security 字段与运行时鉴权/全量标识符核对，见 §13.31）；v28（第二十五轮 photo-ai/ai-infer 方法与更新源策略核对，见 §13.30）；v27（第二十四轮 JWT secret 解析/迁移条数/update 路由核对，见 §13.29）；v26（第二十三轮 system 标签与域操作数归属核对，见 §13.28）；v25（第二十二轮全量回归与环境变量通配展开，见 §13.27）；v24（第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v35（2026-12-26 第三十二轮 TaskQueue 状态机/退避公式/保留清理细节核对，见 §13.37）；v34（第三十一轮 access-policy 映射细节与 EventBus 环形历史核对，见 §13.36）；v33（第三十轮 Migrator 事务语义与 tool/migrate.js 运维工具核对，见 §13.35）；v32（第二十九轮 secret-box 密钥来源更正与完整行为核对，见 §13.34）；v31（第二十八轮 文件覆盖与 electron 6 文件清单核对，见 §13.33）；v30（第二十七轮 crates.io 全量版本复核与 aes-gcm 正名，见 §13.32）；v29（第二十六轮 OpenAPI security 字段与运行时鉴权/全量标识符核对，见 §13.31）；v28（第二十五轮 photo-ai/ai-infer 方法与更新源策略核对，见 §13.30）；v27（第二十四轮 JWT secret 解析/迁移条数/update 路由核对，见 §13.29）；v26（第二十三轮 system 标签与域操作数归属核对，见 §13.28）；v25（第二十二轮全量回归与环境变量通配展开，见 §13.27）；v24（第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -392,6 +392,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 
 **任务队列与事件（colanas-core）**
 - 20 个任务类型原名注册；6 状态机；`priority` / `exclusive` / `attempts+max_attempts` / `next_run_at`（`RETRY_BASE_MS = 15_000` 起、上限 `RETRY_MAX_MS = 5 * 60_000`，`COLANAS_TASK_RETRY_BASE_MS` 可覆盖）/ `progress(done,total)` / `isCanceled()` / `recover()` / `enqueueIfIdle` / dev 重叠模式合成 canceled 记录。
+  - **TaskQueue 细节（`kernel/queue.ts` 21.9KB）**：`tasks` 表列 `id, type, payload, state, priority(默认 1), attempts(默认 0), max_attempts(默认 3), progress(real), done_count, total_count, error, next_run_at, created_at, started_at, finished_at`，索引 `idx_tasks_state (state, priority, created_at)`；失败退避公式 **`15s × 2^(attempt-1)`**（上限 5 min，基数 env 可覆盖），直到 `max_attempts`（默认 3）；**`recover()` 启动时把 running 回滚为 pending**（重启不丢任务）；`exclusiveTypes` 同类型同一时刻只允许一个 running、其余保持 pending；worker 并发 `min(COLANAS_TASK_CONCURRENCY || systemSettings.apiConcurrency || 1, 8)`、`pollMs = max(50, COLANAS_TASK_POLL_MS || 500)`（`kernel/index.ts:857-868`）；**任务历史保留默认 30 天**（`COLANAS_TASK_RETENTION_DAYS`，下限钳到 1 天），清理间隔 24 h 且启动先跑一次；任务面板只展示最近 50 条；`TaskContext` = `progress(pct, done?, total?)`、`log(info|warn|error, msg, meta?)`、`isCanceled()`。
 - 调度：事件驱动（`Notify`）+ 500 ms 兜底轮询；`exclusive` 用按 type 信号量；`COLANAS_TASK_*` 同名生效。
 - EventBus：同序号语义；`/tasks`、`/tasks/:id`、`/events/recent` 返回形态逐字段一致。
   - `kernel/bus.ts` 细节：`seq` 单调自增；**环形历史 256 条**（`HISTORY_LIMIT = 256`，超出从头删）；`eventsSince(since = 0, limit = 100)` 按序号增量读取；`emit` 返回成功投递的 handler 数，单个 handler 抛错被隔离不影响其他 handler；payload 只放小对象（域/库/计数，不放列表）；客户端每 4 s 短轮询 `/api/v1/events/recent?since=<seq>`。
@@ -748,6 +749,7 @@ pub struct Operation {
 | 2026-12-26 | 第二十九轮 secret-box 密钥来源更正与完整行为核对（v32，§13.34）：secret-box 密钥 = `COLANAS_JWT_SECRET` 或固定开发默认串 `colanas-dev-secret-please-set`（**不读 jwt.secret、不随机生成**，与 resolveSecret 不同）→ §5.8 加警示并补 openSecret null 语义、isSealed 判定 |
 | 2026-12-26 | 第三十轮 Migrator 事务语义与 tool/migrate.js 运维工具核对（v33，§13.35）：补 Migrator 事务/清单校验/plan 返回结构；§5.8 新增 tool/migrate.js 四个子命令与 migrate:verify/status/up 脚本，Rust 加对齐子命令；7 条 pragma 复核无变化 |
 | 2026-12-26 | 第三十一轮 access-policy 映射细节与 EventBus 环形历史核对（v34，§13.36）：补 `APP_API_PREFIXES` 14 键（与 apps.json 14 个 id 不同命名→照抄映射不推导）、PUBLIC_API_PREFIXES 6 条、PathAction 5 种、requestPathsOf 取值来源、`accessPolicy.<uid>` 存储；EventBus 环 256 / eventsSince 默认 limit=100 / emit 语义 |
+| 2026-12-26 | 第三十二轮 TaskQueue 状态机/退避公式/保留清理细节核对（v35，§13.37）：补 tasks 表列与索引、退避 `15s×2^(attempt-1)`、max_attempts 默认 3、recover running→pending、exclusiveTypes 语义、worker 并发/pollMs 默认、30 天保留+24h 清理+启动先跑、面板最近 50 条、TaskContext 三方法 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -1169,3 +1171,15 @@ pub struct Operation {
 | PUBLIC_API_PREFIXES / PathAction / requestPathsOf | 6 条前缀（`/health`、`/ready`、`/openapi.json`、`/api/v1/auth`、`/api/v1/share/info`、`/api/v1/share/download`）；`PathAction` 5 种（view/download/update/delete/upload，注释含语义）；`requestPathsOf` 取 query.path、body.path、body.paths[]，目标取 body.to 优先否则 body.target，Set 去重 | 写入 §5.8 |
 | **EventBus 环形历史** | `kernel/bus.ts`：`HISTORY_LIMIT = 256`；`eventsSince(since = 0, limit = 100)`；`seq` 单调自增；`emit` 返回投递数、单 handler 异常隔离；payload 只放小对象；客户端每 4 s 轮询 `/api/v1/events/recent?since=<seq>` | §5.8 任务队列与事件补 EventBus 细节 |
 | 文件体积 | `kernel/access-policy.ts` 14,174 B（14.2KB）✓ 与 §5.5 一致 | 无 |
+
+### 13.37 第三十二轮 TaskQueue 状态机/退避公式/保留清理细节核对（v35，2026-12-26）
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| tasks 表结构 | `kernel/queue.ts` `create`：16 列（id/type/payload/state/priority 默认 1/attempts 默认 0/max_attempts 默认 3/progress real 默认 0/done_count/total_count/error/next_run_at/created_at/started_at/finished_at）+ 索引 `idx_tasks_state (state, priority, created_at)` + 老库补列 `next_run_at` | §5.8 任务队列条补子项 |
+| 退避与重试 | 注释：`15s × 2^(attempt-1)`（上限 5 min，`RETRY_BASE_MS=15_000` / `RETRY_MAX_MS=5*60_000`，`COLANAS_TASK_RETRY_BASE_MS` 可覆盖），直到 `max_attempts`（默认 3） | 补退避公式与默认重试次数 |
+| recover / 互斥 | `recover()`：进程重启时把 `running` 回滚为 `pending`（重启不丢任务）；`exclusiveTypes`：同类型同一时刻只允许一个 running，其余保持 pending | 补写入 |
+| worker 参数 | `kernel/index.ts:857-868`：并发 `min(COLANAS_TASK_CONCURRENCY \|\| systemSettings.apiConcurrency \|\| 1, 8)`；`pollMs = max(50, COLANAS_TASK_POLL_MS \|\| 500)`；`queue.ts` 内默认 `{concurrency: 1, pollMs: 500}` ✓ 与文档一致 | 无（补行号） |
+| 任务历史保留与清理 | `TASK_RETENTION_DAYS = Math.max(1, Number(env) \|\| 30)`（默认 30 天，下限 1 天）；`PRUNE_INTERVAL_MS = 24h`，启动先跑一次；面板只展示最近 50 条；注释记录实测 6.9 天 1,751 行、外推 9.2 万行/3 MB 每年 | 补写入 |
+| TaskContext | `progress(pct, done?, total?)`（done/total 为条目口径）、`log('info'\|'warn'\|'error', message, meta?)`、`isCanceled(): Promise<boolean>`（长任务按块轮询） | 补写入 |
+| 文件体积 | `kernel/queue.ts` 21,935 B（21.9KB） | 写入子项标题 |
