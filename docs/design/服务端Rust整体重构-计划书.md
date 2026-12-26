@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v18（2026-12-26 第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v19（2026-12-26 第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -77,7 +77,7 @@ G:\work\ColaNasOs\                 # 服务端主仓库（根目录不变）
 | HTTP 契约 | 483 路径 / 517 操作 / 604 schema / operationId / tags / 字段名 / 必填 / nullable / 枚举；错误体 `{statusCode, error, code, traceId, message, details}`；`GET /openapi.json` | 路由清点测试 + OpenAPI 语义 diff = 0 + 差异回放 |
 | 鉴权与授权 | JWT HS256（`jwt.secret` / `COLANAS_JWT_SECRET`）、`cnt_` 访问令牌哈希、scope、设备码登录、账号实时授权、app 白名单、路径 ACL（相对 `filesRoot()` 折算）、13 条 query-token 白名单路径、HLS `?t=` 短期签名、匿名 `PUBLIC_PATHS` 13 条 | 每条 401/403/200 的表驱动测试 |
 | 数据库 | 实库主文件 2.66 GB（+WAL 16 MB，随清理浮动）：131 张业务表（不含 `sqlite_sequence` / `sqlite_stat1` / `sqlite_stat4` 三张 SQLite 内部表）/ 143 迁移 / 243 索引 / 12 触发器 / 1 视图 / 4 组 FTS5（`video_items_fts`、`photo_ocr_fts`、`files_meta_fts`、`photo_captions_fts`）；`_migrations`；WAL + `synchronous=NORMAL` + `busy_timeout=5000` + `foreign_keys=ON` + `temp_store=MEMORY` + `cache_size=-64000` + `mmap_size=256MB` | 实库副本跑全部读接口 + 迁移幂等 + `quick_check` |
-| 数据目录与缓存 | `%APPDATA%\colanas_os_server`：`colanas.sqlite`、`logs/`、`thumbs/`（key = `sha1(rel\|size\|fileSize\|mtimeMs)`）、`tmp/`、`backup/`、`jwt.secret`、`kernel.pid`、`update/` 等；转码/HLS/trickplay 产物目录与命名 | 文件路径对账 + 媒体产物对账 |
+| 数据目录与缓存 | `%APPDATA%\colanas_os_server`：`colanas.sqlite`、`logs/`、`thumbs/`（key = `sha1(rel\|size\|fileSize\|mtimeMs)`）、`tmp/`、`backup/`（`logs`/`tmp`/`backup` 三目录由 `initDataDir` 创建，`kernel/updater.ts:288`）、`jwt.secret`、`kernel.pid`、`update/` 等；转码/HLS/trickplay 产物目录与命名 | 文件路径对账 + 媒体产物对账 |
 | 后台行为 | 20 类任务类型、6 状态队列（pending/running/paused/done/failed/canceled）、priority/exclusive/重试 15 s 起（上限 5 min）/progress(done,total)/cancel/recover/enqueueIfIdle；EventBus 序号与 `events/recent`；Watch/Poll；dev 重叠守卫；日志 10 MB×3 轮转 | smoke:task/state/watch + 行为用例 |
 | 更新器 | `versions/D<NNN>`、先临时目录再原子 rename、`current.json` 唯一指针、`manifest.json` sha256 + ed25519 验签（键排序 canonicalPayload）、默认禁降级、`rollback()`、本地 APK/更新源 | smoke:update / updater + 真机切换/回滚演练 |
 | 静态 Web 托管 | `apps/colanas_os/build/web` 预压 `.br`/`.gz`、`Accept-Encoding` 选件、`immutable` 缓存、SPA 回退、开发期 CORS | smoke:web + 缓存头断言 |
@@ -174,10 +174,10 @@ Node 24（Electron 44 `utilityProcess`）+ Fastify 5 + TypeBox + Kysely + better
 | 缩略图（24 请求，6 并发） | P50 199.1 ms / P95 859.5 ms / max 892.6 ms |
 | 常驻内存 | ~247 MB |
 | 看门狗历史阻塞峰值 | 9420 ms / 5025 ms（客户端 599） |
-| 服务端安装包（v1.12.1 / v1.13.4） | 578.1 MB / 590.6 MB |
-| 解包（`win-unpacked`，合计 ~1.39 GB） | Electron 运行时 ~350 MB、`app.asar` 25.6 MB、`app.asar.unpacked` 274.1 MB（onnxruntime-node 180、better-sqlite3 47.8、@napi-rs 37.9、node-pty 8.4）；resources 1,042 MB（models 291.5、ffmpeg 176、llama 101.1、geo 65.4、web 95.9） |
+| 服务端安装包（`dist_installer\ColaNasOs-Server-*.exe` 2026-12-26 实测） | v1.13.0 **606.6 MB**（578.5 MiB）、v1.13.4 **619.3 MB**（590.6 MiB）、v1.15.0 **619.4 MB**（590.7 MiB）——原文「v1.12.1 578.1 / v1.13.4 590.6」是 MiB 口径且目录中无 1.12.1 安装器（最早为 1.13.0） |
+| 解包（`win-unpacked`，合计 ~1.39 GB；早期会话实测，v1.13.x 时期） | Electron 运行时 ~350 MB、`app.asar` 25.6 MB、`app.asar.unpacked` 274.1 MB（onnxruntime-node 180、better-sqlite3 47.8、@napi-rs 37.9、node-pty 8.4）；resources 1,042 MB（models 291.5、ffmpeg 176、llama 101.1、geo 65.4、web 95.9） |
 
-> 数据来源：`docs/bench/server-bench-latest.json`（2026-12-21，runId `bench-20261221074253`；该文件本次 watchdog `blocked=0`）。历史阻塞峰值 9420 / 5025 ms（客户端 599）出自 `docs/优化执行记录-2026-12-21.md`（当日 watchdog.log `maxMs`）。 解包分解为当时安装包快照（v1.12.1 / v1.13.4）；**2026-12-26 仓库实测（十进制 MB）**：`vendor/models` 全量 1,788 MB，但安装包排除 `qwen3-tts/**`（其中 1,482 MB）、`mt/**`、`kokoro/**`、`_*/**` 后随包模型约 306 MB（activity 54.7、clip 91.1、faces 31.1、places365 97.0、ppocrv6 31.8）；`vendor/ffmpeg` 184.6、`vendor/llama` 106.0、`vendor/geo` 68.6（随包仅 `geonames.sqlite` 68.0 + `china-divisions.json` 0.6）、`apps/colanas_os/build/web` 100.6、`vendor/voices` 3 段 wav 共 1.4、`vendor/transmission-win` 10.0 + `vendor/transmission-web` 0.8。
+> 数据来源：`docs/bench/server-bench-latest.json`（2026-12-21，runId `bench-20261221074253`；只含扫描 / s01 / s02 / s03 / watchdog 各行，watchdog `blocked=0`）。**常驻内存 247 MB**（2026-12-26 复测旧服务端主进程 Working Set **248.1 MB** 吻合）、**安装包与解包 ~1.39 GB 分解**均为早期会话实测（v1.13.x 时期，仓库未落盘，P0-T2 重新测量时写回 `docs/bench/`）；历史阻塞峰值 9420 / 5025 ms（客户端 599）出自 `docs/优化执行记录-2026-12-21.md`（当日 watchdog.log `maxMs`）；**2026-12-26 仓库实测（十进制 MB）**：`vendor/models` 全量 1,788 MB，但安装包排除 `qwen3-tts/**`（其中 1,482 MB）、`mt/**`、`kokoro/**`、`_*/**` 后随包模型约 306 MB（activity 54.7、clip 91.1、faces 31.1、places365 97.0、ppocrv6 31.8）；`vendor/ffmpeg` 184.6、`vendor/llama` 106.0、`vendor/geo` 68.6（随包仅 `geonames.sqlite` 68.0 + `china-divisions.json` 0.6）、`apps/colanas_os/build/web` 100.6、`vendor/voices` 3 段 wav 共 1.4、`vendor/transmission-win` 10.0 + `vendor/transmission-web` 0.8。
 
 ### 3.7 为什么必须换并发模型
 
@@ -721,6 +721,7 @@ pub struct Operation {
 | 2026-12-26 | 第十三轮模块依赖图与任务分属核对（v16，§13.18）：`video.*` 任务数 9→12（§7 P3-T3、§8 video 行）；补 TS `dependsOn` 实测两条（`video→photo`、`offline-download→files,video`）与拓扑/降级语义；更新器补默认禁降级与 boot.json 细节 |
 | 2026-12-26 | 第十四轮导出符号/媒体能力/AI 模型清单核对（v17，§13.19）：媒体能力 `trickplayTile`→`trickplay`、`available()` 归媒体桥、补 handlers 全表；dev 重叠模式 13 项跳过清单与 `dev-overlap.marker`；`SESSION_BASE_SCOPES` 出处；clip 配套文件与 ppocrv6 字典；dist_installer 现状 |
 | 2026-12-26 | 第十五轮依赖版本与日志/编解码细节核对（v18，§13.20）：tower-http 0.6→0.7.1（已发布最新 stable，http ^1.0 与 axum 0.8.9 同栈）；补 `?token=` 脱敏实现、编解码探测顺序、npm gen 脚本核对 |
+| 2026-12-26 | 第十六轮基线与数据来源核对（v19，§13.21）：安装包体积按 dist_installer 实测改为十进制 MB（v1.13.0 606.6 / v1.13.4 619.3 / v1.15.0 619.4 MB，原值系 MiB 且无 1.12.1）；§3.6 标注 bench json 覆盖范围与未落盘项；内存 247 MB 复测 248.1 MB 吻合；backup/logs/tmp 目录出处 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -964,3 +965,17 @@ pub struct Operation {
 | LLM 串行 | `kernel/llm/engine.ts` 文件头「请求串行」说明 + 串行化实现 ✓ | 无 |
 | 日志环境变量 | `COLANAS_LOG_FILE !== '0'` 才落盘（`kernel/index.ts`）、`LOG_LEVEL` 默认 info ✓ | 无 |
 | Node 24 | `docs/00-索引.md`、`docs/07-附录.md`、`docs/bench/sp2-baseline.md` 均记 Node 24 ✓ | 无 |
+
+### 13.21 第十六轮基线与数据来源核对（v19，2026-12-26）
+
+把 §3.6 性能基线表的每个数字回查到落盘来源，并核对数据目录、队列、索引器与 errors 结构（40+ 项）：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| **安装包体积（口径错 + 版本不存在）** | `dist_installer\ColaNasOs-Server-*.exe` 实测（十进制 MB / MiB）：v1.13.0 606.6 / 578.5、v1.13.4 619.3 / 590.6、v1.15.0 619.4 / 590.7；目录中**没有 v1.12.1** 的 Server 安装器（最早 1.13.0）；原文「v1.12.1 578.1 / v1.13.4 590.6」是 MiB 口径，与 §3.1 声明的十进制不一致 | §3.6 该行改写为实测三版本的 MB（括号 MiB），并注明原值口径 |
+| bench json 覆盖范围 | `server-bench-latest.json` 只有 runId/at/count/seedMs/scan/s01/s02/s03/watchdog/thresholds，**不含**内存 / 安装包 / 解包数字；除 `docs/优化执行记录-2026-12-21.md` 的 9420/5025 外，247 MB、578/590、1.39 GB 分解均只出现在本计划书（早期会话实测，未落盘） | §3.6 注注明各数字来源与「P0-T2 重新测量写回 docs/bench/」 |
+| 内存 247 MB 复核 | 旧服务端仍在运行：`ColaNasOs` 主进程 Working Set **248.1 MB**（另有 5 个 44–94 MB 子进程），与 247 MB 基线吻合 ✓ | §3.6 注补复测值 |
+| 数据目录三子目录 | `kernel/updater.ts:288` `initDataDir` 建 `['logs','tmp','backup']` ✓ | §2.1 数据目录行补出处 |
+| errors.json 结构 | `codes` 每项 `{status, message}`（如 `badRequest: {status:400, message:'请求参数不合法'}`），16 个与 §5.9 ErrCode 枚举同序 ✓ | 无 |
+| 队列 exclusive / 索引器续传 | `kernel/queue.ts`：`exclusiveTypes` + `opts.exclusive = true` 同类型串行 ✓；`kernel/sidecar/indexer-bridge.ts`：`index_progress (root, last_seq, entries, updated_at)` upsert ✓ | 无 |
+| 其他 | `.devdata/golden/` 尚未创建（P0-T2 计划项，符合预期）；`docs/bench/x01-ends.md` 里 web 构建体积是旧记录（42.5 MB，现 100.6 MB，不影响计划） | 无 |
