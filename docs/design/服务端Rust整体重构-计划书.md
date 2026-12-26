@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v22（2026-12-26 第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v23（2026-12-26 第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -382,7 +382,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 - `secret-box`（`kernel/secret-box.ts`）：`sealSecret(plain, salt)` / `openSecret(sealed, salt)`，salt 由调用方按用途传入；密钥 `scryptSync(secret, salt, 32)`（Node 默认 N=16384,r=8,p=1，派生结果按 salt 缓存）+ `aes-256-gcm`；密文 `v1:<nonce>:<tag>:<cipher>`（base64url，nonce 12 B、tag 16 B）——**必须能解开旧库既有密文**。
 - `cnt_` 访问令牌（`src/modules/auth/api-token.ts`）：前缀 `cnt_` + `randomBytes(24).toString('base64url')`；库内存 `sha256(raw)` hex（`auth_api_tokens.token_hash`）；每次解析校验 revoked / expires / 账号 disabled 并刷新 `last_used_at`，返回 `ownerAdmin`（账号 scopes 含 `*`）供路径 ACL 默认拒绝规则（`effectivePathRules`）使用。
 - scope 匹配（`kernel/auth.ts:77` 的 `hasScope`）：`*` 全通配、精确匹配、或 `<group>:*` 组通配（如 `files:*`）。
-- `loadLiveAuth` 账号实时授权（disabled→403，scopes 并入 `SESSION_BASE_SCOPES`——该常量定义在 `kernel/auth.ts`，合并点在 `src/modules/auth/index.ts` 与 `kernel/index.ts`）；`checkAppAccess`；`checkPathAccess` / `effectivePathRules` / `isFullAccess` / `requestPathsOf`；`QUERY_TOKEN_PATHS` 13 条；HLS `?t=` 签名（`sub = hls:<session>`，兼容 `player:read` 旧值）；`PUBLIC_PATHS` 13 条（`kernel/index.ts:69-90`，含已下线模块遗留的 `/api/v1/share/info`、`/api/v1/share/download` 2 条，照抄）+ 放行前缀 `/api/v1/system/update/{asset,local-apk,local}/`、`/transmission*`。
+- `loadLiveAuth` 账号实时授权（**仅 JWT 走这一层**，`cnt_` 访问令牌不套用账号全量 scopes 以免提权；账号 disabled → 403 `{error, message:'account disabled'}`；账号行不存在（如 dev-token 的 uid）退回 token 自身 scopes 不硬拒；scopes 并入 `SESSION_BASE_SCOPES`——该常量定义在 `kernel/auth.ts`，合并点在 `src/modules/auth/index.ts` 与 `kernel/index.ts`；route scope 不符 → 403 `{error, required, scopes}`，见 `kernel/index.ts:518-539`）；`checkAppAccess`；`checkPathAccess` / `effectivePathRules` / `isFullAccess` / `requestPathsOf`；`QUERY_TOKEN_PATHS` 13 条；HLS `?t=` 签名（`sub = hls:<session>`，兼容 `player:read` 旧值）；`PUBLIC_PATHS` 13 条（`kernel/index.ts:69-90`，含已下线模块遗留的 `/api/v1/share/info`、`/api/v1/share/download` 2 条，照抄）+ 放行前缀 `/api/v1/system/update/{asset,local-apk,local}/`、`/transmission*`。
 - 全部写成表驱动测试（每条第 401/403/200 断言）。
 
 **任务队列与事件（colanas-core）**
@@ -396,8 +396,8 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | --- | --- | --- |
 | `thumb(src, dst, size?, atSec?)` | 尺寸、抽帧秒（视频） | 并发闸门 4 + 同图 in-flight 合并（路由层）；缓存 key 不变 |
 | `trickplay(src, dst, {startSec, spanSec, stepSec?, frames?, thumbW, cols, rows, hwaccel?})`（TS handler 名就是 `trickplay`，不是 trickplayTile） | 10×10 雪碧图（`cols`/`rows` 默认 10、上限 16） | 逐帧 seek 或解码采样，扩展名由算法决定（webp/jpg） |
-| `transcode(src, dst, preset, options)` | `audio` / `web720` / `copy` + 参数化编码 | 复用判定同现逻辑 |
-| `hls(src, dir, opts)` | preset/codec/subtitle/audioFilter/hwaccel/audioIndex/hdrToSdr/toneMap/passthrough/srcCodec/seekMs/limitMs/timeoutMs | `index.m3u8` + 分片；分段续转 |
+| `transcode(src, dst, preset, options)` | 旧 preset 分支：`web720`（scale 720p + libx264 veryfast crf23）、`audio`（`-vn` AAC 192k）、其余 `copy`；带 `options` 走 `resolveEncodePlan` 参数化编码 | 复用判定同现逻辑（同 `(src,dst,preset)` 进行中任务共享） |
+| `hls(src, dir, opts)` | `preset / codec / subtitle / audioFilter / timeoutMs（默认 30 min）/ audioIndex / hdrToSdr / toneMap / passthrough / srcVideoCodec / srcAudioCodec / seekMs / limitMs`（**没有 `hwaccel` 选项**；原写 `srcCodec` 实为 `srcVideoCodec` + `srcAudioCodec` 两项） | `index.m3u8` + `seg%05d`（6 s 一片，容器由 codec 决定 fMP4/EXT-X-MAP 或 mpegts）；分段续转（`seekMs`/`limitMs`） |
 | `extractSubtitle(src, index, dst, format)` / `subtitleTracks(src)` | 内嵌字幕 | 同 `#embedded:<index>` 伪文件名语义 |
 | `encode(src, dir, opts, onProgress)` | 离线下载转码 | 进度回调；`cancel(dir)` |
 | `available()`（**媒体桥方法**，`kernel/sidecar/media-bridge.ts:165`，不是 sidecar handler） | ffmpeg + 脚本探测 | 缺依赖 → `E_MEDIA_UNAVAILABLE`（`media-bridge.ts:30`）→ 503 |
@@ -728,6 +728,7 @@ pub struct Operation {
 | 2026-12-26 | 第十七轮 crates 预发布依赖与实现细节核对（v20，§13.22）：`ort` 无 stable（最高 2.0.0-rc.15）标注为唯一非 stable 例外；secret-box 函数名与 salt 语义；canonicalPayload 精确形状；下载器 Range/.part；trickplay 默认 10 上限 16 |
 | 2026-12-26 | 第十八轮域清单与标签归属核对（v21，§13.23）：§8 域级迁移手册补 videoPlayer 行（`player` 2 操作属 videoPlayer 域，原表只有 15 域 + 内核）；内核行改 5/1/1；§3.2 加标签归属注；videoPlayer/index.ts 71→73KB；watch/poll 默认值补 500ms / 5min |
 | 2026-12-26 | 第十九轮 initDataDir 端口与任务注册点核对（v22，§13.24）：`initDataDir` 默认写 `config.json` port 7788 且有高于 opts.port 的优先级 → 过渡期必须写 7789（§1.2 / §11 补警示）；20 个任务注册点逐一归属；工具链实测版本一致 |
+| 2026-12-26 | 第二十轮路径存在性与媒体/鉴权参数核对（v23，§13.25）：全篇 93 个文件路径 token 存在性检查（缺的 4 个全是计划交付物）；hls opts 删掉不存在的 `hwaccel`、`srcCodec` 拆 srcVideoCodec+srcAudioCodec；transcode 预设细节；loadLiveAuth 仅 JWT/退回规则与 403 形态 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -1024,3 +1025,17 @@ pub struct Operation {
 | 20 个任务注册点 | 全部逐一核对：`files.index`→`files/index.ts`；`music.scan`→`music/index.ts` + `music/routes/library.ts`；`offline.encode`→`offline-download/index.ts`；`photo.ai.scan`→`photo/ai/vision.ts`；`photo.scan`→`photo/routes/library.ts`；`pt.{subscription,favorite-scan,download-sync}`→`pt/index.ts`；`video.*` 12 个全部在 `video/index.ts` ✓ | 无（§8 任务列正确） |
 | 工具链实测版本 | `rustc 1.101.0 (4fe83d837 2026-12-22)`、`cargo 1.101.0 (6b5fa4792 2026-12-16)`、`rustfmt 1.12.0-stable (4fe83d837d 2026-12-22)`、`clippy 0.1.101 (4fe83d837d 2026-12-22)` —— 版本号与 §13.7 一致（注意 cargo 的 commit hash 与 rustc 不同，§13.6 记录里把两者写成同一 hash 属简写） | 无（§13.7 不含 hash，无需改） |
 | §8 16 域点算 | 表格 16 行域（photo、video、blog、music、system、pt、accounts、discover、sync、files、rss、offline、transfer、integration、ai-access、videoPlayer）+ 内核对照行，与 `kernel/modules.ts` 的 `moduleList()` 16 项一一对应 ✓ | 无 |
+
+### 13.25 第二十轮路径存在性与媒体/鉴权参数核对（v23，2026-12-26）
+
+全篇提取路径与参数名逐个回源（40+ 项）：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 全篇文件路径存在性 | 从反引号里抽出 93 个文件路径 token（`kernel/`、`src/`、`sidecars/`、`electron/`、`tool/`、`contracts/`、`resources/`、`docs/`、`Rust/`、`apps/`、`vendor/`）逐一 `os.path.exists`：只缺 4 个，且**全部是计划交付物**（`Rust/version.gen.toml`、`tool/check/_backend.js`、`tool/parity/replay.js`、`tool/verify-rust.js`）；20 个目录 token 中缺的 2 个是 `.devdata/golden/`（P0-T2）与 `resources/models`（安装态概念目录） | 无需改（无拼写/幽灵路径） |
+| **hls opts 参数名有错** | `kernel/sidecar/media-bridge.ts` 的 `hls()` opts 实际为：`preset / codec / subtitle / audioFilter / timeoutMs（默认 30 min，RPC 默认 60 s）/ audioIndex / hdrToSdr / toneMap / passthrough / srcVideoCodec / srcAudioCodec / seekMs / limitMs` —— **没有 `hwaccel` 选项**，原文 `srcCodec` 实为 `srcVideoCodec` + `srcAudioCodec` 两项；产物为 `index.m3u8` + `seg%05d`（6 s 一片，容器由 codec 决定 fMP4/EXT-X-MAP 或 mpegts） | §5.8 hls 行改写为真实参数表与产物说明 |
+| transcode 预设 | 无 options 时：`web720`（scale 720p + libx264 veryfast crf23）、`audio`（`-vn` AAC 192k）、其余 `copy`；带 options 走 `resolveEncodePlan`；同 `(src,dst,preset)` 进行中任务共享 ✓ | §5.8 transcode 行补细节 |
+| loadLiveAuth 语义 | `kernel/index.ts:518-539`：只对 JWT 走 `loadLiveAuth`（`cnt_` 令牌不覆盖 scopes，防提权）；disabled → 403 `{error, message:'account disabled'}`；账号不存在退回 token 自身 scopes；scopes 并入 `SESSION_BASE_SCOPES`；route scope 不符 → 403 `{error, required, scopes}` | §5.8 鉴权条补全 |
+| secret-box / JWT 细节 | nonce `randomBytes(12)`、GCM `getAuthTag()`（16 B）；JWT 比对 `crypto.timingSafeEqual` ✓ | 无 |
+| filesRoot 位置 | `src/modules/files/fs-root.ts` 的 `export function filesRoot()`；`access-policy` 的 `accessPathOf(input, root)` 负责折算 ✓ | 无 |
+| 内嵌字幕伪文件名 | `src/modules/video/embedded-subs.ts`：`EMBEDDED_PREFIX = '#embedded:'` ✓ | 无 |
