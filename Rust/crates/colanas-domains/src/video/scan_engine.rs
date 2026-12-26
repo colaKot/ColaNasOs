@@ -53,6 +53,15 @@ fn is_ignored_file_name(name: &str) -> bool {
         || l.ends_with(".crdownload")
 }
 
+/// TS 扫描写入的 mtime 统一为 `Math.floor(st.mtimeMs)`（毫秒），列表 taken_at 以 /1000 换算。
+fn mtime_ms_of(meta: &fs::Metadata) -> i64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
 #[derive(Clone, Debug)]
 enum IgnoreTok {
     Lit(char),
@@ -1810,12 +1819,7 @@ async fn scan_library_one(
             continue;
         };
         let size = meta.len() as i64;
-        let mtime = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
+        let mtime = mtime_ms_of(&meta);
         let same_file = existing
             .get(&full_rel)
             .is_some_and(|p| p.size == Some(size) && p.mtime == Some(mtime));
@@ -2055,12 +2059,7 @@ async fn scan_library_one(
                 continue;
             };
             let size = meta.len() as i64;
-            let mtime = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
+            let mtime = mtime_ms_of(&meta);
             if let Some((_, esize, emtime)) = image_existing.get(&full_rel)
                 && *esize == Some(size)
                 && *emtime == Some(mtime)
@@ -2840,6 +2839,30 @@ mod tests {
         let rels: Vec<String> = out.into_iter().map(|(r, _)| r).collect();
         assert!(rels.iter().any(|r| r == "skip/b.mkv"));
         assert!(!rels.iter().any(|r| r.starts_with("keep")));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mtime_units_are_milliseconds() {
+        let dir = std::env::temp_dir().join(format!(
+            "colanas-mtime-{}-{}",
+            std::process::id(),
+            now_secs()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.mkv");
+        fs::write(&p, b"x").unwrap();
+        let meta = fs::metadata(&p).unwrap();
+        let ms = mtime_ms_of(&meta);
+        let expected = meta
+            .modified()
+            .unwrap()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64;
+        assert_eq!(ms, expected);
+        assert!(ms > 1_000_000_000_000, "mtime should be milliseconds");
         let _ = fs::remove_dir_all(&dir);
     }
 }
