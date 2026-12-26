@@ -25,7 +25,9 @@ use crate::video::pinyin::pinyin_key;
 use crate::video::sidecars::find_nfo_file;
 use crate::video::smb_heartbeat::ensure_smb_session;
 use crate::video::source_probe::{ONLINE_NO, parse_unc_host, probe_smb_with};
-use crate::video::sources::{LibraryRow, SourceRow, normalize_conn_type, sources_of, unc_path_of};
+use crate::video::sources::{
+    LibraryRow, SourceRow, effective_sources, fallback_source, unc_path_of,
+};
 
 const VIDEO_EXTS: &[&str] = &[
     "mp4", "m4v", "mkv", "avi", "mov", "wmv", "flv", "webm", "ts", "mpg", "mpeg", "rmvb", "rm",
@@ -1688,24 +1690,6 @@ fn merge_scan_summary(acc: &mut ScanSummary, part: ScanSummary) {
     acc.errors.extend(part.errors);
 }
 
-fn fallback_source(lib: &LibraryRow) -> SourceRow {
-    SourceRow {
-        id: String::new(),
-        library_id: lib.id.clone(),
-        root_path: lib.root_path.clone(),
-        conn_type: normalize_conn_type(lib.conn_type.as_deref()),
-        host: lib.host.clone(),
-        share: lib.share.clone(),
-        sub_path: lib.sub_path.clone(),
-        unc_path: lib.unc_path.clone(),
-        smb_user: lib.smb_user.clone(),
-        smb_password_enc: lib.smb_password_enc.clone(),
-        online_state: lib.online_state,
-        online_checked_at: lib.online_checked_at,
-        ..Default::default()
-    }
-}
-
 async fn persist_smb_probe_status(
     state: &std::sync::Arc<colanas_http::state::KernelState>,
     src: &SourceRow,
@@ -1744,12 +1728,10 @@ pub(crate) async fn scan_library_basic(
     limit: i64,
     prune: bool,
 ) -> ScanSummary {
+    let lib_owned = lib.clone();
     let sources: Vec<SourceRow> = state
         .db
-        .read({
-            let lib_id = lib.id.clone();
-            move |conn| Ok(sources_of(conn, &lib_id)?)
-        })
+        .read(move |conn| Ok(effective_sources(conn, &lib_owned)?))
         .await
         .unwrap_or_default();
     let targets: Vec<SourceRow> = if sources.is_empty() {
@@ -3001,30 +2983,6 @@ mod tests {
             count("select count(*) from jp_actor_items where item_id in ('i2','i3')"),
             2
         );
-    }
-
-    #[test]
-    fn fallback_source_from_lib() {
-        let lib = LibraryRow {
-            id: "l1".into(),
-            root_path: "\\\\nas\\share".into(),
-            conn_type: Some("smb".into()),
-            host: Some("nas".into()),
-            share: Some("share".into()),
-            unc_path: Some("\\\\nas\\share".into()),
-            smb_user: Some("u".into()),
-            smb_password_enc: Some("v1:a:b:c".into()),
-            online_state: Some(1),
-            ..Default::default()
-        };
-        let s = fallback_source(&lib);
-        assert_eq!(s.library_id, "l1");
-        assert_eq!(s.root_path, "\\\\nas\\share");
-        assert_eq!(s.conn_type, "smb");
-        assert_eq!(s.host.as_deref(), Some("nas"));
-        assert_eq!(s.smb_user.as_deref(), Some("u"));
-        assert_eq!(s.online_state, Some(1));
-        assert!(s.id.is_empty());
     }
 
     #[test]

@@ -180,7 +180,7 @@ pub fn sources_of_many(
     Ok(out)
 }
 
-fn fallback_source(lib: &LibraryRow) -> SourceRow {
+pub(crate) fn fallback_source(lib: &LibraryRow) -> SourceRow {
     SourceRow {
         id: format!("src_{}_0", lib.id),
         library_id: lib.id.clone(),
@@ -367,4 +367,40 @@ pub fn path_where(vis: &Visibility, column: &str) -> (String, Vec<Value>) {
         params.push(sql_text(&format!("{}%", p.to_lowercase())));
     }
     (cond, params)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fallback_source_from_lib() {
+        let lib = LibraryRow {
+            id: "l1".into(),
+            root_path: "\\\\nas\\share".into(),
+            conn_type: Some("smb".into()),
+            host: Some("nas".into()),
+            share: Some("share".into()),
+            unc_path: Some("\\\\nas\\share".into()),
+            smb_user: Some("u".into()),
+            smb_password_enc: Some("v1:a:b:c".into()),
+            online_state: Some(1),
+            items: Some(7),
+            last_scan_at: Some(123),
+            created_at: Some(99),
+            ..Default::default()
+        };
+        let s = fallback_source(&lib);
+        assert_eq!(s.id, "src_l1_0");
+        assert_eq!(s.library_id, "l1");
+        assert_eq!(s.root_path, "\\\\nas\\share");
+        assert_eq!(s.conn_type, "smb");
+        assert_eq!(s.host.as_deref(), Some("nas"));
+        assert_eq!(s.smb_user.as_deref(), Some("u"));
+        assert_eq!(s.online_state, Some(1));
+        assert_eq!(s.sort_order, Some(0));
+        assert_eq!(s.items, Some(7));
+        assert_eq!(s.last_scan_at, Some(123));
+        assert_eq!(s.created_at, 99);
+    }
 }
