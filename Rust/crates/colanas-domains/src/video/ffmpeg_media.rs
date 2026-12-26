@@ -141,6 +141,77 @@ async fn run_ffprobe(args: &[String], timeout_ms: u64) -> String {
     }
 }
 
+#[derive(Default, Clone, Debug)]
+pub(crate) struct VideoProbeMeta {
+    pub duration_ms: Option<i64>,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
+    pub has_subtitle: bool,
+    pub is_4k: bool,
+}
+
+/// 基础视频元数据探测（ffprobe -of json -show_format -show_streams）。
+pub(crate) async fn probe_video_meta(abs: &str) -> VideoProbeMeta {
+    let args = vec![
+        "-v".to_string(),
+        "error".to_string(),
+        "-print_format".to_string(),
+        "json".to_string(),
+        "-show_format".to_string(),
+        "-show_streams".to_string(),
+        abs.to_string(),
+    ];
+    let out = run_ffprobe(&args, 30_000).await;
+    let Ok(v) = serde_json::from_str::<Value>(&out) else {
+        return VideoProbeMeta::default();
+    };
+    let mut meta = VideoProbeMeta::default();
+    if let Some(dur) = v
+        .get("format")
+        .and_then(|f| f.get("duration"))
+        .and_then(|d| {
+            d.as_str()
+                .and_then(|s| s.parse::<f64>().ok())
+                .or_else(|| d.as_f64())
+        })
+        && dur.is_finite()
+        && dur >= 0.0
+    {
+        meta.duration_ms = Some((dur * 1000.0).round() as i64);
+    }
+    if let Some(streams) = v.get("streams").and_then(|s| s.as_array()) {
+        for s in streams {
+            let kind = s.get("codec_type").and_then(|c| c.as_str()).unwrap_or("");
+            let codec = s
+                .get("codec_name")
+                .and_then(|c| c.as_str())
+                .map(|c| c.to_string());
+            if kind == "video" && meta.video_codec.is_none() {
+                meta.video_codec = codec;
+                meta.width = s.get("width").and_then(|x| x.as_i64());
+                meta.height = s.get("height").and_then(|x| x.as_i64());
+                if let Some(w) = meta.width
+                    && w >= 3840
+                {
+                    meta.is_4k = true;
+                }
+                if let Some(h) = meta.height
+                    && h >= 2160
+                {
+                    meta.is_4k = true;
+                }
+            } else if kind == "audio" && meta.audio_codec.is_none() {
+                meta.audio_codec = codec;
+            } else if kind == "subtitle" {
+                meta.has_subtitle = true;
+            }
+        }
+    }
+    meta
+}
+
 /// `ffmpeg.ts#parseAudioTracks`：`ffprobe -of json` 的 streams → 音轨列表。
 pub(crate) fn parse_audio_tracks(json_str: &str) -> Vec<Value> {
     let Ok(parsed) = serde_json::from_str::<Value>(json_str) else {

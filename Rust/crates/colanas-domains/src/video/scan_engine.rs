@@ -14,6 +14,7 @@ use base64::Engine;
 use serde_json::{Value, json};
 
 use crate::files::fs_root::{files_root, resolve_any_path};
+use crate::video::ffmpeg_media::probe_video_meta;
 use crate::video::sources::LibraryRow;
 
 const VIDEO_EXTS: &[&str] = &[
@@ -86,13 +87,25 @@ fn now_secs() -> i64 {
         .unwrap_or(0)
 }
 
-type WriteRow = (String, String, String, String, String, i64, i64, i64);
+struct WriteRow {
+    id: String,
+    library_id: String,
+    full_rel: String,
+    dir_path: String,
+    title: String,
+    container: String,
+    size: i64,
+    mtime: i64,
+    now: i64,
+    probe: crate::video::ffmpeg_media::VideoProbeMeta,
+}
 
 pub(crate) struct ScanSummary {
     pub videos: i64,
     pub added: i64,
     pub updated: i64,
     pub skipped: i64,
+    pub probed: i64,
     pub missing: i64,
     pub pruned: i64,
     pub errors: Vec<String>,
@@ -109,6 +122,7 @@ pub(crate) async fn scan_library_basic(
         added: 0,
         updated: 0,
         skipped: 0,
+        probed: 0,
         missing: 0,
         pruned: 0,
         errors: Vec::new(),
@@ -187,34 +201,41 @@ pub(crate) async fn scan_library_basic(
             .map(|(id, _, _)| id.clone())
             .unwrap_or_else(|| item_id_of(&lib.id, &full_rel));
         let container = video_container(rel_inside).unwrap_or_default();
-        writes.push((
+        let probe = probe_video_meta(&abs.to_string_lossy()).await;
+        if probe.duration_ms.is_some() {
+            sum.probed += 1;
+        }
+        writes.push(WriteRow {
             id,
-            lib.id.clone(),
-            full_rel.clone(),
-            dir_path_of(&full_rel),
-            title_of(rel_inside),
+            library_id: lib.id.clone(),
+            full_rel: full_rel.clone(),
+            dir_path: dir_path_of(&full_rel),
+            title: title_of(rel_inside),
+            container,
             size,
             mtime,
             now,
-        ));
-        let _ = container;
+            probe,
+        });
     }
     if !writes.is_empty() {
         let res = state
             .db
             .write(move |tx| {
-                for (id, lib_id, full_rel, dir_path, title, size, mtime, now) in &writes {
-                    let container = full_rel
-                        .rsplit_once('.')
-                        .map(|(_, e)| e.to_ascii_lowercase())
-                        .unwrap_or_default();
+                for w in &writes {
                     tx.execute(
-                        "insert into video_items (id, library_id, rel_path, dir_path, title, container, size, mtime, created_at, media_type) \
-                         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'video') \
+                        "insert into video_items (id, library_id, rel_path, dir_path, title, container, size, mtime, created_at, media_type, duration, width, height, video_codec, audio_codec, has_subtitle, is_4k) \
+                         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'video', ?10, ?11, ?12, ?13, ?14, ?15, ?16) \
                          on conflict(library_id, rel_path) do update set \
                           dir_path = excluded.dir_path, title = excluded.title, container = excluded.container, \
-                          size = excluded.size, mtime = excluded.mtime",
-                        rusqlite::params![id, lib_id, full_rel, dir_path, title, container, size, mtime, now],
+                          size = excluded.size, mtime = excluded.mtime, duration = excluded.duration, width = excluded.width, \
+                          height = excluded.height, video_codec = excluded.video_codec, audio_codec = excluded.audio_codec, \
+                          has_subtitle = excluded.has_subtitle, is_4k = excluded.is_4k",
+                        rusqlite::params![
+                            w.id, w.library_id, w.full_rel, w.dir_path, w.title, w.container, w.size, w.mtime, w.now,
+                            w.probe.duration_ms, w.probe.width, w.probe.height, w.probe.video_codec, w.probe.audio_codec,
+                            if w.probe.has_subtitle { 1 } else { 0 }, if w.probe.is_4k { 1 } else { 0 }
+                        ],
                     )?;
                 }
                 Ok(())
@@ -265,7 +286,7 @@ pub(crate) fn scan_totals_json(libraries: i64, sum: &ScanSummary) -> Value {
         "added": sum.added,
         "updated": sum.updated,
         "skipped": sum.skipped,
-        "probed": 0,
+        "probed": sum.probed,
         "missing": sum.missing,
         "pruned": sum.pruned,
         "nfoFilled": 0,
