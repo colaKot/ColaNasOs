@@ -3,7 +3,7 @@
 use colanas_core::json_util::js_string;
 use serde_json::Value;
 
-fn encode_uri_component(s: &str) -> String {
+pub(crate) fn encode_uri_component(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric()

@@ -1597,6 +1597,15 @@ const B_VIDEO_LIBRARY_CREATE: Obj = Obj {
     ],
 };
 
+const B_VIDEO_SOURCE_PROBE: Obj = Obj {
+    required: &[],
+    props: &[
+        ("id", TY_STR),
+        ("sourceId", TY_STR),
+        ("host", Ty::str_len(None, Some(128))),
+    ],
+};
+
 const B_VIDEO_ACTOR_REBUILD: Obj = Obj {
     required: &[],
     props: &[
@@ -2185,6 +2194,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.library_update_body" => (None, Some(&B_VIDEO_LIBRARY_UPDATE)),
         "video.actor_rebuild_body" => (None, Some(&B_VIDEO_ACTOR_REBUILD)),
         "video.actor_avatars_body" => (None, Some(&B_VIDEO_ACTOR_AVATARS)),
+        "video.source_probe_body" => (None, Some(&B_VIDEO_SOURCE_PROBE)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),

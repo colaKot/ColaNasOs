@@ -142,6 +142,16 @@ pub fn sources_of(conn: &Connection, library_id: &str) -> rusqlite::Result<Vec<S
     Ok(out)
 }
 
+/// 按来源 id 取单行（SMB 探测等按 sourceId 直查）
+pub fn source_by_id(conn: &Connection, id: &str) -> rusqlite::Result<Option<SourceRow>> {
+    let mut stmt = conn.prepare("select * from video_library_sources where id = ?1")?;
+    let mut rows = stmt.query([id])?;
+    match rows.next()? {
+        Some(r) => Ok(Some(SourceRow::from_row(r)?)),
+        None => Ok(None),
+    }
+}
+
 /// `sources.ts#sourcesOfMany`：批量取来源（按库分桶，顺序同 `sourcesOf`）
 pub fn sources_of_many(
     conn: &Connection,

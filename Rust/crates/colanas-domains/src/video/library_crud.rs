@@ -108,7 +108,7 @@ fn normalize_sub_path(sub: &str) -> String {
     t.trim_matches('/').to_string()
 }
 
-fn build_unc(host: &str, share: &str, sub_path: &str) -> Result<String, String> {
+pub(crate) fn build_unc(host: &str, share: &str, sub_path: &str) -> Result<String, String> {
     let h = normalize_host(host);
     let s = normalize_share(share);
     if h.is_empty() || s.is_empty() {

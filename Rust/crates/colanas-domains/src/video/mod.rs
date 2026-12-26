@@ -28,6 +28,7 @@ pub mod library_crud;
 pub mod library_ops;
 pub mod list;
 pub mod list_cache;
+pub mod playback;
 pub mod progress;
 pub mod scrape_settings;
 pub mod search;
@@ -37,6 +38,7 @@ pub mod series_title;
 pub mod settings;
 pub mod sidecars;
 pub mod smart_albums;
+pub mod source_probe;
 pub mod sources;
 pub mod stale_cleanup;
 pub mod util;
@@ -407,6 +409,20 @@ fn register_metas(state: &KernelState) {
         "/api/v1/video/actor/avatars",
         RouteMeta::new("video:read").schema("video.actor_avatars_body"),
     );
+    m(
+        "GET",
+        "/api/v1/video/stream-url",
+        RouteMeta::new("video:read")
+            .schema("video.id_query")
+            .error_schemas(ERROR_SCHEMAS_404),
+    );
+    m(
+        "POST",
+        "/api/v1/video/sources/probe",
+        RouteMeta::new("video:write")
+            .schema("video.source_probe_body")
+            .error_schemas(ERROR_SCHEMAS_400_404),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -435,6 +451,8 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(jp_actor_routes::routes())
         .merge(duplicates::routes())
         .merge(actor_misc::routes())
+        .merge(source_probe::routes())
+        .merge(playback::routes())
         .merge(library_crud::routes())
 }
 

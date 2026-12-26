@@ -1847,6 +1847,34 @@ const requests = [
   { name: 'video actor avatars batch', method: 'POST', url: '/api/v1/video/actor/avatars', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_arb', names: ['三上悠亜', '  三上 悠亜  ', 'Aya Ueto', ' aya  ueto ', '无图演员', '不存在的人', '!!!', '...'] }) },
   { name: 'video actor avatars single', method: 'POST', url: '/api/v1/video/actor/avatars', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ names: ['三上悠亜'] }) },
 
+  // ---- video 域第十六片（P3-T3p：SMB 来源探测 + stream-url 2 路由）
+  { name: 'video source probe schema host too long', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ host: 'a'.repeat(129) }), before: videoProbeFixtures },
+  { name: 'video source probe empty body', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'video source probe empty id', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '' }) },
+  { name: 'video source probe empty sourceId', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sourceId: '' }) },
+  { name: 'video source probe spaces id', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '   ' }) },
+  { name: 'video source probe missing source', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sourceId: 'nope' }) },
+  { name: 'video source probe local source', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sourceId: 'vsrc_probe_local' }) },
+  { name: 'video source probe local library', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vlib_probe_local' }) },
+  { name: 'video source probe missing library', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'video source probe host direct', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ host: '127.0.0.1' }), normKeys: ['checkedAt'] },
+  { name: 'video source probe host spaces cached', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ host: ' 127.0.0.1 ' }), normKeys: ['checkedAt'] },
+  { name: 'video source probe by sourceId', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sourceId: 'vsrc_probe_smb', host: 'ignored' }), normKeys: ['checkedAt'] },
+  { name: 'video source probe by library picks smb source', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vlib_probe', host: 'ignored' }), normKeys: ['checkedAt'] },
+  { name: 'video source probe library fallback unc', method: 'POST', url: '/api/v1/video/sources/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vlib_probe_nosrc' }), normKeys: ['checkedAt'] },
+
+  { name: 'video stream url schema missing id', method: 'GET', url: '/api/v1/video/stream-url', headers: { authorization: A } },
+  { name: 'video stream url schema empty id', method: 'GET', url: '/api/v1/video/stream-url?id=', headers: { authorization: A } },
+  { name: 'video stream url missing item', method: 'GET', url: '/api/v1/video/stream-url?id=nope', headers: { authorization: A } },
+  { name: 'video stream url norm transcode', method: 'GET', url: '/api/v1/video/stream-url?id=su_norm', headers: { authorization: A }, normKeys: ['url'], before: videoStreamFixtures },
+  { name: 'video stream url direct', method: 'GET', url: '/api/v1/video/stream-url?id=su_direct', headers: { authorization: A }, normKeys: ['url'] },
+  { name: 'video stream url direct audio normalize off', method: 'GET', url: '/api/v1/video/stream-url?id=su_direct0', headers: { authorization: A }, normKeys: ['url'] },
+  { name: 'video stream url dts 4k edge', method: 'GET', url: '/api/v1/video/stream-url?id=su_edge', headers: { authorization: A }, normKeys: ['url'] },
+  { name: 'video stream url atmos in codec', method: 'GET', url: '/api/v1/video/stream-url?id=su_atmos', headers: { authorization: A }, normKeys: ['url'] },
+  { name: 'video stream url av1 no container', method: 'GET', url: '/api/v1/video/stream-url?id=su_mod', headers: { authorization: A }, normKeys: ['url'] },
+  { name: 'video stream url hdr plus truehd', method: 'GET', url: '/api/v1/video/stream-url?id=su_hdr', headers: { authorization: A }, normKeys: ['url'] },
+  { name: 'video stream url ignores token', method: 'GET', url: '/api/v1/video/stream-url?id=su_direct&token=x', headers: { authorization: A }, normKeys: ['url'] },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -2956,6 +2984,71 @@ function videoActorAvatarFixtures() {
     link.run('三上悠亚', 'arb1');
     link.run('三上悠亚', 'arb2');
     link.run('ayaueto', 'arb1');
+    db.close();
+  }
+}
+
+let videoProbeFixturesDone = false;
+function videoProbeFixtures() {
+  if (videoProbeFixturesDone) return;
+  videoProbeFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const insLib = db.prepare(`insert or replace into video_libraries
+      (id,name,root_path,created_at,items,lib_type,jp_movie,conn_type,host,share,sub_path,unc_path,
+       online_state,online_checked_at,show_in_home,scrape_enabled)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insLib.run('vlib_probe', '探测库', 'smbroot', now, 0, 'movie', 0, 'smb', '127.0.0.1', 'share', '',
+      '\\\\127.0.0.1\\share', 0, null, 0, 0);
+    insLib.run('vlib_probe_local', '本地探测库', 'localroot', now, 0, 'movie', 0, 'local', null, null, null,
+      null, 1, null, 0, 0);
+    insLib.run('vlib_probe_nosrc', '无来源行探测库', '\\\\127.0.0.1\\share2', now, 0, 'movie', 0, 'smb',
+      '127.0.0.1', 'share2', '', '\\\\127.0.0.1\\share2', 0, null, 0, 0);
+    const insSrc = db.prepare(`insert or replace into video_library_sources
+      (id,library_id,root_path,created_at,conn_type,host,share,sub_path,unc_path,online_state,
+       online_checked_at,sort_order)
+      values (?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insSrc.run('vsrc_probe_local', 'vlib_probe', 'localroot', now, 'local', null, null, null, null, 0, null, 0);
+    insSrc.run('vsrc_probe_smb', 'vlib_probe', '\\\\127.0.0.1\\share', now, 'smb', '127.0.0.1', 'share', '',
+      '\\\\127.0.0.1\\share', 0, null, 1);
+    db.close();
+  }
+}
+
+let videoStreamFixturesDone = false;
+function videoStreamFixtures() {
+  if (videoStreamFixturesDone) return;
+  videoStreamFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const insLib = db.prepare(`insert or replace into video_libraries
+      (id,name,root_path,created_at,items,lib_type,jp_movie,conn_type,online_state,show_in_home,
+       scrape_enabled,audio_normalize)
+      values (?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insLib.run('vlib_stream', '播放测试库', 'stream', now, 0, 'movie', 0, 'local', 1, 0, 0, 1);
+    insLib.run('vlib_stream0', '播放测试库0', 'stream', now, 0, 'movie', 0, 'local', 1, 0, 0, 0);
+    const insV = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,dir_path,
+       video_codec,audio_codec,width,height,is_4k,dolby_vision,hdr10,hdr10plus,hlg,dolby_atmos)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const add = (id, lib, rel, vc, ac, w, h, flags) => insV.run(
+      id, lib, rel, rel.split('/').pop(), 100, now - 10, now - 500, 'video', 'mkv', 'stream/',
+      vc, ac, w, h, flags?.is4k ?? 0, flags?.dv ?? 0, flags?.hdr10 ?? 0,
+      flags?.hdr10plus ?? 0, flags?.hlg ?? 0, flags?.atmos ?? 0,
+    );
+    add('su_norm', 'vlib_stream', 'stream/norm.MKV', 'HEVC', 'EAC3', 3840, 2160, { dv: 1, hdr10: 1 });
+    add('su_direct', 'vlib_stream', 'stream/direct.mkv', 'h264', 'aac', 1920, 1080, {});
+    add('su_direct0', 'vlib_stream0', 'stream/direct0.mkv', 'h264', 'aac', 1920, 1080, {});
+    add('su_edge', 'vlib_stream', 'stream/edge.mkv', null, 'DTS-HD MA', null, 2160, {});
+    add('su_atmos', 'vlib_stream', 'stream/atmos.mp4', 'avc1', 'EAC3 Atmos', 1920, 1080, {});
+    add('su_mod', 'vlib_stream', 'stream/nodot', 'AV1', 'aac', 1920, 1080, {});
+    add('su_hdr', 'vlib_stream', 'stream/hdr.mkv', 'h264', 'truehd', 3840, 2160, { hdr10plus: 1, hlg: 1, atmos: 1 });
     db.close();
   }
 }
