@@ -1655,6 +1655,11 @@ fn source_rel_prefix(root: &str) -> String {
     format!("{}/", root.trim_end_matches('/'))
 }
 
+/// TS `fullRel = `${rootKey}/${rel}``，rootKey = root_path.replace(/\/+$/, '')。
+fn full_rel_of(root: &str, rel_inside: &str) -> String {
+    format!("{}/{}", root.trim_end_matches('/'), rel_inside)
+}
+
 fn empty_scan_summary() -> ScanSummary {
     ScanSummary {
         videos: 0,
@@ -1869,11 +1874,7 @@ async fn scan_library_one(
     let mut pending: Vec<VideoProbePending> = Vec::new();
     let mut backfills: Vec<(String, NfoIngest, i64)> = Vec::new();
     for (rel_inside, abs) in &files {
-        let full_rel = if lib.root_path.ends_with('/') {
-            format!("{}{}", lib.root_path, rel_inside)
-        } else {
-            format!("{}/{}", lib.root_path, rel_inside)
-        };
+        let full_rel = full_rel_of(&lib.root_path, rel_inside);
         let Ok(meta) = fs::metadata(abs) else {
             continue;
         };
@@ -2100,11 +2101,7 @@ async fn scan_library_one(
         let mut seen_img: HashSet<String> = HashSet::new();
         let mut img_writes: Vec<ImageWriteRow> = Vec::new();
         for (rel_inside, abs) in &image_files {
-            let full_rel = if lib.root_path.ends_with('/') {
-                format!("{}{}", lib.root_path, rel_inside)
-            } else {
-                format!("{}/{}", lib.root_path, rel_inside)
-            };
+            let full_rel = full_rel_of(&lib.root_path, rel_inside);
             let Ok(meta) = fs::metadata(abs) else {
                 continue;
             };
@@ -3005,5 +3002,13 @@ mod tests {
         assert_eq!(s.smb_user.as_deref(), Some("u"));
         assert_eq!(s.online_state, Some(1));
         assert!(s.id.is_empty());
+    }
+
+    #[test]
+    fn full_rel_cases() {
+        assert_eq!(full_rel_of("D:/lib", "a/b.mkv"), "D:/lib/a/b.mkv");
+        assert_eq!(full_rel_of("D:/lib/", "a.mkv"), "D:/lib/a.mkv");
+        assert_eq!(full_rel_of("D:/lib///", "a.mkv"), "D:/lib/a.mkv");
+        assert_eq!(full_rel_of("", "a.mkv"), "/a.mkv");
     }
 }
