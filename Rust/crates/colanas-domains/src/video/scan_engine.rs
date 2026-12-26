@@ -393,7 +393,7 @@ fn days_in_month(y: i64, m: i64) -> i64 {
 fn parse_file_name_date(file: &str) -> Option<i64> {
     let base = file.rsplit(['/', '\\']).next().unwrap_or(file);
     let stem = match base.rfind('.') {
-        Some(i) if i > 0 => &base[..i],
+        Some(i) if i + 1 < base.len() => &base[..i],
         _ => base,
     };
     let b = stem.as_bytes();
@@ -2136,6 +2136,9 @@ mod tests {
         assert_eq!(parse_file_name_date("IMG_20240230_120000.jpg"), None);
         assert_eq!(parse_file_name_date("IMG_20240102_250000.jpg"), None);
         assert_eq!(parse_file_name_date("no_date.jpg"), None);
+        assert_eq!(parse_file_name_date(".20240102"), None);
+        assert_eq!(parse_file_name_date(".20240102.jpg"), day);
+        assert_eq!(parse_file_name_date("20240102."), day);
     }
 
     #[test]
