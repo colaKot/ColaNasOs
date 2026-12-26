@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v29（2026-12-26 第二十六轮 OpenAPI security 字段与运行时鉴权/全量标识符核对，见 §13.31）；v28（第二十五轮 photo-ai/ai-infer 方法与更新源策略核对，见 §13.30）；v27（第二十四轮 JWT secret 解析/迁移条数/update 路由核对，见 §13.29）；v26（第二十三轮 system 标签与域操作数归属核对，见 §13.28）；v25（第二十二轮全量回归与环境变量通配展开，见 §13.27）；v24（第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v30（2026-12-26 第二十七轮 crates.io 全量版本复核与 aes-gcm 正名，见 §13.32）；v29（第二十六轮 OpenAPI security 字段与运行时鉴权/全量标识符核对，见 §13.31）；v28（第二十五轮 photo-ai/ai-infer 方法与更新源策略核对，见 §13.30）；v27（第二十四轮 JWT secret 解析/迁移条数/update 路由核对，见 §13.29）；v26（第二十三轮 system 标签与域操作数归属核对，见 §13.28）；v25（第二十二轮全量回归与环境变量通配展开，见 §13.27）；v24（第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -246,7 +246,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | 文件监控 | `notify` | 最新 | ReadDirectoryChangesW / inotify |
 | 终端 | axum WS + `portable-pty` | 最新 | 替代 node-pty（ConPTY） |
 | TLS | rustls + rcgen | 最新 | 自签与 HTTPS 代理同语义 |
-| 加密 | `hmac` + `sha2`（手写 HS256 JWT，与 `kernel/auth.ts` 同格式）· `scrypt` + `aes-256-gcm`（secret-box 派生与密文）· `ed25519-dalek` · `sha2`/`sha1`/`md-5` · `hex`/`base64`/`rand` | 最新 | 逐字节兼容：JWT header `{alg:'HS256',typ:'JWT'}`、payload `{sub,scopes,iat,exp}`、b64url 无填充；secret-box `v1:<nonce>:<tag>:<cipher>`（`scryptSync(secret,salt,32)` 默认参数 + AES-256-GCM）；不用 jsonwebtoken crate 默认行为 |
+| 加密 | `hmac` + `sha2`（手写 HS256 JWT，与 `kernel/auth.ts` 同格式）· `scrypt` 0.12 + `aes-gcm` 0.11.1（`Aes256Gcm`；crates.io 另有生态外第三方 `aes-256-gcm` 1.1.2，不用）（secret-box 派生与密文）· `ed25519-dalek` · `sha2`/`sha1`/`md-5` · `hex`/`base64`/`rand` | 最新 | 逐字节兼容：JWT header `{alg:'HS256',typ:'JWT'}`、payload `{sub,scopes,iat,exp}`、b64url 无填充；secret-box `v1:<nonce>:<tag>:<cipher>`（`scryptSync(secret,salt,32)` 默认参数 + AES-256-GCM）；不用 jsonwebtoken crate 默认行为 |
 | 日志 | `tracing` + `tracing-subscriber`(json) + `tracing-appender` | 最新 | 10 MB×3 轮转、`?token=` 脱敏 |
 | 系统 | `sysinfo` | 最新 | 系统信息 |
 | 中文排序 | 从 `pinyin-pro` 导出静态拼音表 + 同比较算法 | — | 排序结果必须与 TS 逐字一致 |
@@ -254,6 +254,8 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | 测试/门禁 | `cargo nextest` / `clippy -D warnings` / `cargo-deny` | 最新 | 许可白名单（GPL-3.0）与 sbom 检查 |
 
 > 「最新」口径：2026-12-26 当天 crates.io 最新 stable；编译器 1.101.0（2026-12-24 发布，https://blog.rust-lang.org/2026/12/24/Rust-1.101.0/）。不追 nightly，不用 unstable。**唯一例外**：`ort` 无 stable 版本，只能锁 `2.0.0-rc.15` 预发布（见上表）。
+>
+> 2026-12-26 复核 crates.io（34 个 crate，`max_stable_version`）：tokio 1.55.0、axum 0.8.9、hyper 1.13.1、tower-http 0.7.1、serde 1.0.230、serde_json 1.0.157、typify 0.11.0、jsonschema 0.67.0、rusqlite 0.44.0、rayon 1.12.0、ort 2.0.0-rc.15（无 stable）、image 0.25.10、kamadak-exif 0.6.2、fast_image_resize 6.2.0、reqwest 0.13.5、notify 9.0.1、portable-pty 0.9.0、rustls 0.23.49（0.24 仍 0.24.0-dev.4）、rcgen 0.14.12、hmac 0.13.0、sha2 0.11.3、scrypt 0.12.0、aes-gcm 0.11.1、ed25519-dalek 3.0.0、sha1 0.11.0、md-5 0.11.0、hex 0.4.3、base64 0.23.1、rand 0.10.5、tracing 0.1.45、tracing-subscriber 0.3.24、tracing-appender 0.2.6、sysinfo 0.40.5、mimalloc 3.7.3（可选）、cargo-nextest 0.9.154 —— 与上表基线一致。
 
 ### 5.3 并发与线程模型
 
@@ -736,6 +738,7 @@ pub struct Operation {
 | 2026-12-26 | 第二十四轮 JWT secret 解析/迁移条数/update 路由核对（v27，§13.29）：`resolveSecret` 阈值（env≥16 / 文件≥32 / 生成 32B hex、mode 0600）补全；MIGRATION_ORDER 141 + base 3 复核；`system/update` 10 操作清单 |
 | 2026-12-26 | 第二十五轮 photo-ai/ai-infer 方法与更新源策略核对（v28，§13.30）：photo-ai handlers 实际为 analyze/ocr/activity/phash/semantic/stats；ai-infer infer/list/eps/unload ✓；更新源顺序与 source-memo/测速参数补入 §5.8 更新器 |
 | 2026-12-26 | 第二十六轮 OpenAPI security 字段与运行时鉴权/全量标识符核对（v29，§13.31）：517 操作中 506 带 bearerAuth、11 无 security，且与 PUBLIC_PATHS 有出入（device/approve 契约无 security 需登录；share/info、share/download、lastfm callback 契约标 bearerAuth 实为匿名）→ §5.8 补「不得按契约 security 推断放行」；traceId=String(req.id)；dev CORS 与 devTokenEnabled 同开关；文档 50 个 COLANAS_* env 与 10 个 smoke 脚本名全量存在 |
+| 2026-12-26 | 第二十七轮 crates.io 全量版本复核与 aes-gcm 正名（v30，§13.32）：34 个 crate 最新版本逐个查询与 §5.2 基线一致；`aes-256-gcm`→正名 `aes-gcm` 0.11.1（Aes256Gcm）；Rust 骨架 Cargo.toml/rust-toolchain.toml/Cargo.lock 与 §1.1/§2.1 描述一致 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -1112,3 +1115,11 @@ pub struct Operation {
 | 文档内 `COLANAS_*` env 名 | 提取 50 个 token，逐个在仓库（kernel/src/sidecars/electron/tool/resources/contracts/package.json 等）检索，**50/50 存在** | 无 |
 | 文档内 `smoke:*` / `npm run` / `gen:*` | 10 个 smoke 名全部在 `package.json` scripts ✓；`gen:errors`/`gen:play-quality`/`gen:i18n`/`gen:locales`/`tts:model`/`build`/`verify` 均存在 ✓ | 无 |
 | 误报排查 | 文档里出现的 `check` 均为 `system/update` 操作名（非 npm 脚本），无问题 | 无 |
+
+### 13.32 第二十七轮 crates.io 全量版本复核与 aes-gcm 正名（v30，2026-12-26）
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| **crates.io 34 个依赖最新版** | tokio 1.55.0、axum 0.8.9、hyper 1.13.1、tower-http 0.7.1、serde 1.0.230、serde_json 1.0.157、typify 0.11.0、jsonschema 0.67.0、rusqlite 0.44.0、rayon 1.12.0、ort 2.0.0-rc.15（`max_stable_version` 为空=无 stable）、image 0.25.10、kamadak-exif 0.6.2、fast_image_resize 6.2.0、reqwest 0.13.5、notify 9.0.1、portable-pty 0.9.0、rustls 0.23.49（最新 0.24.0-dev.4 为预发布）、rcgen 0.14.12、hmac 0.13.0、sha2 0.11.3、scrypt 0.12.0、aes-gcm 0.11.1、ed25519-dalek 3.0.0、sha1 0.11.0、md-5 0.11.0、hex 0.4.3、base64 0.23.1、rand 0.10.5、tracing 0.1.45、tracing-subscriber 0.3.24、tracing-appender 0.2.6、sysinfo 0.40.5、mimalloc 3.7.3、cargo-nextest 0.9.154 ✓ 与 §5.2 表中版本基线一致 | §5.2 表后补当日复核清单 |
+| **`aes-256-gcm` 写法** | crates.io 同时存在 `aes-256-gcm`（1.1.2，第三方）与 RustCrypto 官方 `aes-gcm`（0.11.1，提供 `Aes256Gcm`）；与 `scrypt`/`hmac`/`sha2` 同生态应用 `aes-gcm` | §5.2 加密行改写为 `scrypt` 0.12 + `aes-gcm` 0.11.1（Aes256Gcm），注明不用同名第三方 `aes-256-gcm` |
+| Rust 骨架对照 | `Rust/Cargo.toml`：resolver 3、members `crates/colanas-server`、version 1.15.0、edition 2024、license GPL-3.0、rust-version 1.101、clippy `await_holding_lock=deny` + `all=warn`、release opt-level 3 / lto fat / codegen-units 1 / panic abort / strip symbols；`rust-toolchain.toml` channel 1.101.0 + rustfmt/clippy + minimal；`Cargo.lock` 仅 `colanas-server` ✓ 与 §1.1/§2.1/§10 描述一致 | 无 |
