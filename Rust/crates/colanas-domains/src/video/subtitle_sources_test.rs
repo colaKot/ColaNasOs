@@ -116,13 +116,13 @@ fn fetch_follow_perm(
 }
 
 #[derive(Default)]
-struct LoginOut {
-    ok: bool,
-    reason: String,
-    cookie: String,
+pub(crate) struct LoginOut {
+    pub(crate) ok: bool,
+    pub(crate) reason: String,
+    pub(crate) cookie: String,
 }
 
-fn login_subtitle_site(user: &str, pass: &str) -> LoginOut {
+pub(crate) fn login_subtitle_site(user: &str, pass: &str) -> LoginOut {
     let login = user.trim();
     if login.is_empty() || pass.is_empty() {
         return LoginOut {
@@ -305,17 +305,19 @@ pub(crate) fn unzip_first_subtitle(buf: &[u8]) -> Option<(String, Vec<u8>)> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct SubResult {
-    state: i64,
-    reason: &'static str,
-    limit_reached: bool,
+pub(crate) struct SubResult {
+    pub(crate) state: i64,
+    pub(crate) reason: &'static str,
+    pub(crate) limit_reached: bool,
 }
 
-const SUB_OK: i64 = 1;
-const SUB_NOT_FOUND: i64 = 3;
-const SUB_FAILED: i64 = 5;
+pub(crate) const SUB_OK: i64 = 1;
+pub(crate) const SUB_NO_CODE: i64 = 2;
+pub(crate) const SUB_NOT_FOUND: i64 = 3;
+pub(crate) const SUB_NO_CHINESE: i64 = 4;
+pub(crate) const SUB_FAILED: i64 = 5;
 
-fn fetch_subtitle(
+pub(crate) fn fetch_subtitle(
     code: &str,
     auth_cookie: &str,
     wait_ms: Option<u64>,
@@ -716,7 +718,7 @@ async fn test_sources(State(state): State<Arc<KernelState>>, req: Request) -> Re
     }
 }
 
-async fn mark_sub_state(state: &Arc<KernelState>, item_id: String, sub_state: i64) {
+pub(crate) async fn mark_sub_state(state: &Arc<KernelState>, item_id: String, sub_state: i64) {
     let _ = state
         .db
         .write(move |tx| {
@@ -919,7 +921,11 @@ async fn subtitle_fetch(State(state): State<Arc<KernelState>>, req: Request) -> 
     }))
 }
 
-fn write_subtitle_beside(video_abs: &str, text: &str, ext: &str) -> Result<String, String> {
+pub(crate) fn write_subtitle_beside(
+    video_abs: &str,
+    text: &str,
+    ext: &str,
+) -> Result<String, String> {
     let p = std::path::Path::new(video_abs);
     let dir = p.parent().unwrap_or_else(|| std::path::Path::new("."));
     let stem = p

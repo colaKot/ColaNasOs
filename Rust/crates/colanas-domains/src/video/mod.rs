@@ -54,6 +54,7 @@ pub mod source_probe;
 pub mod sources;
 pub mod stale_cleanup;
 pub mod subtitle_engine;
+pub mod subtitle_library_task;
 pub mod subtitle_normal;
 pub mod subtitle_sources_test;
 pub mod subtitles;
@@ -579,6 +580,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     scrape_stats::register_tasks(state);
     auto_scrape::register_tasks(state);
     misc_tasks::register_tasks(state);
+    subtitle_library_task::register_tasks(state);
     Router::new()
         .merge(collections::routes())
         .merge(smart_albums::routes())
