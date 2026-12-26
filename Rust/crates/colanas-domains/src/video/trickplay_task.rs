@@ -5,7 +5,7 @@
 //! rename 到正式缓存目录。已含外部 trickplay_out 导入与孤儿缓存清理；未迁移：历史 key 原地迁移、
 //! 按「文件名+时长」复用旧图，留待后续分片。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -65,6 +65,146 @@ fn valid_trickplay_index(path: &std::path::Path) -> Option<Value> {
         return None;
     }
     Some(v)
+}
+
+#[derive(Clone)]
+struct ReuseEntry {
+    dir: PathBuf,
+    cell_w: i64,
+    cell_h: i64,
+    name: String,
+}
+
+fn js_round_i(n: f64) -> i64 {
+    if n >= 0.0 {
+        (n + 0.5).floor() as i64
+    } else {
+        (n + 0.5).ceil() as i64
+    }
+}
+
+fn read_index_obj(dir: &Path) -> Option<serde_json::Map<String, Value>> {
+    let raw = fs::read_to_string(dir.join("index.json")).ok()?;
+    let Value::Object(obj) = serde_json::from_str::<Value>(&raw).ok()? else {
+        return None;
+    };
+    let v_ok = obj.get("v").and_then(|v| v.as_i64()) == Some(1);
+    let truthy = |k: &str| {
+        obj.get(k)
+            .map(|v| match v {
+                Value::Null => false,
+                Value::Bool(b) => *b,
+                Value::Number(n) => n.as_f64().unwrap_or(0.0) != 0.0,
+                Value::String(s) => !s.is_empty(),
+                _ => true,
+            })
+            .unwrap_or(false)
+    };
+    if !v_ok
+        || !["sprites", "count", "cellW", "cellH"]
+            .iter()
+            .all(|k| truthy(k))
+    {
+        return None;
+    }
+    Some(obj)
+}
+
+/// `trickplay.ts#buildReuseIndex`：按片长秒聚合库缓存目录的 index 元数据。
+fn build_reuse_index(root: &Path) -> HashMap<i64, Vec<ReuseEntry>> {
+    let mut index: HashMap<i64, Vec<ReuseEntry>> = HashMap::new();
+    let Ok(rd) = fs::read_dir(root) else {
+        return index;
+    };
+    for ent in rd.flatten() {
+        let dir = ent.path();
+        let Some(obj) = read_index_obj(&dir) else {
+            continue;
+        };
+        let duration_ms = obj
+            .get("durationMs")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.0);
+        if !duration_ms.is_finite() || duration_ms <= 0.0 {
+            continue;
+        }
+        let sec = js_round_i(duration_ms / 1000.0);
+        let cell_w = js_round_i(obj.get("cellW").and_then(|v| v.as_f64()).unwrap_or(0.0));
+        let cell_h = js_round_i(obj.get("cellH").and_then(|v| v.as_f64()).unwrap_or(0.0));
+        let name = obj
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        index.entry(sec).or_default().push(ReuseEntry {
+            dir,
+            cell_w,
+            cell_h,
+            name,
+        });
+    }
+    index
+}
+
+/// `trickplay.ts#pickReusableDir`：文件名 + 时长（秒）+ 单帧宽 320 一致；优先同宽高比（cellH 相同）。
+fn pick_reusable_dir(
+    index: &HashMap<i64, Vec<ReuseEntry>>,
+    row: &Row,
+    self_dir: &Path,
+) -> Option<PathBuf> {
+    let name = row
+        .rel_path
+        .replace('\\', "/")
+        .rsplit('/')
+        .find(|s| !s.is_empty())
+        .unwrap_or("")
+        .to_string();
+    let sec = js_round_i(row.duration as f64 / 1000.0);
+    let cands = index.get(&sec)?;
+    let my_cell_h = if row.width > 0 && row.height > 0 {
+        js_round_i((320.0 * row.height as f64 / row.width as f64) / 2.0) * 2
+    } else {
+        0
+    };
+    let mut first: Option<PathBuf> = None;
+    for c in cands {
+        if c.dir == self_dir || c.name != name || c.cell_w != 320 {
+            continue;
+        }
+        if my_cell_h > 0 && c.cell_h == my_cell_h {
+            return Some(c.dir.clone());
+        }
+        if first.is_none() {
+            first = Some(c.dir.clone());
+        }
+    }
+    first
+}
+
+/// `trickplay.ts#copyTrickplayDir`：复制源目录到 `<dst>.tmp`，改写 index.durationMs 后替换 dst。
+fn copy_trickplay_dir(src_dir: &Path, dst_dir: &Path, duration_ms: i64) -> std::io::Result<()> {
+    let mut idx = read_index_obj(src_dir).ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "source trickplay index missing",
+        )
+    })?;
+    let tmp = PathBuf::from(format!("{}.tmp", dst_dir.display()));
+    let _ = fs::remove_dir_all(&tmp);
+    copy_dir_all(src_dir, &tmp)?;
+    idx.insert("durationMs".to_string(), Value::from(duration_ms));
+    let text = serde_json::to_string(&Value::Object(idx))
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))?;
+    if let Err(e) = fs::write(tmp.join("index.json"), text) {
+        let _ = fs::remove_dir_all(&tmp);
+        return Err(e);
+    }
+    let _ = fs::remove_dir_all(dst_dir);
+    if let Err(e) = fs::rename(&tmp, dst_dir) {
+        let _ = fs::remove_dir_all(&tmp);
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// `trickplay.ts#migrateLegacyCache`：旧 key 目录若规格一致则原地 rename 到新 key，并把 index.json 的 name 改为当前文件名。
@@ -280,12 +420,15 @@ fn is_net_path(p: &str) -> bool {
     p.starts_with("\\\\") || p.starts_with("//")
 }
 
+#[derive(Clone)]
 struct Row {
     id: String,
     rel_path: String,
     duration: i64,
     size: i64,
     mtime: i64,
+    width: i64,
+    height: i64,
 }
 
 async fn generate_one(
@@ -406,7 +549,7 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                         let library_id = library_id.clone();
                         move |conn| {
                             let mut stmt = conn.prepare(
-                                "select id, rel_path, coalesce(duration, 0), coalesce(size, 0), coalesce(mtime, 0) from video_items \
+                                "select id, rel_path, coalesce(duration, 0), coalesce(size, 0), coalesce(mtime, 0), coalesce(width, 0), coalesce(height, 0) from video_items \
                                   where library_id = ?1 and media_type = 'video' and coalesce(duration, 0) >= ?2",
                             )?;
                             let mut rs = stmt.query(rusqlite::params![&library_id, MIN_DURATION_MS])?;
@@ -418,6 +561,8 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                                     duration: r.get::<_, Option<i64>>(2)?.unwrap_or(0),
                                     size: r.get::<_, Option<i64>>(3)?.unwrap_or(0),
                                     mtime: r.get::<_, Option<i64>>(4)?.unwrap_or(0),
+                                    width: r.get::<_, Option<i64>>(5)?.unwrap_or(0),
+                                    height: r.get::<_, Option<i64>>(6)?.unwrap_or(0),
                                 });
                             }
                             Ok(out)
@@ -437,29 +582,43 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                 let mut generated = 0i64;
                 let mut skipped = 0i64;
                 let mut failed = 0i64;
+                let mut reused = 0i64;
+                for row in &rows {
+                    let key = trickplay_key(&row.rel_path, Some(row.duration));
+                    if !root.join(&key).join("index.json").exists() {
+                        let _ = migrate_legacy_cache(&root, row, &key);
+                    }
+                }
+                let reuse_index = build_reuse_index(&root);
                 let total = rows.len();
                 for (i, row) in rows.iter().enumerate() {
                     let key = trickplay_key(&row.rel_path, Some(row.duration));
                     valid.insert(key.clone());
                     let dir = root.join(&key);
-                    if !dir.join("index.json").exists() {
-                        let _ = migrate_legacy_cache(&root, row, &key);
-                    }
-                    if path_offline(&row.rel_path, &offline)
-                        || dir.join("index.json").exists()
-                    {
+                    if path_offline(&row.rel_path, &offline) || dir.join("index.json").exists() {
                         skipped += 1;
-                    } else if generate_one(row, &library_id, &dir, hw).await.is_ok() {
-                        generated += 1;
                     } else {
-                        failed += 1;
-                        ctx.log(
-                            "warn",
-                            "trickplay generate failed",
-                            Some(json!({"id": row.id})),
-                        );
+                        let mut reused_ok = false;
+                        if let Some(src) = pick_reusable_dir(&reuse_index, row, &dir)
+                            && copy_trickplay_dir(&src, &dir, row.duration).is_ok()
+                        {
+                            reused += 1;
+                            reused_ok = true;
+                        }
+                        if !reused_ok {
+                            if generate_one(row, &library_id, &dir, hw).await.is_ok() {
+                                generated += 1;
+                            } else {
+                                failed += 1;
+                                ctx.log(
+                                    "warn",
+                                    "trickplay generate failed",
+                                    Some(json!({"id": row.id})),
+                                );
+                            }
+                        }
                     }
-                    let finished = generated + skipped;
+                    let finished = generated + skipped + reused;
                     let pct = if total > 0 {
                         ((finished as f64 / total as f64) * 100.0).round()
                     } else {
@@ -478,6 +637,7 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                         "generated": generated,
                         "skipped": skipped,
                         "failed": failed,
+                        "reused": reused,
                         "purged": purged,
                     })),
                 );
@@ -532,6 +692,8 @@ mod tests {
             duration: 120_000,
             size: 999,
             mtime: 12345,
+            width: 1920,
+            height: 1080,
         };
         let new_key = trickplay_key(&row.rel_path, Some(row.duration));
         let legacy = legacy_trickplay_keys(&row.rel_path, row.size, row.mtime);
@@ -549,6 +711,49 @@ mod tests {
         let raw = fs::read_to_string(base.join(&new_key).join("index.json")).unwrap();
         let v: Value = serde_json::from_str(&raw).unwrap();
         assert_eq!(v["name"], "b.mkv");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn reuse_pick_prefers_ratio_and_copy_rewrites_duration() {
+        let base = std::env::temp_dir().join(format!("colanas_tp_reuse_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        for (d, cell_h) in [("aaaa", 180), ("bbbb", 240)] {
+            let dir = base.join(d);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(
+                dir.join("index.json"),
+                format!(
+                    r#"{{"v":1,"name":"b.mkv","sprites":1,"count":1,"cellW":320,"cellH":{cell_h},"durationMs":120000}}"#
+                ),
+            )
+            .unwrap();
+            fs::write(dir.join("s000.webp"), b"img").unwrap();
+        }
+        let index = build_reuse_index(&base);
+        let row = Row {
+            id: "i2".into(),
+            rel_path: "lib/b.mkv".into(),
+            duration: 120_000,
+            size: 1,
+            mtime: 2,
+            width: 1920,
+            height: 1080,
+        };
+        let dst = base.join("newkey");
+        let pick = pick_reusable_dir(&index, &row, &dst).unwrap();
+        assert_eq!(pick, base.join("aaaa"));
+        copy_trickplay_dir(&pick, &dst, 123_456).unwrap();
+        assert!(!base.join("newkey.tmp").exists());
+        let v: Value =
+            serde_json::from_str(&fs::read_to_string(dst.join("index.json")).unwrap()).unwrap();
+        assert_eq!(v["durationMs"], 123_456);
+        assert!(dst.join("s000.webp").exists());
+        let other = Row {
+            rel_path: "lib/c.mkv".into(),
+            ..row.clone()
+        };
+        assert!(pick_reusable_dir(&index, &other, &dst).is_none());
         let _ = fs::remove_dir_all(&base);
     }
 }
