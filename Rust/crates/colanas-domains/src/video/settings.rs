@@ -184,8 +184,13 @@ pub(crate) fn trickplay_enabled(state: &KernelState) -> bool {
     trickplay_conf(state).enabled
 }
 
+fn hwaccel_enabled_of(raw: &Map<String, Value>) -> bool {
+    !matches!(raw.get("hwaccel"), Some(Value::Bool(false)))
+}
+
 pub(crate) fn trickplay_hwaccel_enabled(state: &KernelState) -> bool {
-    trickplay_conf(state).hwaccel
+    // TS `trickplayConf(k).hwaccel !== false`：显式 null 也按启用（与 GET 序列化 false 不同）。
+    hwaccel_enabled_of(&config_map(state, TRICK_CFG))
 }
 
 fn trickplay_migration_patch(raw_val: Option<&Value>) -> Option<Map<String, Value>> {
@@ -433,6 +438,14 @@ mod tests {
         assert!(!bool_field(&nulls, "s", true));
         assert!(!bool_field(&nulls, "s", false));
         assert_eq!(str_field(&Map::new(), "a", "zh-CN"), "zh-CN");
+        assert!(hwaccel_enabled_of(&Map::new()));
+        assert!(!hwaccel_enabled_of(
+            &json!({"hwaccel": false}).as_object().unwrap().clone()
+        ));
+        assert!(hwaccel_enabled_of(&nulls.clone()));
+        assert!(hwaccel_enabled_of(
+            &json!({"hwaccel": "false"}).as_object().unwrap().clone()
+        ));
         assert!(!HWACCELS.contains(&"NVENC"));
     }
 
