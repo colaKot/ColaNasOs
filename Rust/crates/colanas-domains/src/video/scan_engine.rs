@@ -118,6 +118,7 @@ struct ExistingVal {
     mtime: Option<i64>,
     nfo_updated_at: Option<i64>,
     nfo_source: Option<String>,
+    hdr_meta_v: Option<i64>,
 }
 
 struct WriteRow {
@@ -715,6 +716,10 @@ struct ImageWriteRow {
     now: i64,
 }
 
+fn hdr_meta_stale(version: Option<i64>) -> bool {
+    version.unwrap_or(0) < 1
+}
+
 fn wants_video_scan(lib_type: &str) -> bool {
     lib_type != "image"
 }
@@ -1038,7 +1043,7 @@ pub(crate) async fn scan_library_basic(
                 let lib_id = lib.id.clone();
                 move |conn| {
                     let mut stmt = conn.prepare(
-                        "select id, rel_path, size, mtime, nfo_updated_at, nfo_source from video_items where library_id = ?1 and media_type = 'video'",
+                        "select id, rel_path, size, mtime, nfo_updated_at, nfo_source, hdr_meta_v from video_items where library_id = ?1 and media_type = 'video'",
                     )?;
                     let mut rs = stmt.query([&lib_id])?;
                     let mut out = HashMap::new();
@@ -1053,6 +1058,7 @@ pub(crate) async fn scan_library_basic(
                                 mtime: r.get(3)?,
                                 nfo_updated_at: r.get(4)?,
                                 nfo_source: r.get(5)?,
+                                hdr_meta_v: r.get(6)?,
                             },
                         );
                     }
@@ -1086,9 +1092,15 @@ pub(crate) async fn scan_library_basic(
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
-        if let Some(prev) = existing.get(&full_rel)
-            && prev.size == Some(size)
-            && prev.mtime == Some(mtime)
+        let same_file = existing
+            .get(&full_rel)
+            .is_some_and(|p| p.size == Some(size) && p.mtime == Some(mtime));
+        let stale_hdr = existing
+            .get(&full_rel)
+            .is_some_and(|p| hdr_meta_stale(p.hdr_meta_v));
+        if same_file
+            && !stale_hdr
+            && let Some(prev) = existing.get(&full_rel)
         {
             sum.skipped += 1;
             let abs_s = abs.to_string_lossy();
@@ -1111,7 +1123,9 @@ pub(crate) async fn scan_library_basic(
             continue;
         }
         if existing.contains_key(&full_rel) {
-            sum.updated += 1;
+            if !same_file {
+                sum.updated += 1;
+            }
         } else {
             sum.added += 1;
         }
@@ -1774,5 +1788,13 @@ mod tests {
         assert!(!wants_image_scan("movie"));
         assert!(wants_video_scan("jp_movie"));
         assert!(!wants_image_scan("jp_movie"));
+    }
+
+    #[test]
+    fn hdr_meta_version_stale_cases() {
+        assert!(hdr_meta_stale(None));
+        assert!(hdr_meta_stale(Some(0)));
+        assert!(!hdr_meta_stale(Some(1)));
+        assert!(!hdr_meta_stale(Some(2)));
     }
 }
