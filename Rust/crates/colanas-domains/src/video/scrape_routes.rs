@@ -211,6 +211,16 @@ async fn batch_ids(
         .map_err(|e| e.to_string())
 }
 
+/// TS `path.basename(String(rel_path || '')) || r.id`：文件名兜底为空时用条目 id。
+fn label_of_item(id: &str, rel_path: Option<&str>) -> String {
+    let base = crate::video::sidecars::js_basename(rel_path.unwrap_or(""));
+    if base.is_empty() {
+        id.to_string()
+    } else {
+        base
+    }
+}
+
 async fn labels_for(
     state: &Arc<KernelState>,
     failed_ids: &[String],
@@ -236,10 +246,8 @@ async fn labels_for(
         .map_err(|e| e.to_string())?;
     let mut map = HashMap::new();
     for (id, rel) in rows {
-        let base = crate::video::sidecars::js_basename(rel.as_deref().unwrap_or(""));
-        if !base.is_empty() {
-            map.insert(id, base);
-        }
+        let label = label_of_item(&id, rel.as_deref());
+        map.insert(id, label);
     }
     Ok(map)
 }
@@ -336,4 +344,18 @@ pub fn routes() -> axum::Router<Arc<KernelState>> {
     axum::Router::new()
         .route("/api/v1/video/scrape/start", post(scrape_start))
         .route("/api/v1/video/scrape/batch", post(scrape_batch))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn label_of_item_cases() {
+        assert_eq!(label_of_item("v1", Some("dir/Movie.mkv")), "Movie.mkv");
+        assert_eq!(label_of_item("v2", None), "v2");
+        assert_eq!(label_of_item("v3", Some("")), "v3");
+        assert_eq!(label_of_item("v4", Some("dir/")), "dir");
+        assert_eq!(label_of_item("v5", Some("/")), "v5");
+    }
 }
