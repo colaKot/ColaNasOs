@@ -784,6 +784,21 @@ fn heif_exif_item_ids(d: &[u8], start: usize, end: usize) -> Vec<u32> {
             if item_type == Some(b"Exif") {
                 out.push(id);
             }
+        } else {
+            // version 0/1：protection_index(16) + item_name(cstr) + content_type(cstr)
+            q += 2;
+            while q < b.payload_end && d[q] != 0 {
+                q += 1;
+            }
+            q = q.saturating_add(1);
+            let ct_start = q;
+            while q < b.payload_end && d[q] != 0 {
+                q += 1;
+            }
+            let ct = &d[ct_start.min(b.payload_end)..q.min(b.payload_end)];
+            if ct.eq_ignore_ascii_case(b"Exif") {
+                out.push(id);
+            }
         }
     }
     out
@@ -911,21 +926,30 @@ fn heif_meta_exif_taken_at(data: &[u8]) -> Option<i64> {
             1 => idat?.payload_start,
             _ => continue,
         };
-        let Some((off, len)) = item.extents.first().copied() else {
-            continue;
-        };
-        let Ok(start) = usize::try_from(base as u64 + item.base_offset + off) else {
-            continue;
-        };
-        let Ok(length) = usize::try_from(len) else {
-            continue;
-        };
-        if start + 8 > data.len() {
+        if item.extents.is_empty() {
             continue;
         }
-        let end = data.len().min(start.saturating_add(length.max(8)));
-        let item_data = &data[start..end];
-        if let Some(off4) = be32_at(item_data, 0) {
+        let mut item_data: Vec<u8> = Vec::new();
+        let mut ok = true;
+        for (off, len) in &item.extents {
+            let Ok(start) = usize::try_from(base as u64 + item.base_offset + *off) else {
+                ok = false;
+                break;
+            };
+            let Ok(length) = usize::try_from(*len) else {
+                ok = false;
+                break;
+            };
+            if start > data.len() || start.saturating_add(length) > data.len() {
+                ok = false;
+                break;
+            }
+            item_data.extend_from_slice(&data[start..start + length]);
+        }
+        if !ok || item_data.len() < 8 {
+            continue;
+        }
+        if let Some(off4) = be32_at(&item_data, 0) {
             let tiff_pos = 4usize.saturating_add(off4 as usize);
             if let Some(rest) = item_data.get(tiff_pos..)
                 && rest.len() >= 8
@@ -2146,9 +2170,11 @@ mod tests {
             iloc_payload.extend_from_slice(&1u16.to_be_bytes());
             iloc_payload.extend_from_slice(&0u16.to_be_bytes());
             iloc_payload.extend_from_slice(&0u32.to_be_bytes());
-            iloc_payload.extend_from_slice(&1u16.to_be_bytes());
+            iloc_payload.extend_from_slice(&2u16.to_be_bytes());
             iloc_payload.extend_from_slice(&offset.to_be_bytes());
-            iloc_payload.extend_from_slice(&(exif_item.len() as u32).to_be_bytes());
+            iloc_payload.extend_from_slice(&10u32.to_be_bytes());
+            iloc_payload.extend_from_slice(&(offset + 10).to_be_bytes());
+            iloc_payload.extend_from_slice(&((exif_item.len() - 10) as u32).to_be_bytes());
             let iloc = boxed(b"iloc", &iloc_payload);
 
             let mut meta_payload = vec![0u8; 4];
@@ -2177,7 +2203,10 @@ mod tests {
         assert_eq!(items[0].1.method, 0);
         assert_eq!(
             items[0].1.extents,
-            vec![(offset as u64, exif_item.len() as u64)]
+            vec![
+                (offset as u64, 10u64),
+                (offset as u64 + 10, (exif_item.len() - 10) as u64)
+            ]
         );
         let expected =
             days_from_civil(2023, 5, 6) * 86_400 + 7 * 3600 + 8 * 60 + 9 - local_offset_seconds();
