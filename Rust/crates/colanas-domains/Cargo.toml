@@ -10,6 +10,7 @@ authors.workspace = true
 [dependencies]
 colanas-core = { workspace = true }
 colanas-db = { workspace = true }
+colanas-indexer = { workspace = true }
 colanas-http = { workspace = true }
 axum = { workspace = true }
 serde = { workspace = true }

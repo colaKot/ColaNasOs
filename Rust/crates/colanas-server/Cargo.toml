@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 colanas-core = { workspace = true }
 colanas-db = { workspace = true }
+colanas-indexer = { workspace = true }
 colanas-contract = { workspace = true }
 colanas-http = { workspace = true }
 colanas-domains = { workspace = true }

@@ -286,6 +286,8 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
             "recovered running tasks back to pending"
         );
     }
+    // P3-T2：索引器不再走 Node sidecar（首次 scan 才创建桥/启动，单轮 10 分钟硬超时）
+    let indexer = Arc::new(colanas_indexer::IndexerService::new(db.clone()));
 
     let secret = colanas_core::auth::resolve_secret(Some(&data_dir));
     let dev_token_enabled = std::env::var("COLANAS_DEV_TOKEN")
@@ -324,6 +326,7 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         i18n.clone(),
         events.clone(),
         queue.clone(),
+        indexer.clone(),
         cache.clone(),
         secret,
         data_dir.clone(),
@@ -384,6 +387,7 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         let _ = tokio::signal::ctrl_c().await;
         tracing::info!("shutdown signal received");
         shutdown_state.queue.stop().await;
+        shutdown_state.indexer.stop().await;
     })
     .await
     .map_err(|e| format!("serve: {e}"))?;

@@ -713,6 +713,9 @@ const requests = [
   { name: 'files index start', method: 'POST', url: '/api/v1/files/index', headers: { authorization: A } },
   { name: 'files index start reused', method: 'POST', url: '/api/v1/files/index', headers: { authorization: A } },
   { name: 'files index status', method: 'GET', url: '/api/v1/files/index/status', headers: { authorization: A }, statusOnly: true },
+  // P3-T2：等两套内核都扫完（TS 需拉起 sidecar）再对账索引状态与 FTS 命中
+  { name: 'files index completed status', method: 'GET', url: '/api/v1/files/index/status', headers: { authorization: A }, waitIndex: true, normKeys: ['updatedAt', 'maxTxMs'] },
+  { name: 'files index search pic after scan', method: 'GET', url: '/api/v1/files/search?q=pic.png', headers: { authorization: A } },
 
   // ------------------------------------------------------------------ transfer 域（P2a-T2）
   { name: 'transfer prune clear', method: 'POST', url: '/api/v1/transfer/prune', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ days: 0 }) },
@@ -1397,6 +1400,26 @@ async function waitJobTerminal(side, spec) {
     await new Promise((res) => setTimeout(res, 50));
   }
 }
+// P3-T2 files.index：轮询 /files/index/status 直到索引完成（indexed>0 / batches>0 / running=true）
+// 且核心字段连续两次一致（避免恰好停在最后一批空 done 批次落库前的瞬间）。
+async function waitIndexTerminal(side, spec) {
+  const deadline = Date.now() + 20000;
+  let lastCore = '';
+  let stable = 0;
+  for (;;) {
+    const r = await side.request({ method: 'GET', url: '/api/v1/files/index/status', headers: spec.headers || {} });
+    let j = null;
+    try { j = JSON.parse(r.body); } catch {}
+    if (j && j.indexed > 0 && j.batches > 0 && j.running === true) {
+      const core = JSON.stringify([j.root, j.indexed, j.lastSeq, j.running, j.batches]);
+      if (core === lastCore) stable += 1;
+      else { lastCore = core; stable = 0; }
+      if (stable >= 2) return r;
+    }
+    if (Date.now() > deadline) throw new Error('waitIndex timeout body=' + String(r.body).slice(0, 200));
+    await new Promise((res) => setTimeout(res, 50));
+  }
+}
 async function startTs(dataDir, filesRoot) {
   process.env.COLANAS_LOG_FILE = '0';
   process.env.LOG_LEVEL = 'silent';
@@ -1751,9 +1774,13 @@ function seedStaleSnapshot() {
     try {
       const caps = globalThis.__caps || (globalThis.__caps = { ts: {}, rs: {} });
       a = await ts.request(substSpec(spec, caps.ts));
-      if (spec.waitJob) a = await waitJobTerminal(ts, spec); else grabCaptures(spec, a, caps.ts);
+      if (spec.waitJob) a = await waitJobTerminal(ts, spec);
+      else if (spec.waitIndex) a = await waitIndexTerminal(ts, spec);
+      else grabCaptures(spec, a, caps.ts);
       b = await rs.request(substSpec(spec, caps.rs));
-      if (spec.waitJob) b = await waitJobTerminal(rs, spec); else grabCaptures(spec, b, caps.rs);
+      if (spec.waitJob) b = await waitJobTerminal(rs, spec);
+      else if (spec.waitIndex) b = await waitIndexTerminal(rs, spec);
+      else grabCaptures(spec, b, caps.rs);
     } catch (e) {
       failed++;
       console.log(`[ERR ] ${spec.name}: ${e.message}`);

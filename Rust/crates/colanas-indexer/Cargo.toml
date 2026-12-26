@@ -1,6 +1,6 @@
 [package]
 name = "colanas-indexer"
-description = "ColaNasOs 索引/扫描流水线（P3-T2 落地：并行 walk → 批事务 → sinceSeq 续传）"
+description = "ColaNasOs 索引/扫描流水线（P3-T2：并行 walk → 批事务 → sinceSeq 续传）"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,13 @@ rust-version.workspace = true
 authors.workspace = true
 
 [dependencies]
+colanas-db = { workspace = true }
+rayon = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rusqlite = { workspace = true }
+tracing = { workspace = true }
 
 [lints]
 workspace = true

@@ -12,6 +12,7 @@ use colanas_core::events::EventBus;
 use colanas_core::i18n::I18nRegistry;
 use colanas_core::queue::TaskQueue;
 use colanas_db::Db;
+use colanas_indexer::IndexerService;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -64,6 +65,7 @@ pub struct KernelState {
     pub i18n: std::sync::Arc<I18nRegistry>,
     pub events: std::sync::Arc<EventBus>,
     pub queue: TaskQueue,
+    pub indexer: std::sync::Arc<IndexerService>,
     pub cache: std::sync::Arc<CacheStats>,
     pub secret: String,
     pub data_dir: PathBuf,
@@ -88,6 +90,7 @@ impl KernelState {
         i18n: std::sync::Arc<I18nRegistry>,
         events: std::sync::Arc<EventBus>,
         queue: TaskQueue,
+        indexer: std::sync::Arc<IndexerService>,
         cache: std::sync::Arc<CacheStats>,
         secret: String,
         data_dir: PathBuf,
@@ -101,6 +104,7 @@ impl KernelState {
             i18n,
             events,
             queue,
+            indexer,
             cache,
             secret,
             web_dir: crate::static_web::resolve_web_dir(),

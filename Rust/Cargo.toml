@@ -30,6 +30,7 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "json
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 rusqlite = { version = "0.44.0", features = ["bundled-full"] }
+rayon = "1.12"
 thiserror = "2"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["json", "env-filter"] }
@@ -48,6 +49,7 @@ percent-encoding = "2"
 
 colanas-core = { path = "crates/colanas-core" }
 colanas-db = { path = "crates/colanas-db" }
+colanas-indexer = { path = "crates/colanas-indexer" }
 colanas-contract = { path = "crates/colanas-contract" }
 colanas-http = { path = "crates/colanas-http" }
 colanas-domains = { path = "crates/colanas-domains" }

@@ -20,6 +20,7 @@ use axum::routing::{get, post};
 use colanas_core::access_policy::PathAction;
 use colanas_core::error::ApiError;
 use colanas_core::json_util::{js_number, js_string};
+use colanas_core::queue::{FnHandler, TaskContext};
 use colanas_core::transfer_store::{AdvanceOpts, BeginInput, TransferStore};
 use colanas_http::meta::{BodyMode, RouteMeta};
 use colanas_http::query::parse_query;
@@ -157,6 +158,26 @@ fn register_metas(state: &KernelState) {
 /// files 域路由（axum `Router<Arc<KernelState>>`，由 server 合并进主 router）
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
+    // P3-T2：files.index 任务处理器（替代 indexer sidecar + IndexerBridge）。
+    // 多次 router() 幂等：已注册时 register 返回 Err，忽略即可。
+    let indexer = state.indexer.clone();
+    let _ = state.queue.register(
+        "files.index",
+        Arc::new(FnHandler(move |payload: Value, _ctx: TaskContext| {
+            let indexer = indexer.clone();
+            async move {
+                let raw = match payload.get("root") {
+                    None | Some(Value::Null) | Some(Value::Bool(false)) => String::new(),
+                    Some(Value::Number(n)) if n.as_f64() == Some(0.0) => String::new(),
+                    Some(v) => js_string(Some(v)),
+                };
+                let root = if raw.is_empty() { files_root() } else { raw };
+                let r = indexer.scan(&root).await.map_err(|e| e.message)?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+        })),
+        false,
+    );
     Router::new()
         .route("/api/v1/files/list", get(files_list))
         .route("/api/v1/files/roots", get(files_roots))
@@ -765,8 +786,8 @@ async fn files_thumb(State(state): State<Arc<KernelState>>, req: Request) -> Res
 
 async fn files_index(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     let rid = request_id_of(&req);
-    // 入队语义与 TS 一致（enqueueIfIdle('files.index', {root}, {maxAttempts:1})）。
-    // P2a 任务处理器（colanas-indexer 扫描）在 P3-T2 落地；在那之前 worker 会按「未注册处理器的任务」失败收口。
+    // 入队语义与 TS 一致（enqueueIfIdle('files.index', {root}, {maxAttempts:1})）；
+    // 处理器在 files::router 中注册（P3-T2 colanas-indexer 扫描流水线）。
     let payload = json!({"root": files_root()});
     match state
         .queue
@@ -805,14 +826,23 @@ async fn files_index_status(State(state): State<Arc<KernelState>>, _req: Request
         Some((s, e, u)) => (s, e, u),
         None => (0, 0, None),
     };
+    let stats = state.indexer.stats();
+    let max_tx = (stats.max_tx_ms * 100.0).round() / 100.0;
+    let max_tx_value = if max_tx.is_finite() && max_tx.fract() == 0.0 {
+        json!(max_tx as i64)
+    } else if max_tx.is_finite() {
+        json!(max_tx)
+    } else {
+        json!(0)
+    };
     json_ok(json!({
         "root": root,
         "indexed": entries,
         "lastSeq": last_seq,
         "updatedAt": updated_at,
-        "running": false,
-        "batches": 0,
-        "maxTxMs": 0,
+        "running": state.indexer.running(),
+        "batches": stats.batches,
+        "maxTxMs": max_tx_value,
     }))
 }
 

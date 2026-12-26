@@ -366,6 +366,7 @@ dependencies = [
  "colanas-core",
  "colanas-db",
  "colanas-http",
+ "colanas-indexer",
  "ed25519-dalek",
  "futures-util",
  "hex",
@@ -403,6 +404,7 @@ dependencies = [
  "colanas-contract",
  "colanas-core",
  "colanas-db",
+ "colanas-indexer",
  "futures-util",
  "http-body-util",
  "percent-encoding",
@@ -416,6 +418,15 @@ dependencies = [
 [[package]]
 name = "colanas-indexer"
 version = "1.15.0"
+dependencies = [
+ "colanas-db",
+ "rayon",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "colanas-llm"
@@ -442,6 +453,7 @@ dependencies = [
  "colanas-db",
  "colanas-domains",
  "colanas-http",
+ "colanas-indexer",
  "serde",
  "serde_json",
  "thiserror 2.0.24",
