@@ -1760,6 +1760,7 @@ pub(crate) async fn scan_library_basic(
     let mut acc = empty_scan_summary();
     for src in targets {
         let root = src.root_path.clone();
+        let is_smb = unc_path_of(&src).is_some();
         if is_absolute_input(Some(&root)) {
             register_extra_root(&absolute_input(&root));
         }
@@ -1788,6 +1789,10 @@ pub(crate) async fn scan_library_basic(
         let mut one = lib.clone();
         one.root_path = root;
         let part = scan_library_one(state, &one, limit, prune).await;
+        if is_smb && !part.errors.is_empty() {
+            let checked_at = now_secs();
+            persist_smb_probe_status(state, &src, lib, ONLINE_NO, checked_at).await;
+        }
         merge_scan_summary(&mut acc, part);
     }
     acc
