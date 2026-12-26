@@ -69,13 +69,33 @@ fn js_num(v: &Value) -> Option<f64> {
     if n.is_finite() { Some(n) } else { None }
 }
 
+/// TS `Math.max(0, Math.round(Number(cfg.maxBytes ?? DEFAULT_MAX_BYTES)) || 0)`：
+/// 键缺失或显式 null 走默认值；非法字符串/NaN/负数得到 0（不限制）。
+fn parse_max_bytes(raw: Option<&Value>) -> i64 {
+    match raw {
+        None | Some(Value::Null) => DEFAULT_MAX_BYTES,
+        Some(v) => {
+            let n = js_number(Some(v));
+            if !n.is_finite() {
+                return 0;
+            }
+            let rounded = n.round();
+            if rounded.is_finite() && rounded > 0.0 {
+                rounded as i64
+            } else {
+                0
+            }
+        }
+    }
+}
+
 /// 读取 `photo-thumbs.json`（坏文件按默认；目录建不出来退回默认目录）
 pub fn read_thumbs_settings(data_dir: &str) -> ThumbsSettings {
     let def = Path::new(data_dir).join("thumbs");
     let file = Path::new(data_dir).join("photo-thumbs.json");
     let mut dir_raw = String::new();
     let mut concurrency_raw: Option<f64> = None;
-    let mut max_bytes_raw: Option<f64> = None;
+    let mut max_bytes = DEFAULT_MAX_BYTES;
     if let Ok(text) = std::fs::read_to_string(&file)
         && let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(&text)
     {
@@ -83,13 +103,9 @@ pub fn read_thumbs_settings(data_dir: &str) -> ThumbsSettings {
             dir_raw = s.trim().to_string();
         }
         concurrency_raw = obj.get("concurrency").and_then(js_num);
-        max_bytes_raw = obj.get("maxBytes").and_then(js_num);
+        max_bytes = parse_max_bytes(obj.get("maxBytes"));
     }
     let concurrency = clamp_i64(concurrency_raw, 1, 16, DEFAULT_CONCURRENCY);
-    let max_bytes = max_bytes_raw
-        .map(|f| f.round() as i64)
-        .filter(|n| *n >= 0)
-        .unwrap_or(DEFAULT_MAX_BYTES);
     let mut dir = def.clone();
     if !dir_raw.is_empty() {
         let custom = Path::new(&dir_raw);
@@ -633,4 +649,21 @@ async fn generate_thumb(
         "thumb failed after 3 attempts: {}",
         first_err.unwrap_or_default()
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn parse_max_bytes_cases() {
+        assert_eq!(parse_max_bytes(None), DEFAULT_MAX_BYTES);
+        assert_eq!(parse_max_bytes(Some(&Value::Null)), DEFAULT_MAX_BYTES);
+        assert_eq!(parse_max_bytes(Some(&json!(1234.6))), 1235);
+        assert_eq!(parse_max_bytes(Some(&json!(0))), 0);
+        assert_eq!(parse_max_bytes(Some(&json!(-5))), 0);
+        assert_eq!(parse_max_bytes(Some(&json!("100"))), 100);
+        assert_eq!(parse_max_bytes(Some(&json!("abc"))), 0);
+    }
 }
