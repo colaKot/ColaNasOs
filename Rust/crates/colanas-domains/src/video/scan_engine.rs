@@ -37,9 +37,15 @@ fn video_container(name: &str) -> Option<String> {
 
 fn title_of(rel: &str) -> String {
     let base = rel.rsplit('/').next().unwrap_or(rel);
-    match base.rsplit_once('.') {
-        Some((stem, _)) => stem.to_string(),
-        None => base.to_string(),
+    let without_ext = match base.rfind('.') {
+        Some(idx) => &base[..idx],
+        None => base,
+    };
+    let trimmed = without_ext.trim();
+    if trimmed.is_empty() {
+        base.to_string()
+    } else {
+        trimmed.to_string()
     }
 }
 
@@ -2404,5 +2410,15 @@ mod tests {
         assert_eq!(video_container("a.iso"), None);
         assert_eq!(video_container("a.3gp"), None);
         assert_eq!(video_container("a.ogv"), None);
+    }
+
+    #[test]
+    fn title_of_cases() {
+        assert_eq!(title_of("dir/ Movie .mkv"), "Movie");
+        assert_eq!(title_of(".mkv"), ".mkv");
+        assert_eq!(title_of("noext"), "noext");
+        assert_eq!(title_of("  spaced  .mp4"), "spaced");
+        assert_eq!(title_of("a/b.c.mkv"), "b.c");
+        assert_eq!(title_of("   .mkv"), "   .mkv");
     }
 }
