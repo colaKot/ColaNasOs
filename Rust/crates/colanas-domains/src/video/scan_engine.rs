@@ -584,10 +584,36 @@ fn jpeg_exif_taken_at(data: &[u8]) -> Option<i64> {
     None
 }
 
+fn png_exif_taken_at(data: &[u8]) -> Option<i64> {
+    if data.len() < 20 || data[..8] != [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] {
+        return None;
+    }
+    let mut i = 8usize;
+    while i + 12 <= data.len() {
+        let len = u32::from_be_bytes([data[i], data[i + 1], data[i + 2], data[i + 3]]) as usize;
+        if i + 12 + len > data.len() {
+            break;
+        }
+        if &data[i + 4..i + 8] == b"eXIf"
+            && len >= 8
+            && let Some(ts) = parse_tiff_exif_datetime(&data[i + 8..i + 8 + len], 0)
+        {
+            return Some(ts);
+        }
+        i += 12 + len;
+    }
+    None
+}
+
 fn image_taken_at(abs: &str, rel: &str) -> Option<i64> {
     if let Ok(data) = fs::read(abs) {
         if image_mime_of(rel) == Some("image/tiff")
             && let Some(ts) = parse_tiff_exif_datetime(&data, 0)
+        {
+            return Some(ts);
+        }
+        if image_mime_of(rel) == Some("image/png")
+            && let Some(ts) = png_exif_taken_at(&data)
         {
             return Some(ts);
         }
@@ -1575,6 +1601,17 @@ mod tests {
         fs::write(&exif_tif, &tiff).unwrap();
         assert_eq!(
             image_taken_at(&exif_tif.to_string_lossy(), "x.tif"),
+            Some(expected)
+        );
+        let mut png_exif = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        png_exif.extend_from_slice(&(tiff.len() as u32).to_be_bytes());
+        png_exif.extend_from_slice(b"eXIf");
+        png_exif.extend_from_slice(&tiff);
+        png_exif.extend_from_slice(&[0, 0, 0, 0]);
+        let exif_png = dir.join("x.png");
+        fs::write(&exif_png, &png_exif).unwrap();
+        assert_eq!(
+            image_taken_at(&exif_png.to_string_lossy(), "x.png"),
             Some(expected)
         );
         let _ = fs::remove_dir_all(&dir);
