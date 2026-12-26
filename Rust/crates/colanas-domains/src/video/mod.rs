@@ -40,6 +40,7 @@ pub mod library_ops;
 pub mod list;
 pub mod list_cache;
 pub mod misc_tasks;
+pub mod pending_video_tasks;
 pub mod playback;
 pub mod progress;
 pub mod scan_routes;
@@ -591,6 +592,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     trickplay_relocate_task::register_tasks(state);
     actor_tmdb_task::register_tasks(state);
     actor_gfriends_task::register_tasks(state);
+    pending_video_tasks::register_tasks(state);
     Router::new()
         .merge(collections::routes())
         .merge(smart_albums::routes())
