@@ -33,7 +33,7 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
     let st_task = st.clone();
     let _ = st.queue.register(
         "video.scan",
-        Arc::new(FnHandler(move |payload: Value, _ctx: TaskContext| {
+        Arc::new(FnHandler(move |payload: Value, ctx: TaskContext| {
             let st = st_task.clone();
             async move {
                 let library_id = library_id_of(&payload);
@@ -69,7 +69,25 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                     })
                     .await
                     .unwrap_or((None, None));
+                ctx.progress(5.0, None, None).await;
                 let r = scan_library_basic(&st, &lib, 200000, true).await;
+                ctx.log(
+                    "info",
+                    "video.scan done",
+                    Some(json!({
+                        "libraryId": library_id,
+                        "videos": r.videos,
+                        "added": r.added,
+                        "updated": r.updated,
+                        "skipped": r.skipped,
+                        "probed": r.probed,
+                        "pruned": r.pruned,
+                        "errors": r.errors.len(),
+                    })),
+                );
+                if ctx.is_canceled().await {
+                    return Ok(json!(r.added + r.updated));
+                }
                 let auto_scrape = flags.0.unwrap_or(0) == 1;
                 let auto_subtitle = flags.1.unwrap_or(0) == 1;
                 if auto_scrape {
@@ -121,6 +139,7 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                         )
                         .await;
                 }
+                ctx.progress(100.0, None, None).await;
                 Ok(json!(r.added + r.updated))
             }
         })),
