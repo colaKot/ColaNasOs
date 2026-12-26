@@ -1591,3 +1591,16 @@ P2a-T3 第三片落地 `settings.ts` 的 TLS 三条路由，实测结果：
 | 门禁 | `node tool/verify-rust.js` **6/6 通过，17.2 s** | 通过 |
 | 已知偏差（诚实记录） | ① 私钥类型支持 RSA（PKCS#8/PKCS#1）与 P-256（PKCS#8/SEC1）；P-384/Ed25519 等 → 400 `unsupported private key type`（TS 接受）；② 带 PEM 标记但格式损坏的输入报错文案为 `invalid certificate or private key`，TS 为 OpenSSL 错误串（仅 statusOnly 对照）；③ subject 中同一 RDN 多值用 ` + ` 连接（单值证书与 TS 一致）；④「启动时 httpsEnabled 且证书存在 → 额外起 HTTPS 入口」属服务启动层，Rust 侧尚未接线，记入 P5/服务启动待办 | 后续补齐 |
 | T3 余下 | ① `/system/monitor` + `kernel/gpu-probe.ts`（CPU 3s 快照 / 磁盘 statfs 列表 / Windows GPU 注册表+性能计数器采样）；② `pty.ts` 交互式终端 WebSocket（axum ws + ConPTY/portable-pty）；③ `restart` 仅 smoke | 下一片继续 |
+
+### 13.71 第六十六轮 P2a-T3 第四片 `/system/monitor` + gpu-probe 实测（v69，2026-12-26）
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 已迁移路由（1） | `GET /system/monitor`（system:read；`cpu{cores,loadavg,usagePercent,perCore}` / `mem{total,free,used}` / `disk{total,free,used}` / `disks[]` / `gpu` / `uptimeSec` / `platform` / `arch` / `node`）。新模块 `colanas-domains/src/monitor.rs`：后台采样线程每 3 s 采一次（200 ms 两次 sysinfo 采样），请求只读快照，首个请求在采样未完成时就地算一份（对齐 TS `monitorSnapshot`）；磁盘列表 Windows 按盘符 C..Z 升序（总容量 0 跳过）、POSIX 仅根卷；`disk` 取 dataDir 所在卷；`loadavg` Windows 恒 `[0,0,0]`；`node` 对齐 Electron 内置 Node `v24.22.0`；`platform/arch` 按编译目标映射（win32/x64…） | 通过 |
+| gpu-probe 移植 | 完整移植 `kernel/gpu-probe.ts` 状态机：Windows 常驻 PowerShell 探针（`sidecars/gpu/gpu-probe.ps1`，`COLANAS_GPU_PROBE` > exe 目录 `../../sidecars` > `resources/sidecars` > cwd）；`statics` 按显存取主 GPU、`sample` 保留 1 位小数/非负；采样 15 s 陈旧回退到占位（静态信息算使用率 0）；60 s 无请求自动停、15 s janitor 轮询、意外退出 30 s 冷却、代际号防旧进程回调串台；非 Windows 返回 null（TS 的 nvidia-smi 分支未移植，见偏差） | 通过 |
+| 新增依赖 | `colanas-domains`：`sysinfo = "0.32"`（跨平台 CPU/内存/磁盘/负载/uptime） | 通过 |
+| TS/Rust 结构探针 | 临时探针同机先后起 TS 与 Rust 各等 1.2 s 再取 `/system/monitor`：`cpu.cores=16`、`mem.total`、逐盘 `C:`~`G:` 的 total/free/used 与 TS 完全一致；perCore 长度 16、usagePercent 一位小数；`node=v24.22.0`；`gpu=null`（本机两侧均 null）；**递归键/类型结构比对 0 差异** | 通过 |
+| TS↔Rust 对照 | `kernel-diff.js` 239 → **241 个请求**（+2：错 scope 403 深比对；正常请求 statusOnly（实时指标值无法逐值比对））；**241/241 一致** | 通过 |
+| 门禁 | `node tool/verify-rust.js` **6/6 通过，20.2 s** | 通过 |
+| 已知偏差（诚实记录） | ① 非 Windows 的 `nvidia-smi` 显卡分支未移植（非 Windows 恒 `gpu:null`）；② 各实时数值为独立采样，TS（libuv）与 Rust（sysinfo）在单次采样内可能有零点几个百分点/数百毫秒差异；`uptimeSec` 正常 1~2 s 漂移；③ 打包路径只覆盖 exe 目录 `resources/sidecars`，Electron `resourcesPath` 特殊布局未覆盖；④ `restart` 仍仅 smoke | 后续记录 |
+| T3 余下 | `pty.ts` 终端 WebSocket `/api/v1/system/terminal/ws`（axum `ws` + ConPTY/portable-pty；单用户 2 会话、30 分钟空闲回收、512 KB/s 限流、JSON 帧协议、query token 鉴权 system:write） | 下一片 |

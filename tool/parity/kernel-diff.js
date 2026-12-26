@@ -367,6 +367,8 @@ const requests = [
   { name: 'system tls upload garbage pem', method: 'POST', url: '/api/v1/system/tls', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ cert: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----', key: '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----' }), statusOnly: true },
   { name: 'system tls clear', method: 'POST', url: '/api/v1/system/tls/clear', headers: { authorization: A } },
   { name: 'system tls info after clear', method: 'GET', url: '/api/v1/system/tls', headers: { authorization: A } },
+  { name: 'system monitor wrong scope', method: 'GET', url: '/api/v1/system/monitor', headers: { authorization: FR } },
+  { name: 'system monitor ok (live metrics, status only)', method: 'GET', url: '/api/v1/system/monitor', headers: { authorization: A }, statusOnly: true },
 ];
 
 function normStr(s, side) {

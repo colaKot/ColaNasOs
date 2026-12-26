@@ -30,6 +30,7 @@ x509-parser = "0.17"
 rustls-pemfile = "2"
 rsa = "0.9"
 p256 = { version = "0.13", features = ["pkcs8"] }
+sysinfo = "0.32"
 
 [lints]
 workspace = true

@@ -70,7 +70,11 @@ fn register_metas(state: &KernelState) {
     m("POST", "/api/v1/system/dev-log", RouteMeta::null());
     m("POST", "/api/v1/system/perf-report", RouteMeta::null());
     m("GET", "/api/v1/system/perf-report", RouteMeta::null());
-    // settings.ts（配置中心第一片 + TLS 三条；monitor/pty 待下一片）
+    m(
+        "GET",
+        "/api/v1/system/monitor",
+        RouteMeta::new("system:read"),
+    );
     m(
         "GET",
         "/api/v1/system/settings",
@@ -158,7 +162,11 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
             "/api/v1/system/tls",
             get(system_tls_info).post(system_tls_upload),
         )
-        .route("/api/v1/system/tls/clear", post(system_tls_clear));
+        .route("/api/v1/system/tls/clear", post(system_tls_clear))
+        .route(
+            "/api/v1/system/monitor",
+            get(super::monitor::system_monitor),
+        );
     // dev-log 与 kernel 的 devTokenEnabled 同款开关（TS: COLANAS_DEV_TOKEN=1 && NODE_ENV!=='production'）
     if state.dev_token_enabled {
         r = r.route("/api/v1/system/dev-log", post(dev_log));

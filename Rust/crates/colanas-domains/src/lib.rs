@@ -17,6 +17,7 @@ use colanas_http::state::KernelState;
 pub use colanas_core::module::ModuleFuture;
 
 pub mod files;
+pub mod monitor;
 pub mod system;
 pub mod transfer;
 
