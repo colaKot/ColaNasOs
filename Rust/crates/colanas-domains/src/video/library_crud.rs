@@ -11,7 +11,7 @@ use axum::response::Response;
 use axum::routing::post;
 use colanas_core::error::{ApiError, ErrorCode};
 use colanas_core::json_util::js_string;
-use colanas_core::secret::seal_secret;
+use colanas_core::secret::{is_sealed, open_secret, seal_secret};
 use colanas_http::response::{error_response, json_ok};
 use colanas_http::state::KernelState;
 use colanas_http::{body_json, request_id_of};
@@ -44,6 +44,20 @@ fn conflict(rid: &str, msg: &str) -> Response {
 
 fn seal_smb_password(password: &str) -> String {
     seal_secret(password, SMB_SALT)
+}
+
+pub(crate) fn open_smb_password(stored: Option<&str>) -> String {
+    let Some(s) = stored else {
+        return String::new();
+    };
+    if s.is_empty() {
+        return String::new();
+    }
+    if is_sealed(s) {
+        open_secret(s, SMB_SALT).unwrap_or_default()
+    } else {
+        s.to_string()
+    }
 }
 
 #[derive(Clone, Default)]
@@ -831,5 +845,15 @@ mod tests {
         let _ = root;
         assert_eq!(normalize_conn_type(Some("bogus")), "local");
         assert_eq!(normalize_lib_type(Some(" TV ")), "tv");
+    }
+
+    #[test]
+    fn open_smb_password_cases() {
+        let sealed = seal_smb_password("secret-1");
+        assert_eq!(open_smb_password(Some(&sealed)), "secret-1");
+        assert_eq!(open_smb_password(Some("plain-pw")), "plain-pw");
+        assert_eq!(open_smb_password(Some("")), "");
+        assert_eq!(open_smb_password(None), "");
+        assert_eq!(open_smb_password(Some("v1:a:b:c")), "");
     }
 }

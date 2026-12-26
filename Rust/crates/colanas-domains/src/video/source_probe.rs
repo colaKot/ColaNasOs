@@ -22,8 +22,8 @@ use crate::video::sources::{
 };
 use crate::video::util::now_secs;
 
-const ONLINE_YES: i64 = 1;
-const ONLINE_NO: i64 = 2;
+pub(crate) const ONLINE_YES: i64 = 1;
+pub(crate) const ONLINE_NO: i64 = 2;
 const PROBE_PORT: u16 = 445;
 const PROBE_TIMEOUT: Duration = Duration::from_millis(800);
 const PROBE_CACHE_MS: u64 = 15_000;
@@ -48,7 +48,7 @@ fn normalize_probe_host(host: &str) -> String {
 }
 
 /// `smb.ts#parseUnc` 取 host 子集；非法 UNC 返回 None（TS 侧抛错 500）。
-fn parse_unc_host(unc: &str) -> Option<String> {
+pub(crate) fn parse_unc_host(unc: &str) -> Option<String> {
     let t = unc.trim();
     if !t.starts_with("\\\\") {
         return None;
@@ -84,7 +84,7 @@ fn unc_of_lib(lib: &LibraryRow) -> Option<String> {
 type ProbeCache = Mutex<HashMap<String, (Instant, i64)>>;
 static PROBE_CACHE: OnceLock<ProbeCache> = OnceLock::new();
 
-async fn probe_smb(host: &str) -> i64 {
+pub(crate) async fn probe_smb_with(host: &str, timeout: Duration, cache_ms: u64) -> i64 {
     let h = normalize_probe_host(host);
     if h.is_empty() {
         return ONLINE_NO;
@@ -93,14 +93,15 @@ async fn probe_smb(host: &str) -> i64 {
     {
         let g = cache.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((at, state)) = g.get(&h)
-            && at.elapsed().as_millis() <= PROBE_CACHE_MS as u128
+            && cache_ms > 0
+            && at.elapsed().as_millis() <= cache_ms as u128
         {
             return *state;
         }
     }
     let ok = matches!(
         tokio::time::timeout(
-            PROBE_TIMEOUT,
+            timeout,
             tokio::net::TcpStream::connect((h.as_str(), PROBE_PORT)),
         )
         .await,
@@ -110,6 +111,10 @@ async fn probe_smb(host: &str) -> i64 {
     let mut g = cache.lock().unwrap_or_else(|e| e.into_inner());
     g.insert(h, (Instant::now(), state));
     state
+}
+
+async fn probe_smb(host: &str) -> i64 {
+    probe_smb_with(host, PROBE_TIMEOUT, PROBE_CACHE_MS).await
 }
 
 async fn source_probe(State(state): State<Arc<KernelState>>, req: Request) -> Response {

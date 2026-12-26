@@ -61,6 +61,7 @@ pub mod series_title;
 pub mod settings;
 mod sidecars;
 pub mod smart_albums;
+mod smb_heartbeat;
 pub mod source_probe;
 pub mod sources;
 pub mod stale_cleanup;
@@ -635,6 +636,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     subtitle_library_task::register_tasks(state);
     subtitle_library_task::enqueue_startup(state);
     daily_scheduler::start(state);
+    smb_heartbeat::schedule_startup_heartbeat(state);
     avatar_cache_task::register_tasks(state);
     actor_thumbs_task::register_tasks(state);
     trickplay_relocate_task::register_tasks(state);
