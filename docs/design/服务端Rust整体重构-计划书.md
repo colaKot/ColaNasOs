@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v26（2026-12-26 第二十三轮 system 标签与域操作数归属核对，见 §13.28）；v25（第二十二轮全量回归与环境变量通配展开，见 §13.27）；v24（第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v27（2026-12-26 第二十四轮 JWT secret 解析/迁移条数/update 路由核对，见 §13.29）；v26（第二十三轮 system 标签与域操作数归属核对，见 §13.28）；v25（第二十二轮全量回归与环境变量通配展开，见 §13.27）；v24（第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -378,7 +378,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
   - **隐藏路由（`hide: true`，不在 OpenAPI 517 里但都是功能接口，必须实现并单列清点）**：静态扫描共 **71 处路由定义 / 去重约 68 条路径**，分三批：① `src/modules/music/routes/compat.ts` 的 `hidden()` 帮助函数封装的 **music compat 43 条**（`/api/v1/music/compat/*`：list/detail/album/artist/playlist/collection/source/lyric/stream/cover/lastfm/scrobble 等兼容播放器 API）；② `src/modules/pt/webui.ts` 的 `hidden` 常量封装的 **`/transmission*` 4 条**（含通配 `/transmission/web/*` 反代）；③ 其余字面量 `hide: true` 声明约 24 处：`/device`（授权页 HTML）、`/api/v1/auth/me`、`/api/v1/photo/captions/{export,import,inbox}`、`/api/v1/photo/labels/{backups,restore,unlock}`、`photo/ai-info`、`photo/memories/save-many`、`pt/{connection,torrents/peers,torrents/net}`、`system/{speed,perf-report,dev-log}`、`system/update/{asset,local-apk}/:sha/:name`、`video/series/display`、`player/hls/:session/:file`、终端 WS 等。`client-log` 有 operationId 属 517 可见操作。**闭合校验**：517 可见 + 68 隐藏 ≈ 585，与静态扫描到的 583 处路由定义（正则误差）基本闭合。P0-T2 的 `routes_inventory.json` 要拆成三部分：OpenAPI 517 / 隐藏路由 68 / 非 `/api` 与 WS；验收清点 = 517 + 隐藏路由全量。
 
 **鉴权与授权（colanas-core）**
-- secret 来源：`COLANAS_JWT_SECRET` > `<dataDir>/jwt.secret` > 新生成落盘；HS256 用 `hmac`+`sha2` 手写（`kernel/auth.ts` 字节级同格式：b64url 无填充——`=` 去掉、`+`→`-`、`/`→`_`、header `{alg:'HS256',typ:'JWT'}`、payload `{sub,scopes,iat,exp}`、`timingSafeEqual` 比对）。
+- secret 来源（`kernel/auth.ts` `resolveSecret`）：`COLANAS_JWT_SECRET`（长度 ≥ 16 才生效）> `<dataDir>/jwt.secret`（trim 后长度 ≥ 32 才用）> 新生成 `crypto.randomBytes(32).toString('hex')` 写回（mode 0600；写盘失败则本次仅内存，重启会再变）；无 dataDir 时纯内存随机；HS256 用 `hmac`+`sha2` 手写（`kernel/auth.ts` 字节级同格式：b64url 无填充——`=` 去掉、`+`→`-`、`/`→`_`、header `{alg:'HS256',typ:'JWT'}`、payload `{sub,scopes,iat,exp}`、`timingSafeEqual` 比对）。
 - `secret-box`（`kernel/secret-box.ts`）：`sealSecret(plain, salt)` / `openSecret(sealed, salt)`，salt 由调用方按用途传入；密钥 `scryptSync(secret, salt, 32)`（Node 默认 N=16384,r=8,p=1，派生结果按 salt 缓存）+ `aes-256-gcm`；密文 `v1:<nonce>:<tag>:<cipher>`（base64url，nonce 12 B、tag 16 B）——**必须能解开旧库既有密文**。
 - `cnt_` 访问令牌（`src/modules/auth/api-token.ts`）：前缀 `cnt_` + `randomBytes(24).toString('base64url')`；库内存 `sha256(raw)` hex（`auth_api_tokens.token_hash`）；每次解析校验 revoked / expires / 账号 disabled 并刷新 `last_used_at`，返回 `ownerAdmin`（账号 scopes 含 `*`）供路径 ACL 默认拒绝规则（`effectivePathRules`）使用。
 - scope 匹配（`kernel/auth.ts:77` 的 `hasScope`）：`*` 全通配、精确匹配、或 `<group>:*` 组通配（如 `files:*`）。
@@ -551,7 +551,7 @@ pub struct Operation {
   - **T1 files(18)**：`fs-root`/`list`/`ops`/`upload`/`download`/`thumb`/`thumbs-cache`/`fts`/`ignore`/`oplog`/`visibility`/`walk` + `files.index` 任务；路径 ACL 基准、Range/ETag、缩略图 key/并发合并、FTS5。
   - **T2 transfer(10)**：`transfer_sessions` 断点续传 + `kernel/transfer-store.ts`。
   - **T3 system(27)**（OpenAPI tag `system` 32 = system 27 + 内核 `/openapi.json`、`/health`、`/ready` 3 + ai-access 2）：`settings`/`index`/`perf-report`/`dev-log` + PTY 终端 WS（portable-pty / ConPTY）。
-  - **T4 update**：`colanas-update` 平移 `kernel/update/*`（版本目录、manifest/ed25519、下载/续传、本地 APK/更新源、boot/rollback）+ `system/update` 29KB 路由。
+  - **T4 update**：`colanas-update` 平移 `kernel/update/*`（版本目录、manifest/ed25519、下载/续传、本地 APK/更新源、boot/rollback）+ `system/update` 29KB 路由（10 个操作：`check` / `install` / `status` / `cancel` / `rollback` / `restart` / `config`（GET+POST 同路径 2）/ `cache/clear` / `offline`）。
   - **T5 integrations(6) + ai-access(2)**：Webhook 签名投递/重试；CLI 接入状态与安装。
 - **P2b**
   - **T6 accounts(25)**：`auth/index.ts` 58KB（bootstrap/login/设备码/账号管理/切换/权限）+ `api-token`（`cnt_`）+ `live-auth` + `device-authorize-page` + `kernel/auth.ts`。
@@ -732,6 +732,7 @@ pub struct Operation {
 | 2026-12-26 | 第二十一轮媒体桥方法名与签名核对（v24，§13.26）：`trickplayTile` 是媒体桥方法名（调 sidecar `trickplay`），v17 改动只对 handler 成立 → 改回并分清两层，删不存在的 `frames?`；thumb/transcode/extractSubtitle 默认参数与超时补全 |
 | 2026-12-26 | 第二十二轮全量回归与环境变量通配展开（v25，§13.27）：OpenAPI 483/517/604、实库 131/243/12/1/143/206、隐藏路由 71/68、代码规模四组数字与 60 smoke 全部回归一致；133 env 按组通配展开核对（LOCAL APK 3 个、WATCHDOG 8 个等）；b64url 规则补全 |
 | 2026-12-26 | 第二十三轮 system 标签与域操作数归属核对（v26，§13.28）：system tag 32 = system 27 + 内核 /openapi.json·/health·/ready 3 + ai-access 2（原 §8 system 32 与 ai-access 2 重复计数、内核漏 3）→ §3.2 注、§7 P2a T3、§8 system/内核行与表后注全部改为按域归属 507+10=517 |
+| 2026-12-26 | 第二十四轮 JWT secret 解析/迁移条数/update 路由核对（v27，§13.29）：`resolveSecret` 阈值（env≥16 / 文件≥32 / 生成 32B hex、mode 0600）补全；MIGRATION_ORDER 141 + base 3 复核；`system/update` 10 操作清单 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -1077,3 +1078,12 @@ pub struct Operation {
 | 按域归属点算 | photo 156 + video 83 + blog 40 + music 36 + pt 29 + system 27 + accounts 25 + discover 23 + sync 23 + files 18 + rss 16 + offline 11 + transfer 10 + integration 6 + ai-access 2 + videoPlayer 2 = **507**；内核 10（tasks 5、events 1、auth 1、system-tag 3）；507 + 10 = **517** ✓ 与 OpenAPI 操作总数一致 | 已写入 §3.2 / §8 注 |
 | `integration` 标签 | 6 个操作：`/api/v1/integration/webhooks`（GET/POST 同路径 2）、`/webhooks/remove`、`/webhooks/test`、`/emit`、`/deliveries` ✓ 与 §3.2、§8 的 6 一致 | 无 |
 | 其他 tag | photo 156、video 83、blog 40、music 36、pt 29、accounts 25、discover 23、sync 23、files 18、rss 16、offline 11、transfer 10、player 2、tasks 5、events 1、auth 1 均与 §3.2 一致 ✓ | 无 |
+
+### 13.29 第二十四轮 JWT secret 解析/迁移条数/update 路由核对（v27，2026-12-26）
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| `resolveSecret` 阈值与落盘 | `kernel/auth.ts`：`COLANAS_JWT_SECRET` 需 `length >= 16` 才生效；`<dataDir>/jwt.secret` trim 后需 `length >= 32` 才用；否则生成 `crypto.randomBytes(32).toString('hex')`（64 字符）写入 `jwt.secret`（`mode: 0o600`，`mkdirSync(recursive)`）；写盘失败仅内存生效（下次重启会再变）；未传 dataDir 时纯内存随机 | §5.8 secret 条补阈值、生成方式、文件权限与失败行为 |
+| `MIGRATION_ORDER` / base 条数 | `kernel/migrations/manifest.ts` 的 `MIGRATION_ORDER` 解析出 **141** 条（`001_config` … `206_photo_face_covering_indexes`）；`kernel/migrations/base.ts` **3** 条（`001_config`、`160_drop_removed_modules`、`168_drop_media_tool`）✓ 与 §13.5 记录一致 | 无 |
+| `system/update` 路由 | OpenAPI 中 `/api/v1/system/update/*` 共 **10** 个操作：`check`、`install`、`status`、`cancel`、`rollback`、`restart`、`config`（GET+POST）、`cache/clear`、`offline` | §7 P2a T4 列出 10 个操作 |
+| 其他 | `system/update` 路由文件 29KB（`src/modules/system/update.ts`）✓ | 无 |
