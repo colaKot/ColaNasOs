@@ -47,6 +47,7 @@ pub mod smart_albums;
 pub mod source_probe;
 pub mod sources;
 pub mod stale_cleanup;
+pub mod subtitle_engine;
 pub mod subtitles;
 pub mod tmdb_routes;
 pub mod trickplay;
