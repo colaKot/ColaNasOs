@@ -206,7 +206,8 @@ pub(crate) fn parse_video_meta(out: &str) -> VideoProbeMeta {
         let mut seen_audio = false;
         for s in streams {
             let kind = s.get("codec_type").and_then(|c| c.as_str()).unwrap_or("");
-            if kind == "audio" && s.to_string().to_lowercase().contains("atmos") {
+            let first_audio = kind == "audio" && !seen_audio;
+            if first_audio && s.to_string().to_lowercase().contains("atmos") {
                 meta.dolby_atmos = true;
             }
             let codec = s
@@ -454,5 +455,13 @@ mod tests {
             ]}"#,
         );
         assert_eq!(first_audio_no_codec.audio_codec, None);
+        let second_audio_atmos = parse_video_meta(
+            r#"{"streams":[
+              {"codec_type":"audio","codec_name":"eac3"},
+              {"codec_type":"audio","codec_name":"truehd","profile":"Dolby Atmos"}
+            ]}"#,
+        );
+        assert!(!second_audio_atmos.dolby_atmos);
+        assert_eq!(second_audio_atmos.audio_codec.as_deref(), Some("eac3"));
     }
 }
