@@ -131,7 +131,7 @@ pub(crate) fn enqueue_startup(state: &Arc<KernelState>) {
     };
     let st = state.clone();
     handle.spawn(async move {
-        let ids: Vec<String> = st
+        let ids: Vec<String> = match st
             .db
             .read(|conn| {
                 let mut stmt =
@@ -144,9 +144,15 @@ pub(crate) fn enqueue_startup(state: &Arc<KernelState>) {
                 Ok(out)
             })
             .await
-            .unwrap_or_default();
+        {
+            Ok(v) => v,
+            Err(err) => {
+                tracing::warn!(err = %err, "video.subtitle startup enqueue failed");
+                return;
+            }
+        };
         for id in &ids {
-            let _ = st
+            if let Err(err) = st
                 .queue
                 .enqueue_if_idle(
                     "video.subtitle.fetch",
@@ -154,7 +160,10 @@ pub(crate) fn enqueue_startup(state: &Arc<KernelState>) {
                     None,
                     Some(2),
                 )
-                .await;
+                .await
+            {
+                tracing::warn!(err = %err, "video.subtitle startup enqueue failed");
+            }
         }
         if !ids.is_empty() {
             tracing::info!(libs = ids.len(), "video.subtitle.fetch enqueued on startup");
