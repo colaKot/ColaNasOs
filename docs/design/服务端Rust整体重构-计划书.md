@@ -1799,3 +1799,18 @@ P2a 六域收尾后进入 P2b-T6 `accounts(25)`。已盘点 TS 侧：`src/module
 | 门禁 | `node tool/verify-rust.js` **6/6 通过，43.7 s** | 通过 |
 | 已知偏差（诚实记录） | ① 过期令牌（`expires_at <= now` → 视为无效）路径未在 kernel-diff 构造时间夹具验证（`resolve_api_token` 为 P1 既有实现，本次实测覆盖撤销/禁用逻辑之外的正常使用与撤销后失败）；② 非管理员使用 JWT 自行列出/创建自己令牌的路径未单独对照（管理员带 `uid` 的主路径已测；`uid && 管理员` 分支代码与 TS 同构）；③ `token_create`/`token_revoke` 事件已写库，但 TS 审计接口类型白名单不含这两个 type，故未从 `/audit-logs` 对照；④ `scopes` 与账号策略交集/裁剪在 TS 创建时也不做，仅 `resolveApiToken` 带 `ownerAdmin` 供路径 ACL 默认判断（P1 已有），未新增校验 | 记录在案 |
 | 下一步 | S4 2FA（setup/enable/disable，含 S1 TOTP 登录实测）→ S5 IP 规则 | 进行中 |
+
+### 13.86 第八十一轮 P2b-T6 S4：2FA（TOTP setup / enable / disable + 登录实测）（v84，2026-12-26）
+
+在 `accounts.rs` 追加 S4 子片 3 条路由，补齐 `b32encode`（20 字节随机 → 32 字符 A-Z2-7 base32），`seal_secret(..., "colanas-totp-v1")` / `open_totp` / `verify_totp` 与 S1 登录共用同一套 TOTP 实现：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| `POST /accounts/users/2fa/setup` | `user:write` + schema `account.id`；用户不存在 404 `user not found`；生成 20 字节随机数 base32 编码作 secret；`update auth_users set totp_secret = sealTotp(secret), totp_enabled = 0`；返回 `{secret, uri}`，uri 格式 `otpauth://totp/ColaNasOs:<encodeURIComponent(username)>?secret=…&issuer=ColaNasOs&digits=6&period=30`（`encode_uri_component` 已有） | 通过 |
+| `POST /accounts/users/2fa/enable` | `user:write` + schema `account.totp_enable`（id ≥1、code 定长 6）+ `error_schemas(&[400])`；用户不存在 404；`totp_secret` 为空/NULL → 400 `call setup first`；`openTotp` 后 `verify_totp(secret, code, now, ±1 窗)` 失败 → 400 `invalid code`；已加密保留原密文、历史明文懒迁移重新 `seal_totp` 回写；`update auth_users set totp_enabled = 1, totp_secret = ?`；写 `2fa_enable` 事件；返回 `{ok:true}` | 通过 |
+| `POST /accounts/users/2fa/disable` | `user:write` + schema `account.id`；`update auth_users set totp_enabled = 0, totp_secret = null where id = ?`；写 `2fa_disable` 事件（uid=id、username 空）；返回 `{ok:true}` | 通过 |
+| TOTP 登录实测（S1 遗留） | kernel-diff 为 `capture` 新增 `@totp:<secretCap>` 计算捕获（用 Node `crypto` HMAC-SHA1 + 动态截断按当前 30s 窗算 6 位码，两端各用各自 setup 出的 secret 算码）：启用后无 `totp` 登录 → 401 `totp_required`；错误码 → 401 `totp_invalid`；正确码 → 200 返回 token（scopes 原始 `video:read`，user.id/username 正常）；disable 后无 `totp` 再次 200 登录成功 | 通过 |
+| TS↔Rust 对照 | kernel-diff 407 → **420 个请求**（+13）：setup 未知用户 404、setup user1（secret/uri 归一，捕获 secret 并派生当前 TOTP 码）、enable 未知用户 404、enable 错误码 400 `invalid code`、enable 正确码 200、登录无码 401、登录错码 401、登录好码 200（token/id 归一）、审计最新一条为 `2fa_enable`、disable 200、disable 后无码登录 200、disable 后未 setup 直接 enable 400 `call setup first`、审计最新为 `2fa_disable`；**420/420 一致** | 通过 |
+| 门禁 | `node tool/verify-rust.js` **6/6 通过，47.7 s** | 通过 |
+| 已知偏差（诚实记录） | ① 两端 setup 生成的随机 secret 不同（归一为 `<ts>`，uri 同样归一），各自用自己 secret 实测；② 历史明文 `totp_secret` 懒迁移（enable 时 `!is_sealed → seal_totp`）代码与 TS 同构，但 kernel-diff 未构造明文 secret 夹具单独对照；③ disable 未知用户（TS 同样直接返回 `{ok:true}` 并写事件）未单独构造用例；④ code 长度校验 400 的 `statusCode` 裁剪靠 schema + `error_schemas(400)` 声明，未单独发非法长度请求（与 S2 同类处理） | 记录在案 |
+| 下一步 | S5 IP 规则（/security/ip/add、list、remove + 中间件 IP 黑名单拦截）为 accounts 域最后一片 | 进行中 |

@@ -762,6 +762,13 @@ const B_TOKEN_REVOKE: Obj = Obj {
         ("uid", Ty::str_len(None, Some(64))),
     ],
 };
+const B_ACCOUNT_TOTP_ENABLE: Obj = Obj {
+    required: &["id", "code"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("code", Ty::str_len(Some(6), Some(6))),
+    ],
+};
 const B_SYSTEM_KILL: Obj = Obj {
     required: &["pid"],
     props: &[("pid", Ty::int(Some(1), None))],
@@ -818,6 +825,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "account.tokens_list" => (Some(&Q_ACCOUNT_TOKENS), None),
         "account.tokens_create" => (None, Some(&B_TOKEN_CREATE)),
         "account.tokens_revoke" => (None, Some(&B_TOKEN_REVOKE)),
+        "account.totp_enable" => (None, Some(&B_ACCOUNT_TOTP_ENABLE)),
         _ => return None,
     };
     Some(Spec { query, body })

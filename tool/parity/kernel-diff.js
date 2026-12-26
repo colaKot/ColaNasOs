@@ -914,6 +914,21 @@ const requests = [
   { name: 'api token use revoked', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: 'Bearer {{cap:utok}}' } },
   { name: 'api token revoke again', method: 'POST', url: '/api/v1/accounts/tokens/revoke', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:utokId}}', uid: '{{cap:uid1}}' }) },
   { name: 'api token list revoked', method: 'GET', url: '/api/v1/accounts/tokens?uid={{cap:uid1}}', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'expiresAt', 'lastUsedAt'] },
+
+  // ------------------------------------------------------------------ P2b-T6 S4（2FA TOTP setup/enable/disable + TOTP 登录）
+  { name: '2fa setup unknown user', method: 'POST', url: '/api/v1/accounts/users/2fa/setup', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'no-such-user' }) },
+  { name: '2fa setup user1', method: 'POST', url: '/api/v1/accounts/users/2fa/setup', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:uid1}}' }), normKeys: ['secret', 'uri'], capture: { totpSecret: 'secret', totpCode: '@totp:totpSecret' } },
+  { name: '2fa enable unknown user', method: 'POST', url: '/api/v1/accounts/users/2fa/enable', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'no-such-user', code: '123456' }) },
+  { name: '2fa enable wrong code', method: 'POST', url: '/api/v1/accounts/users/2fa/enable', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:uid1}}', code: '000000' }) },
+  { name: '2fa enable good code', method: 'POST', url: '/api/v1/accounts/users/2fa/enable', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:uid1}}', code: '{{cap:totpCode}}' }) },
+  { name: '2fa login without totp', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'user1b', password: 'newpass123' }) },
+  { name: '2fa login wrong totp', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'user1b', password: 'newpass123', totp: '000000' }) },
+  { name: '2fa login good totp', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'user1b', password: 'newpass123', totp: '{{cap:totpCode}}' }), normKeys: ['token', 'id'] },
+  { name: '2fa audit log latest', method: 'GET', url: '/api/v1/accounts/users/audit-logs?uid={{cap:uid1}}&limit=1', headers: { authorization: A }, normKeys: ['id', 'uid', 'createdAt', 'userAgent'] },
+  { name: '2fa disable user1', method: 'POST', url: '/api/v1/accounts/users/2fa/disable', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:uid1}}' }) },
+  { name: '2fa login after disable', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'user1b', password: 'newpass123' }), normKeys: ['token', 'id'] },
+  { name: '2fa enable after disable without setup', method: 'POST', url: '/api/v1/accounts/users/2fa/enable', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:uid1}}', code: '123456' }) },
+  { name: '2fa audit log after disable', method: 'GET', url: '/api/v1/accounts/users/audit-logs?uid={{cap:uid1}}&limit=1', headers: { authorization: A }, normKeys: ['id', 'uid', 'createdAt', 'userAgent'] },
 ];
 
 function normStr(s, side) {
@@ -984,11 +999,37 @@ function substSpec(spec, caps) {
   }
   return changed ? out : out;
 }
+function computeTotp(secretB32) {
+  const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const clean = String(secretB32 || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = 0, value = 0;
+  const out = [];
+  for (const ch of clean) {
+    const idx = B32.indexOf(ch);
+    if (idx < 0) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) { out.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
+  }
+  const key = Buffer.from(out);
+  const counter = Math.floor(Date.now() / 1000 / 30);
+  const buf = Buffer.alloc(8);
+  buf.writeBigUInt64BE(BigInt(counter));
+  const h = require('crypto').createHmac('sha1', key).update(buf).digest();
+  const off = h[h.length - 1] & 0x0f;
+  const bin = ((h[off] & 0x7f) << 24) | (h[off + 1] << 16) | (h[off + 2] << 8) | h[off + 3];
+  return String(bin % 1000000).padStart(6, '0');
+}
 function grabCaptures(spec, res, caps) {
   if (!spec.capture) return;
   try {
     const j = JSON.parse(res.body);
     for (const [name, path] of Object.entries(spec.capture)) {
+      if (String(path).startsWith('@totp:')) {
+        const keyName = String(path).slice(6);
+        if (caps[keyName] !== undefined) caps[name] = computeTotp(caps[keyName]);
+        continue;
+      }
       let v = j;
       for (const seg of String(path).split('.')) v = v == null ? undefined : v[seg];
       if (v !== undefined) caps[name] = v;

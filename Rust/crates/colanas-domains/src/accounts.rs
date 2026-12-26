@@ -1775,10 +1775,189 @@ fn register_token_metas(state: &KernelState) {
     );
 }
 
+// ---------------------------------------------------------------------------
+// S4：2FA（TOTP setup / enable / disable）
+// ---------------------------------------------------------------------------
+
+fn b32encode(buf: &[u8]) -> String {
+    const B32: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let mut bits = 0u32;
+    let mut value = 0u32;
+    let mut out = String::new();
+    for &byte in buf {
+        value = (value << 8) | byte as u32;
+        bits += 8;
+        while bits >= 5 {
+            out.push(B32[((value >> (bits - 5)) & 31) as usize] as char);
+            bits -= 5;
+        }
+    }
+    if bits > 0 {
+        out.push(B32[((value << (5 - bits)) & 31) as usize] as char);
+    }
+    out
+}
+
+fn seal_totp(secret: &str) -> String {
+    colanas_core::secret::seal_secret(secret, TOTP_SALT)
+}
+
+async fn totp_setup(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let id = js_to_string(body.get("id"));
+    let user = match load_user(&state, &id).await {
+        Ok(Some(u)) => u,
+        Ok(None) => return error_response(&ApiError::not_found("user not found"), &rid),
+        Err(e) => return error_response(&e, &rid),
+    };
+    let secret = b32encode(&rand_bytes(20));
+    let sealed = seal_totp(&secret);
+    let id_c = user.id.clone();
+    let res = state
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "update auth_users set totp_secret = ?1, totp_enabled = 0 where id = ?2",
+                rusqlite::params![sealed, id_c],
+            )?;
+            Ok(())
+        })
+        .await;
+    if let Err(e) = res {
+        return error_response(&ApiError::internal(e.to_string()), &rid);
+    }
+    let uri = format!(
+        "otpauth://totp/ColaNasOs:{}?secret={}&issuer=ColaNasOs&digits=6&period=30",
+        encode_uri_component(&user.username),
+        secret
+    );
+    json_ok(json!({"secret": secret, "uri": uri}))
+}
+
+async fn totp_enable(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let id = js_to_string(body.get("id"));
+    let user = match load_user(&state, &id).await {
+        Ok(Some(u)) => u,
+        Ok(None) => return error_response(&ApiError::not_found("user not found"), &rid),
+        Err(e) => return error_response(&e, &rid),
+    };
+    let secret_raw: Option<String> = state
+        .db
+        .read({
+            let uid = user.id.clone();
+            move |conn| {
+                let mut stmt =
+                    conn.prepare("select totp_secret from auth_users where id = ?1 limit 1")?;
+                let mut rows = stmt.query(rusqlite::params![uid])?;
+                match rows.next()? {
+                    Some(r) => Ok(r.get::<_, Option<String>>(0)?),
+                    None => Ok(None),
+                }
+            }
+        })
+        .await
+        .unwrap_or(None);
+    let Some(stored) = secret_raw.filter(|s| !s.is_empty()) else {
+        return error_response(
+            &ApiError::code(ErrorCode::BadRequest, "call setup first"),
+            &rid,
+        );
+    };
+    let code = match body.get("code") {
+        Some(v) if js_truthy(Some(v)) => js_to_string(Some(v)),
+        _ => String::new(),
+    };
+    let opened = open_totp(Some(&stored));
+    let ok = !code.is_empty()
+        && opened
+            .as_ref()
+            .map(|s| verify_totp(s, &code, now_secs(), 1))
+            .unwrap_or(false);
+    if !ok {
+        return error_response(&ApiError::code(ErrorCode::BadRequest, "invalid code"), &rid);
+    }
+    let sealed = if is_sealed(&stored) {
+        stored.to_string()
+    } else {
+        seal_totp(opened.as_deref().unwrap_or(""))
+    };
+    let id_c = user.id.clone();
+    let res = state
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "update auth_users set totp_enabled = 1, totp_secret = ?1 where id = ?2",
+                rusqlite::params![sealed, id_c],
+            )?;
+            Ok(())
+        })
+        .await;
+    if let Err(e) = res {
+        return error_response(&ApiError::internal(e.to_string()), &rid);
+    }
+    write_event(
+        &state,
+        "2fa_enable",
+        &user.id,
+        &user.username,
+        user_agent_of(&req),
+        "",
+    )
+    .await;
+    json_ok(json!({"ok": true}))
+}
+
+async fn totp_disable(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let id = js_to_string(body.get("id"));
+    let id_c = id.clone();
+    let res = state
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "update auth_users set totp_enabled = 0, totp_secret = null where id = ?1",
+                rusqlite::params![id_c],
+            )?;
+            Ok(())
+        })
+        .await;
+    if let Err(e) = res {
+        return error_response(&ApiError::internal(e.to_string()), &rid);
+    }
+    write_event(&state, "2fa_disable", &id, "", user_agent_of(&req), "").await;
+    json_ok(json!({"ok": true}))
+}
+
+fn register_totp_metas(state: &KernelState) {
+    let m = |method: &str, path: &str, meta: RouteMeta| state.register_meta(method, path, meta);
+    m(
+        "POST",
+        "/api/v1/accounts/users/2fa/setup",
+        RouteMeta::new("user:write").schema("account.id"),
+    );
+    m(
+        "POST",
+        "/api/v1/accounts/users/2fa/enable",
+        RouteMeta::new("user:write")
+            .schema("account.totp_enable")
+            .error_schemas(ERROR_SCHEMAS_400),
+    );
+    m(
+        "POST",
+        "/api/v1/accounts/users/2fa/disable",
+        RouteMeta::new("user:write").schema("account.id"),
+    );
+}
+
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
     register_admin_metas(state);
     register_token_metas(state);
+    register_totp_metas(state);
     Router::new()
         .route("/api/v1/auth/login", post(auth_login))
         .route("/api/v1/auth/device/code", post(device_code))
@@ -1810,4 +1989,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
             get(tokens_list).post(tokens_create),
         )
         .route("/api/v1/accounts/tokens/revoke", post(tokens_revoke))
+        .route("/api/v1/accounts/users/2fa/setup", post(totp_setup))
+        .route("/api/v1/accounts/users/2fa/enable", post(totp_enable))
+        .route("/api/v1/accounts/users/2fa/disable", post(totp_disable))
 }
