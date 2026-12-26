@@ -28,9 +28,9 @@ use crate::video::util::now_secs;
 
 const SUBDIR: &str = "actor-avatars";
 const MAX_BYTES: usize = 6 * 1024 * 1024;
-const FETCH_TIMEOUT_MS: u64 = 15_000;
+pub(crate) const FETCH_TIMEOUT_MS: u64 = 15_000;
 const INLINE_TIMEOUT_MS: u64 = 6_000;
-const RETRY_AFTER_MS: i64 = 30 * 60 * 1000;
+pub(crate) const RETRY_AFTER_MS: i64 = 30 * 60 * 1000;
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
 fn now_ms() -> i64 {
@@ -41,11 +41,11 @@ fn now_ms() -> i64 {
 }
 
 #[derive(Clone, Default)]
-struct AvatarRow {
-    thumb_path: Option<String>,
-    avatar_file: Option<String>,
-    avatar_err: Option<i64>,
-    profile: Option<String>,
+pub(crate) struct AvatarRow {
+    pub(crate) thumb_path: Option<String>,
+    pub(crate) avatar_file: Option<String>,
+    pub(crate) avatar_err: Option<i64>,
+    pub(crate) profile: Option<String>,
 }
 
 fn load_row(conn: &Connection, id: &str) -> rusqlite::Result<Option<AvatarRow>> {
@@ -72,7 +72,7 @@ async fn load_row_async(state: &Arc<KernelState>, id: String) -> Result<Option<A
         .map_err(|e| e.to_string())
 }
 
-fn source_url_of(row: &AvatarRow) -> Option<String> {
+pub(crate) fn source_url_of(row: &AvatarRow) -> Option<String> {
     let thumb = row.thumb_path.as_deref().unwrap_or("").trim();
     if looks_like_image(thumb) {
         return Some(thumb.to_string());
@@ -84,7 +84,7 @@ fn source_url_of(row: &AvatarRow) -> Option<String> {
     None
 }
 
-fn local_avatar_path(data_dir: &Path, row: &AvatarRow) -> Option<PathBuf> {
+pub(crate) fn local_avatar_path(data_dir: &Path, row: &AvatarRow) -> Option<PathBuf> {
     let file = row.avatar_file.as_deref().unwrap_or("").trim();
     if file.is_empty() {
         return None;
