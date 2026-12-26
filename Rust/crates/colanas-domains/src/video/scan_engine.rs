@@ -976,37 +976,45 @@ pub(crate) async fn scan_library_basic(
         return sum;
     }
     let max_files = usize::try_from(limit.clamp(1, 200000)).unwrap_or(200000);
+    let lib_type = crate::video::image_scope::lib_type_of(lib);
+    let wants_video = lib_type != "image";
     let mut files: Vec<(String, PathBuf)> = Vec::new();
-    walk_video_files(&root, "", &mut files, max_files);
-    let existing: HashMap<String, ExistingVal> = state
-        .db
-        .read({
-            let lib_id = lib.id.clone();
-            move |conn| {
-                let mut stmt = conn.prepare(
-                    "select id, rel_path, size, mtime, nfo_updated_at, nfo_source from video_items where library_id = ?1 and media_type = 'video'",
-                )?;
-                let mut rs = stmt.query([&lib_id])?;
-                let mut out = HashMap::new();
-                while let Some(r) = rs.next()? {
-                    let id: String = r.get(0)?;
-                    let rel: String = r.get(1)?;
-                    out.insert(
-                        rel,
-                        ExistingVal {
-                            id,
-                            size: r.get(2)?,
-                            mtime: r.get(3)?,
-                            nfo_updated_at: r.get(4)?,
-                            nfo_source: r.get(5)?,
-                        },
-                    );
+    if wants_video {
+        walk_video_files(&root, "", &mut files, max_files);
+    }
+    let existing: HashMap<String, ExistingVal> = if wants_video {
+        state
+            .db
+            .read({
+                let lib_id = lib.id.clone();
+                move |conn| {
+                    let mut stmt = conn.prepare(
+                        "select id, rel_path, size, mtime, nfo_updated_at, nfo_source from video_items where library_id = ?1 and media_type = 'video'",
+                    )?;
+                    let mut rs = stmt.query([&lib_id])?;
+                    let mut out = HashMap::new();
+                    while let Some(r) = rs.next()? {
+                        let id: String = r.get(0)?;
+                        let rel: String = r.get(1)?;
+                        out.insert(
+                            rel,
+                            ExistingVal {
+                                id,
+                                size: r.get(2)?,
+                                mtime: r.get(3)?,
+                                nfo_updated_at: r.get(4)?,
+                                nfo_source: r.get(5)?,
+                            },
+                        );
+                    }
+                    Ok(out)
                 }
-                Ok(out)
-            }
-        })
-        .await
-        .unwrap_or_default();
+            })
+            .await
+            .unwrap_or_default()
+    } else {
+        HashMap::new()
+    };
     sum.videos = files.len() as i64;
     let now = now_secs();
     let mut seen: HashSet<String> = HashSet::new();
@@ -1160,10 +1168,7 @@ pub(crate) async fn scan_library_basic(
                 .push(format!("{}: prune failed: {e}", lib.root_path)),
         }
     }
-    if matches!(
-        crate::video::image_scope::lib_type_of(lib).as_str(),
-        "image" | "mixed"
-    ) {
+    if matches!(lib_type.as_str(), "image" | "mixed") {
         let mut image_files: Vec<(String, PathBuf)> = Vec::new();
         walk_image_files(&root, "", &mut image_files, max_files);
         let image_existing: HashMap<String, (String, Option<i64>, Option<i64>)> = state
