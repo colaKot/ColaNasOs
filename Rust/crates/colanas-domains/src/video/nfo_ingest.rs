@@ -431,6 +431,10 @@ pub(crate) struct NfoIngest {
 }
 
 /// 读取视频旁路 NFO 与本地海报/剧照；有 NFO 元数据或本地图时返回 Some。
+fn read_nfo_text(p: &Path) -> Option<String> {
+    let bytes = std::fs::read(p).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
 pub(crate) fn ingest_nfo_file(abs: &str) -> Option<NfoIngest> {
     let found = find_nfo_file(abs);
     let mut mtime = 0i64;
@@ -446,7 +450,7 @@ pub(crate) fn ingest_nfo_file(abs: &str) -> Option<NfoIngest> {
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
-        if let Ok(raw) = std::fs::read_to_string(p)
+        if let Some(raw) = read_nfo_text(p)
             && let Some(meta) = parse_nfo(&raw)
         {
             parsed = Some(meta);
@@ -592,6 +596,24 @@ mod tests {
             Some(dir.join("movie-poster.jpg").to_string_lossy().as_ref())
         );
         assert_eq!(ing3.meta.thumb, ing3.meta.poster);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_nfo_text_lossy_cases() {
+        let dir = std::env::temp_dir().join(format!("colanas_nfo_lossy_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("movie.nfo");
+        let mut bytes = vec![0xb2, 0xe2, 0xca, 0xd4];
+        bytes.extend_from_slice(b"<movie><title>Okay</title><year>2024</year></movie>");
+        std::fs::write(&p, &bytes).unwrap();
+        let text = read_nfo_text(&p).unwrap();
+        assert!(text.contains("<title>Okay</title>"));
+        let meta = parse_nfo(&text).unwrap();
+        assert_eq!(meta.title.as_deref(), Some("Okay"));
+        assert_eq!(meta.year, Some(2024));
+        assert_eq!(read_nfo_text(&dir.join("missing.nfo")), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
