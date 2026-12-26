@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + 4 个 sidecar 工作负载 + Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v9（2026-12-26 第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v10（2026-12-26 第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -321,7 +321,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 
 | # | 现步骤 | Rust 落点 |
 | --- | --- | --- |
-| 1 | 解析 options/env（dataDir、port、`COLANAS_*`） | `colanas-server::bootstrap::Options` |
+| 1 | 解析 options/env（dataDir、port、`COLANAS_*`）；`kernel.pid` 由外壳 `kernel-host.ts:245` 写入（`initDataDir` 清旧 pid） | `colanas-server::bootstrap::Options`（Rust 独立运行时自写自清 pid 文件） |
 | 2 | dev-instance 探活（仅 `COLANAS_DEV_INSTANCE=1`，800ms） | `colanas-core::dev_instance` |
 | 3 | 日志轮转（10MB×3）+ pino JSON + stdout | `tracing` + 自定义 rolling |
 | 4 | Fastify + 错误处理器 + swagger + websocket | `colanas-http::app` |
@@ -366,7 +366,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
   - 现状 `response: {` 声明有 492 处（fast-json-stringify 裁剪/强转是高频真实行为），必须按 schema 输出；`bodyLimit` 覆写点只有 5 处（`src/modules/files/index.ts:210`、`src/modules/pt/webui.ts:115`、`src/modules/sync/routes/tasks.ts` ×3），按这些参数照搬；
   - 非 `/api` 路由单列：`/openapi.json`、`/health`、`/ready`、`/device`（设备授权页）、`/transmission*`（WebUI 反代）、静态 Web（`/` 与 SPA fallback，预压 br/gz）；`/api/v1/auth/dev-token` 仅 `COLANAS_DEV_TOKEN=1 && NODE_ENV!==production` 时存在；
   - 唯一 WebSocket 路由：`/api/v1/system/terminal/ws`（`schema.hide` 不进 OpenAPI，scope `system:write`，在 query token 白名单内）。
-  - **隐藏路由（`schema.hide: true`，不在 OpenAPI 517 里但都是功能接口，必须实现并单列清点）**：源码共 33 处 `hide: true` 声明（去重约 24+ 路径），包括 `/device`（授权页 HTML）、`/transmission`（WebUI 反代）、`/api/v1/auth/me`、music compat 若干（含 lastfm 回调）、`/api/v1/photo/captions/{export,import,inbox}`、`/api/v1/photo/labels/{backups,restore,unlock}`、`/api/v1/photo/ai-info`、`/api/v1/photo/memories/save-many`、`/api/v1/pt/{connection,torrents/peers,torrents/net}`、`/api/v1/system/{speed,perf-report,dev-log}`、`/api/v1/system/update/{asset,local-apk}/:sha/:name`、`/api/v1/video/series/display`、`/api/v1/player/hls/:session/:file`、终端 WS 等（`client-log` 有 operationId，属 517 可见操作）。P0-T2 的 `routes_inventory.json` 要拆成三部分：OpenAPI 517 / 隐藏路由 / 非 `/api` 与 WS；验收清点 = 517 + 隐藏路由全量。
+  - **隐藏路由（`hide: true`，不在 OpenAPI 517 里但都是功能接口，必须实现并单列清点）**：静态扫描共 **71 处路由定义 / 去重约 68 条路径**，分三批：① `src/modules/music/routes/compat.ts` 的 `hidden()` 帮助函数封装的 **music compat 43 条**（`/api/v1/music/compat/*`：list/detail/album/artist/playlist/collection/source/lyric/stream/cover/lastfm/scrobble 等兼容播放器 API）；② `src/modules/pt/webui.ts` 的 `hidden` 常量封装的 **`/transmission*` 4 条**（含通配 `/transmission/web/*` 反代）；③ 其余字面量 `hide: true` 声明约 24 处：`/device`（授权页 HTML）、`/api/v1/auth/me`、`/api/v1/photo/captions/{export,import,inbox}`、`/api/v1/photo/labels/{backups,restore,unlock}`、`photo/ai-info`、`photo/memories/save-many`、`pt/{connection,torrents/peers,torrents/net}`、`system/{speed,perf-report,dev-log}`、`system/update/{asset,local-apk}/:sha/:name`、`video/series/display`、`player/hls/:session/:file`、终端 WS 等。`client-log` 有 operationId 属 517 可见操作。**闭合校验**：517 可见 + 68 隐藏 ≈ 585，与静态扫描到的 583 处路由定义（正则误差）基本闭合。P0-T2 的 `routes_inventory.json` 要拆成三部分：OpenAPI 517 / 隐藏路由 68 / 非 `/api` 与 WS；验收清点 = 517 + 隐藏路由全量。
 
 **鉴权与授权（colanas-core）**
 - secret 来源：`COLANAS_JWT_SECRET` > `<dataDir>/jwt.secret` > 新生成落盘；HS256 用 `hmac`+`sha2` 手写（`kernel/auth.ts` 字节级同格式：b64url 无填充、header `{alg:'HS256',typ:'JWT'}`、payload `{sub,scopes,iat,exp}`、`timingSafeEqual` 比对）。
@@ -515,7 +515,7 @@ pub struct Operation {
 
 ### P0 基线与对照设施（进行中）
 - **P0-T1（已完成）**：`G:\work\ColaNasOs\Rust\` 工作区骨架（`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`crates/colanas-server`，bin `colanas-server_Rust.exe`）；Rust 1.101.0 + rustfmt + clippy；`cargo build/test` 通过（MSVC 18.10.3）；`.gitignore` 忽略 `/Rust/target/`；主仓库提交 `5e53cfb`。工具链装在 `%USERPROFILE%\.cargo\bin`（rustup 用了 `--no-modify-path`，**不在 PATH**，脚本需走全路径或自行加入 PATH）。早先建在仓库外的 `G:\work\_Rust` 已按用户要求删除。
-- **P0-T2 冻结基线**：`parity/openapi.v1.15.0.json`（483/517/604 清点）、`parity/schema_v143.sql` + `parity/migrations_v143.txt`（从干净 v1.15.0 库导出）、`parity/env_vars.txt`（133）、`parity/task_types.txt`（20）、`parity/routes_inventory.json`（三部分：OpenAPI 517 / 隐藏路由 / 非 `/api` 与 WS 路由）、`parity/golden/`（AI/媒体样本清单）。全部冻结文件写 sha256 进 `parity/SHA256SUMS`；过渡期旧仓若升级（如 1.15.1）须重跑 freeze 脚本生成差异单，再决定是否重新冻结（防止实现照着旧版走、快照停在 v1.15.0）。`env_vars.txt` 生成规则：对 `src/`、`kernel/`、`sidecars/`、`electron/` 全部 `.ts/.js` grep `process\.env\.([A-Z0-9_]+)` 去重（133 个）。
+- **P0-T2 冻结基线**：`parity/openapi.v1.15.0.json`（483/517/604 清点）、`parity/schema_v143.sql` + `parity/migrations_v143.txt`（从干净 v1.15.0 库导出）、`parity/env_vars.txt`（133）、`parity/task_types.txt`（20）、`parity/routes_inventory.json`（三部分：OpenAPI 517 / 隐藏路由 68 / 非 `/api` 与 WS 路由）、`parity/golden/`（AI/媒体样本清单）。全部冻结文件写 sha256 进 `parity/SHA256SUMS`；过渡期旧仓若升级（如 1.15.1）须重跑 freeze 脚本生成差异单，再决定是否重新冻结（防止实现照着旧版走、快照停在 v1.15.0）。`env_vars.txt` 生成规则：对 `src/`、`kernel/`、`sidecars/`、`electron/` 全部 `.ts/.js` grep `process\.env\.([A-Z0-9_]+)` 去重（133 个）。
 - **P0-T3 对照设施**：`tool/check/_backend.js`（ts=`startKernel+inject` / rust=HTTP 同一接口面），按 §9.1 只把 44 个内核 HTTP `smoke:*` 脚本改取内核入口（不改断言）；7 个组件 smoke 迁成对应 crate 集成测试；4 个契约/静态共用；3 个打包留 P5；2 个旧内核专属 P6 删；`tool/qa/bench-server.js --backend=ts|rust`；`tool/parity/replay.js`（录制/回放/易变字段归一化白名单：时间戳、id、traceId）。
 - **P0-T4 工具链**：`Rust/` 与旧仓同根，`node_modules` / `vendor` / `contracts` / `tool` 直接可用（无需 junction）；`npm run build` 可跑 TS oracle；`tool/verify-rust.js`（cargo fmt --check、clippy -D、nextest、parity）；构建产物统一复制到 `dist_installer\`；`tool/verify.js` 的 `MODULE_RULES` 增 `Rust/**` → `verify-rust`（避免退全量）。
 - **判据**：同一套 smoke + 8 个 behavior 用例在 ts 后端全绿；replay ts-vs-ts diff = 0。
@@ -601,7 +601,7 @@ pub struct Operation {
 
 ## 9. 验证与门禁（Parity Gates）
 
-1. **路由清点**：Router 注册项 == 483 path / 517 op / 604 schema / operationId 全集 + `schema.hide` 隐藏路由全量（§5.8）+ 1 条 WS（`/api/v1/system/terminal/ws`）+ 非 `/api` 静态/页面路由。
+1. **路由清点**：Router 注册项 == 483 path / 517 op / 604 schema / operationId 全集 + `hide` 隐藏路由 68 条（71 处定义，§5.8）+ 1 条 WS（`/api/v1/system/terminal/ws`）+ 非 `/api` 静态/页面路由。
 2. **OpenAPI 等价**：`GET /openapi.json` 与冻结基线语义 diff = 0。
 3. **smoke 双后端**：按 §9.1 分类，44 个内核 HTTP `smoke:*` 脚本通过 `_backend.js` 同时跑 ts 与 rust、断言不改；7 个组件脚本迁成 Rust crate 集成测试（colanas-db/indexer/ai/auth-secret/media/update/updater）；4 个契约/静态共用继续跑；3 个打包/安装留 P5；2 个旧内核专属（abi/sidecar）随 P6 删除。
 4. **behavior 矩阵**：8 个域用例（auth/music/photo/rss/sync/system/video/webhook）在 rust 后端通过。
@@ -700,6 +700,7 @@ pub struct Operation {
 | 2026-12-26 | 第四轮复核（v7，§13.9）：sidecars 13 文件口径、smoke 口径三处统一为 44 双后端、§5.5 补 updater.ts 与 update/* 全名、补运行时契约文件清单 |
 | 2026-12-26 | 第五轮复核（v8，§13.10）：附录 131 表与实库集合比对一致、§3.2 合计 517、媒体并发 4/上限 16、rusqlite 0.44.0、更新器解压安全、env_vars/golden 口径、§13.7 提交记录更新 |
 | 2026-12-26 | 第六轮复核（v9，§13.11）：发现 33 处 hidden 路由纳入清点、日志行 pino 字段兼容（level/time/msg）、新增 §5.10 Rust 工程约定 |
+| 2026-12-26 | 第七轮复核（v10，§13.12）：hidden 路由修正为 71 处/68 条（compat 43 + transmission 4 + 字面量 24）、路由总数闭合 517+68≈583、kernel.pid 写入方 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -810,6 +811,17 @@ pub struct Operation {
 | 日志行格式（`/api/v1/system/logs`） | `parseLogLine`（`src/modules/system/settings.ts:276`）按 pino 字段解析：`level` 数值（10 trace/20 debug/30 info/40 warn/50 error/60 fatal）、`time` epoch ms 数值、`msg` 字符串；tracing 默认 JSON 不符合 | §5.8 日志节加「pino 兼容字段」硬要求与自定义 formatter |
 | 工程约定 | — | 新增 §5.10：文件 1:1 映射、错误模型、`forbid(unsafe_code)`、常量集中、测试与提交规范 |
 | 前轮结论 | §9.1 分类 / §5.5 映射 / 附录 131 表清单与前轮一致 ✓ | 无 |
+
+### 13.12 第七轮复核（v10，2026-12-26）
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 隐藏路由总量（上轮 33/24 少算了） | 上一轮只统计了字面量 `hide: true`；本轮发现 music compat 用 `hidden()` 帮助函数（43 条）、pt `/transmission*` 用 `hidden` 常量（4 条），全量应为 **71 处路由定义 / 去重 68 条路径**（compat 43、photo captions 7、pt 4+4、update 3、auth 2、perf-report 2、其余 7）；且 517 可见 + 68 隐藏 ≈ 585 与扫描到的 583 处路由定义闭合 | §5.8 隐藏路由条目改写为 71 处 / 68 条并给出三批构成与闭合校验；§9 #1、P0-T2 写明确数字 68 |
+| compat / transmission 是否真不在 OpenAPI | `contracts/openapi.json` 里 `music/compat` 出现 0 次、无 `/transmission` 路径 ✓ | 确认属隐藏路由 |
+| kernel.pid 写入方 | 由外壳 `electron/kernel-host.ts:245` 写；`kernel/updater.ts:308` 的 `initDataDir` 清旧 pid | §5.7 步骤 1 补注（Rust 独立运行需自写自清） |
+| `catalog-store.ts` / `transfer-store.ts` 映射 | `catalog-store` = tmdb/jp_rank 快照读写；`transfer-store` = TransferStore（transfer_sessions 续传） | §5.5 去向正确（colanas-core）✓ |
+| `client-log` 归属 | 有 `operationId: systemClientLog`，无 hide → 属 517 ✓ | 无 |
+
 
 
 
