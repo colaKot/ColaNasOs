@@ -183,9 +183,10 @@ fn tag_block_with_attr<'a>(xml: &'a str, tag: &str, attr: &str, value: &str) -> 
             Some('>') | Some(' ') | Some('\t') | Some('\n') | Some('\r') | Some('/')
         ) {
             let gt = after + lower[after..].find('>')?;
-            if attr_matches(&xml[start..gt], attr, value) {
-                let end = gt + 1 + lower[gt + 1..].find(&close)?;
-                return Some(&xml[gt + 1..end]);
+            if attr_matches(&xml[start..gt], attr, value)
+                && let Some(end_rel) = lower[gt + 1..].find(&close)
+            {
+                return Some(&xml[gt + 1..gt + 1 + end_rel]);
             }
         }
         from = after;
@@ -230,10 +231,12 @@ fn strip_people_blocks(xml: &str) -> String {
         };
         out.push_str(&xml[last..start]);
         let Some(gt) = lower[start..].find('>').map(|x| start + x) else {
+            out.push_str(&xml[last..]);
             break;
         };
         let close = format!("</{tag}>");
         let Some(end) = lower[gt + 1..].find(&close).map(|x| gt + 1 + x) else {
+            out.push_str(&xml[last..]);
             break;
         };
         last = end + close.len();
@@ -738,6 +741,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(plain.thumb.as_deref(), Some("movie.jpg"));
+        let unclosed_actor =
+            parse_nfo("<movie><title>T</title><actor><name>A</name><thumb>a.jpg</thumb></movie>")
+                .unwrap();
+        assert_eq!(unclosed_actor.thumb.as_deref(), Some("a.jpg"));
     }
 
     #[test]
