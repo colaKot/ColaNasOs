@@ -424,34 +424,65 @@ pub(crate) fn find_local_fanart(abs: &str) -> Option<String> {
     ];
     find_named_image(dir, &names)
 }
-/// 读取视频旁路 NFO 并解析；无文件/解析失败返回 None。
-pub(crate) fn ingest_nfo_file(abs: &str) -> Option<(NfoMeta, i64)> {
-    let nfo = find_nfo_file(abs)?;
-    let raw = std::fs::read_to_string(&nfo).ok()?;
-    let mut meta = parse_nfo(&raw)?;
-    let nfo_dir = Path::new(&nfo).parent().unwrap_or_else(|| Path::new("."));
+pub(crate) struct NfoIngest {
+    pub meta: NfoMeta,
+    pub mtime_sec: i64,
+    pub source_nfo: bool,
+}
+
+/// 读取视频旁路 NFO 与本地海报/剧照；有 NFO 元数据或本地图时返回 Some。
+pub(crate) fn ingest_nfo_file(abs: &str) -> Option<NfoIngest> {
+    let found = find_nfo_file(abs);
+    let mut mtime = 0i64;
+    let mut has_nfo = false;
+    let mut parsed: Option<NfoMeta> = None;
+    let mut nfo_dir: Option<std::path::PathBuf> = None;
+    if let Some(nfo) = found {
+        let p = Path::new(&nfo);
+        nfo_dir = p.parent().map(|d| d.to_path_buf());
+        mtime = std::fs::metadata(p)
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        if let Ok(raw) = std::fs::read_to_string(p)
+            && let Some(meta) = parse_nfo(&raw)
+        {
+            parsed = Some(meta);
+            has_nfo = true;
+        }
+    }
+    let mut meta = parsed.unwrap_or_default();
+    let dir = nfo_dir.unwrap_or_else(|| {
+        Path::new(abs)
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf()
+    });
     meta.poster = meta
         .poster
         .as_deref()
-        .and_then(|v| usable_art(v, nfo_dir))
+        .and_then(|v| usable_art(v, &dir))
         .or_else(|| find_local_poster(abs));
     meta.fanart = meta
         .fanart
         .as_deref()
-        .and_then(|v| usable_art(v, nfo_dir))
+        .and_then(|v| usable_art(v, &dir))
         .or_else(|| find_local_fanart(abs));
     meta.thumb = meta
         .thumb
         .as_deref()
-        .and_then(|v| usable_art(v, nfo_dir))
+        .and_then(|v| usable_art(v, &dir))
         .or_else(|| meta.poster.clone());
-    let mtime = std::fs::metadata(Path::new(&nfo))
-        .ok()
-        .and_then(|m| m.modified().ok())
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
-    Some((meta, mtime))
+    if !has_nfo && meta.poster.is_none() && meta.fanart.is_none() && meta.thumb.is_none() {
+        return None;
+    }
+    Some(NfoIngest {
+        meta,
+        mtime_sec: mtime,
+        source_nfo: has_nfo,
+    })
 }
 
 #[cfg(test)]
@@ -531,7 +562,9 @@ mod tests {
             "<movie><title>T</title><poster>missing.jpg</poster></movie>",
         )
         .unwrap();
-        let (m, _) = ingest_nfo_file(&video.to_string_lossy()).unwrap();
+        let ing = ingest_nfo_file(&video.to_string_lossy()).unwrap();
+        assert!(ing.source_nfo);
+        let m = ing.meta;
         assert_eq!(
             m.poster.as_deref(),
             Some(dir.join("movie-poster.jpg").to_string_lossy().as_ref())
@@ -546,9 +579,19 @@ mod tests {
             "<movie><title>T</title><poster>https://x/p.jpg</poster></movie>",
         )
         .unwrap();
-        let (m2, _) = ingest_nfo_file(&video.to_string_lossy()).unwrap();
+        let ing2 = ingest_nfo_file(&video.to_string_lossy()).unwrap();
+        assert!(ing2.source_nfo);
+        let m2 = ing2.meta;
         assert_eq!(m2.poster.as_deref(), Some("https://x/p.jpg"));
         assert_eq!(m2.thumb.as_deref(), Some("https://x/p.jpg"));
+        let _ = std::fs::remove_file(&nfo);
+        let ing3 = ingest_nfo_file(&video.to_string_lossy()).unwrap();
+        assert!(!ing3.source_nfo);
+        assert_eq!(
+            ing3.meta.poster.as_deref(),
+            Some(dir.join("movie-poster.jpg").to_string_lossy().as_ref())
+        );
+        assert_eq!(ing3.meta.thumb, ing3.meta.poster);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

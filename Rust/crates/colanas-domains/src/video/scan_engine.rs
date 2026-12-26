@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use crate::files::fs_root::{files_root, resolve_any_path};
 use crate::video::ffmpeg_media::probe_video_meta;
-use crate::video::nfo_ingest::{NfoMeta, ingest_nfo_file, nfo_json_list};
+use crate::video::nfo_ingest::{NfoIngest, find_local_poster, ingest_nfo_file, nfo_json_list};
 use crate::video::sidecars::find_nfo_file;
 use crate::video::sources::LibraryRow;
 
@@ -114,7 +114,7 @@ struct WriteRow {
     mtime: i64,
     now: i64,
     probe: crate::video::ffmpeg_media::VideoProbeMeta,
-    nfo: Option<(NfoMeta, i64)>,
+    nfo: Option<NfoIngest>,
 }
 
 /// `scan.ts#applyNfo` 的 NFO 字段落库：强来源 nfo 时 source/updated_at 固定写；
@@ -122,10 +122,13 @@ struct WriteRow {
 fn apply_nfo(
     tx: &rusqlite::Transaction<'_>,
     id: &str,
-    meta: &NfoMeta,
-    nfo_mtime: i64,
+    ing: &NfoIngest,
     now: i64,
 ) -> rusqlite::Result<()> {
+    let meta = &ing.meta;
+    let nfo_mtime = ing.mtime_sec;
+    let strong = if ing.source_nfo { 1i64 } else { 0i64 };
+    let source = if ing.source_nfo { "nfo" } else { "none" };
     let genres = nfo_json_list(&meta.genres);
     let regions = nfo_json_list(&meta.regions);
     let actors = nfo_json_list(&meta.actors);
@@ -150,7 +153,10 @@ fn apply_nfo(
          nfo_imdb_id = case when ?1 > coalesce(nfo_updated_at, 0) then ?17 else coalesce(?17, nfo_imdb_id) end, \
          nfo_douban_id = case when ?1 > coalesce(nfo_updated_at, 0) then ?18 else coalesce(?18, nfo_douban_id) end, \
          nfo_tmdb_id = case when ?1 > coalesce(nfo_updated_at, 0) then ?19 else coalesce(?19, nfo_tmdb_id) end, \
-         nfo_source = 'nfo', nfo_updated_at = ?20 \
+         nfo_source = case when ?1 > coalesce(nfo_updated_at, 0) or ?22 = 1 then ?23 \
+                           else coalesce(nfo_source, 'none') end, \
+         nfo_updated_at = case when ?1 > coalesce(nfo_updated_at, 0) or ?22 = 1 then ?20 \
+                               else nfo_updated_at end \
          where id = ?21",
         rusqlite::params![
             nfo_mtime,
@@ -173,7 +179,9 @@ fn apply_nfo(
             meta.douban_id,
             meta.tmdb_id,
             now,
-            id
+            id,
+            strong,
+            source
         ],
     )?;
     if !meta.actors.is_empty() {
@@ -295,7 +303,7 @@ pub(crate) async fn scan_library_basic(
     let now = now_secs();
     let mut seen: HashSet<String> = HashSet::new();
     let mut writes: Vec<WriteRow> = Vec::new();
-    let mut backfills: Vec<(String, NfoMeta, i64, i64)> = Vec::new();
+    let mut backfills: Vec<(String, NfoIngest, i64)> = Vec::new();
     for (rel_inside, abs) in &files {
         let full_rel = if lib.root_path.ends_with('/') {
             format!("{}{}", lib.root_path, rel_inside)
@@ -319,15 +327,17 @@ pub(crate) async fn scan_library_basic(
         {
             sum.skipped += 1;
             let abs_s = abs.to_string_lossy();
-            if let Some(nfo_mtime) = nfo_mtime_secs(&abs_s) {
-                let had_no_nfo =
-                    matches!(prev.nfo_source.as_deref(), None | Some("") | Some("none"));
-                if (nfo_mtime > prev.nfo_updated_at.unwrap_or(0) || had_no_nfo)
-                    && let Some((meta, mtime_sec)) = ingest_nfo_file(&abs_s)
-                {
-                    backfills.push((prev.id.clone(), meta, mtime_sec, now));
-                    sum.nfo_filled += 1;
-                }
+            let nfo_mtime = nfo_mtime_secs(&abs_s);
+            let had_no_nfo = matches!(prev.nfo_source.as_deref(), None | Some("") | Some("none"));
+            let edited = nfo_mtime
+                .map(|m| m > prev.nfo_updated_at.unwrap_or(0))
+                .unwrap_or(false);
+            let local_meta = nfo_mtime.is_some() || find_local_poster(&abs_s).is_some();
+            if (edited || (had_no_nfo && local_meta))
+                && let Some(ing) = ingest_nfo_file(&abs_s)
+            {
+                backfills.push((prev.id.clone(), ing, now));
+                sum.nfo_filled += 1;
             }
             continue;
         }
@@ -382,8 +392,8 @@ pub(crate) async fn scan_library_basic(
                             if w.probe.has_subtitle { 1 } else { 0 }, if w.probe.is_4k { 1 } else { 0 }
                         ],
                     )?;
-                    if let Some((meta, nfo_mtime)) = &w.nfo {
-                        apply_nfo(tx, &w.id, meta, *nfo_mtime, w.now)?;
+                    if let Some(ing) = &w.nfo {
+                        apply_nfo(tx, &w.id, ing, w.now)?;
                     }
                 }
                 Ok(())
@@ -399,8 +409,8 @@ pub(crate) async fn scan_library_basic(
         let res = state
             .db
             .write(move |tx| {
-                for (id, meta, nfo_mtime, now) in &backfills {
-                    apply_nfo(tx, id, meta, *nfo_mtime, *now)?;
+                for (id, ing, now) in &backfills {
+                    apply_nfo(tx, id, ing, *now)?;
                 }
                 Ok(())
             })
@@ -460,6 +470,15 @@ pub(crate) fn scan_totals_json(libraries: i64, sum: &ScanSummary) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::video::nfo_ingest::NfoMeta;
+
+    fn ing(meta: NfoMeta, mtime: i64, source_nfo: bool) -> NfoIngest {
+        NfoIngest {
+            meta,
+            mtime_sec: mtime,
+            source_nfo,
+        }
+    }
 
     #[test]
     fn apply_nfo_edited_and_coalesce() {
@@ -484,7 +503,7 @@ mod tests {
                 actor_thumbs: vec![("X".into(), "https://img/x.jpg".into())],
                 ..Default::default()
             };
-            apply_nfo(&tx, "i1", &meta, 100, 200).unwrap();
+            apply_nfo(&tx, "i1", &ing(meta, 100, true), 200).unwrap();
             tx.commit().unwrap();
         }
         let (name, source, updated): (Option<String>, Option<String>, Option<i64>) = conn
@@ -519,7 +538,7 @@ mod tests {
                 overview: Some("plot".into()),
                 ..Default::default()
             };
-            apply_nfo(&tx, "i1", &meta, 50, 300).unwrap();
+            apply_nfo(&tx, "i1", &ing(meta, 50, true), 300).unwrap();
             tx.commit().unwrap();
         }
         let (name, year, overview, updated): (Option<String>, Option<i64>, Option<String>, Option<i64>) = conn
@@ -547,7 +566,7 @@ mod tests {
                 title: Some("B".into()),
                 ..Default::default()
             };
-            apply_nfo(&tx, "i1", &meta, 400, 500).unwrap();
+            apply_nfo(&tx, "i1", &ing(meta, 400, true), 500).unwrap();
             tx.commit().unwrap();
         }
         let (name, overview): (Option<String>, Option<String>) = conn
@@ -559,5 +578,24 @@ mod tests {
             .unwrap();
         assert_eq!(name.as_deref(), Some("B"));
         assert_eq!(overview, None);
+        {
+            let tx = conn.transaction().unwrap();
+            let meta = NfoMeta {
+                poster: Some("local.jpg".into()),
+                ..Default::default()
+            };
+            apply_nfo(&tx, "i1", &ing(meta, 0, false), 600).unwrap();
+            tx.commit().unwrap();
+        }
+        let (poster, source, updated): (Option<String>, Option<String>, Option<i64>) = conn
+            .query_row(
+                "select nfo_poster, nfo_source, nfo_updated_at from video_items where id = 'i1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(poster.as_deref(), Some("local.jpg"));
+        assert_eq!(source.as_deref(), Some("nfo"));
+        assert_eq!(updated, Some(500));
     }
 }
