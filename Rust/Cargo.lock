@@ -367,6 +367,7 @@ dependencies = [
  "colanas-db",
  "colanas-http",
  "colanas-indexer",
+ "colanas-media",
  "ed25519-dalek",
  "futures-util",
  "hex",

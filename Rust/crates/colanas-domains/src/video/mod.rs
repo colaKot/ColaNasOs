@@ -41,6 +41,7 @@ pub mod smart_albums;
 pub mod source_probe;
 pub mod sources;
 pub mod stale_cleanup;
+pub mod subtitles;
 pub mod trickplay;
 pub mod util;
 
@@ -60,6 +61,7 @@ const ERROR_SCHEMAS_404: &[u16] = &[404];
 const ERROR_SCHEMAS_400_404: &[u16] = &[400, 404];
 const ERROR_SCHEMAS_400_409: &[u16] = &[400, 409];
 const ERROR_SCHEMAS_400_404_409: &[u16] = &[400, 404, 409];
+const ERROR_SCHEMAS_404_413: &[u16] = &[404, 413];
 const ERROR_SCHEMAS_BROWSE: &[u16] = &[400, 404, 503];
 
 fn register_metas(state: &KernelState) {
@@ -439,6 +441,30 @@ fn register_metas(state: &KernelState) {
         "/api/v1/video/trickplay/relocate",
         RouteMeta::new("video:write").schema("video.trickplay_relocate_body"),
     );
+    m(
+        "GET",
+        "/api/v1/video/subtitles",
+        RouteMeta::new("video:read")
+            .schema("video.id_query")
+            .error_schemas(ERROR_SCHEMAS_404),
+    );
+    m(
+        "GET",
+        "/api/v1/video/subtitle",
+        RouteMeta::new("video:read")
+            .schema("video.subtitle_query")
+            .error_schemas(ERROR_SCHEMAS_404_413),
+    );
+    m(
+        "GET",
+        "/api/v1/video/stream",
+        RouteMeta::new("video:read").schema("video.id_query"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/subtitle/fetch-library",
+        RouteMeta::new("video:write").schema("video.subtitle_fetch_library_body"),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -470,6 +496,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(source_probe::routes())
         .merge(playback::routes())
         .merge(trickplay::routes())
+        .merge(subtitles::routes())
         .merge(library_crud::routes())
 }
 

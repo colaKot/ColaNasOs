@@ -1906,6 +1906,42 @@ const requests = [
   { name: 'video trickplay relocate overlaps', method: 'POST', url: '/api/v1/video/trickplay/relocate', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ to: '{{cap:tpRoot}}' }) },
   { name: 'video trickplay relocate ok', method: 'POST', url: '/api/v1/video/trickplay/relocate', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ to: 'C:\\colanas-tp-relocate-test' }) },
 
+  // ---- video 域第十八片（P3-T3r：字幕列表/读取/流媒体/入队补字幕 4 路由）
+  { name: 'video subtitles schema missing id', method: 'GET', url: '/api/v1/video/subtitles', headers: { authorization: A }, before: videoSubtitleFixtures },
+  { name: 'video subtitles schema empty id', method: 'GET', url: '/api/v1/video/subtitles?id=', headers: { authorization: A } },
+  { name: 'video subtitles missing video', method: 'GET', url: '/api/v1/video/subtitles?id=nope', headers: { authorization: A } },
+  { name: 'video subtitles source offline', method: 'GET', url: '/api/v1/video/subtitles?id=sb_off', headers: { authorization: A } },
+  { name: 'video subtitles source missing', method: 'GET', url: '/api/v1/video/subtitles?id=sb_out', headers: { authorization: A } },
+  { name: 'video subtitles list external', method: 'GET', url: '/api/v1/video/subtitles?id=sb1', headers: { authorization: A } },
+  { name: 'video subtitle schema missing params', method: 'GET', url: '/api/v1/video/subtitle', headers: { authorization: A } },
+  { name: 'video subtitle schema missing name', method: 'GET', url: '/api/v1/video/subtitle?id=sb1', headers: { authorization: A } },
+  { name: 'video subtitle schema empty id', method: 'GET', url: '/api/v1/video/subtitle?id=&name=movie.srt', headers: { authorization: A } },
+  { name: 'video subtitle schema empty name', method: 'GET', url: '/api/v1/video/subtitle?id=sb1&name=', headers: { authorization: A } },
+  { name: 'video subtitle missing video', method: 'GET', url: '/api/v1/video/subtitle?id=nope&name=movie.srt', headers: { authorization: A } },
+  { name: 'video subtitle source offline', method: 'GET', url: '/api/v1/video/subtitle?id=sb_off&name=movie.srt', headers: { authorization: A } },
+  { name: 'video subtitle source missing', method: 'GET', url: '/api/v1/video/subtitle?id=sb_out&name=movie.srt', headers: { authorization: A } },
+  { name: 'video subtitle not found name', method: 'GET', url: '/api/v1/video/subtitle?id=sb1&name=nope.srt', headers: { authorization: A } },
+  { name: 'video subtitle ignored txt', method: 'GET', url: '/api/v1/video/subtitle?id=sb1&name=movie.txt', headers: { authorization: A } },
+  { name: 'video subtitle embedded missing track', method: 'GET', url: '/api/v1/video/subtitle?id=sb1&name=%23embedded%3A0', headers: { authorization: A } },
+  { name: 'video subtitle srt parsed', method: 'GET', url: '/api/v1/video/subtitle?id=sb1&name=movie.srt', headers: { authorization: A } },
+  { name: 'video subtitle ass parsed', method: 'GET', url: '/api/v1/video/subtitle?id=sb1&name=movie.zh.ass', headers: { authorization: A } },
+  { name: 'video subtitle vtt parsed', method: 'GET', url: '/api/v1/video/subtitle?id=sb1&name=movie.en.vtt', headers: { authorization: A } },
+  { name: 'video subtitle too large', method: 'GET', url: '/api/v1/video/subtitle?id=sb_big&name=big.srt', headers: { authorization: A } },
+  { name: 'video stream schema missing id', method: 'GET', url: '/api/v1/video/stream', headers: { authorization: A } },
+  { name: 'video stream schema empty id', method: 'GET', url: '/api/v1/video/stream?id=', headers: { authorization: A } },
+  { name: 'video stream missing video', method: 'GET', url: '/api/v1/video/stream?id=nope', headers: { authorization: A } },
+  { name: 'video stream source offline', method: 'GET', url: '/api/v1/video/stream?id=sb_off', headers: { authorization: A } },
+  { name: 'video stream full file', method: 'GET', url: '/api/v1/video/stream?id=sb1', headers: { authorization: A }, checkHeaders: ['content-length', 'content-disposition', 'accept-ranges', 'cache-control', 'etag'] },
+  { name: 'video stream range 2-5', method: 'GET', url: '/api/v1/video/stream?id=sb1', headers: { authorization: A, range: 'bytes=2-5' }, checkHeaders: ['content-range', 'content-length'] },
+  { name: 'video stream range 0-0', method: 'GET', url: '/api/v1/video/stream?id=sb1', headers: { authorization: A, range: 'bytes=0-0' }, checkHeaders: ['content-range', 'content-length'] },
+  { name: 'video stream range unsatisfiable', method: 'GET', url: '/api/v1/video/stream?id=sb1', headers: { authorization: A, range: 'bytes=100-' } },
+  { name: 'video subtitle fetch library schema missing id', method: 'POST', url: '/api/v1/video/subtitle/fetch-library', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'video subtitle fetch library schema empty id', method: 'POST', url: '/api/v1/video/subtitle/fetch-library', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '' }) },
+  { name: 'video subtitle fetch library spaces id', method: 'POST', url: '/api/v1/video/subtitle/fetch-library', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '   ' }) },
+  { name: 'video subtitle fetch library missing lib', method: 'POST', url: '/api/v1/video/subtitle/fetch-library', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'video subtitle fetch library enqueue', method: 'POST', url: '/api/v1/video/subtitle/fetch-library', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vlib_subs' }) },
+  { name: 'video subtitle fetch library enqueue again', method: 'POST', url: '/api/v1/video/subtitle/fetch-library', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vlib_subs' }) },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -3128,6 +3164,52 @@ function videoTrickplayFixtures() {
     writeTp(dd, 'vlib_tp', 'tp/movie.mkv', 120000, indexWebp, { 's000.webp': 'webp-zero-data' });
     writeTp(dd, 'vlib_tp', 'tp/jpg.mkv', 90000, indexJpg, { 's000.jpg': 'jpg-zero' });
     writeTp(dd, 'vlib_tp', 'tp/bad.mkv', 120000, indexBad, { 's000.webp': 'webp-zero-data' });
+  }
+}
+
+let videoSubtitleFixturesDone = false;
+function videoSubtitleFixtures() {
+  if (videoSubtitleFixturesDone) return;
+  videoSubtitleFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const files = {
+    'subs/movie.mkv': '0123456789ABCDEF',
+    'subs/movie.srt': '1\r\n00:00:01,000 --> 00:00:04,500\r\n<i>Hello</i> &amp; &lt;world&gt; {\\an8}\r\n\r\n2\r\n00:00:05.250 --> 00:00:06.75\r\nLine1\r\nLine2\r\n',
+    'subs/movie.ass': '[Script Info]\nTitle: t\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:03.50,Default,,0,0,0,,{\\an8}Hi there\\NLine2\\hline3\n',
+    'subs/movie.en.vtt': 'WEBVTT - x\n\nNOTE skip\n\nid1\n00:00:02.000 --> 00:00:03.000\n<v Bob>Hi</v> &nbsp;there\n',
+    'subs/movie.zh.ass': '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:02.00,0:00:04.00,Default,,0,0,0,,中文字幕\n',
+    'subs/movie.zh.srt': '1\n00:00:01,000 --> 00:00:02,000\n中文测试\n',
+    'subs/movie2.srt': '1\n00:00:01,000 --> 00:00:02,000\nignore\n',
+    'subs/other.srt': '1\n00:00:01,000 --> 00:00:02,000\nignore\n',
+    'subs/movie.txt': 'not subtitle',
+    'subs/big.mkv': 'x',
+    'subs/big.srt': Buffer.alloc(5 * 1024 * 1024 + 1, 0x61),
+  };
+  for (const fsRoot of [tsFilesDir, rsFilesDir]) {
+    for (const [rel, content] of Object.entries(files)) putSyncFile(fsRoot, rel, content);
+  }
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const insLib = db.prepare(`insert or replace into video_libraries
+      (id,name,root_path,created_at,items,lib_type,jp_movie,conn_type,host,share,online_state,show_in_home,scrape_enabled)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insLib.run('vlib_subs', '字幕测试库', 'subs', now, 4, 'movie', 0, 'local', null, null, 1, 0, 0);
+    insLib.run('vlib_subs_off', '离线字幕库', 'smboff', now, 1, 'movie', 0, 'smb', '127.0.0.1', 'off', 0, 0, 0);
+    db.prepare(`insert or replace into video_library_sources
+      (id,library_id,root_path,created_at,conn_type,host,share,sub_path,online_state,sort_order)
+      values (?,?,?,?,?,?,?,?,?,?)`)
+      .run('vsrc_subs_off', 'vlib_subs_off', 'smboff', now, 'smb', '127.0.0.1', 'off', '', 0, 0);
+    const insV = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,dir_path)
+      values (?,?,?,?,?,?,?,?,?,?)`);
+    const add = (id, lib, rel) => insV.run(id, lib, rel, rel.split('/').pop(), 16, SYNC_FIXED_MS, now - 500, 'video', 'mkv', 'subs/');
+    add('sb1', 'vlib_subs', 'subs/movie.mkv');
+    add('sb_big', 'vlib_subs', 'subs/big.mkv');
+    add('sb_out', 'vlib_subs', '../outside.mkv');
+    add('sb_off', 'vlib_subs_off', 'smboff/movie.mkv');
+    db.close();
   }
 }
 

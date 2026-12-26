@@ -1597,6 +1597,19 @@ const B_VIDEO_LIBRARY_CREATE: Obj = Obj {
     ],
 };
 
+const Q_VIDEO_SUBTITLE_QUERY: Obj = Obj {
+    required: &["id", "name"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("name", Ty::str_len(Some(1), None)),
+    ],
+};
+
+const B_VIDEO_SUBTITLE_FETCH_LIBRARY: Obj = Obj {
+    required: &["id"],
+    props: &[("id", Ty::str_len(Some(1), None))],
+};
+
 const Q_VIDEO_TRICKPLAY_QUERY: Obj = Obj {
     required: &["id"],
     props: &[("id", Ty::str_len(Some(1), None)), ("token", TY_STR)],
@@ -2223,6 +2236,8 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.trickplay_query" => (Some(&Q_VIDEO_TRICKPLAY_QUERY), None),
         "video.trickplay_sprite_query" => (Some(&Q_VIDEO_TRICKPLAY_SPRITE_QUERY), None),
         "video.trickplay_relocate_body" => (None, Some(&B_VIDEO_TRICKPLAY_RELOCATE)),
+        "video.subtitle_query" => (Some(&Q_VIDEO_SUBTITLE_QUERY), None),
+        "video.subtitle_fetch_library_body" => (None, Some(&B_VIDEO_SUBTITLE_FETCH_LIBRARY)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),
