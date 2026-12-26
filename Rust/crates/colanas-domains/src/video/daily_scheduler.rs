@@ -58,7 +58,7 @@ fn config_string(state: &KernelState, key: &str) -> String {
 async fn run_tick(state: &Arc<KernelState>, now: i64) -> Result<(), String> {
     let (daily_enable, daily_hour) = daily_schedule_of(state);
     let (day, hour) = day_hour_of(now, local_offset_seconds());
-    if hour == daily_hour {
+    if daily_hour == Some(hour) {
         let stats_key = "video.stats.lastRunDay";
         if config_string(state, stats_key) != day {
             state
@@ -111,7 +111,7 @@ async fn run_tick(state: &Arc<KernelState>, now: i64) -> Result<(), String> {
             }
         }
     }
-    if !daily_enable || hour != daily_hour {
+    if !daily_enable || daily_hour != Some(hour) {
         return Ok(());
     }
     let sub_key = "video.subtitle.lastRunDay";

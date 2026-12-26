@@ -79,9 +79,25 @@ struct SubtitleConf {
     daily_hour: i64,
 }
 
-pub(crate) fn daily_schedule_of(state: &KernelState) -> (bool, i64) {
-    let s = subtitle_conf(state);
-    (s.daily_enable, s.daily_hour)
+fn daily_schedule_from_raw(raw: &Map<String, Value>) -> (bool, Option<i64>) {
+    let enabled = match raw.get("dailyEnable") {
+        None => true,
+        Some(v) => js_truthy(Some(v)),
+    };
+    // TS `now.getHours() === s.dailyHour` 严格相等：null / 字符串 / 非整数均不命中。
+    let hour = match raw.get("dailyHour") {
+        None => Some(4),
+        Some(Value::Number(n)) => n
+            .as_f64()
+            .filter(|f| f.is_finite() && f.fract() == 0.0 && *f >= 0.0 && *f <= 23.0)
+            .map(|f| f as i64),
+        Some(_) => None,
+    };
+    (enabled, hour)
+}
+
+pub(crate) fn daily_schedule_of(state: &KernelState) -> (bool, Option<i64>) {
+    daily_schedule_from_raw(&config_map(state, SUB_CFG))
 }
 fn subtitle_conf(state: &KernelState) -> SubtitleConf {
     let raw = config_map(state, SUB_CFG);
@@ -446,6 +462,18 @@ mod tests {
         assert!(hwaccel_enabled_of(
             &json!({"hwaccel": "false"}).as_object().unwrap().clone()
         ));
+        assert_eq!(daily_schedule_from_raw(&Map::new()), (true, Some(4)));
+        let mut bad_hour = Map::new();
+        bad_hour.insert("dailyHour".to_string(), Value::Null);
+        assert_eq!(daily_schedule_from_raw(&bad_hour), (true, None));
+        bad_hour.insert("dailyHour".to_string(), json!("4"));
+        assert_eq!(daily_schedule_from_raw(&bad_hour), (true, None));
+        bad_hour.insert("dailyHour".to_string(), json!(4.5));
+        assert_eq!(daily_schedule_from_raw(&bad_hour), (true, None));
+        bad_hour.insert("dailyHour".to_string(), json!(4));
+        assert_eq!(daily_schedule_from_raw(&bad_hour), (true, Some(4)));
+        bad_hour.insert("dailyEnable".to_string(), Value::Null);
+        assert_eq!(daily_schedule_from_raw(&bad_hour), (false, Some(4)));
         assert!(!HWACCELS.contains(&"NVENC"));
     }
 
