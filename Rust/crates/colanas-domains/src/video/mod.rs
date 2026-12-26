@@ -600,6 +600,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     trickplay_relocate_task::register_tasks(state);
     actor_tmdb_task::register_tasks(state);
     actor_gfriends_task::register_tasks(state);
+    actor_thumbs_task::schedule_startup_chain(state);
     pending_video_tasks::register_tasks(state);
     trickplay_task::register_tasks(state);
     trickplay_task::schedule_startup_import(state);

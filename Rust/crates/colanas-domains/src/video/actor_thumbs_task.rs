@@ -156,6 +156,34 @@ pub(crate) fn parse_actor_thumbs(xml: &str) -> Vec<(String, String)> {
     out
 }
 
+/// 启动 8s 后串行入队演员头像任务链（对齐 TS index.ts：background 开启时
+/// gfriendsThumbs → tmdbThumbs → avatarCache；关闭时记录跳过日志）。
+pub(crate) fn schedule_startup_chain(state: &Arc<KernelState>) {
+    if !state.background.enabled {
+        tracing::info!("[dev] 重叠模式：跳过影视演员头像启动任务");
+        return;
+    }
+    let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let st = state.clone();
+    handle.spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+        let _ = st
+            .queue
+            .enqueue_if_idle("video.actor.gfriendsThumbs", &json!({}), None, Some(1))
+            .await;
+        let _ = st
+            .queue
+            .enqueue_if_idle("video.actor.tmdbThumbs", &json!({}), None, Some(1))
+            .await;
+        let _ = st
+            .queue
+            .enqueue_if_idle("video.actor.avatarCache", &json!({}), None, Some(1))
+            .await;
+    });
+}
+
 pub(crate) fn register_tasks(state: &Arc<KernelState>) {
     let st = state.clone();
     let st_task = st.clone();
