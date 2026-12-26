@@ -293,6 +293,18 @@ async fn files_list(State(state): State<Arc<KernelState>>, req: Request) -> Resp
     }
 }
 
+/// TS `Math.max(1, Math.min(Number(q.limit || 200) || 200, 200))`
+/// 统一走 js_number 以支持 0x10/1e2/Infinity 等 JS Number 字符串语义；NaN 与 0 回落 200。
+fn list_limit(q: &Map<String, Value>) -> usize {
+    let raw = q.get("limit").map(|v| js_number(Some(v))).unwrap_or(200.0);
+    let n = if raw.is_nan() || raw == 0.0 {
+        200.0
+    } else {
+        raw
+    };
+    n.clamp(1.0, 200.0) as usize
+}
+
 async fn files_list_impl(
     state: &KernelState,
     q: &Map<String, Value>,
@@ -324,24 +336,7 @@ async fn files_list_impl(
         entries.push((name, is_dir));
     }
 
-    let limit_f: f64 = match q.get("limit") {
-        Some(Value::String(s)) => {
-            let t = s.trim();
-            if t.is_empty() {
-                200.0
-            } else {
-                t.parse::<f64>().unwrap_or(f64::NAN)
-            }
-        }
-        Some(other) => js_number(Some(other)),
-        None => 200.0,
-    };
-    let n = if limit_f.is_finite() && limit_f != 0.0 {
-        limit_f
-    } else {
-        200.0
-    };
-    let limit = n.clamp(1.0, 200.0) as usize;
+    let limit = list_limit(q);
 
     let vis = payload.map(|p| visibility_of(&state.config, p));
     let restricted = vis.as_ref().map(|v| !v.unrestricted).unwrap_or(false);
@@ -1204,4 +1199,30 @@ async fn files_op_logs(State(state): State<Arc<KernelState>>, req: Request) -> R
     let q = parse_query(req.uri().query());
     let v = oplog::op_log_list(&state.db, &q).await;
     json_ok(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_limit(v: &str) -> Map<String, Value> {
+        let mut m = Map::new();
+        m.insert("limit".into(), Value::String(v.to_string()));
+        m
+    }
+
+    #[test]
+    fn list_limit_matches_js_number_coercion() {
+        assert_eq!(list_limit(&Map::new()), 200);
+        assert_eq!(list_limit(&with_limit("0x10")), 16);
+        assert_eq!(list_limit(&with_limit("0b1010")), 10);
+        assert_eq!(list_limit(&with_limit("0")), 200);
+        assert_eq!(list_limit(&with_limit("")), 200);
+        assert_eq!(list_limit(&with_limit("abc")), 200);
+        assert_eq!(list_limit(&with_limit("-5")), 1);
+        assert_eq!(list_limit(&with_limit("Infinity")), 200);
+        assert_eq!(list_limit(&with_limit("-Infinity")), 1);
+        assert_eq!(list_limit(&with_limit("50.9")), 50);
+        assert_eq!(list_limit(&with_limit("999")), 200);
+    }
 }
