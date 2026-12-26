@@ -40,6 +40,7 @@ pub mod library_ops;
 pub mod list;
 pub mod list_cache;
 pub mod misc_tasks;
+pub mod naming;
 pub mod nfo_ingest;
 pub mod pending_video_tasks;
 mod pinyin;
