@@ -549,6 +549,13 @@ const B_SYSTEM_CLIENT_LOG: Obj = Obj {
         ("detail", Ty::str_len(None, Some(4000))),
     ],
 };
+const B_SYSTEM_TLS_UPLOAD: Obj = Obj {
+    required: &["cert", "key"],
+    props: &[
+        ("cert", Ty::str_len(Some(1), Some(200_000))),
+        ("key", Ty::str_len(Some(1), Some(200_000))),
+    ],
+};
 const B_SYSTEM_KILL: Obj = Obj {
     required: &["pid"],
     props: &[("pid", Ty::int(Some(1), None))],
@@ -580,6 +587,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "system.settings" => (None, Some(&B_SYSTEM_SETTINGS)),
         "system.logs" => (Some(&Q_SYSTEM_LOGS), None),
         "system.client_log" => (None, Some(&B_SYSTEM_CLIENT_LOG)),
+        "system.tls_upload" => (None, Some(&B_SYSTEM_TLS_UPLOAD)),
         _ => return None,
     };
     Some(Spec { query, body })

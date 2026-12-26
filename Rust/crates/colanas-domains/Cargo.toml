@@ -26,6 +26,10 @@ percent-encoding = { workspace = true }
 base64 = { workspace = true }
 futures-util = "0.3"
 if-addrs = "0.13"
+x509-parser = "0.17"
+rustls-pemfile = "2"
+rsa = "0.9"
+p256 = { version = "0.13", features = ["pkcs8"] }
 
 [lints]
 workspace = true

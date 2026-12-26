@@ -70,7 +70,7 @@ fn register_metas(state: &KernelState) {
     m("POST", "/api/v1/system/dev-log", RouteMeta::null());
     m("POST", "/api/v1/system/perf-report", RouteMeta::null());
     m("GET", "/api/v1/system/perf-report", RouteMeta::null());
-    // settings.ts（配置中心第一片；tls 三条与 monitor/pty 待下一片）
+    // settings.ts（配置中心第一片 + TLS 三条；monitor/pty 待下一片）
     m(
         "GET",
         "/api/v1/system/settings",
@@ -113,6 +113,19 @@ fn register_metas(state: &KernelState) {
         "/api/v1/system/client-log",
         RouteMeta::null().schema("system.client_log"),
     );
+    m("GET", "/api/v1/system/tls", RouteMeta::new("system:read"));
+    m(
+        "POST",
+        "/api/v1/system/tls",
+        RouteMeta::new("system:write")
+            .schema("system.tls_upload")
+            .error_schemas(ERROR_SCHEMAS_400),
+    );
+    m(
+        "POST",
+        "/api/v1/system/tls/clear",
+        RouteMeta::new("system:write"),
+    );
 }
 
 /// system 域路由（第一片）
@@ -140,7 +153,12 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .route("/api/v1/system/db/compact", post(system_db_compact))
         .route("/api/v1/system/restart", post(system_restart))
         .route("/api/v1/system/logs", get(system_logs))
-        .route("/api/v1/system/client-log", post(system_client_log));
+        .route("/api/v1/system/client-log", post(system_client_log))
+        .route(
+            "/api/v1/system/tls",
+            get(system_tls_info).post(system_tls_upload),
+        )
+        .route("/api/v1/system/tls/clear", post(system_tls_clear));
     // dev-log 与 kernel 的 devTokenEnabled 同款开关（TS: COLANAS_DEV_TOKEN=1 && NODE_ENV!=='production'）
     if state.dev_token_enabled {
         r = r.route("/api/v1/system/dev-log", post(dev_log));
@@ -1362,5 +1380,217 @@ async fn system_client_log(State(_state): State<Arc<KernelState>>, req: Request)
         }
         _ => tracing::warn!(target: "client", route = %route, detail = %detail, "{}", line),
     }
+    json_ok(json!({"ok": true}))
+}
+
+// ---------------------------------------------------------------------------
+// TLS 证书（settings.ts：GET/POST /system/tls、POST /system/tls/clear）
+// ---------------------------------------------------------------------------
+
+fn tls_dir(state: &KernelState) -> std::path::PathBuf {
+    state.data_dir.join("tls")
+}
+
+fn parse_cert_der(cert_pem: &str) -> Option<Vec<u8>> {
+    let mut rd = std::io::BufReader::new(cert_pem.as_bytes());
+    rustls_pemfile::certs(&mut rd)
+        .next()?
+        .ok()
+        .map(|c| c.to_vec())
+}
+
+fn parse_key_der(key_pem: &str) -> Option<Vec<u8>> {
+    let mut rd = std::io::BufReader::new(key_pem.as_bytes());
+    rustls_pemfile::private_key(&mut rd)
+        .ok()
+        .flatten()
+        .map(|k| k.secret_der().to_vec())
+}
+
+/// 由私钥 DER 推出 SPKI 公钥 DER（与证书的 SubjectPublicKeyInfo 逐字节比对）。
+/// 支持 RSA（PKCS#8 / PKCS#1）与 P-256（PKCS#8）；其余密钥类型返回 None。
+const RSA_OID: &str = "1.2.840.113549.1.1.1";
+const EC_OID: &str = "1.2.840.10045.2.1";
+
+fn spki_from_private_key(der: &[u8]) -> Option<(&'static str, Vec<u8>)> {
+    use rsa::pkcs1::DecodeRsaPrivateKey;
+    use rsa::pkcs8::{DecodePrivateKey, EncodePublicKey};
+    if let Ok(k) = rsa::RsaPrivateKey::from_pkcs8_der(der)
+        && let Ok(doc) = k.to_public_key().to_public_key_der()
+    {
+        return Some((RSA_OID, doc.as_bytes().to_vec()));
+    }
+    if let Ok(k) = rsa::RsaPrivateKey::from_pkcs1_der(der)
+        && let Ok(doc) = k.to_public_key().to_public_key_der()
+    {
+        return Some((RSA_OID, doc.as_bytes().to_vec()));
+    }
+    if let Ok(k) = p256::SecretKey::from_pkcs8_der(der)
+        && let Ok(doc) = k.public_key().to_public_key_der()
+    {
+        return Some((EC_OID, doc.as_bytes().to_vec()));
+    }
+    if let Ok(k) = p256::SecretKey::from_sec1_der(der)
+        && let Ok(doc) = k.public_key().to_public_key_der()
+    {
+        return Some((EC_OID, doc.as_bytes().to_vec()));
+    }
+    None
+}
+
+/// 对齐 TS `validateTlsPair`：`None` = 合法；否则返回错误说明。
+fn validate_tls_pair(cert: &str, key: &str) -> Option<String> {
+    if !cert.contains("BEGIN CERTIFICATE") || !key.contains("PRIVATE KEY") {
+        return Some("cert/key must be PEM".to_string());
+    }
+    let bad = || Some("invalid certificate or private key".to_string());
+    let Some(cert_der) = parse_cert_der(cert) else {
+        return bad();
+    };
+    let Ok((_, parsed)) = x509_parser::parse_x509_certificate(&cert_der) else {
+        return bad();
+    };
+    let Some(key_der) = parse_key_der(key) else {
+        return bad();
+    };
+    let Some((key_alg, spki)) = spki_from_private_key(&key_der) else {
+        return Some("unsupported private key type".to_string());
+    };
+    // Electron（BoringSSL/Node）实测文案：类型不一致 → KEY_TYPE_MISMATCH；同类型不同钥 → KEY_VALUES_MISMATCH
+    let cert_alg = parsed.public_key().algorithm.algorithm.to_id_string();
+    if key_alg != cert_alg {
+        return Some(
+            "error:0b000073:X.509 certificate routines:OPENSSL_internal:KEY_TYPE_MISMATCH"
+                .to_string(),
+        );
+    }
+    if spki.as_slice() != parsed.public_key().raw {
+        return Some(
+            "error:0b000074:X.509 certificate routines:OPENSSL_internal:KEY_VALUES_MISMATCH"
+                .to_string(),
+        );
+    }
+    None
+}
+
+fn oid_short_name(oid: &str) -> &str {
+    match oid {
+        "2.5.4.3" => "CN",
+        "2.5.4.6" => "C",
+        "2.5.4.7" => "L",
+        "2.5.4.8" => "ST",
+        "2.5.4.10" => "O",
+        "2.5.4.11" => "OU",
+        "2.5.4.5" => "serialNumber",
+        "1.2.840.113549.1.9.1" => "emailAddress",
+        other => other,
+    }
+}
+
+fn cert_subject_text(cert: &x509_parser::certificate::X509Certificate<'_>) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for rdn in cert.subject().iter() {
+        let mut parts: Vec<String> = Vec::new();
+        for attr in rdn.iter() {
+            let oid = attr.attr_type().to_id_string();
+            let name = oid_short_name(&oid);
+            let val = attr.as_str().unwrap_or("");
+            parts.push(format!("{name}={val}"));
+        }
+        if !parts.is_empty() {
+            lines.push(parts.join(" + "));
+        }
+    }
+    lines.join("\n")
+}
+
+fn empty_tls_info() -> Value {
+    json!({"hasCert": false, "subject": "", "validFrom": "", "validTo": ""})
+}
+
+/// 对齐 Node `X509Certificate.validFrom/validTo`（OpenSSL ASN1_TIME_print：`Dec 26 05:57:25 2026 GMT`）。
+/// x509-parser 的 Display 会输出 `+00:00`，这里按 UTC 手动格式化。
+fn asn1_time_gmt(t: &x509_parser::time::ASN1Time) -> String {
+    let dt = t.to_datetime();
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let mi = (u8::from(dt.month()) as usize).saturating_sub(1);
+    let mon = MONTHS.get(mi).copied().unwrap_or("Jan");
+    format!(
+        "{mon} {:>2} {:02}:{:02}:{:02} {} GMT",
+        dt.day(),
+        dt.hour(),
+        dt.minute(),
+        dt.second(),
+        dt.year()
+    )
+}
+
+fn tls_info(state: &KernelState) -> Value {
+    let dir = tls_dir(state);
+    let (Ok(cert), Ok(_key)) = (
+        std::fs::read_to_string(dir.join("cert.pem")),
+        std::fs::read_to_string(dir.join("key.pem")),
+    ) else {
+        return empty_tls_info();
+    };
+    let Some(der) = parse_cert_der(&cert) else {
+        return empty_tls_info();
+    };
+    let Ok((_, parsed)) = x509_parser::parse_x509_certificate(&der) else {
+        return empty_tls_info();
+    };
+    let subject: String = cert_subject_text(&parsed)
+        .replace('\n', ", ")
+        .chars()
+        .take(300)
+        .collect();
+    json!({
+        "hasCert": true,
+        "subject": subject,
+        "validFrom": asn1_time_gmt(&parsed.validity().not_before),
+        "validTo": asn1_time_gmt(&parsed.validity().not_after),
+    })
+}
+
+fn tls_info_response(state: &KernelState) -> Value {
+    let s = read_system_settings(&state.config);
+    let mut info = tls_info(state);
+    if let Some(o) = info.as_object_mut() {
+        o.insert("enabled".to_string(), json!(s.https_enabled));
+        o.insert("port".to_string(), json!(s.https_port));
+    }
+    info
+}
+
+async fn system_tls_info(State(state): State<Arc<KernelState>>) -> Response {
+    json_ok(tls_info_response(&state))
+}
+
+async fn system_tls_upload(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let cert = b_str(&body, "cert").unwrap_or_default();
+    let key = b_str(&body, "key").unwrap_or_default();
+    if let Some(err) = validate_tls_pair(&cert, &key) {
+        return error_response(&ApiError::code(ErrorCode::BadRequest, err), &rid);
+    }
+    let dir = tls_dir(&state);
+    let saved = std::fs::create_dir_all(&dir).is_ok()
+        && std::fs::write(dir.join("cert.pem"), cert.as_bytes()).is_ok()
+        && std::fs::write(dir.join("key.pem"), key.as_bytes()).is_ok();
+    if !saved {
+        return error_response(
+            &ApiError::code(ErrorCode::Internal, "failed to save tls files".to_string()),
+            &rid,
+        );
+    }
+    tracing::info!("tls certificate uploaded");
+    json_ok(tls_info_response(&state))
+}
+
+async fn system_tls_clear(State(state): State<Arc<KernelState>>) -> Response {
+    let _ = std::fs::remove_dir_all(tls_dir(&state));
     json_ok(json!({"ok": true}))
 }

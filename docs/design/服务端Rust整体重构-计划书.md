@@ -1576,3 +1576,18 @@ P2a-T3 第二片落地 `settings.ts` 除 TLS 外的 8 条路由，实测结果�
 | TS↔Rust 对照 | `kernel-diff.js` 197 → **230 个请求**（+33：logs 10 项——先往两套 dataDir 写同一份 pino JSON+纯文本+轮转文件夹具（固定 mtime）再验默认页/level=warn/error/offset+limit/lines 别名/轮转文件/非法文件名回退/校验/错 scope；settings 9 项（默认值、校验 x4、坏代理、保存、回读、还原）；cache info/clear/cleared/stats 归零 4 项（缩略图缓存字节逐字节一致）；db compact 仅状态；client-log 6 项）；**230/230 一致** | 通过 |
 | 门禁 | `node tool/verify-rust.js` **6/6 通过，19.3 s** | 通过 |
 | T3 余下（诚实记录） | ① TLS 3 条：`GET/POST /system/tls`、`POST /system/tls/clear`（需 X.509 解析 + 私钥/证书公钥配对校验，计划引入 `x509-parser` 并保留 `tlsInfo` 的 subject/validFrom/validTo 文案格式；当前未实现）；② `/system/monitor` + `kernel/gpu-probe.ts`；③ `pty.ts` 终端 WebSocket；④ `restart` 未进 kernel-diff（会终止两侧进程），留待 smoke | 下一片继续 |
+
+### 13.70 第六十五轮 P2a-T3 第三片 TLS 三条路由实测（v68，2026-12-26）
+
+P2a-T3 第三片落地 `settings.ts` 的 TLS 三条路由，实测结果：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 已迁移路由（3） | `GET /system/tls`（system:read；`{hasCert, subject, validFrom, validTo, enabled, port}`，enabled/port 来自 settings）、`POST /system/tls`（system:write；校验 cert/key 各 min1 max200000；对齐 TS `validateTlsPair`：先查 `BEGIN CERTIFICATE`/`PRIVATE KEY` 标记 → 400 `cert/key must be PEM`；解析证书 + 私钥并做 SPKI 公钥逐字节比对；合法则写 `<dataDir>/tls/cert.pem|key.pem` 并回 tlsInfo；400 响应因声明了 ErrorResponse 丢 `statusCode`）、`POST /system/tls/clear`（system:write；删 tls 目录回 `{ok:true}`） | 通过 |
+| 新增依赖 | `colanas-domains`：`x509-parser = "0.17"`（证书解析/Subject/Validity/SPKI）、`rustls-pemfile = "2"`（PEM→DER）、`rsa = "0.9"`（PKCS#8/PKCS#1 RSA 推 SPKI）、`p256 = "0.13"`（PKCS#8/SEC1 P-256 推 SPKI）；编译增量约 17 s | 通过 |
+| 真证书双向实测（探针，临时脚本不入库） | 用 Git 自带 openssl 生成 RSA-2048 自签、P-256 自签、另一把 RSA 私钥，TS（electron inject）与 Rust（debug 二进制）各跑同一序列：空态 → 传 RSA → GET → 传 EC → GET → RSA 证书+别把 RSA 私钥 → RSA 证书+EC 私钥 → clear → GET。**除探针夹具本身导致的 2 处非代码差异外全部一致**：subject（`C=CN, ST=Guangdong, O=ColaNas, CN=cola.gexuan.net`）、validFrom/validTo（`Dec 26 05:57:25 2026 GMT`）逐字符一致；错配报错一致 | 通过 |
+| TS/Electron 怪癖（实测发现） | ① 错配文案并非 TS 源码写的 `certificate and private key do not match`——Electron 运行时（BoringSSL）实际抛 `error:0b000074:X.509 certificate routines:OPENSSL_internal:KEY_VALUES_MISMATCH`（同类型不同钥）与 `error:0b000073:X.509 certificate routines:OPENSSL_internal:KEY_TYPE_MISMATCH`（密钥类型与证书不一致）；Rust 按证书 SPKI 算法 OID 与私钥算法分类区分两种文案照做；② `X509Certificate.validFrom/validTo` 是 `Mmm dd HH:MM:SS YYYY GMT`（x509-parser 默认 Display 输出 `+00:00`，需手动按 UTC 格式化并对齐双位空格日）；③ `cert.subject` 的 `\n` 被替换为 `, ` | 写入实现 |
+| TS↔Rust 对照 | `kernel-diff.js` 230 → **239 个请求**（+9：空态、错 scope 403、非 PEM 400 文案、缺 key/空 cert 校验、cert 超长 200001、带 PEM 标记但内容垃圾（statusOnly，OpenSSL 文案 vs Rust 文案不同）、clear、clear 后空态）；**239/239 一致** | 通过 |
+| 门禁 | `node tool/verify-rust.js` **6/6 通过，17.2 s** | 通过 |
+| 已知偏差（诚实记录） | ① 私钥类型支持 RSA（PKCS#8/PKCS#1）与 P-256（PKCS#8/SEC1）；P-384/Ed25519 等 → 400 `unsupported private key type`（TS 接受）；② 带 PEM 标记但格式损坏的输入报错文案为 `invalid certificate or private key`，TS 为 OpenSSL 错误串（仅 statusOnly 对照）；③ subject 中同一 RDN 多值用 ` + ` 连接（单值证书与 TS 一致）；④「启动时 httpsEnabled 且证书存在 → 额外起 HTTPS 入口」属服务启动层，Rust 侧尚未接线，记入 P5/服务启动待办 | 后续补齐 |
+| T3 余下 | ① `/system/monitor` + `kernel/gpu-probe.ts`（CPU 3s 快照 / 磁盘 statfs 列表 / Windows GPU 注册表+性能计数器采样）；② `pty.ts` 交互式终端 WebSocket（axum ws + ConPTY/portable-pty）；③ `restart` 仅 smoke | 下一片继续 |

@@ -356,6 +356,17 @@ const requests = [
   { name: 'system client-log ok', method: 'POST', url: '/api/v1/system/client-log', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ level: 'warn', message: 'hello client', route: '/home', detail: 'stack' }) },
   { name: 'system client-log no scope token', method: 'POST', url: '/api/v1/system/client-log', headers: { authorization: FR, 'content-type': JSON_CT }, body: JSON.stringify({ level: 'error', message: 'boom' }) },
   { name: 'system client-log unauthorized', method: 'POST', url: '/api/v1/system/client-log', headers: { 'content-type': JSON_CT }, body: '{}' },
+
+  // ------------------------------------------------------------------ system 域第三片（settings.ts TLS 三条，P2a-T3c）
+  { name: 'system tls info empty', method: 'GET', url: '/api/v1/system/tls', headers: { authorization: A } },
+  { name: 'system tls info wrong scope', method: 'GET', url: '/api/v1/system/tls', headers: { authorization: FR } },
+  { name: 'system tls upload not pem', method: 'POST', url: '/api/v1/system/tls', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ cert: 'not-a-cert', key: 'not-a-key' }) },
+  { name: 'system tls upload missing key', method: 'POST', url: '/api/v1/system/tls', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ cert: 'x' }) },
+  { name: 'system tls upload empty cert', method: 'POST', url: '/api/v1/system/tls', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ cert: '', key: 'x' }) },
+  { name: 'system tls upload cert too long', method: 'POST', url: '/api/v1/system/tls', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ cert: 'a'.repeat(200001), key: 'x' }) },
+  { name: 'system tls upload garbage pem', method: 'POST', url: '/api/v1/system/tls', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ cert: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----', key: '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----' }), statusOnly: true },
+  { name: 'system tls clear', method: 'POST', url: '/api/v1/system/tls/clear', headers: { authorization: A } },
+  { name: 'system tls info after clear', method: 'GET', url: '/api/v1/system/tls', headers: { authorization: A } },
 ];
 
 function normStr(s, side) {
