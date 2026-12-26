@@ -2059,6 +2059,11 @@ const requests = [
   { name: 'video subtitle fetch beside exists', method: 'POST', url: '/api/v1/video/subtitle/fetch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf1' }), normKeys: ['path'] },
   { name: 'video subtitle fetch beside exists again', method: 'POST', url: '/api/v1/video/subtitle/fetch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf1' }), normKeys: ['path'] },
   { name: 'video subtitle fetch normal no title', method: 'POST', url: '/api/v1/video/subtitle/fetch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf_notitle' }) },
+  { name: 'video scrape start schema missing id', method: 'POST', url: '/api/v1/video/scrape/start', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'video scrape start schema empty id', method: 'POST', url: '/api/v1/video/scrape/start', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '' }) },
+  { name: 'video scrape start unknown item', method: 'POST', url: '/api/v1/video/scrape/start', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'scrape_missing' }) },
+  { name: 'video scrape start excluded', method: 'POST', url: '/api/v1/video/scrape/start', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf_excluded' }) },
+  { name: 'video scrape start library disabled', method: 'POST', url: '/api/v1/video/scrape/start', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf1' }) },
 
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
@@ -3398,11 +3403,12 @@ function videoSubtitleFetchFixtures() {
     const db = new Database(path.join(dd, 'colanas.sqlite'));
     db.pragma('busy_timeout = 5000');
     const ins = db.prepare(`insert or replace into video_items
-      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,code)
-      values (?,?,?,?,?,?,?,?,?,?)`);
-    ins.run('sf1', 'vlib_subs', 'sf/movie.mkv', 'SF Movie', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null);
-    ins.run('sf_off', 'vlib_smb_off', '//nas/share/offline/sf.mkv', 'SF Offline', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null);
-    ins.run('sf_notitle', 'vlib_subs', 'sf/1080p.mkv', 'SF NoTitle', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null);
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,code,match_nfo)
+      values (?,?,?,?,?,?,?,?,?,?,?)`);
+    ins.run('sf1', 'vlib_subs', 'sf/movie.mkv', 'SF Movie', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null, 1);
+    ins.run('sf_off', 'vlib_smb_off', '//nas/share/offline/sf.mkv', 'SF Offline', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null, 1);
+    ins.run('sf_notitle', 'vlib_subs', 'sf/1080p.mkv', 'SF NoTitle', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null, 1);
+    ins.run('sf_excluded', 'vlib_subs', 'sf/excluded.mkv', 'SF Excluded', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null, 0);
     db.close();
   }
 }

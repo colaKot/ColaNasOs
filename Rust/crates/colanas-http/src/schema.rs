@@ -1640,6 +1640,17 @@ const B_VIDEO_TMDB_TEST: Obj = Obj {
     props: &[("apiKey", Ty::str_len(None, Some(200)))],
 };
 
+const B_VIDEO_SCRAPE_BODY: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("mode", Ty::Enum(&["auto", "force"])),
+        ("mediaType", Ty::Enum(&["movie", "tv"])),
+        ("tmdbId", Ty::int(Some(1), None)),
+        ("writeSidecar", Ty::Bool),
+    ],
+};
+
 const B_VIDEO_JP_RANK: Obj = Obj {
     required: &[],
     props: &[("period", Ty::Enum(&["daily", "weekly", "monthly"]))],
@@ -2307,6 +2318,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.jp_rank_body" => (None, Some(&B_VIDEO_JP_RANK)),
         "video.tmdb_search_body" => (None, Some(&B_VIDEO_TMDB_SEARCH)),
         "video.tmdb_test_body" => (None, Some(&B_VIDEO_TMDB_TEST)),
+        "video.scrape_body" => (None, Some(&B_VIDEO_SCRAPE_BODY)),
         "video.art_query" => (Some(&Q_VIDEO_ART), None),
         "video.actor_name_body" => (None, Some(&B_VIDEO_ACTOR_NAME)),
         "video.subtitle_test_sources_body" => (None, Some(&B_VIDEO_SUBTITLE_TEST_SOURCES)),
