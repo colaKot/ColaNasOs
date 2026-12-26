@@ -448,7 +448,7 @@ fn apply_nfo(
     id: &str,
     ing: &NfoIngest,
     now: i64,
-) -> rusqlite::Result<()> {
+) -> rusqlite::Result<usize> {
     let meta = &ing.meta;
     let nfo_mtime = ing.mtime_sec;
     let strong = if ing.source_nfo { 1i64 } else { 0i64 };
@@ -457,7 +457,7 @@ fn apply_nfo(
     let regions = nfo_json_list(&meta.regions);
     let actors = nfo_json_list(&meta.actors);
     let directors = nfo_json_list(&meta.directors);
-    tx.execute(
+    let affected = tx.execute(
         "update video_items set \
          nfo_name = case when ?1 > coalesce(nfo_updated_at, 0) then ?2 else coalesce(?2, nfo_name) end, \
          nfo_original_name = case when ?1 > coalesce(nfo_updated_at, 0) then ?3 else coalesce(?3, nfo_original_name) end, \
@@ -577,7 +577,7 @@ fn apply_nfo(
             }
         }
     }
-    Ok(())
+    Ok(affected)
 }
 
 pub(crate) struct ScanSummary {
@@ -1906,7 +1906,6 @@ async fn scan_library_one(
                     source_nfo: false,
                 });
                 backfills.push((prev.id.clone(), ing, now));
-                sum.nfo_filled += 1;
             }
             continue;
         }
@@ -1974,9 +1973,6 @@ async fn scan_library_one(
             if probe.duration_ms.is_some() {
                 sum.probed += 1;
             }
-            if nfo.is_some() {
-                sum.nfo_filled += 1;
-            }
             writes.push(WriteRow {
                 id: p.id.clone(),
                 library_id: lib.id.clone(),
@@ -2043,15 +2039,18 @@ async fn scan_library_one(
         let res = state
             .db
             .write(move |tx| {
+                let mut filled = 0usize;
                 for (id, ing, now) in &backfills {
-                    apply_nfo(tx, id, ing, *now)?;
+                    filled += apply_nfo(tx, id, ing, *now)?;
                 }
-                Ok(())
+                Ok(filled)
             })
             .await;
-        if let Err(e) = res {
-            sum.errors
-                .push(format!("{}: nfo backfill failed: {e}", lib.root_path));
+        match res {
+            Ok(n) => sum.nfo_filled += n as i64,
+            Err(e) => sum
+                .errors
+                .push(format!("{}: nfo backfill failed: {e}", lib.root_path)),
         }
     }
     let missing: Vec<String> = existing
@@ -2306,7 +2305,8 @@ mod tests {
                 actor_thumbs: vec![("X".into(), "https://img/x.jpg".into())],
                 ..Default::default()
             };
-            apply_nfo(&tx, "i1", &ing(meta, 100, true), 200).unwrap();
+            let affected = apply_nfo(&tx, "i1", &ing(meta, 100, true), 200).unwrap();
+            assert_eq!(affected, 1);
             tx.commit().unwrap();
         }
         let (name, source, updated): (Option<String>, Option<String>, Option<i64>) = conn
