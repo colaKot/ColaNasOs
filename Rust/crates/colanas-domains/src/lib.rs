@@ -18,6 +18,7 @@ pub use colanas_core::module::ModuleFuture;
 
 pub mod files;
 pub mod monitor;
+pub mod pty;
 pub mod system;
 pub mod transfer;
 

@@ -1604,3 +1604,14 @@ P2a-T3 第三片落地 `settings.ts` 的 TLS 三条路由，实测结果：
 | 门禁 | `node tool/verify-rust.js` **6/6 通过，20.2 s** | 通过 |
 | 已知偏差（诚实记录） | ① 非 Windows 的 `nvidia-smi` 显卡分支未移植（非 Windows 恒 `gpu:null`）；② 各实时数值为独立采样，TS（libuv）与 Rust（sysinfo）在单次采样内可能有零点几个百分点/数百毫秒差异；`uptimeSec` 正常 1~2 s 漂移；③ 打包路径只覆盖 exe 目录 `resources/sidecars`，Electron `resourcesPath` 特殊布局未覆盖；④ `restart` 仍仅 smoke | 后续记录 |
 | T3 余下 | `pty.ts` 终端 WebSocket `/api/v1/system/terminal/ws`（axum `ws` + ConPTY/portable-pty；单用户 2 会话、30 分钟空闲回收、512 KB/s 限流、JSON 帧协议、query token 鉴权 system:write） | 下一片 |
+
+### 13.72 第六十七轮 P2a-T3 第五片 终端 WebSocket 实测（v70，2026-12-26）
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 已迁移路由（1） | `GET /api/v1/system/terminal/ws`（WS upgrade；scope `system:write`，query token 白名单已有该路径；隐藏路由不进契约）。新模块 `colanas-domains/src/pty.rs`：`WebSocketUpgrade` + `portable-pty 0.9`（Windows ConPTY / POSIX forkpty）；完整移植 TS `pty.ts` 协议与约束——单用户最多 2 会话（超出 → `{type:'error',message:'too many terminal sessions'}` + close 1013 `too many sessions`）、spawn 失败 → error `spawn failed: …` + close 1011、30 分钟空闲回收（每 60 s 检查，超时 → `{type:'exit',code:null,reason:'idle'}` + close 1000 `idle`）、512 KB/s 输出限流（每秒恢复预算，超出丢弃）、PTY 环境变量白名单（TERM=xterm-256color + PATH/Path/PATHEXT/ComSpec/SystemRoot/WINDIR/USERPROFILE/HOME/TEMP/TMP/LANG/LC_ALL/SHELL/TERM，`env_clear` 后只注入白名单，不带 `COLANAS_*` 密钥）、cols/rows 取 query 并 clamp（URL 缺省 80/24，非法值按 JS `Number()`→NaN→下限 20/5）、owner 取 `AuthUser.sub`（缺省 anonymous）；帧协议 `ready{id(uuid v4),shell}` / `data` / `exit{code}` / `exit{code:null,reason}` / `error{message}`，客户端 `input`（仅 string data）/`resize`/`close`，非法 JSON → error `invalid json` | 通过 |
+| 新增依赖/特性 | workspace `axum` 增 `ws` feature；`colanas-domains` 增 `portable-pty = "0.9"`、`uuid = { workspace = true }`（v4） | 通过 |
+| 双向实测（临时探针，不入库） | 同机分别起 TS（listen 真实端口）与 Rust（debug 二进制），用 Node 内置 WebSocket 跑同一序列：① 无 token 握手 → 两侧均 rejected；② 只有 files:read 的 token → 两侧均 rejected（403）；③ admin：open → ready `{id:<uuid>,shell:"C:\\Windows\\system32\\cmd.exe"}` → 发 `not json` → error `invalid json` → 发 `echo hello_pty\r\n` →（Rust 侧应答 ConPTY 初始 DSR 查询 `ESC[6n` 后）出现 cmd 横幅/提示符/`hello_pty` 回显 → `resize{cols:120,rows:40}` → `close` → `{type:'exit',code:null,reason:'closed'}` + close 1000 `closed`；④ 同 owner 开第 3 个会话 → 两侧均 error `too many terminal sessions` + close 1013 `too many sessions`。**状态机、帧结构与文案两侧一致**（两侧 PTY 底层不同：node-pty 的 ConPTY 初始化序列无 DSR，portable-pty 开场会发一条 `ESC[6n` 光标位置查询，xterm.js 等终端会自动应答） | 通过 |
+| 门禁 | `node tool/verify-rust.js` **6/6 通过，21.2 s**（kernel-diff 241/241 不变；WS 不进 HTTP diff） | 通过 |
+| 已知偏差（诚实记录） | ① 底层 PTY 实现不同导致终端初始控制序列与个别回显细节不完全逐字节一致（node-pty vs portable-pty/ConPTY）；② 空闲回收（30 分钟）与输出限流（512 KB/s）只按 TS 逻辑移植，未做 30 分钟实测；③ 退出码轮询间隔 100 ms（TS 事件回调即时）；④ 非 Windows 路径（`/bin/sh -l`）未在 Linux 上实测 | 记录在案 |
+| P2a-T3 收尾 | system 域 T3 范围 22 条路由全部迁移（21 HTTP + 1 WS）；T3 遗留项：`restart` 仅 smoke、服务启动层 HTTPS 入口未接线、TLS 偏差（P-384/Ed25519）、monitor 非 Windows nvidia-smi 分支 | 下一步 P2a-T4 update 域 |

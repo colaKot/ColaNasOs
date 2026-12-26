@@ -77,6 +77,11 @@ fn register_metas(state: &KernelState) {
     );
     m(
         "GET",
+        "/api/v1/system/terminal/ws",
+        RouteMeta::new("system:write"),
+    );
+    m(
+        "GET",
         "/api/v1/system/settings",
         RouteMeta::new("system:read"),
     );
@@ -166,7 +171,8 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .route(
             "/api/v1/system/monitor",
             get(super::monitor::system_monitor),
-        );
+        )
+        .route("/api/v1/system/terminal/ws", get(super::pty::terminal_ws));
     // dev-log 与 kernel 的 devTokenEnabled 同款开关（TS: COLANAS_DEV_TOKEN=1 && NODE_ENV!=='production'）
     if state.dev_token_enabled {
         r = r.route("/api/v1/system/dev-log", post(dev_log));

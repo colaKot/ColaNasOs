@@ -26,7 +26,7 @@ authors = ["ColaNasOs"]
 [workspace.dependencies]
 # 与计划书 §5.2 基线一致（2026-12-26 crates.io 最新 stable）
 tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal", "process", "fs", "io-util"] }
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "matched-path"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "matched-path", "ws"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 rusqlite = { version = "0.44.0", features = ["bundled-full"] }
