@@ -513,6 +513,9 @@ async fn create(State(state): State<Arc<KernelState>>, req: Request) -> Response
         Ok(v) => v,
         Err(e) => return internal(&rid, e),
     };
+    for s in &normalized {
+        register_extra_root_if_abs(&s.root_path);
+    }
     let _ = state
         .queue
         .enqueue_if_idle("video.scan", &json!({ "libraryId": id }), None, Some(2))
@@ -543,6 +546,12 @@ async fn create(State(state): State<Arc<KernelState>>, req: Request) -> Response
         auto_subtitle: None,
     });
     json_ok(library_item_of(&row, &sources))
+}
+
+fn register_extra_root_if_abs(root: &str) {
+    if crate::files::fs_root::is_absolute_input(Some(root)) {
+        crate::files::fs_root::register_extra_root(&crate::files::fs_root::absolute_input(root));
+    }
 }
 
 fn body_non_null(body: &Map<String, Value>, key: &str) -> Option<String> {
@@ -770,6 +779,9 @@ async fn update(State(state): State<Arc<KernelState>>, req: Request) -> Response
             .queue
             .enqueue_if_idle("video.scan", &json!({ "libraryId": lib_id }), None, Some(2))
             .await;
+    }
+    for s in &next {
+        register_extra_root_if_abs(&s.root_path);
     }
     json_ok(library_item_of(&row, &next))
 }
