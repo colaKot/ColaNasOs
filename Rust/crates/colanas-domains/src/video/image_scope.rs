@@ -23,6 +23,15 @@ pub fn lib_type_of(lib: &LibraryRow) -> String {
     normalize_lib_type(lib.lib_type.as_deref())
 }
 
+/// 按 `jp_movie` 优先 + `lib_type` 白名单归一计算库类型
+pub fn lib_type_of_fields(jp_movie: Option<i64>, lib_type: Option<&str>) -> String {
+    if jp_movie == Some(1) {
+        "jp_movie".to_string()
+    } else {
+        normalize_lib_type(lib_type)
+    }
+}
+
 fn fold_slashes(input: &str) -> String {
     input.replace('\\', "/")
 }

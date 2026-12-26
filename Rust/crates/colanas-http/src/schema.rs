@@ -1350,6 +1350,56 @@ const Q_VIDEO_SEARCH: Obj = Obj {
     ],
 };
 
+const VIDEO_SUBTITLE_PATCH: Obj = Obj {
+    required: &[],
+    props: &[
+        ("preExtract", Ty::Bool),
+        ("defaultLang", Ty::str_len(None, Some(20))),
+        ("javUser", Ty::str_len(None, Some(100))),
+        ("javPass", Ty::str_len(None, Some(200))),
+        ("assrtToken", Ty::str_len(None, Some(200))),
+        ("openSubtitlesKey", Ty::str_len(None, Some(200))),
+        ("xunlei", Ty::Bool),
+        ("dailyEnable", Ty::Bool),
+        ("dailyHour", Ty::int(Some(0), Some(23))),
+    ],
+};
+
+const VIDEO_TRANSCODE_PATCH: Obj = Obj {
+    required: &[],
+    props: &[
+        ("hwaccel", Ty::str_len(None, None)),
+        ("tempDir", Ty::str_len(None, Some(400))),
+    ],
+};
+
+const VIDEO_TRICKPLAY_PATCH: Obj = Obj {
+    required: &[],
+    props: &[("enabled", Ty::Bool), ("hwaccel", Ty::Bool)],
+};
+
+const B_VIDEO_SETTINGS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("subtitle", Ty::Obj(&VIDEO_SUBTITLE_PATCH)),
+        ("transcode", Ty::Obj(&VIDEO_TRANSCODE_PATCH)),
+        ("trickplay", Ty::Obj(&VIDEO_TRICKPLAY_PATCH)),
+    ],
+};
+
+const B_VIDEO_LIBRARY_FLAGS: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("showInHome", Ty::Bool),
+        ("sortOrder", Ty::int(Some(0), Some(99999))),
+        ("audioNormalize", Ty::Bool),
+        ("scrapeEnabled", Ty::Bool),
+        ("autoScrape", Ty::Bool),
+        ("autoSubtitle", Ty::Bool),
+    ],
+};
+
 const Q_VIDEO_HOME: Obj = Obj {
     required: &[],
     props: &[
@@ -1847,6 +1897,8 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.list_query" => (Some(&Q_VIDEO_LIST), None),
         "video.list_count_query" => (Some(&Q_VIDEO_LIST_COUNT), None),
         "video.home_query" => (Some(&Q_VIDEO_HOME), None),
+        "video.settings_body" => (None, Some(&B_VIDEO_SETTINGS)),
+        "video.library_flags_body" => (None, Some(&B_VIDEO_LIBRARY_FLAGS)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),

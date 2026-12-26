@@ -18,7 +18,7 @@ use rusqlite::{Connection, params_from_iter};
 use serde_json::{Map, Value as Json, json};
 
 use crate::files::visibility::{Visibility, path_visible, visibility_of};
-use crate::video::image_scope::normalize_lib_type;
+use crate::video::image_scope::lib_type_of_fields;
 use crate::video::series_sql::{series_cover_id_sql, series_poster_id_sql, watched_episodes_sql};
 use crate::video::series_title::{load_series_display, localize_home_titles};
 use crate::video::sources::{
@@ -48,14 +48,6 @@ struct HomeLib {
     show_in_home: Option<i64>,
     cover_id: Option<String>,
     image_cover_path: Option<String>,
-}
-
-fn lib_type_fields(jp_movie: Option<i64>, lib_type: Option<&str>) -> String {
-    if jp_movie == Some(1) {
-        "jp_movie".to_string()
-    } else {
-        normalize_lib_type(lib_type)
-    }
 }
 
 fn offline_alias_clause(offline: &[String], column: &str) -> (String, Vec<SqlValue>) {
@@ -310,7 +302,7 @@ fn build_home(
     let sources_json: Vec<Json> = visible_libs
         .iter()
         .map(|l| {
-            let lt = lib_type_fields(l.jp_movie, l.lib_type.as_deref());
+            let lt = lib_type_of_fields(l.jp_movie, l.lib_type.as_deref());
             let cover_truthy = l
                 .cover_id
                 .as_deref()
@@ -541,7 +533,7 @@ fn build_home(
         if l.items.unwrap_or(0) == 0 {
             continue;
         }
-        let lt = lib_type_fields(l.jp_movie, l.lib_type.as_deref());
+        let lt = lib_type_of_fields(l.jp_movie, l.lib_type.as_deref());
         let mut entries: Vec<(f64, Json)> = Vec::new();
         if lt != "image" {
             let add_v_sql = format!(
@@ -692,10 +684,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn home_lib_type_fields() {
-        assert_eq!(lib_type_fields(Some(1), Some("movie")), "jp_movie");
-        assert_eq!(lib_type_fields(Some(0), Some("mixed")), "mixed");
-        assert_eq!(lib_type_fields(None, Some("bogus")), "movie");
-        assert_eq!(lib_type_fields(None, None), "movie");
+    fn home_lib_type_of_fields() {
+        assert_eq!(lib_type_of_fields(Some(1), Some("movie")), "jp_movie");
+        assert_eq!(lib_type_of_fields(Some(0), Some("mixed")), "mixed");
+        assert_eq!(lib_type_of_fields(None, Some("bogus")), "movie");
+        assert_eq!(lib_type_of_fields(None, None), "movie");
     }
 }
