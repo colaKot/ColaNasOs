@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v23（2026-12-26 第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v24（2026-12-26 第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -394,11 +394,11 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 
 | 能力 | 输入/参数（与 TS 一致） | 产物/行为 |
 | --- | --- | --- |
-| `thumb(src, dst, size?, atSec?)` | 尺寸、抽帧秒（视频） | 并发闸门 4 + 同图 in-flight 合并（路由层）；缓存 key 不变 |
-| `trickplay(src, dst, {startSec, spanSec, stepSec?, frames?, thumbW, cols, rows, hwaccel?})`（TS handler 名就是 `trickplay`，不是 trickplayTile） | 10×10 雪碧图（`cols`/`rows` 默认 10、上限 16） | 逐帧 seek 或解码采样，扩展名由算法决定（webp/jpg） |
-| `transcode(src, dst, preset, options)` | 旧 preset 分支：`web720`（scale 720p + libx264 veryfast crf23）、`audio`（`-vn` AAC 192k）、其余 `copy`；带 `options` 走 `resolveEncodePlan` 参数化编码 | 复用判定同现逻辑（同 `(src,dst,preset)` 进行中任务共享） |
+| `thumb(src, dst, size = 256, atSec = 0)`（桥方法） | 尺寸、抽帧秒（视频；`atSec > 0` 才传 `at`） | 并发闸门 4 + 同图 in-flight 合并（路由层）；缓存 key 不变 |
+| `trickplayTile(src, dst, {startSec, spanSec, stepSec?, thumbW, cols, rows, hwaccel?})`——**媒体桥方法名就是 `trickplayTile`**（`kernel/sidecar/media-bridge.ts`，RPC 超时 5 min），它调 sidecar 的 `trickplay` handler；**没有 `frames?` 选项**（v17 改成 `trickplay` 的表述只对 sidecar handler 成立，v24 改回并分清两层） | 10×10 雪碧图（`cols`/`rows` 默认 10、上限 16；`stepSec` 缺省 10，长片 20/25/30；`hwaccel` 默认 false=纯 CPU） | `dst` 传不含扩展名的基名，输出 `dst.webp`（无 libwebp 回退 `.jpg`）；返回 `{dst, ext, ms, cellW, cellH}` |
+| `transcode(src, dst, preset, options)` | 旧 preset 分支：`web720`（scale 720p + libx264 veryfast crf23）、`audio`（`-vn` AAC 192k）、其余 `copy`；带 `options` 走 `resolveEncodePlan` 参数化编码 | 复用判定同现逻辑（同 `(src,dst,preset,options)` 的并发请求由 sidecar 合并，后到者拿 `reused: true`） |
 | `hls(src, dir, opts)` | `preset / codec / subtitle / audioFilter / timeoutMs（默认 30 min）/ audioIndex / hdrToSdr / toneMap / passthrough / srcVideoCodec / srcAudioCodec / seekMs / limitMs`（**没有 `hwaccel` 选项**；原写 `srcCodec` 实为 `srcVideoCodec` + `srcAudioCodec` 两项） | `index.m3u8` + `seg%05d`（6 s 一片，容器由 codec 决定 fMP4/EXT-X-MAP 或 mpegts）；分段续转（`seekMs`/`limitMs`） |
-| `extractSubtitle(src, index, dst, format)` / `subtitleTracks(src)` | 内嵌字幕 | 同 `#embedded:<index>` 伪文件名语义 |
+| `extractSubtitle(src, index, dst, format = 'srt')`（RPC 超时 120 s，图形字幕/轨道不存在抛错）/ `subtitleTracks(src)`（超时 30 s，文件不可解析返回空数组） | 内嵌字幕 | 同 `#embedded:<index>` 伪文件名语义 |
 | `encode(src, dir, opts, onProgress)` | 离线下载转码 | 进度回调；`cancel(dir)` |
 | `available()`（**媒体桥方法**，`kernel/sidecar/media-bridge.ts:165`，不是 sidecar handler） | ffmpeg + 脚本探测 | 缺依赖 → `E_MEDIA_UNAVAILABLE`（`media-bridge.ts:30`）→ 503 |
 
@@ -729,6 +729,7 @@ pub struct Operation {
 | 2026-12-26 | 第十八轮域清单与标签归属核对（v21，§13.23）：§8 域级迁移手册补 videoPlayer 行（`player` 2 操作属 videoPlayer 域，原表只有 15 域 + 内核）；内核行改 5/1/1；§3.2 加标签归属注；videoPlayer/index.ts 71→73KB；watch/poll 默认值补 500ms / 5min |
 | 2026-12-26 | 第十九轮 initDataDir 端口与任务注册点核对（v22，§13.24）：`initDataDir` 默认写 `config.json` port 7788 且有高于 opts.port 的优先级 → 过渡期必须写 7789（§1.2 / §11 补警示）；20 个任务注册点逐一归属；工具链实测版本一致 |
 | 2026-12-26 | 第二十轮路径存在性与媒体/鉴权参数核对（v23，§13.25）：全篇 93 个文件路径 token 存在性检查（缺的 4 个全是计划交付物）；hls opts 删掉不存在的 `hwaccel`、`srcCodec` 拆 srcVideoCodec+srcAudioCodec；transcode 预设细节；loadLiveAuth 仅 JWT/退回规则与 403 形态 |
+| 2026-12-26 | 第二十一轮媒体桥方法名与签名核对（v24，§13.26）：`trickplayTile` 是媒体桥方法名（调 sidecar `trickplay`），v17 改动只对 handler 成立 → 改回并分清两层，删不存在的 `frames?`；thumb/transcode/extractSubtitle 默认参数与超时补全 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -1039,3 +1040,15 @@ pub struct Operation {
 | secret-box / JWT 细节 | nonce `randomBytes(12)`、GCM `getAuthTag()`（16 B）；JWT 比对 `crypto.timingSafeEqual` ✓ | 无 |
 | filesRoot 位置 | `src/modules/files/fs-root.ts` 的 `export function filesRoot()`；`access-policy` 的 `accessPathOf(input, root)` 负责折算 ✓ | 无 |
 | 内嵌字幕伪文件名 | `src/modules/video/embedded-subs.ts`：`EMBEDDED_PREFIX = '#embedded:'` ✓ | 无 |
+
+### 13.26 第二十一轮媒体桥方法名与签名核对（v24，2026-12-26）
+
+把 §5.8 媒体表每一行与 `kernel/sidecar/media-bridge.ts` 的真实方法签名逐个对照（40+ 项）：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| **`trickplayTile` 被 v17 误改** | 媒体桥方法名是 `trickplayTile(src, dst, opts)`（调 sidecar 的 `trickplay` handler，RPC 超时 5 min）——v17 的备注「TS handler 名就是 `trickplay`，不是 trickplayTile」只对 **sidecar handler** 成立，对桥方法不成立；且原 opts 里的 `frames?` **不存在**，真实 opts 为 `{startSec, spanSec, stepSec?, thumbW, cols, rows, hwaccel?}`；`stepSec` 缺省 10、长片 20/25/30，`hwaccel` 默认 false=纯 CPU，`dst` 不含扩展名输出 `.webp`（回退 `.jpg`），返回 `{dst, ext, ms, cellW, cellH}` | §5.8 该行改回 `trickplayTile(...)`，写清「桥方法 trickplayTile → sidecar handler trickplay」两层关系，删 `frames?` 并补默认值/返回 |
+| thumb 签名 | 桥：`thumb(src, dst, size = 256, atSec = 0)`，`atSec > 0` 才传 `at` ✓ | §5.8 thumb 行补默认值 |
+| transcode 复用键 | 桥注释：同一 `(src, dst, preset, options)` 的并发请求由 sidecar 合并，后到者 `reused: true`（v23 写成 `(src,dst,preset)` 漏了 options） | §5.8 transcode 行更正 |
+| extractSubtitle / subtitleTracks | 桥：`extractSubtitle(src, index, dst, format = 'srt')` 超时 120 s、图形字幕/轨道不存在抛错；`subtitleTracks(src)` 超时 30 s、不可解析返回空数组 ✓ | §5.8 行补默认值与超时 |
+| 其余桥方法 | `hls(...)`（v23 已核）、`encode(src, dir, opts, onProgress)`、`cancel(dir)`、`available()`（`:165`）✓ | 无 |
