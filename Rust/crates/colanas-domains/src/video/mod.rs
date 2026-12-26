@@ -589,6 +589,7 @@ fn register_metas(state: &KernelState) {
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
     list::bind_cache(state);
+    pinyin::start_video_backfill(state);
     scrape_stats::register_tasks(state);
     auto_scrape::register_tasks(state);
     misc_tasks::register_tasks(state);
