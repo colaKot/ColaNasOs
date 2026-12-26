@@ -39,6 +39,162 @@ fn interval_sec(duration_ms: i64) -> i64 {
     }
 }
 
+fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for ent in fs::read_dir(src)? {
+        let ent = ent?;
+        let p = ent.path();
+        let to = dst.join(ent.file_name());
+        if ent.file_type()?.is_dir() {
+            copy_dir_all(&p, &to)?;
+        } else {
+            fs::copy(&p, &to)?;
+        }
+    }
+    Ok(())
+}
+
+fn valid_trickplay_index(path: &std::path::Path) -> Option<Value> {
+    let text = fs::read_to_string(path).ok()?;
+    let v: Value = serde_json::from_str(&text).ok()?;
+    if v.get("v").and_then(|x| x.as_i64()) != Some(1) {
+        return None;
+    }
+    let nonzero = |k: &str| v.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0) > 0.0;
+    if !nonzero("sprites") || !nonzero("count") || !nonzero("cellW") || !nonzero("cellH") {
+        return None;
+    }
+    Some(v)
+}
+
+/// 导入外部生成好的 trickplay_out/<32位hex>/ 到正式缓存（仅扫指定库；导入即搬走）。
+pub(crate) async fn import_external_trickplay(
+    state: &KernelState,
+    only_library_id: &str,
+) -> (i64, i64) {
+    let libs: Vec<(String, String)> = state
+        .db
+        .read({
+            let only = only_library_id.to_string();
+            move |conn| {
+                let mut out: Vec<(String, String)> = Vec::new();
+                if only.is_empty() {
+                    let mut stmt =
+                        conn.prepare("select id, coalesce(root_path,'') from video_libraries")?;
+                    let mut rs = stmt.query([])?;
+                    while let Some(r) = rs.next()? {
+                        out.push((r.get(0)?, r.get(1)?));
+                    }
+                } else {
+                    let mut stmt = conn.prepare(
+                        "select id, coalesce(root_path,'') from video_libraries where id = ?1",
+                    )?;
+                    let mut rs = stmt.query([&only])?;
+                    while let Some(r) = rs.next()? {
+                        out.push((r.get(0)?, r.get(1)?));
+                    }
+                }
+                Ok(out)
+            }
+        })
+        .await
+        .unwrap_or_default();
+    if libs.is_empty() {
+        return (0, 0);
+    }
+    let items: Vec<(String, String, Option<i64>)> = state
+        .db
+        .read(|conn| {
+            let mut stmt = conn.prepare(
+                "select library_id, rel_path, duration from video_items where media_type = 'video'",
+            )?;
+            let mut rs = stmt.query([])?;
+            let mut out = Vec::new();
+            while let Some(r) = rs.next()? {
+                out.push((r.get(0)?, r.get(1)?, r.get(2)?));
+            }
+            Ok(out)
+        })
+        .await
+        .unwrap_or_default();
+    let mut key_to_lib: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
+    for (lib_id, rel_path, duration) in &items {
+        key_to_lib.insert(trickplay_key(rel_path, *duration), lib_id.clone());
+    }
+    let root_base = PathBuf::from(trickplay_root(state));
+    let files_root = files_root();
+    let mut imported = 0i64;
+    let mut skipped = 0i64;
+    let mut seen: HashSet<String> = HashSet::new();
+    for (lib_id, rp_raw) in &libs {
+        let rp = rp_raw.trim();
+        if rp.is_empty() {
+            continue;
+        }
+        let Ok(abs) = resolve_any_path(&files_root, Some(rp)) else {
+            continue;
+        };
+        let scan_dir = PathBuf::from(&abs).join("trickplay_out");
+        let Ok(rd) = fs::read_dir(&scan_dir) else {
+            continue;
+        };
+        for ent in rd.flatten() {
+            let name = ent.file_name().to_string_lossy().to_string();
+            if name.len() != 32
+                || !name
+                    .chars()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+            {
+                continue;
+            }
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            let src = ent.path();
+            if !src.is_dir() {
+                continue;
+            }
+            let Some(target_lib) = key_to_lib.get(&name).cloned() else {
+                skipped += 1;
+                continue;
+            };
+            let dst = root_base.join(&target_lib).join(&name);
+            if dst.join("index.json").exists() {
+                skipped += 1;
+                continue;
+            }
+            let tmp = PathBuf::from(format!("{}.tmp", dst.to_string_lossy()));
+            let _ = fs::remove_dir_all(&tmp);
+            let ok = (|| -> Result<(), std::io::Error> {
+                copy_dir_all(&src, &tmp)?;
+                let mut idx = valid_trickplay_index(&tmp.join("index.json")).ok_or_else(|| {
+                    std::io::Error::new(std::io::ErrorKind::InvalidData, "bad index")
+                })?;
+                if let Some(obj) = idx.as_object_mut() {
+                    obj.insert("libraryId".into(), Value::String(target_lib.clone()));
+                }
+                fs::write(tmp.join("index.json"), idx.to_string())?;
+                let _ = fs::remove_dir_all(&dst);
+                fs::rename(&tmp, &dst)?;
+                let _ = fs::remove_dir_all(&src);
+                Ok(())
+            })();
+            match ok {
+                Ok(()) => {
+                    imported += 1;
+                    let _ = lib_id;
+                }
+                Err(_) => {
+                    let _ = fs::remove_dir_all(&tmp);
+                    skipped += 1;
+                }
+            }
+        }
+    }
+    (imported, skipped)
+}
+
 fn path_offline(rel: &str, prefixes: &[String]) -> bool {
     let norm = rel.replace('\\', "/");
     prefixes.iter().any(|p| norm.starts_with(p))
@@ -157,6 +313,14 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                     .unwrap_or(false);
                 if !exists {
                     return Ok(json!(0));
+                }
+                let (imported, _) = import_external_trickplay(&st, &library_id).await;
+                if imported > 0 {
+                    ctx.log(
+                        "info",
+                        "video.trickplay import",
+                        Some(json!({"imported": imported})),
+                    );
                 }
                 let mut rows = st
                     .db
