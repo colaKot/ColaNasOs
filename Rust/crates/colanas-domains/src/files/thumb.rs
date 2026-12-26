@@ -129,11 +129,12 @@ pub fn read_thumbs_settings(data_dir: &str) -> ThumbsSettings {
 
 pub fn clamp_thumb_size(raw: Option<&Value>) -> f64 {
     let Some(v) = raw else { return DEFAULT_SIZE };
-    let n = js_number(Some(v));
+    // TS 先 Math.round(Number(input)) 再判 finite 与 <=0；0.1..0.4 舍入成 0 应回落 DEFAULT_SIZE
+    let n = js_number(Some(v)).round();
     if !n.is_finite() || n <= 0.0 {
         return DEFAULT_SIZE;
     }
-    n.round().clamp(MIN_SIZE, MAX_SIZE)
+    n.clamp(MIN_SIZE, MAX_SIZE)
 }
 
 fn is_inside_dir(base: &Path, target: &Path) -> bool {
@@ -819,5 +820,19 @@ mod tests {
         assert_eq!(obj.len(), 2);
         assert_eq!(obj["error"], "unavailable");
         assert!(obj["message"].as_str().unwrap().contains("缩略图不可用"));
+    }
+
+    #[test]
+    fn clamp_thumb_size_rounds_before_zero_check() {
+        assert_eq!(clamp_thumb_size(None), DEFAULT_SIZE);
+        assert_eq!(clamp_thumb_size(Some(&Value::Null)), DEFAULT_SIZE);
+        assert_eq!(clamp_thumb_size(Some(&json!(0.4))), DEFAULT_SIZE);
+        assert_eq!(clamp_thumb_size(Some(&json!("0.2"))), DEFAULT_SIZE);
+        assert_eq!(clamp_thumb_size(Some(&json!(0.5))), MIN_SIZE);
+        assert_eq!(clamp_thumb_size(Some(&json!(10))), MIN_SIZE);
+        assert_eq!(clamp_thumb_size(Some(&json!(320.6))), 321.0);
+        assert_eq!(clamp_thumb_size(Some(&json!(99999))), MAX_SIZE);
+        assert_eq!(clamp_thumb_size(Some(&json!(-5))), DEFAULT_SIZE);
+        assert_eq!(clamp_thumb_size(Some(&json!("abc"))), DEFAULT_SIZE);
     }
 }
