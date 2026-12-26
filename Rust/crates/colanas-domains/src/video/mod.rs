@@ -12,6 +12,7 @@ pub mod actor_misc;
 pub mod actor_profile;
 pub mod actors;
 pub mod art;
+pub mod auto_scrape;
 pub mod browse;
 pub mod cards;
 pub mod collections;
@@ -575,6 +576,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
     list::bind_cache(state);
     scrape_stats::register_tasks(state);
+    auto_scrape::register_tasks(state);
     Router::new()
         .merge(collections::routes())
         .merge(smart_albums::routes())

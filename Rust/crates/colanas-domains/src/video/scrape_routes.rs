@@ -34,8 +34,8 @@ struct ScrapeRow {
 }
 
 #[derive(Clone)]
-struct ScrapeOutcome {
-    status: &'static str,
+pub(crate) struct ScrapeOutcome {
+    pub(crate) status: &'static str,
     item_id: String,
     source: Option<String>,
     title: Option<String>,
@@ -76,7 +76,7 @@ impl ScrapeOutcome {
     }
 }
 
-async fn deterministic_scrape(
+pub(crate) async fn deterministic_scrape(
     state: &Arc<KernelState>,
     id: &str,
     tmdb_id: Option<i64>,
