@@ -40,6 +40,7 @@ pub mod scan_routes;
 pub mod scrape_ops;
 pub mod scrape_routes;
 pub mod scrape_settings;
+pub mod scrape_stats;
 pub mod search;
 pub mod series;
 pub mod series_sql;
@@ -573,6 +574,7 @@ fn register_metas(state: &KernelState) {
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
     list::bind_cache(state);
+    scrape_stats::register_tasks(state);
     Router::new()
         .merge(collections::routes())
         .merge(smart_albums::routes())
