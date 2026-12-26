@@ -151,6 +151,21 @@ impl ApiError {
         }
     }
 
+    /// `throw httpError(status, message)`（`fs-root.ts` / `ops.ts` / `upload.ts` / `download.ts`…）：
+    /// err.name === 'Error'、无 err.code → errorHandler 产出 `{statusCode, error:'Error', message, code:'Error', traceId}`。
+    /// 注意：若路由声明了对应状态码的 ErrorResponse 响应 schema（fast-json-stringify），`statusCode` 会被序列化器丢掉——
+    /// 由 HTTP 中间件按 RouteMeta.error_schemas 统一裁剪。
+    pub fn http(status: u16, message: impl Into<String>) -> Self {
+        ApiError {
+            status,
+            error: "Error".to_string(),
+            message: message.into(),
+            extra: Map::new(),
+            include_status_code: true,
+            include_message: true,
+        }
+    }
+
     pub fn bad_request(message: impl Into<String>) -> Self {
         ApiError::code(ErrorCode::BadRequest, message)
     }

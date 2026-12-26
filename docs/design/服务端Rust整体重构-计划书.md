@@ -590,6 +590,7 @@ pub struct Operation {
 
 ### P2 基础域
 - **P2a**
+  > 进度（2026-12-26）：T1 files 已迁移到 Rust（18 路由 + 校验/体积前置 + transfer_store + 125 项对照全绿，见 §13.66）；T2..T5 待做。
   - **T1 files(18)**：`fs-root`/`list`/`ops`/`upload`/`download`/`thumb`/`thumbs-cache`/`fts`/`ignore`/`oplog`/`visibility`/`walk` + `files.index` 任务；路径 ACL 基准、Range/ETag、缩略图 key/并发合并、FTS5。
   - **T2 transfer(10)**：`transfer_sessions` 断点续传 + `kernel/transfer-store.ts`。
   - **T3 system(27)**（OpenAPI tag `system` 32 = system 27 + 内核 `/openapi.json`、`/health`、`/ready` 3 + ai-access 2）：`settings`/`index`/`perf-report`/`dev-log` + PTY 终端 WS（portable-pty / ConPTY）。
@@ -1519,3 +1520,18 @@ P0-T3/T4 首批 + P1-T1..T9（除 T7 三项边角）落地，实测结果：
 | 门禁与产物 | `tool/verify-rust.js` 5 步（parity --check / fmt / clippy / test / kernel-diff）**5/5 通过，12.2 s**；`package.json` 增 `verify:rust`；`tool/verify.js` 增 `Rust/**`、`tool/parity/**` → `verify:rust` 规则；`dist_installer\colanas-server_Rust.exe`（release **5.0 MiB**，目标 ≤35 MB ✓） | 已提交 |
 | 启动与实库 | 模板库（1.6 MB）release 启动到 LISTENING **79 ms**（目标 ≤500 ms ✓）；**实库副本 2.9 GB**：quick_check 主导，release 7.6 s 到监听（TS oracle 同副本 `startKernel` 8.66 s / `app.ready` 14.4 s），/ready ok / integrity true / 143 行 `_migrations` 接受；`/api/v1/tasks?limit=3` 读到真实数据（done 40,885 / failed 8），行形状 `progress:100` 等与 TS 一致 | 通过 |
 | P1 未做边角（诚实记录） | P1-T7 的 watchdog 指标采样 / 开发重叠实例 peer 探活（dev-instance）/ pino 兼容日志行形状（数值 level/time/msg 供 `/api/v1/system/logs`）；P0-T3 的 44 个 smoke `_backend.js` 适配、`tool/parity/replay.js` 全量回放、`bench-server.js --backend` 留待 P2 域路由落地时随域补齐（内核对照先由 kernel-diff.js 承担） | 记入待办 |
+
+### 13.66 第六十一轮 P2a-T1 files 域迁移实测（v64，2026-12-26）
+
+P2a-T1（files 域）落地，实测结果：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 路由注册架构 | `KernelState` 增动态路由元数据表 `register_meta / route_meta`（key=`"<METHOD> <axum MatchedPath>"`，HEAD 回退 GET）；`colanas_domains::routers(&state)` 产出域 `Router<Arc<KernelState>>`，`build_router(state, domains)` 内核路由 + `.merge()` 域路由；server 改 `into_make_service_with_connect_info::<SocketAddr>()`（操作日志 ip 取真实 peer，注入式测试回退 `127.0.0.1`） | 通过 |
+| Fastify 生命周期前置 | 中间件改为 ① 请求体解析（POST/PUT/PATCH/DELETE，`BodyMode::ChunkOctet` 路由对 `application/octet-stream` 收原始 Buffer ≤64MiB，其余 JSON/text 1MiB）② schema 校验（`schema.rs`：querystring → body，ajv coerceTypes 强制转换回写 body、required/minLength/maxLength/minimum/maximum/minItems/maxItems/anyOf-const 文案逐字对齐 oracle）③ 鉴权（scope/app ACL/**path ACL 含 body.path/paths + to 目标**）→ ④ handler。解析/校验错误先于鉴权（oracle：未登录坏 JSON→400） | 通过 |
+| 关键怪癖（oracle 实测） | ① `throw httpError(...)` = `{statusCode, error:'Error', message, code:'Error', traceId}`；② **路由声明了对应状态码的 ErrorResponse 响应 schema 时 fast-json-stringify 会丢掉 `statusCode`**（mkdir/rename/move/delete/trash restore/search 的 400；mkdir 409；rename 404/409）→ `RouteMeta.error_schemas` 统一裁剪；③ `files/chunk` 的 `validatorCompiler` 跳过全部校验（query 由 handler 校验：`path must point to a file` 等）；④ `check` 响应带 `sessionId`（传输会话） | 写入实现 |
+| `colanas-core::transfer_store` | `kernel/transfer-store.ts` 逐语义移植（先落 files 用到的 begin/advance/finish/fail/get/find_active/set_state；id=`tf_<sec>_<10位base36>`；同 owner+方向+路径活跃会话复用、尺寸变化清空进度；advance 按分片去重并封顶 size；统计失败静默）；list/stats/prune/pruneFailedExcess 随 T2 补 | 通过 |
+| files 域 18 条路由 | list（根视图「此电脑」规则 / 目录优先 / 可见性裁剪 / locale 近似排序）、roots、check（秒传+已收分片+会话开始/收口）、chunk（.tmp→rename、64MiB 原始体、分片并入会话）、merge（0 字节直落、幂等跳过、缺片 409 `missing chunks: 0,1`、422 size/hash mismatch、EXDEV 回退 copy、mtimeMs 对齐、覆盖前钩子占位）、download（强 ETag `"<size hex>-<floor mtime hex>"`、If-None-Match 304、If-Range 失配忽略 Range、单段 206/416、多段忽略、`Content-Disposition inline/attachment + filename*`、37 项 MIME、流式计数 + 传输会话 1MiB/800ms 落库）、thumb（sha1 key 公式、photo-thumbs.json 设置、缓存命中 304/刷新 mtime、负缓存占位图、**ffmpeg 三段回退链与 TS sidecar 一致** → 产物字节级相同）、index（`enqueue_if_idle('files.index',{root},maxAttempts:1)` 返回 `{taskId,reused}`；处理器待 P3-T2）、index/status、search（≥3 字 FTS5 trigram 短语、<3 字 LIKE escape）、mkdir、rename、move（copy 标志、目标目录校验、移入回收站拒绝、移入自身拒绝、逐条 failed）、delete（`.colanas-trash/<UTC批次>`、permanent、500 上限）、trash 列表/还原/清空、op-logs（过滤+倒序+分页）；写操作成功后统一 `write_op_logs`（批次/明细文案逐字对齐） | 通过 |
+| TS↔Rust 对照 | `tool/parity/kernel-diff.js` 扩为 **125 个请求**（原 38 内核 + 87 files 域：列表/根/权限/校验/压缩包上传合并/幂等/零字节/下载 Range·ETag·304·If-Range·unicode 名/缩略图 ffmpeg 生成/mkdir·rename·move·copy·delete·回收站全流程/永久删除/搜索/索引/op-logs），TS 与 Rust 各用独立 dataDir + 内容一致、固定 mtime（整秒）的 COLANAS_FILES_ROOT，归一化 traceId/pid/token/sessionId/批次名/taskId/文件根路径 + 可选响应头比对 → **125/125 一致**（含 ffmpeg 缩略图 JPEG 字节一致） | 通过 |
+| 门禁 | `tool/verify-rust.js` 改为默认用**最新 debug** 二进制跑对照（曾踩坑：`target/release` 留着 P1 旧 exe，verify 优先 release 导致 files 路由全 404）；现 6 步（parity --check / fmt / clippy / test / cargo build / kernel-diff）**6/6 通过，11.8 s**；cargo 测试 45 项（http 11、domains 5、core 24、db 4、contract 3…） | 通过 |
+| P2a-T1 未做/待续（诚实记录） | ① `files.index` 任务尚未注册处理器（enqueue 成功、worker 会以未注册处理器失败收口；索引扫描属 P3-T2 colanas-indexer）；② thumb 的并发合并（inflight 去重）/配额淘汰（scheduleEvict）/legacy 迁移函数未移植（单请求生成与缓存键已对齐）；③ 覆盖留底钩子为占位（P5 sync 域接入）；④ `photo` 域 extraRoots 白名单未接入（`resolveAnyPath` 暂等同 `resolveInRoot`）；⑤ 44 个 smoke 的 `_backend.js` 适配、`replay.js` 全量回放、`bench-server.js --backend` 仍属 P0-T3，随域补齐；⑥ files/transfer 的 smoke（files-op / files-index / upload / download）尚未切到 Rust 后端跑 | 记入待办 |

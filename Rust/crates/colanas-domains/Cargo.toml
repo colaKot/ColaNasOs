@@ -1,6 +1,6 @@
 [package]
 name = "colanas-domains"
-description = "ColaNasOs 16 个域模块 + 拓扑挂载（P1-T8 先放占位模块；P2 起逐域落地）"
+description = "ColaNasOs 16 个域模块 + 拓扑挂载（P1 占位；P2 起逐域落地：files → transfer → system → update → integrations/ai-access）"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,11 +10,21 @@ authors.workspace = true
 [dependencies]
 colanas-core = { workspace = true }
 colanas-db = { workspace = true }
+colanas-http = { workspace = true }
+axum = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 tokio = { workspace = true }
+tokio-util = { workspace = true }
+rusqlite = { workspace = true }
+sha2 = { workspace = true }
+sha1 = { workspace = true }
+hex = { workspace = true }
+percent-encoding = { workspace = true }
+base64 = { workspace = true }
+futures-util = "0.3"
 
 [lints]
 workspace = true

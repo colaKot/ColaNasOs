@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * 内核对照（P0-T3/P1 验收）：
+ * 内核 + files 域对照（P0-T3/P1/P2a-T1 验收）：
  *   ts 后端：startKernel({ dataDir, port: 0, listen: false }) → app.inject
  *   rust 后端：spawn Rust/target/{debug,release}/colanas-server_Rust.exe（PORT=0 → 读 stdout `LISTENING <port>`）→ fetch
  *
- * 同一批请求打两套内核，归一化易变字段（traceId / pid / token）后逐字段比对：
- *   status、content-type、响应体（JSON 语义相等 / 文本逐字节）
+ * 同一批请求打两套内核（各自独立的 dataDir 与 COLANAS_FILES_ROOT，内容一致的文件夹具、固定 mtime），
+ * 归一化易变字段（traceId / pid / token / sessionId / 批次名 / taskId / 文件根路径）后逐字段比对：
+ *   status、content-type、响应体（JSON 语义相等 / 文本逐字节）、可选响应头（spec.checkHeaders）
  *
  * 用法：
  *   node tool/parity/kernel-diff.js [--rust-bin=PATH] [--verbose]
@@ -38,6 +39,20 @@ const SECRET = 'test-secret-0123456789abcdef';
 const TEMPLATE = path.join(os.tmpdir(), 'colanas-kernel-template', '0ac056b5acba5f6e');
 const WEB_DIR = path.join(root, 'apps', 'colanas_os', 'build', 'web');
 
+// files 域夹具：固定 mtime（整秒，避免 ETag 十六进制取整差异）
+const FIXED_MTIME = new Date('2026-01-02T03:04:05.000Z');
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+const SHA_HELLOWORLD = crypto.createHash('sha256').update('helloworld').digest('hex');
+const ETAG_A_TXT = `"b-${Math.floor(FIXED_MTIME.getTime()).toString(16)}"`;
+const ETAG_PNG = `"${PNG_1X1.length.toString(16)}-${Math.floor(FIXED_MTIME.getTime()).toString(16)}"`;
+const ETAG_MD = `"${Buffer.byteLength('# 标题').toString(16)}-${Math.floor(FIXED_MTIME.getTime()).toString(16)}"`;
+
+let tsFilesDir = '';
+let rsFilesDir = '';
+
 function b64url(buf) {
   return Buffer.from(buf).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
 }
@@ -53,7 +68,31 @@ function makeToken(scopes, sub = 'u1') {
 const tokTasksRead = makeToken(['tasks:read']);
 const tokTasksWrite = makeToken(['tasks:write']);
 const tokEventsRead = makeToken(['events:read']);
+const tokFilesRead = makeToken(['files:read']);
+const tokFilesWrite = makeToken(['files:write']);
 const tokAdmin = makeToken(['*'], 'admin');
+const A = 'Bearer ' + tokAdmin;
+const FR = 'Bearer ' + tokFilesRead;
+const FW = 'Bearer ' + tokFilesWrite;
+const JSON_CT = 'application/json';
+
+/** 把两套文件根里 `.colanas-trash/<时间戳批次>` 统一改名为 B1、B2…（便于对照批次名） */
+function harmonizeTrash() {
+  for (const dir of [tsFilesDir, rsFilesDir]) {
+    const base = path.join(dir, '.colanas-trash');
+    if (!fs.existsSync(base)) continue;
+    const entries = fs
+      .readdirSync(base, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name);
+    const fixed = entries.filter((n) => /^B\d+$/.test(n));
+    let next = fixed.length ? Math.max(...fixed.map((n) => Number(n.slice(1)))) + 1 : 1;
+    for (const name of entries.filter((n) => !/^B\d+$/.test(n)).sort()) {
+      fs.renameSync(path.join(base, name), path.join(base, 'B' + next));
+      next++;
+    }
+  }
+}
 
 const requests = [
   { name: '401 no token', method: 'GET', url: '/api/v1/files/list' },
@@ -61,13 +100,13 @@ const requests = [
   { name: '401 tasks no token', method: 'GET', url: '/api/v1/tasks' },
   { name: 'GET /nope → static index.html', method: 'GET', url: '/nope', rawText: true },
   { name: 'POST /nope → 404 json', method: 'POST', url: '/nope' },
-  { name: 'dev-token bad json', method: 'POST', url: '/api/v1/auth/dev-token', headers: { 'content-type': 'application/json' }, body: '{bad' },
-  { name: 'dev-token empty json', method: 'POST', url: '/api/v1/auth/dev-token', headers: { 'content-type': 'application/json' }, body: '' },
+  { name: 'dev-token bad json', method: 'POST', url: '/api/v1/auth/dev-token', headers: { 'content-type': JSON_CT }, body: '{bad' },
+  { name: 'dev-token empty json', method: 'POST', url: '/api/v1/auth/dev-token', headers: { 'content-type': JSON_CT }, body: '' },
   { name: 'dev-token no ctype with body', method: 'POST', url: '/api/v1/auth/dev-token', body: 'x' },
   { name: 'dev-token form ctype', method: 'POST', url: '/api/v1/auth/dev-token', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'a=1' },
-  { name: 'dev-token proto poison', method: 'POST', url: '/api/v1/auth/dev-token', headers: { 'content-type': 'application/json' }, body: '{"__proto__":{"a":1}}' },
-  { name: 'dev-token ok', method: 'POST', url: '/api/v1/auth/dev-token', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sub: 'u1', scopes: ['tasks:read'] }) },
-  { name: 'dev-token defaults', method: 'POST', url: '/api/v1/auth/dev-token', headers: { 'content-type': 'application/json' }, body: '{}' },
+  { name: 'dev-token proto poison', method: 'POST', url: '/api/v1/auth/dev-token', headers: { 'content-type': JSON_CT }, body: '{"__proto__":{"a":1}}' },
+  { name: 'dev-token ok', method: 'POST', url: '/api/v1/auth/dev-token', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ sub: 'u1', scopes: ['tasks:read'] }) },
+  { name: 'dev-token defaults', method: 'POST', url: '/api/v1/auth/dev-token', headers: { 'content-type': JSON_CT }, body: '{}' },
   { name: 'dev-token text/plain body', method: 'POST', url: '/api/v1/auth/dev-token', headers: { 'content-type': 'text/plain' }, body: 'hello' },
   { name: 'events recent wrong scope', method: 'GET', url: '/api/v1/events/recent', headers: { authorization: 'Bearer ' + tokTasksRead } },
   { name: 'tasks list limit=2', method: 'GET', url: '/api/v1/tasks?limit=2', headers: { authorization: 'Bearer ' + tokTasksRead } },
@@ -77,11 +116,11 @@ const requests = [
   { name: 'task get missing', method: 'GET', url: '/api/v1/tasks/nope', headers: { authorization: 'Bearer ' + tokTasksRead } },
   { name: 'unknown api authed', method: 'GET', url: '/api/v1/nope', headers: { authorization: 'Bearer ' + tokTasksRead } },
   { name: 'unknown api authed POST', method: 'POST', url: '/api/v1/nope', headers: { authorization: 'Bearer ' + tokTasksRead } },
-  { name: 'tasks cancel no id', method: 'POST', url: '/api/v1/tasks/cancel', headers: { authorization: 'Bearer ' + tokTasksWrite, 'content-type': 'application/json' }, body: '{}' },
-  { name: 'tasks cancel unknown id', method: 'POST', url: '/api/v1/tasks/cancel', headers: { authorization: 'Bearer ' + tokTasksWrite, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'nope' }) },
-  { name: 'tasks cancel wrong scope', method: 'POST', url: '/api/v1/tasks/cancel', headers: { authorization: 'Bearer ' + tokTasksRead, 'content-type': 'application/json' }, body: '{}' },
-  { name: 'tasks pause empty', method: 'POST', url: '/api/v1/tasks/pause', headers: { authorization: 'Bearer ' + tokTasksWrite, 'content-type': 'application/json' }, body: '{}' },
-  { name: 'tasks resume empty', method: 'POST', url: '/api/v1/tasks/resume', headers: { authorization: 'Bearer ' + tokTasksWrite, 'content-type': 'application/json' }, body: '{}' },
+  { name: 'tasks cancel no id', method: 'POST', url: '/api/v1/tasks/cancel', headers: { authorization: 'Bearer ' + tokTasksWrite, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'tasks cancel unknown id', method: 'POST', url: '/api/v1/tasks/cancel', headers: { authorization: 'Bearer ' + tokTasksWrite, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'tasks cancel wrong scope', method: 'POST', url: '/api/v1/tasks/cancel', headers: { authorization: 'Bearer ' + tokTasksRead, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'tasks pause empty', method: 'POST', url: '/api/v1/tasks/pause', headers: { authorization: 'Bearer ' + tokTasksWrite, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'tasks resume empty', method: 'POST', url: '/api/v1/tasks/resume', headers: { authorization: 'Bearer ' + tokTasksWrite, 'content-type': JSON_CT }, body: '{}' },
   { name: 'events recent ok', method: 'GET', url: '/api/v1/events/recent', headers: { authorization: 'Bearer ' + tokEventsRead } },
   { name: 'events recent since=-1', method: 'GET', url: '/api/v1/events/recent?since=-1', headers: { authorization: 'Bearer ' + tokEventsRead } },
   { name: 'events recent limit=abc', method: 'GET', url: '/api/v1/events/recent?limit=abc', headers: { authorization: 'Bearer ' + tokEventsRead } },
@@ -91,22 +130,124 @@ const requests = [
   { name: 'HEAD health', method: 'HEAD', url: '/health' },
   { name: 'HEAD openapi', method: 'HEAD', url: '/openapi.json' },
   { name: 'openapi.json', method: 'GET', url: '/openapi.json', deepJson: true },
-  { name: 'admin tasks list', method: 'GET', url: '/api/v1/tasks?limit=5', headers: { authorization: 'Bearer ' + tokAdmin } },
+  { name: 'admin tasks list', method: 'GET', url: '/api/v1/tasks?limit=5', headers: { authorization: A } },
   { name: 'dev CORS preflight', method: 'OPTIONS', url: '/api/v1/tasks', headers: { origin: 'http://localhost:5173' }, headersOnly: true },
   { name: 'dev CORS simple', method: 'GET', url: '/health', headers: { origin: 'http://localhost:5173' }, corsCheck: true },
+
+  // ------------------------------------------------------------------ files 域（P2a-T1）
+  { name: 'files list wrong scope', method: 'GET', url: '/api/v1/files/list', headers: { authorization: 'Bearer ' + tokTasksRead } },
+  { name: 'files list root admin', method: 'GET', url: '/api/v1/files/list', headers: { authorization: A } },
+  { name: 'files list root files:read', method: 'GET', url: '/api/v1/files/list', headers: { authorization: FR } },
+  { name: 'files list sub', method: 'GET', url: '/api/v1/files/list?path=sub', headers: { authorization: A } },
+  { name: 'files list nested', method: 'GET', url: '/api/v1/files/list?path=sub/nested', headers: { authorization: A } },
+  { name: 'files list missing', method: 'GET', url: '/api/v1/files/list?path=nope', headers: { authorization: A } },
+  { name: 'files list file-as-dir', method: 'GET', url: '/api/v1/files/list?path=a.txt', headers: { authorization: A } },
+  { name: 'files list escape', method: 'GET', url: '/api/v1/files/list?path=..%2F..%2Fetc', headers: { authorization: A } },
+  { name: 'files list limit=0', method: 'GET', url: '/api/v1/files/list?limit=0', headers: { authorization: A } },
+  { name: 'files list limit=abc', method: 'GET', url: '/api/v1/files/list?limit=abc', headers: { authorization: A } },
+  { name: 'files roots', method: 'GET', url: '/api/v1/files/roots', headers: { authorization: A } },
+  { name: 'files thumb txt rejected', method: 'GET', url: '/api/v1/files/thumb?path=a.txt', headers: { authorization: A } },
+  { name: 'files thumb no path', method: 'GET', url: '/api/v1/files/thumb', headers: { authorization: A } },
+  { name: 'files thumb png', method: 'GET', url: '/api/v1/files/thumb?path=pic.png&size=64', headers: { authorization: A } },
+  { name: 'files check exists', method: 'POST', url: '/api/v1/files/check', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'a.txt', size: 11 }) },
+  { name: 'files check new', method: 'POST', url: '/api/v1/files/check', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'new.bin', size: 10 }) },
+  { name: 'files check no path', method: 'POST', url: '/api/v1/files/check', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'files check size neg', method: 'POST', url: '/api/v1/files/check', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'a.txt', size: -1 }) },
+  { name: 'files check path num coerced', method: 'POST', url: '/api/v1/files/check', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 123 }) },
+  { name: 'files chunk bad index', method: 'POST', url: '/api/v1/files/chunk?path=new.bin&index=-1&total=2', headers: { authorization: A, 'content-type': 'application/octet-stream' }, body: Buffer.from('he') },
+  { name: 'files chunk out of range', method: 'POST', url: '/api/v1/files/chunk?path=new.bin&index=2&total=2', headers: { authorization: A, 'content-type': 'application/octet-stream' }, body: Buffer.from('he') },
+  { name: 'files chunk empty', method: 'POST', url: '/api/v1/files/chunk?path=new.bin&index=0&total=2', headers: { authorization: A, 'content-type': 'application/octet-stream' }, body: Buffer.alloc(0) },
+  { name: 'files chunk 0', method: 'POST', url: '/api/v1/files/chunk?path=new.bin&index=0&total=2', headers: { authorization: A, 'content-type': 'application/octet-stream' }, body: Buffer.from('hello') },
+  { name: 'files merge missing chunks', method: 'POST', url: '/api/v1/files/merge', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'new.bin', total: 2, size: 10, hash: SHA_HELLOWORLD }) },
+  { name: 'files chunk 1', method: 'POST', url: '/api/v1/files/chunk?path=new.bin&index=1&total=2', headers: { authorization: A, 'content-type': 'application/octet-stream' }, body: Buffer.from('world') },
+  { name: 'files merge bad size', method: 'POST', url: '/api/v1/files/merge', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'new.bin', total: 2, size: 9 }) },
+  { name: 'files merge bad hash', method: 'POST', url: '/api/v1/files/merge', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'new.bin', total: 2, size: 10, hash: '0'.repeat(64) }) },
+  { name: 'files merge ok', method: 'POST', url: '/api/v1/files/merge', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'new.bin', total: 2, size: 10, hash: SHA_HELLOWORLD }) },
+  { name: 'files merge idempotent', method: 'POST', url: '/api/v1/files/merge', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'new.bin', total: 2, size: 10, hash: SHA_HELLOWORLD }) },
+  { name: 'files merge zero byte', method: 'POST', url: '/api/v1/files/merge', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'zero.txt', total: 0 }) },
+  { name: 'files merge missing total', method: 'POST', url: '/api/v1/files/merge', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'x' }) },
+  { name: 'files list after uploads', method: 'GET', url: '/api/v1/files/list?path=', headers: { authorization: A } },
+  { name: 'files download full', method: 'GET', url: '/api/v1/files/download?path=a.txt', headers: { authorization: A }, checkHeaders: ['etag', 'last-modified', 'accept-ranges', 'cache-control', 'content-disposition', 'content-length', 'content-range'] },
+  { name: 'files download range 0-4', method: 'GET', url: '/api/v1/files/download?path=a.txt', headers: { authorization: A, range: 'bytes=0-4' }, checkHeaders: ['etag', 'content-range', 'content-length', 'content-disposition'] },
+  { name: 'files download range 6-', method: 'GET', url: '/api/v1/files/download?path=a.txt', headers: { authorization: A, range: 'bytes=6-' } },
+  { name: 'files download suffix', method: 'GET', url: '/api/v1/files/download?path=a.txt', headers: { authorization: A, range: 'bytes=-3' } },
+  { name: 'files download bad range', method: 'GET', url: '/api/v1/files/download?path=a.txt', headers: { authorization: A, range: 'bytes=50-60' }, checkHeaders: ['etag', 'content-range', 'content-length'] },
+  { name: 'files download inline', method: 'GET', url: '/api/v1/files/download?path=a.txt&inline=1', headers: { authorization: A }, checkHeaders: ['content-disposition'] },
+  { name: 'files download unicode name', method: 'GET', url: '/api/v1/files/download?path=' + encodeURIComponent('中文 名.md'), headers: { authorization: A }, checkHeaders: ['etag', 'content-disposition', 'content-length'] },
+  { name: 'files download missing', method: 'GET', url: '/api/v1/files/download?path=nope', headers: { authorization: A } },
+  { name: 'files download dir', method: 'GET', url: '/api/v1/files/download?path=sub', headers: { authorization: A } },
+  { name: 'files download 304', method: 'GET', url: '/api/v1/files/download?path=a.txt', headers: { authorization: A, 'if-none-match': ETAG_A_TXT }, checkHeaders: ['etag', 'last-modified', 'accept-ranges', 'cache-control'] },
+  { name: 'files download 304 star', method: 'GET', url: '/api/v1/files/download?path=a.txt', headers: { authorization: A, 'if-none-match': '*' } },
+  { name: 'files download if-range mismatch', method: 'GET', url: '/api/v1/files/download?path=a.txt', headers: { authorization: A, range: 'bytes=0-3', 'if-range': '"nope"' } },
+  { name: 'files download multi-range ignored', method: 'GET', url: '/api/v1/files/download?path=a.txt', headers: { authorization: A, range: 'bytes=0-1,4-5' } },
+  { name: 'files mkdir no body', method: 'POST', url: '/api/v1/files/mkdir', headers: { authorization: A } },
+  { name: 'files mkdir empty obj', method: 'POST', url: '/api/v1/files/mkdir', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'files mkdir empty path', method: 'POST', url: '/api/v1/files/mkdir', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: '' }) },
+  { name: 'files mkdir exists', method: 'POST', url: '/api/v1/files/mkdir', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'sub' }) },
+  { name: 'files mkdir nested', method: 'POST', url: '/api/v1/files/mkdir', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'newdir/x' }) },
+  { name: 'files mkdir path num coerced', method: 'POST', url: '/api/v1/files/mkdir', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 123 }) },
+  { name: 'files rename bad name', method: 'POST', url: '/api/v1/files/rename', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'sub/b.txt', name: 'x/y' }) },
+  { name: 'files rename missing name', method: 'POST', url: '/api/v1/files/rename', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'a.txt' }) },
+  { name: 'files rename ok', method: 'POST', url: '/api/v1/files/rename', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'sub/b.txt', name: 'c.txt' }) },
+  { name: 'files list sub after rename', method: 'GET', url: '/api/v1/files/list?path=sub', headers: { authorization: A } },
+  { name: 'files move empty paths', method: 'POST', url: '/api/v1/files/move', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: [], to: 'sub' }) },
+  { name: 'files move into trash', method: 'POST', url: '/api/v1/files/move', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: ['sub/c.txt'], to: '.colanas-trash' }) },
+  { name: 'files move to missing dir', method: 'POST', url: '/api/v1/files/move', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: ['sub/c.txt'], to: 'nodir' }) },
+  { name: 'files move into itself', method: 'POST', url: '/api/v1/files/move', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: ['sub'], to: 'sub' }) },
+  { name: 'files move ok', method: 'POST', url: '/api/v1/files/move', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: ['sub/c.txt'], to: 'newdir/x' }) },
+  { name: 'files copy ok', method: 'POST', url: '/api/v1/files/move', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: ['newdir/x/c.txt'], to: 'sub', copy: true }) },
+  { name: 'files list sub after copy', method: 'GET', url: '/api/v1/files/list?path=sub', headers: { authorization: A } },
+  { name: 'files delete empty paths', method: 'POST', url: '/api/v1/files/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: [] }) },
+  { name: 'files delete root refused', method: 'POST', url: '/api/v1/files/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: ['.'] }) },
+  { name: 'files delete escape refused', method: 'POST', url: '/api/v1/files/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: ['../x'] }) },
+  { name: 'files delete to trash', method: 'POST', url: '/api/v1/files/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: ['sub/c.txt'] }) },
+  { name: 'files trash list', method: 'GET', url: '/api/v1/files/trash', headers: { authorization: A }, before: harmonizeTrash },
+  { name: 'files trash restore missing', method: 'POST', url: '/api/v1/files/trash/restore', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batch: 'B1', paths: ['nope.txt'] }) },
+  { name: 'files trash restore ok', method: 'POST', url: '/api/v1/files/trash/restore', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batch: 'B1', paths: ['sub/c.txt'] }) },
+  { name: 'files list sub after restore', method: 'GET', url: '/api/v1/files/list?path=sub', headers: { authorization: A } },
+  { name: 'files delete again to trash', method: 'POST', url: '/api/v1/files/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: ['sub/c.txt'] }) },
+  { name: 'files trash list 2 batches', method: 'GET', url: '/api/v1/files/trash', headers: { authorization: A }, before: harmonizeTrash },
+  { name: 'files trash empty batch', method: 'POST', url: '/api/v1/files/trash/empty', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batch: 'B2' }) },
+  { name: 'files trash empty all', method: 'POST', url: '/api/v1/files/trash/empty', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'files trash list empty', method: 'GET', url: '/api/v1/files/trash', headers: { authorization: A } },
+  { name: 'files trash empty bad batch', method: 'POST', url: '/api/v1/files/trash/empty', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batch: '../x' }) },
+  { name: 'files restore bad batch', method: 'POST', url: '/api/v1/files/trash/restore', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batch: '../x', paths: ['a'] }) },
+  { name: 'files delete permanent', method: 'POST', url: '/api/v1/files/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: ['empty.txt'], permanent: true }) },
+  { name: 'files op-logs bad status', method: 'GET', url: '/api/v1/files/op-logs?status=nope', headers: { authorization: A } },
+  { name: 'files op-logs shape', method: 'GET', url: '/api/v1/files/op-logs?limit=3', headers: { authorization: A }, statusOnly: true },
+  { name: 'files search no q', method: 'GET', url: '/api/v1/files/search', headers: { authorization: A } },
+  { name: 'files search space q', method: 'GET', url: '/api/v1/files/search?q=%20', headers: { authorization: A } },
+  { name: 'files search 1 char', method: 'GET', url: '/api/v1/files/search?q=a', headers: { authorization: A } },
+  { name: 'files search fts phrase', method: 'GET', url: '/api/v1/files/search?q=abc', headers: { authorization: A } },
+  { name: 'files index start', method: 'POST', url: '/api/v1/files/index', headers: { authorization: A } },
+  { name: 'files index start reused', method: 'POST', url: '/api/v1/files/index', headers: { authorization: A } },
+  { name: 'files index status', method: 'GET', url: '/api/v1/files/index/status', headers: { authorization: A }, statusOnly: true },
 ];
 
-function norm(value) {
-  if (Array.isArray(value)) return value.map(norm);
+function normStr(s, side) {
+  let out = s;
+  for (const from of side.repl) {
+    if (from) out = out.split(from).join('<FILES_ROOT>');
+  }
+  out = out.replace(/tf_\d+_[a-z0-9]+/g, 'tf_X');
+  out = out.replace(/\b\d{8}-\d{6}\b/g, '<BATCH>');
+  return out;
+}
+
+function norm(value, side) {
+  if (Array.isArray(value)) return value.map((v) => norm(v, side));
   if (value && typeof value === 'object') {
     const out = {};
     for (const k of Object.keys(value)) {
       if (k === 'traceId' || k === 'token') out[k] = `<${k}>`;
       else if (k === 'pid') out[k] = '<pid>';
-      else out[k] = norm(value[k]);
+      else if (k === 'taskId') out[k] = '<taskId>';
+      else if (k === 'sessionId') out[k] = normStr(String(value[k]), side);
+      else out[k] = norm(value[k], side);
     }
     return out;
   }
+  if (typeof value === 'string') return normStr(value, side);
   return value;
 }
 
@@ -136,13 +277,14 @@ function interestingHeaders(headers) {
   return out;
 }
 
-async function startTs(dataDir) {
+async function startTs(dataDir, filesRoot) {
   process.env.COLANAS_LOG_FILE = '0';
   process.env.LOG_LEVEL = 'silent';
   process.env.COLANAS_DEV_TOKEN = '1';
   process.env.COLANAS_JWT_SECRET = SECRET;
   process.env.COLANAS_DEV_INSTANCE = '';
   process.env.COLANAS_KERNEL_TEMPLATE = TEMPLATE;
+  process.env.COLANAS_FILES_ROOT = filesRoot;
   delete process.env.COLANAS_WEB_DIR;
   process.chdir(root);
   const { startKernel } = require(path.join(root, 'dist', 'kernel', 'index.js'));
@@ -160,7 +302,7 @@ async function startTs(dataDir) {
   };
 }
 
-function startRust(dataDir) {
+function startRust(dataDir, filesRoot) {
   const binArg = process.argv.find((a) => a.startsWith('--rust-bin='));
   const bin = binArg
     ? binArg.slice('--rust-bin='.length)
@@ -176,6 +318,7 @@ function startRust(dataDir) {
     LOG_LEVEL: 'warn',
     COLANAS_KERNEL_TEMPLATE: fs.existsSync(TEMPLATE) ? TEMPLATE : '',
     COLANAS_WEB_DIR: WEB_DIR,
+    COLANAS_FILES_ROOT: filesRoot,
   });
   delete env.COLANAS_DEV_INSTANCE;
   const child = spawn(bin, ['serve'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -230,14 +373,21 @@ function startRust(dataDir) {
   });
 }
 
-function compareOne(spec, a, b) {
+function compareOne(spec, a, b, sides) {
   const diffs = [];
   if (a.status !== b.status) diffs.push(`status ts=${a.status} rust=${b.status}`);
   const ctA = a.headers['content-type'] || '';
   const ctB = b.headers['content-type'] || '';
   if (ctA !== ctB) diffs.push(`content-type ts=${ctA} rust=${ctB}`);
+  if (spec.checkHeaders) {
+    for (const h of spec.checkHeaders) {
+      const va = a.headers[h] === undefined ? '<none>' : a.headers[h];
+      const vb = b.headers[h] === undefined ? '<none>' : b.headers[h];
+      if (va !== vb) diffs.push(`header ${h} ts=${JSON.stringify(va)} rust=${JSON.stringify(vb)}`);
+    }
+  }
 
-  if (!spec.headersOnly && !spec.corsCheck) {
+  if (!spec.headersOnly && !spec.corsCheck && !spec.statusOnly) {
     const isJson = ctA.includes('application/json') && ctB.includes('application/json');
     if (spec.deepJson && isJson) {
       try {
@@ -252,8 +402,8 @@ function compareOne(spec, a, b) {
         diffs.push('json parse: ' + e.message);
       }
     } else if (isJson && a.body.length > 0 && b.body.length > 0) {
-      const ja = norm(JSON.parse(a.body));
-      const jb = norm(JSON.parse(b.body));
+      const ja = norm(JSON.parse(a.body), sides.ts);
+      const jb = norm(JSON.parse(b.body), sides.rs);
       if (canonical(ja) !== canonical(jb)) {
         const d = firstJsonDiff(ja, jb, '$');
         diffs.push('json diff at ' + (d || '?'));
@@ -296,13 +446,37 @@ function firstJsonDiff(a, b, p) {
   return null;
 }
 
+function setupFiles(dir) {
+  fs.mkdirSync(path.join(dir, 'sub', 'nested'), { recursive: true });
+  const fixture = {
+    'a.txt': 'hello world',
+    'empty.txt': '',
+    'sub/b.txt': 'bbb',
+    '中文 名.md': '# 标题',
+    'pic.png': PNG_1X1,
+  };
+  for (const [rel, content] of Object.entries(fixture)) {
+    const p = path.join(dir, ...rel.split('/'));
+    fs.writeFileSync(p, content);
+    fs.utimesSync(p, FIXED_MTIME, FIXED_MTIME);
+  }
+}
+
 (async () => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-ts-'));
   const rsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-rs-'));
-  const ts = await startTs(tsDir);
+  tsFilesDir = path.join(tsDir, 'files');
+  rsFilesDir = path.join(rsDir, 'files');
+  setupFiles(tsFilesDir);
+  setupFiles(rsFilesDir);
+  const sides = {
+    ts: { repl: [tsFilesDir, tsFilesDir.replace(/\\/g, '/')] },
+    rs: { repl: [rsFilesDir, rsFilesDir.replace(/\\/g, '/')] },
+  };
+  const ts = await startTs(tsDir, tsFilesDir);
   let rs;
   try {
-    rs = await startRust(rsDir);
+    rs = await startRust(rsDir, rsFilesDir);
   } catch (e) {
     console.error('[FATAL]', e.message);
     await ts.close();
@@ -311,6 +485,7 @@ function firstJsonDiff(a, b, p) {
   let failed = 0;
   const verbose = process.argv.includes('--verbose');
   for (const spec of requests) {
+    if (spec.before) spec.before();
     let a, b;
     try {
       a = await ts.request(spec);
@@ -320,7 +495,7 @@ function firstJsonDiff(a, b, p) {
       console.log(`[ERR ] ${spec.name}: ${e.message}`);
       continue;
     }
-    const diffs = compareOne(spec, a, b);
+    const diffs = compareOne(spec, a, b, sides);
     if (diffs.length === 0) {
       console.log(`[OK  ] ${spec.name}`);
     } else {

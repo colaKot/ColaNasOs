@@ -1,0 +1,636 @@
+//! GET /api/v1/files/thumb：图片缩略图（对齐 `thumb.ts` + `thumbs-cache.ts`）。
+//!
+//! P2a 状态：路径解析 / 缓存键 / `photo-thumbs.json` 设置 / 缓存命中直出（ETag / 304 / 占位图）/
+//! 未命中且缺 ffmpeg → 503 全部就绪；**ffmpeg 生成（miss 时调 media sidecar）在 P3-T1（colanas-media）接入**。
+
+use std::path::{Path, PathBuf};
+
+use axum::body::{Body, Bytes};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::Response;
+use base64::Engine as _;
+use colanas_core::error::{ApiError, ErrorCode};
+use colanas_core::json_util::js_number;
+use colanas_http::state::KernelState;
+use serde_json::{Map, Value, json};
+use sha1::{Digest, Sha1};
+use tokio_util::io::ReaderStream;
+
+use super::download::matches_etag;
+use super::fs_root::{
+    absolute_input, files_root, http_error, is_absolute_input, relative_between, relative_in_root,
+    resolve_abs, resolve_any_path, to_posix,
+};
+
+const IMAGE_EXT: &[&str] = &[
+    "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "avif", "heic", "heif", "img",
+];
+const VIDEO_EXT: &[&str] = &[
+    "mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "flv", "3gp", "mpg", "mpeg", "mts", "m2ts",
+    "ogv",
+];
+const DEFAULT_VIDEO_AT: f64 = 0.5;
+const DEFAULT_SIZE: f64 = 256.0;
+const MIN_SIZE: f64 = 32.0;
+const MAX_SIZE: f64 = 2048.0;
+
+const PLACEHOLDER_B64: &str = "/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYyLjI4LjEwMwD/2wBDAAgMDA4MDhAQEBAQEBMSExQUFBMTExMUFBQVFRUZGRkVFRUUFBUVGBgZGRscGxoaGRocHB4eHiQkIiIqKiszMz7/xABMAAEBAAAAAAAAAAAAAAAAAAAABwEBAQAAAAAAAAAAAAAAAAAAAAIQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCABAAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwC2ALQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//Z";
+
+fn placeholder_jpeg() -> Bytes {
+    Bytes::from(
+        base64::engine::general_purpose::STANDARD
+            .decode(PLACEHOLDER_B64)
+            .unwrap_or_default(),
+    )
+}
+
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub struct ThumbsSettings {
+    pub dir: PathBuf,
+    pub custom_dir: String,
+    pub default_dir: PathBuf,
+    pub concurrency: i64,
+    pub max_bytes: i64,
+}
+
+const DEFAULT_MAX_BYTES: i64 = 10 * 1024 * 1024 * 1024;
+const DEFAULT_CONCURRENCY: i64 = 8;
+
+fn clamp_i64(v: Option<f64>, min: i64, max: i64, fallback: i64) -> i64 {
+    match v {
+        Some(f) if f.is_finite() => f.round().clamp(min as f64, max as f64) as i64,
+        _ => fallback,
+    }
+}
+
+fn js_num(v: &Value) -> Option<f64> {
+    let n = js_number(Some(v));
+    if n.is_finite() { Some(n) } else { None }
+}
+
+/// 读取 `photo-thumbs.json`（坏文件按默认；目录建不出来退回默认目录）
+pub fn read_thumbs_settings(data_dir: &str) -> ThumbsSettings {
+    let def = Path::new(data_dir).join("thumbs");
+    let file = Path::new(data_dir).join("photo-thumbs.json");
+    let mut dir_raw = String::new();
+    let mut concurrency_raw: Option<f64> = None;
+    let mut max_bytes_raw: Option<f64> = None;
+    if let Ok(text) = std::fs::read_to_string(&file)
+        && let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(&text)
+    {
+        if let Some(Value::String(s)) = obj.get("dir") {
+            dir_raw = s.trim().to_string();
+        }
+        concurrency_raw = obj.get("concurrency").and_then(js_num);
+        max_bytes_raw = obj.get("maxBytes").and_then(js_num);
+    }
+    let concurrency = clamp_i64(concurrency_raw, 1, 16, DEFAULT_CONCURRENCY);
+    let max_bytes = max_bytes_raw
+        .map(|f| f.round() as i64)
+        .filter(|n| *n >= 0)
+        .unwrap_or(DEFAULT_MAX_BYTES);
+    let mut dir = def.clone();
+    if !dir_raw.is_empty() {
+        let custom = Path::new(&dir_raw);
+        if std::fs::create_dir_all(custom).is_ok()
+            && std::fs::metadata(custom)
+                .map(|m| m.is_dir())
+                .unwrap_or(false)
+        {
+            dir = custom.to_path_buf();
+        }
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    ThumbsSettings {
+        dir,
+        custom_dir: dir_raw,
+        default_dir: def,
+        concurrency,
+        max_bytes,
+    }
+}
+
+pub fn clamp_thumb_size(raw: Option<&Value>) -> f64 {
+    let Some(v) = raw else { return DEFAULT_SIZE };
+    let n = match v {
+        Value::String(s) => {
+            let t = s.trim();
+            if t.is_empty() {
+                0.0
+            } else {
+                t.parse::<f64>().unwrap_or(f64::NAN)
+            }
+        }
+        other => js_number(Some(other)),
+    };
+    if !n.is_finite() || n <= 0.0 {
+        return DEFAULT_SIZE;
+    }
+    n.round().clamp(MIN_SIZE, MAX_SIZE)
+}
+
+fn is_inside_dir(base: &Path, target: &Path) -> bool {
+    let rel = relative_between(base, target);
+    let s = rel.to_string_lossy().to_string();
+    s.is_empty() || (!s.starts_with("..") && !rel.is_absolute())
+}
+
+fn ext_of(abs: &str) -> String {
+    super::download::ext_lower(abs)
+        .trim_start_matches('.')
+        .to_string()
+}
+
+#[allow(dead_code)]
+pub struct ThumbTarget {
+    pub abs: String,
+    pub rel: String,
+    pub key: String,
+    pub out: PathBuf,
+    pub legacy_flat: PathBuf,
+    pub legacy_sharded: PathBuf,
+    pub dir: PathBuf,
+    pub scope: &'static str,
+    pub size: f64,
+    pub at_sec: f64,
+    pub settings: ThumbsSettings,
+}
+
+fn js_num_str(f: f64) -> String {
+    if f.fract() == 0.0 && f.abs() < 1e15 {
+        format!("{}", f as i64)
+    } else {
+        format!("{f}")
+    }
+}
+
+fn opt_str(q: &Map<String, Value>, key: &str) -> Option<String> {
+    match q.get(key) {
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(Value::Null) | None => None,
+        Some(other) => Some(colanas_core::json_util::js_string(Some(other))),
+    }
+}
+
+/// 解析缩略图请求的源文件与缓存路径
+pub fn thumb_target(data_dir: &str, q: &Map<String, Value>) -> Result<ThumbTarget, ApiError> {
+    let Some(input_path) = opt_str(q, "path") else {
+        return Err(http_error(400, "path required"));
+    };
+    let scope: &'static str = if opt_str(q, "scope").as_deref() == Some("video") {
+        "video"
+    } else {
+        "photo"
+    };
+    let size = clamp_thumb_size(q.get("size"));
+    let root = files_root();
+    let abs: String;
+    let rel: String;
+    let abs_p: PathBuf;
+    let mut own_cache = false;
+    match relative_in_root(&root, Some(&input_path)) {
+        Ok((a, r)) => {
+            abs = a;
+            rel = r;
+            abs_p = Path::new(&abs).to_path_buf();
+        }
+        Err(e) => {
+            if !is_absolute_input(Some(&input_path)) {
+                return Err(e);
+            }
+            let direct = resolve_abs(&absolute_input(&input_path));
+            own_cache = is_inside_dir(Path::new(data_dir), &direct);
+            if !own_cache {
+                resolve_any_path(&root, Some(&input_path))?;
+            }
+            abs = direct.to_string_lossy().to_string();
+            rel = to_posix(&relative_between(Path::new(&root), &direct).to_string_lossy());
+            abs_p = direct;
+        }
+    }
+    let ext = ext_of(&abs);
+    let is_video = VIDEO_EXT.contains(&ext.as_str());
+    if !own_cache && !IMAGE_EXT.contains(&ext.as_str()) && !is_video {
+        return Err(http_error(
+            400,
+            &format!(
+                "unsupported thumbnail source: .{}",
+                if ext.is_empty() { "unknown" } else { &ext }
+            ),
+        ));
+    }
+    let raw_at = q.get("at").map(|v| js_number(Some(v))).unwrap_or(f64::NAN);
+    let at_sec = if is_video {
+        if raw_at.is_finite() && raw_at > 0.0 {
+            raw_at.min(10800.0)
+        } else {
+            DEFAULT_VIDEO_AT
+        }
+    } else {
+        0.0
+    };
+
+    let st = match std::fs::metadata(&abs_p) {
+        Ok(st) => st,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(http_error(404, "path not found"));
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            return Err(http_error(403, "permission denied"));
+        }
+        Err(e) => return Err(ApiError::internal(e.to_string())),
+    };
+    if st.is_dir() {
+        return Err(http_error(400, "path is a directory"));
+    }
+    let mtime_ms = st
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs_f64() * 1000.0)
+        .unwrap_or(0.0);
+    let material = format!(
+        "{}|{}|{}|{}|{}",
+        rel,
+        js_num_str(size),
+        st.len(),
+        mtime_ms.floor() as i64,
+        js_num_str(at_sec)
+    );
+    let mut h = Sha1::new();
+    h.update(material.as_bytes());
+    let key = hex::encode(h.finalize());
+    let settings = read_thumbs_settings(data_dir);
+    let dir = settings.dir.clone();
+    let prefix = &key[..2];
+    let out = dir
+        .join(scope)
+        .join(format!("{}px", js_num_str(size)))
+        .join(prefix)
+        .join(format!("{key}.jpg"));
+    let legacy_flat = dir.join(format!("{key}.jpg"));
+    let legacy_sharded = dir.join("legacy").join(prefix).join(format!("{key}.jpg"));
+    Ok(ThumbTarget {
+        abs,
+        rel,
+        key,
+        out,
+        legacy_flat,
+        legacy_sharded,
+        dir,
+        scope,
+        size,
+        at_sec,
+        settings,
+    })
+}
+
+fn existing_thumb_path(t: &ThumbTarget) -> Option<PathBuf> {
+    if t.out.exists() {
+        return Some(t.out.clone());
+    }
+    if t.legacy_flat.exists() {
+        return Some(t.legacy_flat.clone());
+    }
+    if t.legacy_sharded.exists() {
+        return Some(t.legacy_sharded.clone());
+    }
+    None
+}
+
+fn placeholder_response(state: &'static str, bytes: Bytes) -> Response {
+    let mut res = Response::new(Body::from(bytes.clone()));
+    res.headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
+    res.headers_mut().insert(
+        header::CONTENT_LENGTH,
+        HeaderValue::from_str(&bytes.len().to_string())
+            .unwrap_or_else(|_| HeaderValue::from_static("0")),
+    );
+    res.headers_mut()
+        .insert("x-colanas-thumb", HeaderValue::from_static(state));
+    res
+}
+
+/// GET /files/thumb handler
+pub async fn thumb_response(
+    state: &KernelState,
+    q: &Map<String, Value>,
+    if_none_match: Option<&str>,
+    trace_id: &str,
+) -> Result<Response, ApiError> {
+    let target = thumb_target(&state.data_dir.to_string_lossy(), q)?;
+    let etag = format!("\"{}\"", target.key);
+    let cached_path = existing_thumb_path(&target);
+    let cached = cached_path.is_some();
+    state.cache.record("files.thumb", cached);
+
+    let mut res = Response::new(Body::empty());
+    res.headers_mut().insert(
+        header::ETAG,
+        HeaderValue::from_str(&etag).unwrap_or_else(|_| HeaderValue::from_static("")),
+    );
+    res.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=86400"),
+    );
+
+    if cached
+        && let Some(inm) = if_none_match
+        && matches_etag(inm, &etag)
+    {
+        *res.status_mut() = StatusCode::NOT_MODIFIED;
+        return Ok(res);
+    }
+
+    if let Some(path) = cached_path {
+        // 命中就刷新 mtime（LRU：配额淘汰按 mtime 挑最旧的删）
+        let now = std::time::SystemTime::now();
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&path) {
+            let _ = f.set_modified(now);
+        }
+        let Ok(st) = std::fs::metadata(&path) else {
+            return Ok(placeholder_response("placeholder", placeholder_jpeg()));
+        };
+        let Ok(file) = tokio::fs::File::open(&path).await else {
+            return Ok(placeholder_response("placeholder", placeholder_jpeg()));
+        };
+        *res.status_mut() = StatusCode::OK;
+        res.headers_mut()
+            .insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
+        res.headers_mut().insert(
+            header::CONTENT_LENGTH,
+            HeaderValue::from_str(&st.len().to_string())
+                .unwrap_or_else(|_| HeaderValue::from_static("0")),
+        );
+        *res.body_mut() = Body::from_stream(ReaderStream::new(file));
+        return Ok(res);
+    }
+
+    // 未命中：缺 ffmpeg / sidecar → 503 unavailable（与 TS 一致）
+    if !media_available() {
+        return Ok(unavailable_response(trace_id));
+    }
+    // 失败负缓存（24h）：坏图不重复起 ffmpeg，直接返回占位图
+    if fail_cached(&target.key) {
+        return Ok(placeholder_response(
+            "placeholder-cached",
+            placeholder_jpeg(),
+        ));
+    }
+    if let Some(parent) = target.out.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
+    let tmp = PathBuf::from(format!(
+        "{}.{}-{}.tmp.jpg",
+        target.out.to_string_lossy(),
+        std::process::id(),
+        now_millis()
+    ));
+    match generate_thumb(
+        &target.abs,
+        &tmp.to_string_lossy(),
+        js_num_str(target.size),
+        if target.at_sec > 0.0 {
+            Some(js_num_str(target.at_sec))
+        } else {
+            None
+        },
+    )
+    .await
+    {
+        Ok(()) => {
+            fail_forget(&target.key);
+            if let Err(e) = tokio::fs::rename(&tmp, &target.out).await {
+                let _ = tokio::fs::remove_file(&tmp).await;
+                fail_record(&target.key);
+                let _ = e;
+                return Ok(placeholder_response("placeholder", placeholder_jpeg()));
+            }
+            match serve_jpeg(&target.out).await {
+                Some(file_body) => {
+                    *res.status_mut() = StatusCode::OK;
+                    res.headers_mut()
+                        .insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
+                    *res.body_mut() = file_body;
+                    Ok(res)
+                }
+                None => Ok(placeholder_response("placeholder", placeholder_jpeg())),
+            }
+        }
+        Err(_) => {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            fail_record(&target.key);
+            Ok(placeholder_response("placeholder", placeholder_jpeg()))
+        }
+    }
+}
+
+fn now_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn unavailable_response(trace_id: &str) -> Response {
+    let mut out = Response::new(Body::from(
+        serde_json::to_vec(&json!({
+            "error": ErrorCode::Unavailable.as_str(),
+            "message": "缩略图不可用：未找到 ffmpeg 或 media sidecar（npm run ffmpeg:fetch）",
+            "code": ErrorCode::Unavailable.as_str(),
+            "traceId": trace_id,
+        }))
+        .unwrap_or_default(),
+    ));
+    out.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json; charset=utf-8"),
+    );
+    *out.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+    out
+}
+
+async fn serve_jpeg(path: &Path) -> Option<Body> {
+    let st = tokio::fs::metadata(path).await.ok()?;
+    let file = tokio::fs::File::open(path).await.ok()?;
+    let _ = st.len();
+    Some(Body::from_stream(ReaderStream::new(file)))
+}
+
+// ---------------------------------------------------------------------------
+// ffmpeg 缩略图（对齐 `sidecars/media/main.js::thumb` 的三段回退链）
+// 说明：完整 media 能力（转码 / HLS / 图集）在 P3-T1 落到 colanas-media；这里先只做 files/thumb 所需的最小生成。
+// ---------------------------------------------------------------------------
+
+fn ffmpeg_exe_name() -> &'static str {
+    if cfg!(windows) {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    }
+}
+
+/// 候选顺序：`COLANAS_FFMPEG` → `vendor/ffmpeg/ffmpeg[.exe]` → `vendor/ffmpeg/bin/ffmpeg[.exe]`
+/// （`COLANAS_FFMPEG_ALLOW_PATH=1` 才回落 PATH）
+fn resolve_ffmpeg() -> Option<String> {
+    let mut list: Vec<String> = Vec::new();
+    if let Ok(env) = std::env::var("COLANAS_FFMPEG") {
+        let t = env.trim();
+        if !t.is_empty() {
+            list.push(t.to_string());
+        }
+    }
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let vendor = cwd.join("vendor").join("ffmpeg");
+    list.push(vendor.join(ffmpeg_exe_name()).to_string_lossy().to_string());
+    list.push(
+        vendor
+            .join("bin")
+            .join(ffmpeg_exe_name())
+            .to_string_lossy()
+            .to_string(),
+    );
+    if std::env::var("COLANAS_FFMPEG_ALLOW_PATH").as_deref() == Ok("1") {
+        list.push(ffmpeg_exe_name().to_string());
+    }
+    for bin in list {
+        let p = Path::new(&bin);
+        if p.is_absolute() {
+            if p.exists() {
+                return Some(bin);
+            }
+        } else if std::env::var("COLANAS_FFMPEG_ALLOW_PATH").as_deref() == Ok("1") {
+            return Some(bin);
+        }
+    }
+    None
+}
+
+/// 依赖是否具备（对齐 `MediaBridge.available()`：sidecar 脚本 + ffmpeg 都在）
+fn media_available() -> bool {
+    static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        if std::env::var("COLANAS_MEDIA_SIDECAR_DISABLED").as_deref() == Ok("1") {
+            return false;
+        }
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let script = cwd.join("sidecars").join("media").join("main.js");
+        script.exists() && resolve_ffmpeg().is_some()
+    })
+}
+
+fn fail_map() -> &'static std::sync::Mutex<std::collections::HashMap<String, i64>> {
+    static MAP: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, i64>>> =
+        std::sync::OnceLock::new();
+    MAP.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn fail_cached(key: &str) -> bool {
+    let now = now_millis();
+    let map = fail_map().lock().unwrap_or_else(|e| e.into_inner());
+    map.get(key).map(|until| *until > now).unwrap_or(false)
+}
+
+fn fail_record(key: &str) {
+    let until = now_millis() + 24 * 3600 * 1000;
+    let mut map = fail_map().lock().unwrap_or_else(|e| e.into_inner());
+    if map.len() > 5000 {
+        map.clear();
+    }
+    map.insert(key.to_string(), until);
+}
+
+fn fail_forget(key: &str) {
+    let mut map = fail_map().lock().unwrap_or_else(|e| e.into_inner());
+    map.remove(key);
+}
+
+async fn run_ffmpeg_capture(bin: &str, args: &[String]) -> Result<(), String> {
+    use tokio::process::Command;
+    let mut cmd = Command::new(bin);
+    cmd.args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped());
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW（windowsHide）
+    let fut = cmd.output();
+    let out = match tokio::time::timeout(std::time::Duration::from_secs(60), fut).await {
+        Ok(Ok(o)) => o,
+        Ok(Err(e)) => return Err(e.to_string()),
+        Err(_) => return Err("ffmpeg timeout".to_string()),
+    };
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).to_string())
+    }
+}
+
+/// 三段回退：①指定 at（快速定位）→ ②从 0 秒 → ③加 `-err_detect ignore_err`
+async fn generate_thumb(
+    src: &str,
+    dst: &str,
+    size: String,
+    at: Option<String>,
+) -> Result<(), String> {
+    let Some(bin) = resolve_ffmpeg() else {
+        return Err("ffmpeg not found".to_string());
+    };
+    let attempts: [(Option<String>, bool); 3] = [(at.clone(), false), (None, false), (None, true)];
+    let mut first_err: Option<String> = None;
+    for (i, (at_i, tolerant)) in attempts.iter().enumerate() {
+        let _ = std::fs::remove_file(dst);
+        let mut args: Vec<String> = vec![
+            "-hide_banner".into(),
+            "-loglevel".into(),
+            "error".into(),
+            "-y".into(),
+        ];
+        if *tolerant {
+            args.push("-err_detect".into());
+            args.push("ignore_err".into());
+        }
+        if let Some(t) = at_i {
+            let tv: f64 = t.parse().unwrap_or(0.0);
+            if tv > 0.0 {
+                args.push("-ss".into());
+                args.push(t.clone());
+            }
+        }
+        args.push("-i".into());
+        args.push(src.to_string());
+        args.push("-vf".into());
+        args.push(format!("scale={size}:-2:flags=lanczos,format=yuvj420p"));
+        args.push("-frames:v".into());
+        args.push("1".into());
+        args.push("-update".into());
+        args.push("1".into());
+        args.push("-q:v".into());
+        args.push("4".into());
+        args.push(dst.to_string());
+        let res = run_ffmpeg_capture(&bin, &args).await;
+        match res {
+            Ok(()) => {
+                if std::fs::metadata(dst).map(|m| m.len() > 0).unwrap_or(false) {
+                    return Ok(());
+                }
+                if first_err.is_none() {
+                    first_err = Some("thumb output missing or empty".to_string());
+                }
+            }
+            Err(e) => {
+                if first_err.is_none() {
+                    first_err = Some(e);
+                }
+            }
+        }
+        let _ = i;
+    }
+    Err(format!(
+        "thumb failed after 3 attempts: {}",
+        first_err.unwrap_or_default()
+    ))
+}

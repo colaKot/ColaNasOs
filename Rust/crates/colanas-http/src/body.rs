@@ -7,11 +7,14 @@
 //! - `__proto__` / `constructor.prototype` 键 → 400 `FST_ERR_CTP_INVALID_JSON_BODY`（secure-json-parse 行为）
 //! - 无 Content-Type 且无 body → `Ok(None)`；无 Content-Type 但有 body → 415
 
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, header};
 use colanas_core::error::ApiError;
 use futures_util::StreamExt;
 use serde_json::Value;
+
+use crate::meta::BodyMode;
+use crate::state::BodyValue;
 
 /// Fastify 默认 bodyLimit（1 MiB）
 pub const DEFAULT_BODY_LIMIT: usize = 1024 * 1024;
@@ -133,10 +136,80 @@ pub async fn read_body(
     }
 }
 
+/// 按路由的 body 模式解析请求体（中间件在鉴权之前调用，对齐 Fastify 生命周期）：
+/// - `BodyMode::ChunkOctet` 且 content-type 为 `application/octet-stream` → 原始字节（上限 64 MiB）
+/// - 其余走默认白名单（JSON / text/plain，上限 1 MiB）
+pub async fn parse_body(
+    headers: &HeaderMap,
+    body: Body,
+    mode: BodyMode,
+) -> Result<BodyValue, ApiError> {
+    if mode == BodyMode::ChunkOctet
+        && media_type(headers).as_deref() == Some("application/octet-stream")
+    {
+        if let Some(cl) = headers
+            .get(header::CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse::<u64>().ok())
+            && cl > CHUNK_BODY_LIMIT as u64
+        {
+            return Err(ApiError::fst(
+                "FST_ERR_CTP_BODY_TOO_LARGE",
+                413,
+                "Request body is too large",
+            ));
+        }
+        let bytes = collect_limited(body, CHUNK_BODY_LIMIT).await?;
+        return Ok(BodyValue::Raw(Bytes::from(bytes)));
+    }
+    Ok(match read_body(headers, body, DEFAULT_BODY_LIMIT).await? {
+        Some(v) => BodyValue::Json(v),
+        None => BodyValue::None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use axum::http::HeaderValue;
+
+    #[tokio::test]
+    async fn chunk_mode_parses_octet_stream_only() {
+        let mut h = HeaderMap::new();
+        h.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/octet-stream"),
+        );
+        let v = parse_body(&h, Body::from("abc"), BodyMode::ChunkOctet)
+            .await
+            .unwrap();
+        match v {
+            BodyValue::Raw(b) => assert_eq!(&b[..], b"abc"),
+            other => panic!("expected raw, got {other:?}"),
+        }
+        // 同一路由收 JSON 仍走默认 JSON 解析
+        h.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        let v = parse_body(&h, Body::from(r#"{"a":1}"#), BodyMode::ChunkOctet)
+            .await
+            .unwrap();
+        match v {
+            BodyValue::Json(j) => assert_eq!(j["a"], 1),
+            other => panic!("expected json, got {other:?}"),
+        }
+        // 默认模式收 octet-stream → 415
+        let mut h2 = HeaderMap::new();
+        h2.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/octet-stream"),
+        );
+        let err = parse_body(&h2, Body::from("abc"), BodyMode::Default)
+            .await
+            .unwrap_err();
+        assert_eq!(err.error, "FST_ERR_CTP_INVALID_MEDIA_TYPE");
+    }
 
     #[test]
     fn json_parse_errors_match_fastify() {

@@ -346,7 +346,8 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         "kernel ready"
     );
 
-    let router = build_router(state.clone());
+    let domain_routers = colanas_domains::routers(&state);
+    let router = build_router(state.clone(), domain_routers);
     let port = resolve_bind_port(args, &data_dir);
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     let listener = tokio::net::TcpListener::bind(addr)
@@ -375,14 +376,17 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
     queue.start(task_concurrency, poll_ms);
 
     let shutdown_state = state.clone();
-    axum::serve(listener, router)
-        .with_graceful_shutdown(async move {
-            let _ = tokio::signal::ctrl_c().await;
-            tracing::info!("shutdown signal received");
-            shutdown_state.queue.stop().await;
-        })
-        .await
-        .map_err(|e| format!("serve: {e}"))?;
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        let _ = tokio::signal::ctrl_c().await;
+        tracing::info!("shutdown signal received");
+        shutdown_state.queue.stop().await;
+    })
+    .await
+    .map_err(|e| format!("serve: {e}"))?;
     queue.stop().await;
     Ok(())
 }

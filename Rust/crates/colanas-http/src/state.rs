@@ -1,9 +1,11 @@
 //! HTTP 层共享状态：内核句柄 + 请求序号 + 就绪状态。
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use axum::body::Bytes;
 use colanas_core::cache_stats::CacheStats;
 use colanas_core::config::ConfigStore;
 use colanas_core::events::EventBus;
@@ -12,6 +14,8 @@ use colanas_core::queue::TaskQueue;
 use colanas_db::Db;
 use serde::Serialize;
 use serde_json::Value;
+
+use crate::meta::RouteMeta;
 
 /// `/ready.background`：正式版恒为 `{enabled:true, reason:'normal', skipped:[]}`；
 /// 开发重叠实例命中 peer 时为 `{enabled:false, reason:'peer-instance', peer, skipped:[...]}`。
@@ -69,6 +73,8 @@ pub struct KernelState {
     pub background: BackgroundMode,
     pub ready: RwLock<ReadyState>,
     pub web_dir: Option<PathBuf>,
+    /// 路由元数据表（key = `"<METHOD> <axum MatchedPath>"`）：内核路由 + 各域登记的路由
+    route_meta: RwLock<HashMap<String, RouteMeta>>,
     request_seq: AtomicU64,
 }
 
@@ -102,7 +108,45 @@ impl KernelState {
             tasks_recovered,
             background: BackgroundMode::normal(),
             ready: RwLock::new(ReadyState::default()),
+            route_meta: RwLock::new(HashMap::new()),
             request_seq: AtomicU64::new(0),
+        }
+    }
+
+    /// 登记一条路由的元数据（`method` 为大写 HTTP 方法，`matched` 为 axum `MatchedPath` 形态）。
+    /// 同一 `METHOD + path` 重复登记直接覆盖（用于幂等装配）。
+    pub fn register_meta(&self, method: &str, matched: &str, meta: RouteMeta) {
+        let mut map = self.route_meta.write().unwrap_or_else(|e| e.into_inner());
+        map.insert(format!("{method} {matched}"), meta);
+    }
+
+    /// 查询路由元数据；`HEAD` 自动回退到 `GET`（Fastify 自动 HEAD 路由共用同一份 options）。
+    pub fn route_meta(&self, method: &str, matched: &str) -> Option<RouteMeta> {
+        let map = self.route_meta.read().unwrap_or_else(|e| e.into_inner());
+        if let Some(m) = map.get(&format!("{method} {matched}")) {
+            return Some(*m);
+        }
+        if method == "HEAD"
+            && let Some(m) = map.get(&format!("GET {matched}"))
+        {
+            return Some(*m);
+        }
+        None
+    }
+
+    /// 登记内核路由（tasks / events）的元数据（`build_router` 时调用一次）
+    pub fn register_kernel_metas(&self) {
+        for (method, path) in [
+            ("GET", "/api/v1/tasks"),
+            ("GET", "/api/v1/tasks/{id}"),
+            ("POST", "/api/v1/tasks/cancel"),
+            ("POST", "/api/v1/tasks/pause"),
+            ("POST", "/api/v1/tasks/resume"),
+            ("GET", "/api/v1/events/recent"),
+        ] {
+            if let Some(meta) = crate::meta::kernel_route_meta(path) {
+                self.register_meta(method, path, meta);
+            }
         }
     }
 
@@ -118,3 +162,23 @@ pub struct RequestId(pub String);
 
 #[derive(Debug, Clone)]
 pub struct AuthUser(pub colanas_core::auth::TokenPayload);
+
+/// 已解析的请求体（Fastify 生命周期「parse → validate → preHandler → handler」的 parse 产物）。
+/// handler 从请求扩展里取，不再二次读取请求流。
+#[derive(Debug, Clone)]
+pub enum BodyValue {
+    /// 没有 body（无 content-type 且空体、或方法不带 body）
+    None,
+    /// application/json / text/plain 解析结果
+    Json(Value),
+    /// application/octet-stream 原始字节（仅声明了 BodyMode::ChunkOctet 的路由）
+    Raw(Bytes),
+}
+
+/// 请求扩展载体
+#[derive(Debug, Clone)]
+pub struct ParsedBody(pub BodyValue);
+
+/// 客户端地址（操作日志 ip 用）：取自 TCP peer（`ConnectInfo`），注入式测试回退 `127.0.0.1`
+#[derive(Debug, Clone)]
+pub struct ClientIp(pub String);

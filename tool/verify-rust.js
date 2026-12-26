@@ -90,15 +90,22 @@ if (!run('cargo fmt --check', cargo, ['fmt', '--all', '--', '--check'], rustDir)
 if (!run('cargo clippy -D warnings', cargo, ['clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'], rustDir)) failed++;
 if (!run('cargo test --workspace', cargo, ['test', '--workspace'], rustDir)) failed++;
 
-let rustBin = path.join(rustDir, 'target', 'release', 'colanas-server_Rust.exe');
-if (!fs.existsSync(rustBin)) rustBin = path.join(rustDir, 'target', 'debug', 'colanas-server_Rust.exe');
-if (!fs.existsSync(rustBin)) {
+// 对照用二进制：默认 debug（保证是最新代码；release 产物可能是上一次构建的陈旧版本），--release 时用 release。
+// 曾踩坑：target/release 下留着 P1 的旧 exe，verify 默认优先 release → files 域全部 404。
+if (has('release')) {
+  if (!has('skip-diff')) {
+    const releaseBin = path.join(rustDir, 'target', 'release', 'colanas-server_Rust.exe');
+    if (!run('TS↔Rust 内核对照 (kernel-diff)', process.execPath, [path.join(root, 'tool', 'parity', 'kernel-diff.js'), `--rust-bin=${releaseBin}`], root)) {
+      failed++;
+    }
+  }
+} else {
   if (!run('cargo build (debug)', cargo, ['build'], rustDir)) failed++;
-}
-
-if (!has('skip-diff')) {
-  if (!run('TS↔Rust 内核对照 (kernel-diff)', process.execPath, [path.join(root, 'tool', 'parity', 'kernel-diff.js'), `--rust-bin=${rustBin}`], root)) {
-    failed++;
+  if (!has('skip-diff')) {
+    const debugBin = path.join(rustDir, 'target', 'debug', 'colanas-server_Rust.exe');
+    if (!run('TS↔Rust 内核对照 (kernel-diff)', process.execPath, [path.join(root, 'tool', 'parity', 'kernel-diff.js'), `--rust-bin=${debugBin}`], root)) {
+      failed++;
+    }
   }
 }
 

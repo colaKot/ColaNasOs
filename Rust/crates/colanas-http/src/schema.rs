@@ -1,0 +1,561 @@
+//! Fastify/Ajv 风格的路由 schema 校验（querystring + body）。
+//!
+//! 对齐的规则（均来自 oracle 实测，见计划书 §13.66）：
+//! - 校验发生在**鉴权之前**（Fastify preValidation 先于 preHandler）→ 错误不带 `statusCode` 与否
+//!   由路由的 `response` schema 决定，见 `lib.rs` 中间件按 `RouteMeta::error_schemas` 裁剪
+//! - Fastify 默认 ajv `coerceTypes`：数字 ↔ 字符串、`true/false` ↔ 布尔、单元素数组 ↔ 标量
+//! - 只报第一个错误（ajv allErrors:false）；`Type.Union([Literal, Literal])` 例外——报
+//!   `must be equal to constant, must be equal to constant, must match a schema in anyOf`
+//! - 消息前缀：`{location}{instancePath} {ajvMessage}`（`body/path must NOT have fewer than 1 characters`）
+//! - **校验会改写 body**（类型强制后的值回写进 handler 看到的 body，如 `path:123` → `"123"`）
+
+use colanas_core::error::ApiError;
+use colanas_core::json_util::js_string;
+use serde_json::{Map, Value, json};
+
+use crate::state::BodyValue;
+
+#[derive(Debug, Clone, Copy)]
+pub enum Ty {
+    Str {
+        min: Option<usize>,
+        max: Option<usize>,
+    },
+    Int {
+        min: Option<i64>,
+        max: Option<i64>,
+    },
+    Num {
+        min: Option<f64>,
+        max: Option<f64>,
+    },
+    Bool,
+    /// Type.Union([Type.Literal(a), Type.Literal(b), ...])
+    Enum(&'static [&'static str]),
+    Arr {
+        min_items: Option<usize>,
+        max_items: Option<usize>,
+        items: &'static Ty,
+    },
+}
+
+impl Ty {
+    pub const fn str_plain() -> Ty {
+        Ty::Str {
+            min: None,
+            max: None,
+        }
+    }
+    pub const fn str_len(min: Option<usize>, max: Option<usize>) -> Ty {
+        Ty::Str { min, max }
+    }
+    pub const fn int(min: Option<i64>, max: Option<i64>) -> Ty {
+        Ty::Int { min, max }
+    }
+    pub const fn num(min: Option<f64>, max: Option<f64>) -> Ty {
+        Ty::Num { min, max }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Obj {
+    pub required: &'static [&'static str],
+    pub props: &'static [(&'static str, Ty)],
+}
+
+pub struct Spec {
+    pub query: Option<&'static Obj>,
+    pub body: Option<&'static Obj>,
+}
+
+pub fn validation_error(message: String) -> ApiError {
+    ApiError::fst("FST_ERR_VALIDATION", 400, message)
+}
+
+fn err_at(loc: &str, path: &str, msg: &str) -> String {
+    format!("{loc}{path} {msg}")
+}
+
+fn fmt_bound(v: f64) -> String {
+    if v.fract() == 0.0 && v.abs() < 1e15 {
+        format!("{}", v as i64)
+    } else {
+        format!("{v}")
+    }
+}
+
+/// 校验并强制转换一个值；返回错误消息（不带 location/instancePath 前缀）。
+fn check_value(loc: &str, path: &str, v: &mut Value, ty: &Ty) -> Result<(), String> {
+    check_value_inner(loc, path, v, ty)
+}
+
+fn check_value_inner(loc: &str, path: &str, v: &mut Value, ty: &Ty) -> Result<(), String> {
+    match ty {
+        Ty::Str { min, max } => {
+            if !v.is_string() {
+                match v {
+                    Value::Number(_) | Value::Bool(_) => {
+                        let s = js_string(Some(v));
+                        *v = Value::String(s);
+                    }
+                    Value::Array(arr) if arr.len() == 1 && arr[0].is_string() => {
+                        *v = arr[0].clone();
+                    }
+                    _ => return Err(err_at(loc, path, "must be string")),
+                }
+            }
+            let Some(s) = v.as_str() else {
+                return Err(err_at(loc, path, "must be string"));
+            };
+            let len = s.chars().count();
+            if let Some(m) = min
+                && len < *m
+            {
+                return Err(err_at(
+                    loc,
+                    path,
+                    &format!("must NOT have fewer than {m} characters"),
+                ));
+            }
+            if let Some(m) = max
+                && len > *m
+            {
+                return Err(err_at(
+                    loc,
+                    path,
+                    &format!("must NOT have more than {m} characters"),
+                ));
+            }
+            Ok(())
+        }
+        Ty::Int { min, max } => {
+            // 强制转换：字符串 / 布尔 → 数字
+            match &*v {
+                Value::Number(n) => {
+                    let f = n.as_f64().unwrap_or(f64::NAN);
+                    if !f.is_finite() || f.fract() != 0.0 {
+                        return Err(err_at(loc, path, "must be integer"));
+                    }
+                    if let Some(i) = n.as_i64() {
+                        *v = json!(i);
+                    } else {
+                        *v = json!(f as i64);
+                    }
+                }
+                Value::String(s) => {
+                    let t = s.trim();
+                    let f: f64 = if t.is_empty() {
+                        0.0
+                    } else {
+                        match t.parse::<f64>() {
+                            Ok(f) if f.is_finite() => f,
+                            _ => return Err(err_at(loc, path, "must be integer")),
+                        }
+                    };
+                    if f.fract() != 0.0 || f.abs() > 9_007_199_254_740_991.0 {
+                        return Err(err_at(loc, path, "must be integer"));
+                    }
+                    *v = json!(f as i64);
+                }
+                Value::Bool(b) => {
+                    *v = json!(if *b { 1 } else { 0 });
+                }
+                Value::Array(arr) if arr.len() == 1 => {
+                    let mut inner = arr[0].clone();
+                    check_value(loc, path, &mut inner, ty)?;
+                    *v = inner;
+                }
+                _ => return Err(err_at(loc, path, "must be integer")),
+            }
+            let n = v.as_i64().unwrap_or(0);
+            if let Some(m) = min
+                && n < *m
+            {
+                return Err(err_at(loc, path, &format!("must be >= {m}")));
+            }
+            if let Some(m) = max
+                && n > *m
+            {
+                return Err(err_at(loc, path, &format!("must be <= {m}")));
+            }
+            Ok(())
+        }
+        Ty::Num { min, max } => {
+            let f = match &*v {
+                Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+                Value::String(s) => {
+                    let t = s.trim();
+                    let parsed = if t.is_empty() {
+                        0.0
+                    } else {
+                        t.parse::<f64>().unwrap_or(f64::NAN)
+                    };
+                    if !parsed.is_finite() {
+                        return Err(err_at(loc, path, "must be number"));
+                    }
+                    *v = json!(parsed);
+                    parsed
+                }
+                Value::Bool(b) => {
+                    let x = if *b { 1.0 } else { 0.0 };
+                    *v = json!(x);
+                    x
+                }
+                Value::Array(arr) if arr.len() == 1 => {
+                    let mut inner = arr[0].clone();
+                    check_value(loc, path, &mut inner, ty)?;
+                    let f = inner.as_f64().unwrap_or(0.0);
+                    *v = inner;
+                    f
+                }
+                _ => return Err(err_at(loc, path, "must be number")),
+            };
+            if !f.is_finite() {
+                return Err(err_at(loc, path, "must be number"));
+            }
+            if let Some(m) = min
+                && f < *m
+            {
+                return Err(err_at(loc, path, &format!("must be >= {}", fmt_bound(*m))));
+            }
+            if let Some(m) = max
+                && f > *m
+            {
+                return Err(err_at(loc, path, &format!("must be <= {}", fmt_bound(*m))));
+            }
+            Ok(())
+        }
+        Ty::Bool => {
+            match &*v {
+                Value::Bool(_) => {}
+                Value::String(s) => match s.as_str() {
+                    "true" | "1" => *v = json!(true),
+                    "false" | "0" => *v = json!(false),
+                    _ => return Err(err_at(loc, path, "must be boolean")),
+                },
+                Value::Number(n) => {
+                    let f = n.as_f64().unwrap_or(f64::NAN);
+                    if f == 1.0 {
+                        *v = json!(true);
+                    } else if f == 0.0 {
+                        *v = json!(false);
+                    } else {
+                        return Err(err_at(loc, path, "must be boolean"));
+                    }
+                }
+                _ => return Err(err_at(loc, path, "must be boolean")),
+            }
+            Ok(())
+        }
+        Ty::Enum(list) => {
+            if let Some(s) = v.as_str()
+                && list.contains(&s)
+            {
+                return Ok(());
+            }
+            let mut parts: Vec<String> = list
+                .iter()
+                .map(|_| err_at(loc, path, "must be equal to constant"))
+                .collect();
+            parts.push(err_at(loc, path, "must match a schema in anyOf"));
+            Err(parts.join(", "))
+        }
+        Ty::Arr {
+            min_items,
+            max_items,
+            items,
+        } => {
+            if !v.is_array() {
+                // Fastify 默认 ajv coerceTypes:'array'：标量 → 单元素数组
+                *v = Value::Array(vec![v.clone()]);
+            }
+            let arr = v.as_array_mut().expect("array");
+            if let Some(m) = min_items
+                && arr.len() < *m
+            {
+                return Err(err_at(
+                    loc,
+                    path,
+                    &format!("must NOT have fewer than {m} items"),
+                ));
+            }
+            if let Some(m) = max_items
+                && arr.len() > *m
+            {
+                return Err(err_at(
+                    loc,
+                    path,
+                    &format!("must NOT have more than {m} items"),
+                ));
+            }
+            for (i, item) in arr.iter_mut().enumerate() {
+                let ipath = format!("{path}/{i}");
+                check_value(loc, &ipath, item, items)?;
+            }
+            Ok(())
+        }
+    }
+}
+
+fn check_obj(loc: &str, value: Option<&Value>, schema: &Obj) -> Result<Value, String> {
+    let Some(Value::Object(map)) = value else {
+        return Err(err_at(loc, "", "must be object"));
+    };
+    let mut out: Map<String, Value> = map.clone();
+    for req in schema.required {
+        if !out.contains_key(*req) {
+            return Err(err_at(
+                loc,
+                "",
+                &format!("must have required property '{req}'"),
+            ));
+        }
+    }
+    for (key, ty) in schema.props {
+        let Some(v) = out.get_mut(*key) else {
+            continue;
+        };
+        let path = format!("/{key}");
+        check_value(loc, &path, v, ty)?;
+    }
+    Ok(Value::Object(out))
+}
+
+// ---------------------------------------------------------------------------
+// schema 表（与 `src/modules/files/schemas.ts` 一一对应）
+// ---------------------------------------------------------------------------
+
+const FILES_PATH_MIN1: Ty = Ty::str_len(Some(1), None);
+const FILES_PATHS: Ty = Ty::Arr {
+    min_items: Some(1),
+    max_items: Some(500),
+    items: &Ty::str_len(Some(1), None),
+};
+const OP_STATUS_VALUES: &[&str] = &["ok", "failed"];
+
+const Q_LIST: Obj = Obj {
+    required: &[],
+    props: &[
+        ("path", Ty::str_plain()),
+        ("cursor", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const B_CHECK: Obj = Obj {
+    required: &["path"],
+    props: &[
+        ("path", FILES_PATH_MIN1),
+        ("size", Ty::int(Some(0), None)),
+        ("hash", Ty::str_plain()),
+    ],
+};
+const B_MERGE: Obj = Obj {
+    required: &["path", "total"],
+    props: &[
+        ("path", FILES_PATH_MIN1),
+        ("total", Ty::int(Some(0), None)),
+        ("size", Ty::int(Some(0), None)),
+        ("hash", Ty::str_plain()),
+        ("mtimeMs", Ty::num(Some(0.0), None)),
+    ],
+};
+const Q_DOWNLOAD: Obj = Obj {
+    required: &["path"],
+    props: &[("path", FILES_PATH_MIN1), ("inline", Ty::str_plain())],
+};
+const Q_THUMB: Obj = Obj {
+    required: &["path"],
+    props: &[
+        ("path", FILES_PATH_MIN1),
+        ("size", Ty::int(Some(32), Some(2048))),
+        ("at", Ty::num(Some(0.0), Some(10800.0))),
+    ],
+};
+const Q_SEARCH: Obj = Obj {
+    required: &["q"],
+    props: &[
+        ("q", Ty::str_len(Some(1), Some(200))),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const B_OP_PATH: Obj = Obj {
+    required: &["path"],
+    props: &[("path", FILES_PATH_MIN1)],
+};
+const B_RENAME: Obj = Obj {
+    required: &["path", "name"],
+    props: &[
+        ("path", FILES_PATH_MIN1),
+        ("name", Ty::str_len(Some(1), Some(255))),
+    ],
+};
+const B_MOVE: Obj = Obj {
+    required: &["paths", "to"],
+    props: &[
+        ("paths", FILES_PATHS),
+        ("to", Ty::str_plain()),
+        ("copy", Ty::Bool),
+    ],
+};
+const B_DELETE: Obj = Obj {
+    required: &["paths"],
+    props: &[("paths", FILES_PATHS), ("permanent", Ty::Bool)],
+};
+const B_TRASH_RESTORE: Obj = Obj {
+    required: &["batch", "paths"],
+    props: &[("batch", FILES_PATH_MIN1), ("paths", FILES_PATHS)],
+};
+const B_TRASH_EMPTY: Obj = Obj {
+    required: &[],
+    props: &[("batch", Ty::str_plain())],
+};
+const Q_OPLOGS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("uid", Ty::str_plain()),
+        ("action", Ty::str_plain()),
+        ("status", Ty::Enum(OP_STATUS_VALUES)),
+        ("q", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+        ("offset", Ty::int(Some(0), Some(1_000_000))),
+    ],
+};
+
+fn spec_of(schema_id: &str) -> Option<Spec> {
+    let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
+        "files.list" => (Some(&Q_LIST), None),
+        "files.check" => (None, Some(&B_CHECK)),
+        "files.merge" => (None, Some(&B_MERGE)),
+        "files.download" => (Some(&Q_DOWNLOAD), None),
+        "files.thumb" => (Some(&Q_THUMB), None),
+        "files.search" => (Some(&Q_SEARCH), None),
+        "files.mkdir" => (None, Some(&B_OP_PATH)),
+        "files.rename" => (None, Some(&B_RENAME)),
+        "files.move" => (None, Some(&B_MOVE)),
+        "files.delete" => (None, Some(&B_DELETE)),
+        "files.trash_restore" => (None, Some(&B_TRASH_RESTORE)),
+        "files.trash_empty" => (None, Some(&B_TRASH_EMPTY)),
+        "files.oplogs" => (Some(&Q_OPLOGS), None),
+        _ => return None,
+    };
+    Some(Spec { query, body })
+}
+
+/// 对一条路由执行 schema 校验（querystring → body），返回**强制转换后的 body**。
+/// `None` 的 schema id 或未知 id → 原样返回（不校验）。
+pub fn validate_route(
+    schema_id: &str,
+    query: &Map<String, Value>,
+    body: &BodyValue,
+) -> Result<BodyValue, ApiError> {
+    let Some(spec) = spec_of(schema_id) else {
+        return Ok(body.clone());
+    };
+    if let Some(qs) = spec.query {
+        let qval = Value::Object(query.clone());
+        check_obj("querystring", Some(&qval), qs).map_err(validation_error)?;
+    }
+    if let Some(bs) = spec.body {
+        let raw: Option<&Value> = match body {
+            BodyValue::Json(v) => Some(v),
+            _ => None,
+        };
+        let coerced = check_obj("body", raw, bs).map_err(validation_error)?;
+        return Ok(BodyValue::Json(coerced));
+    }
+    Ok(body.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn q(pairs: &[(&str, &str)]) -> Map<String, Value> {
+        let mut m = Map::new();
+        for (k, v) in pairs {
+            m.insert((*k).to_string(), Value::String((*v).to_string()));
+        }
+        m
+    }
+
+    #[test]
+    fn required_and_min_length_messages() {
+        let e = validate_route("files.mkdir", &Map::new(), &BodyValue::None).unwrap_err();
+        assert_eq!(e.message, "body must be object");
+        let e = validate_route(
+            "files.mkdir",
+            &Map::new(),
+            &BodyValue::Json(json!({"path": ""})),
+        )
+        .unwrap_err();
+        assert_eq!(e.message, "body/path must NOT have fewer than 1 characters");
+        assert_eq!(e.error, "FST_ERR_VALIDATION");
+        let e =
+            validate_route("files.mkdir", &Map::new(), &BodyValue::Json(json!({}))).unwrap_err();
+        assert_eq!(e.message, "body must have required property 'path'");
+        let e = validate_route(
+            "files.delete",
+            &Map::new(),
+            &BodyValue::Json(json!({"paths": []})),
+        )
+        .unwrap_err();
+        assert_eq!(e.message, "body/paths must NOT have fewer than 1 items");
+    }
+
+    #[test]
+    fn coercion_and_numeric_bounds() {
+        // 数字 → 字符串（Fastify ajv coerceTypes）
+        let out = validate_route(
+            "files.mkdir",
+            &Map::new(),
+            &BodyValue::Json(json!({"path": 123})),
+        )
+        .unwrap();
+        match out {
+            BodyValue::Json(v) => assert_eq!(v["path"], "123"),
+            _ => panic!(),
+        }
+        // 字符串 → 整数
+        let out = validate_route(
+            "files.check",
+            &Map::new(),
+            &BodyValue::Json(json!({"path": "a", "size": "11"})),
+        )
+        .unwrap();
+        match out {
+            BodyValue::Json(v) => assert_eq!(v["size"], 11),
+            _ => panic!(),
+        }
+        let e = validate_route(
+            "files.check",
+            &Map::new(),
+            &BodyValue::Json(json!({"path": "a", "size": -1})),
+        )
+        .unwrap_err();
+        assert_eq!(e.message, "body/size must be >= 0");
+    }
+
+    #[test]
+    fn querystring_validation_and_union_message() {
+        let e = validate_route("files.search", &Map::new(), &BodyValue::None).unwrap_err();
+        assert_eq!(e.message, "querystring must have required property 'q'");
+        let e = validate_route("files.list", &q(&[("limit", "0")]), &BodyValue::None).unwrap_err();
+        assert_eq!(e.message, "querystring/limit must be >= 1");
+        let e =
+            validate_route("files.list", &q(&[("limit", "abc")]), &BodyValue::None).unwrap_err();
+        assert_eq!(e.message, "querystring/limit must be integer");
+        let e = validate_route("files.oplogs", &q(&[("status", "nope")]), &BodyValue::None)
+            .unwrap_err();
+        assert_eq!(
+            e.message,
+            "querystring/status must be equal to constant, querystring/status must be equal to constant, querystring/status must match a schema in anyOf"
+        );
+        assert!(validate_route("files.oplogs", &q(&[("status", "ok")]), &BodyValue::None).is_ok());
+        let long = "a".repeat(201);
+        let e = validate_route("files.search", &q(&[("q", &long)]), &BodyValue::None).unwrap_err();
+        assert_eq!(
+            e.message,
+            "querystring/q must NOT have more than 200 characters"
+        );
+    }
+}

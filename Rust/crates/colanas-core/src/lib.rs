@@ -17,6 +17,7 @@ pub mod module;
 pub mod queue;
 pub mod secret;
 pub mod system_settings;
+pub mod transfer_store;
 
 pub use error::{ApiError, ErrorCode};
 pub use kernel::KernelHandle;

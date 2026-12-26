@@ -1,3 +1,6 @@
+// ApiError 作为 HTTP 边界错误统一类型（与 colanas-http 同约定）：不装箱，便于 ? 直白传播。
+#![allow(clippy::result_large_err)]
+
 //! colanas-domains：16 个域模块 + 拓扑挂载（P1-T8 先放占位模块；P2 起逐域落地为 `src/modules/<域>` 的 1:1 对应）。
 //!
 //! 实测 `dependsOn` 只有两条：`video → ['photo']`、`offline-download → ['files','video']`，
@@ -5,11 +8,20 @@
 
 use std::sync::Arc;
 
+use axum::Router;
 use colanas_core::module::DomainCtx;
 use colanas_core::module::DomainModule;
 use colanas_core::module::{MountOutcome, mount};
+use colanas_http::state::KernelState;
 
 pub use colanas_core::module::ModuleFuture;
+
+pub mod files;
+
+/// 已迁移到 Rust 的域路由（P2a-T1：files）。未迁移的域暂由 TS 内核占位（无路由）。
+pub fn routers(state: &Arc<KernelState>) -> Vec<Router<Arc<KernelState>>> {
+    vec![files::router(state)]
+}
 
 pub struct PlaceholderModule {
     id: &'static str,
