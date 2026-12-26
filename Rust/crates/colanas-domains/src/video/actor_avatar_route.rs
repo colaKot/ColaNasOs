@@ -214,7 +214,7 @@ fn download_avatar(
     Ok((buf, ct, dest.to_string_lossy().to_string()))
 }
 
-async fn ensure_actor_avatar(
+pub(crate) async fn ensure_actor_avatar(
     state: &Arc<KernelState>,
     key: &str,
     force: bool,

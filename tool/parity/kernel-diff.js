@@ -2038,6 +2038,13 @@ const requests = [
   { name: 'video art no art', method: 'GET', url: '/api/v1/video/art?id=va_vid_no_art', headers: { authorization: A } },
   { name: 'video art source offline', method: 'GET', url: '/api/v1/video/art?id=va_vid_off', headers: { authorization: A } },
 
+  // ---- video 域第二十四片（P3-T3x：jp_actor/profile 1 路由，缓存命中确定路径）
+  { name: 'video jp actor profile schema missing name', method: 'POST', url: '/api/v1/video/jp_actor/profile', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}), before: videoActorProfileFixtures },
+  { name: 'video jp actor profile schema empty name', method: 'POST', url: '/api/v1/video/jp_actor/profile', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '' }) },
+  { name: 'video jp actor profile schema long name', method: 'POST', url: '/api/v1/video/jp_actor/profile', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'x'.repeat(65) }) },
+  { name: 'video jp actor profile cache hit', method: 'POST', url: '/api/v1/video/jp_actor/profile', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'Test Actor' }) },
+  { name: 'video jp actor profile cache hit normalized key', method: 'POST', url: '/api/v1/video/jp_actor/profile', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '  Test   Actor ' }) },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -3358,6 +3365,23 @@ function videoScrapeOpsFixtures() {
         '["剧情"]', '["日本"]', '["A"]', '["D"]', 'p.jpg', 'f.jpg', 't.jpg', 'tt123', '123',
         55, 'nfo', 1, 100);
     db.close();
+  }
+}
+
+let videoActorProfileFixturesDone = false;
+function videoActorProfileFixtures() {
+  if (videoActorProfileFixturesDone) return;
+  videoActorProfileFixturesDone = true;
+  const prof = {
+    key: 'testactor', name: 'Test Actor', avatarUrl: null, birthday: '1990年1月2日',
+    heightCm: 160, bust: 85, waist: 60, hips: 88, birthplace: '东京',
+    source: ['javdb', 'jawiki'], fetchedAt: Date.now() - 1000,
+  };
+  const hash = crypto.createHash('sha1').update('testactor').digest('hex').slice(0, 20);
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const dir = path.join(dd, 'jp-actor-cache');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${hash}.json`), JSON.stringify(prof));
   }
 }
 
