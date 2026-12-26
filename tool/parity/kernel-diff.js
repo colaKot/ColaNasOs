@@ -1280,6 +1280,50 @@ const requests = [
   { name: 'discover catalog stale fallback', method: 'GET', url: '/api/v1/discover/catalog?media=movie&kind=popular&page=2', headers: { authorization: A }, normKeys: ['snapshotAt'], before: seedStaleSnapshot },
   { name: 'discover settings restore final', method: 'POST', url: '/api/v1/discover/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: 'key-123', baseUrl: TMDB_MOCK, ratingProvider: 'tmdb' }) },
   { name: 'discover cache stats final', method: 'GET', url: '/api/v1/discover/cache/stats', headers: { authorization: A } },
+
+  // ---- video 域第一片（P3-T3a：合集 / 智能合集 / 筛选 / 搜索）
+  { name: 'video facets all', method: 'GET', url: '/api/v1/video/facets', headers: { authorization: A }, before: videoQueryFixtures },
+  { name: 'video facets library', method: 'GET', url: '/api/v1/video/facets?libraryId=vlib_movie', headers: { authorization: A } },
+  { name: 'video facets missing library', method: 'GET', url: '/api/v1/video/facets?libraryId=no-such', headers: { authorization: A } },
+  { name: 'video facets repeated libraryId bad', method: 'GET', url: '/api/v1/video/facets?libraryId=a&libraryId=b', headers: { authorization: A } },
+  { name: 'video smart albums list', method: 'GET', url: '/api/v1/video/smart-albums', headers: { authorization: A } },
+  { name: 'video smart album continue', method: 'GET', url: '/api/v1/video/smart-albums/items?key=continue', headers: { authorization: A } },
+  { name: 'video smart album unwatched tv lib', method: 'GET', url: '/api/v1/video/smart-albums/items?key=unwatched&libraryId=vlib_tv', headers: { authorization: A } },
+  { name: 'video smart album recent limit2', method: 'GET', url: '/api/v1/video/smart-albums/items?key=recent30&limit=2', headers: { authorization: A } },
+  { name: 'video smart album unknown key', method: 'GET', url: '/api/v1/video/smart-albums/items?key=bogus', headers: { authorization: A } },
+  { name: 'video smart album missing key', method: 'GET', url: '/api/v1/video/smart-albums/items', headers: { authorization: A } },
+  { name: 'video search chinese short', method: 'GET', url: '/api/v1/video/search?q=%E6%B2%99%E4%B8%98', headers: { authorization: A } },
+  { name: 'video search actor long', method: 'GET', url: '/api/v1/video/search?q=%E6%9F%90%E6%BC%94%E5%91%98', headers: { authorization: A } },
+  { name: 'video search fts series', method: 'GET', url: '/api/v1/video/search?q=The.Last', headers: { authorization: A } },
+  { name: 'video search fts code limit1', method: 'GET', url: '/api/v1/video/search?q=XYZ&limit=1', headers: { authorization: A } },
+  { name: 'video search no match', method: 'GET', url: '/api/v1/video/search?q=zzznomatch', headers: { authorization: A } },
+  { name: 'video search blank q', method: 'GET', url: '/api/v1/video/search?q=%20%20', headers: { authorization: A } },
+  { name: 'video search missing q', method: 'GET', url: '/api/v1/video/search', headers: { authorization: A } },
+  { name: 'video collections initial', method: 'GET', url: '/api/v1/video/collections', headers: { authorization: A } },
+  { name: 'video collection items initial', method: 'GET', url: '/api/v1/video/collections/items?id=vcol1', headers: { authorization: A } },
+  { name: 'video collection items missing', method: 'GET', url: '/api/v1/video/collections/items?id=nope', headers: { authorization: A } },
+  { name: 'video collection items missing id schema', method: 'GET', url: '/api/v1/video/collections/items', headers: { authorization: A } },
+  { name: 'video collection upsert update', method: 'POST', url: '/api/v1/video/collections/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vcol2', name: ' 改名合集 ', description: '  新简介  ', coverItemId: 'vm3', sortOrder: '0' }), normKeys: ['updatedAt'] },
+  { name: 'video collection upsert bad cover partial', method: 'POST', url: '/api/v1/video/collections/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vcol2', name: '部分更新', coverItemId: 'vtv1' }) },
+  { name: 'video collection upsert missing name', method: 'POST', url: '/api/v1/video/collections/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vcol2' }) },
+  { name: 'video collection upsert unknown id', method: 'POST', url: '/api/v1/video/collections/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vcol_missing', name: 'X' }) },
+  { name: 'video collections after partial update', method: 'GET', url: '/api/v1/video/collections', headers: { authorization: A }, normKeys: ['updatedAt'] },
+  { name: 'video collection upsert clear desc null', method: 'POST', url: '/api/v1/video/collections/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vcol2', name: '目标合集', description: null, coverItemId: null, sortOrder: 1 }), normKeys: ['updatedAt'] },
+  { name: 'video collection items set add', method: 'POST', url: '/api/v1/video/collections/items', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vcol1', itemIds: ['vm3', 'vtv3'], action: 'add' }) },
+  { name: 'video collection items set remove', method: 'POST', url: '/api/v1/video/collections/items', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vcol1', itemIds: ['vtv1', 'vtv2'], action: 'remove' }) },
+  { name: 'video collection items set bad action', method: 'POST', url: '/api/v1/video/collections/items', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vcol1', itemIds: ['vm1'], action: 'toggle' }) },
+  { name: 'video collection items set missing items', method: 'POST', url: '/api/v1/video/collections/items', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vcol1', itemIds: [] }) },
+  { name: 'video collection items set unknown col', method: 'POST', url: '/api/v1/video/collections/items', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope', itemIds: ['vm1'], action: 'add' }) },
+  { name: 'video collection merge self', method: 'POST', url: '/api/v1/video/collections/merge', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sourceId: 'vcol1', targetId: 'vcol1' }) },
+  { name: 'video collection merge missing', method: 'POST', url: '/api/v1/video/collections/merge', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sourceId: 'nope', targetId: 'vcol1' }) },
+  { name: 'video collection merge vcol1 into vcol2', method: 'POST', url: '/api/v1/video/collections/merge', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sourceId: 'vcol1', targetId: 'vcol2' }), normKeys: ['updatedAt'] },
+  { name: 'video collection items after merge', method: 'GET', url: '/api/v1/video/collections/items?id=vcol2', headers: { authorization: A } },
+  { name: 'video collection items source gone', method: 'GET', url: '/api/v1/video/collections/items?id=vcol1', headers: { authorization: A } },
+  { name: 'video collection delete missing id body', method: 'POST', url: '/api/v1/video/collections/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'video collection delete vcol2', method: 'POST', url: '/api/v1/video/collections/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vcol2' }) },
+  { name: 'video collection delete again', method: 'POST', url: '/api/v1/video/collections/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vcol2' }) },
+  { name: 'video collections final empty', method: 'GET', url: '/api/v1/video/collections', headers: { authorization: A } },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -1743,6 +1787,144 @@ function seedStaleSnapshot() {
     db.close();
   }
 }
+let videoQueryFixturesDone = false;
+function videoQueryFixtures() {
+  if (videoQueryFixturesDone) return;
+  videoQueryFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const insLib = db.prepare(`insert or replace into video_libraries
+      (id,name,root_path,created_at,items,lib_type,jp_movie,conn_type,online_state,show_in_home,scrape_enabled)
+      values (?,?,?,?,?,?,?,?,?,?,?)`);
+    insLib.run('vlib_movie', '电影库', 'movies', now, 3, 'movie', 0, 'local', 1, 1, 1);
+    insLib.run('vlib_jp', '日影库', 'jp', now, 2, 'jp_movie', 1, 'local', 1, 1, 0);
+    insLib.run('vlib_tv', '剧集库', 'tv', now, 3, 'tv', 0, 'local', 1, 1, 1);
+    insLib.run('vlib_smb_off', '离线SMB', '//nas/share/offline', now, 1, 'movie', 0, 'smb', 0, 1, 0);
+    const insSrc = db.prepare(`insert or replace into video_library_sources
+      (id,library_id,root_path,created_at,conn_type,online_state,sort_order) values (?,?,?,?,?,?,?)`);
+    insSrc.run('vsrc_movie1', 'vlib_movie', 'movies', now, 'local', 0, 0);
+    insSrc.run('vsrc_movie2', 'vlib_movie', 'movies2', now, 'local', 0, 1);
+    insSrc.run('vsrc_jp', 'vlib_jp', 'jp', now, 'local', 0, 0);
+    insSrc.run('vsrc_smb', 'vlib_smb_off', '//nas/share/offline', now, 'smb', 0, 0);
+    const itemStmt = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,duration,width,height,
+       video_codec,audio_codec,container,has_subtitle,series,season,episode,code,uncensored,chinese_sub,
+       is_4k,hdr10,hdr10plus,hlg,dolby_vision,dolby_atmos,nfo_name,nfo_original_name,nfo_year,nfo_score,
+       nfo_overview,nfo_runtime,nfo_release_date,nfo_studio,nfo_genres,nfo_regions,nfo_actors,nfo_directors,
+       nfo_poster,nfo_thumb,nfo_imdb_id,nfo_douban_id,nfo_tmdb_id,nfo_source,search_pinyin)
+      values (@id,@library_id,@rel_path,@title,@size,@mtime,@created_at,@media_type,@duration,@width,@height,
+       @video_codec,@audio_codec,@container,@has_subtitle,@series,@season,@episode,@code,@uncensored,@chinese_sub,
+       @is_4k,@hdr10,@hdr10plus,@hlg,@dolby_vision,@dolby_atmos,@nfo_name,@nfo_original_name,@nfo_year,@nfo_score,
+       @nfo_overview,@nfo_runtime,@nfo_release_date,@nfo_studio,@nfo_genres,@nfo_regions,@nfo_actors,@nfo_directors,
+       @nfo_poster,@nfo_thumb,@nfo_imdb_id,@nfo_douban_id,@nfo_tmdb_id,@nfo_source,@search_pinyin)`);
+    const baseItem = {
+      size: 1000, mtime: now - 100, created_at: now - 1000, media_type: 'video', duration: null,
+      width: null, height: null, video_codec: null, audio_codec: null, container: 'mkv', has_subtitle: 0,
+      series: null, season: null, episode: null, code: null, uncensored: 0, chinese_sub: 0,
+      is_4k: 0, hdr10: 0, hdr10plus: 0, hlg: 0, dolby_vision: 0, dolby_atmos: 0,
+      nfo_name: null, nfo_original_name: null, nfo_year: null, nfo_score: null, nfo_overview: null,
+      nfo_runtime: null, nfo_release_date: null, nfo_studio: null, nfo_genres: null, nfo_regions: null,
+      nfo_actors: null, nfo_directors: null, nfo_poster: null, nfo_thumb: null, nfo_imdb_id: null,
+      nfo_douban_id: null, nfo_tmdb_id: null, nfo_source: null, search_pinyin: null,
+    };
+    const addItem = (o) => itemStmt.run({ ...baseItem, ...o });
+    addItem({
+      id: 'vm1', library_id: 'vlib_movie', rel_path: 'movies/a.mkv', title: 'Dune.Part.Two.2024.2160p.mkv',
+      size: 1000, mtime: now - 100, duration: 9000000, width: 3840, height: 2160,
+      video_codec: 'hevc', audio_codec: 'eac3', has_subtitle: 1, chinese_sub: 1, is_4k: 1, hdr10: 1, dolby_atmos: 1,
+      nfo_name: '沙丘2', nfo_original_name: 'Dune: Part Two', nfo_year: 2024, nfo_score: 8.6,
+      nfo_overview: '科幻史诗', nfo_runtime: 166, nfo_release_date: '2024-03-01', nfo_studio: 'Legendary',
+      nfo_genres: '["科幻","动作","单体作品"]', nfo_regions: '["美国"]',
+      nfo_actors: '["提莫西·查拉梅"]', nfo_directors: '["丹尼斯·维伦纽瓦"]',
+      nfo_poster: '/posters/dune.jpg', nfo_imdb_id: 'tt15239678', nfo_douban_id: 'dune2', nfo_tmdb_id: 693134,
+      nfo_source: 'tmdb', search_pinyin: 'shaqiu2 dune part two',
+    });
+    addItem({
+      id: 'vm2', library_id: 'vlib_movie', rel_path: 'movies2/b.mkv', title: 'Interstellar.2014.1080p.mkv',
+      size: 2000, mtime: now - 200, duration: 7200000, width: 1920, height: 1080, hlg: 1,
+      nfo_original_name: 'Interstellar', nfo_score: 9, nfo_genres: '动作 / 冒险',
+      nfo_regions: '["美国","英国"]', nfo_actors: '["马修·麦康纳"]', nfo_directors: '["克里斯托弗·诺兰"]',
+      nfo_poster: '', search_pinyin: 'interstellar',
+    });
+    addItem({
+      id: 'vm3', library_id: 'vlib_movie', rel_path: 'movies2/[流浪地球 2].2023.mkv',
+      title: '[流浪地球 2].2023.mkv', size: 3000, mtime: now - 300, duration: 3600000,
+      width: 1920, height: 1080, nfo_score: 7.9, nfo_genres: '["科幻","冒险"]', search_pinyin: 'liu lang di qiu 2',
+    });
+    addItem({
+      id: 'vjp1', library_id: 'vlib_jp', rel_path: 'jp/ABF-017-UC.ltx.4k.mkv', title: 'ABF-017-UC.ltx.4k.mkv',
+      size: 4000, mtime: now - 50, duration: 5400000, width: 3840, height: 2160,
+      code: 'ABF-017', uncensored: 1, chinese_sub: 1, is_4k: 1, hdr10: 1,
+      nfo_name: 'ABF-017 中文标题', nfo_original_name: 'ABF-017', nfo_year: 2024, nfo_score: 7.5,
+      nfo_genres: '["单体作品","剧情"]', nfo_regions: '["日本"]', nfo_actors: '["某演员"]',
+      nfo_directors: '[]', nfo_poster: '/jp/p1.jpg', nfo_tmdb_id: 9001, nfo_source: 'javdb',
+      search_pinyin: 'abf017',
+    });
+    addItem({
+      id: 'vjp2', library_id: 'vlib_jp', rel_path: 'jp/XYZ-123.ltx.mkv', title: 'XYZ-123.ltx.mkv',
+      size: 4100, mtime: now - 60, duration: 600000, width: 1920, height: 1080,
+      code: 'XYZ-123', hdr10plus: 1, nfo_genres: '["单体作品","喜剧"]', nfo_actors: '["某演员"]',
+      search_pinyin: 'xyz123',
+    });
+    addItem({
+      id: 'vtv1', library_id: 'vlib_tv', rel_path: 'tv/thelast/s01e01.mkv', title: 'The.Last.of.Us.S01E01.mkv',
+      size: 5000, mtime: now - 400, duration: 3600000, width: 1920, height: 1080,
+      series: 'The.Last.of.Us', season: 1, episode: 1, nfo_name: '第1集',
+      nfo_genres: '["剧情","科幻"]', search_pinyin: 'zui hou de wo men',
+    });
+    addItem({
+      id: 'vtv2', library_id: 'vlib_tv', rel_path: 'tv/thelast/s01e02.mkv', title: 'The.Last.of.Us.S01E02.mkv',
+      size: 5100, mtime: now - 250, duration: 3600000, width: 1920, height: 1080,
+      series: 'The.Last.of.Us', season: 1, episode: 2, nfo_name: '第2集',
+      nfo_genres: '["剧情","科幻"]', nfo_poster: '/tv/s01e02.jpg', nfo_thumb: '/tv/s01e02_thumb.jpg',
+      search_pinyin: 'zui hou de wo men',
+    });
+    addItem({
+      id: 'vtv3', library_id: 'vlib_tv', rel_path: 'tv/thelast/s01e03.mkv', title: 'The.Last.of.Us.S01E03.mkv',
+      size: 5200, mtime: now - 300, duration: 3600000, width: 1920, height: 1080,
+      series: 'The.Last.of.Us', season: 1, episode: 3,
+      nfo_genres: '["剧情","科幻"]', search_pinyin: 'zui hou de wo men',
+    });
+    addItem({
+      id: 'voff1', library_id: 'vlib_smb_off', rel_path: '//nas/share/offline/off.mkv', title: 'Offline.mkv',
+      size: 6000, mtime: now - 10, duration: 1000000, width: 1920, height: 1080,
+      nfo_name: '离线片', nfo_genres: '["离线题材"]', search_pinyin: 'lixian',
+    });
+
+    const insWatch = db.prepare('insert or replace into video_watch (owner_id,item_id,watched_at) values (?,?,?)');
+    insWatch.run('admin', 'vm1', now - 10);
+    insWatch.run('admin', 'vtv1', now - 20);
+    const insProg = db.prepare('insert or replace into video_progress (item_id,owner_id,position,percent,updated_at) values (?,?,?,?,?)');
+    insProg.run('vm1', 'admin', '', 100, now);
+    insProg.run('vm2', 'admin', '', 30, now);
+    insProg.run('vtv2', 'admin', '', 40, now);
+
+    const insActor = db.prepare('insert or replace into jp_actors (id,name,thumb_path,avatar_file,profile,updated_at) values (?,?,?,?,?,?)');
+    insActor.run('actor1', '某演员', 'https://img/a.jpg', null, null, now);
+    insActor.run('actor2', '无图演员', null, null, '{"avatarUrl":"https://img/actor_unknow.jpg"}', now);
+    db.prepare('insert or replace into jp_actor_items (actor_id,item_id) values (?,?)').run('actor1', 'vjp1');
+    db.prepare('insert or replace into jp_actor_items (actor_id,item_id) values (?,?)').run('actor1', 'vjp2');
+
+    const insCol = db.prepare(`insert or replace into video_collections
+      (id,uid,name,kind,description,cover_item_id,sort_order,created_at,updated_at) values (?,?,?,?,?,?,?,?,?)`);
+    insCol.run('vcol1', 'admin', '我的合集', 'custom', '简介', null, 2, now - 900, now - 800);
+    insCol.run('vcol2', 'admin', '目标合集', 'custom', null, null, 1, now - 900, now - 700);
+    db.prepare('delete from video_collection_items where collection_id in (?,?)').run('vcol1', 'vcol2');
+    const insCI = db.prepare('insert or replace into video_collection_items (collection_id,item_id,added_at) values (?,?,?)');
+    insCI.run('vcol1', 'vm1', 100);
+    insCI.run('vcol1', 'vtv1', 200);
+    insCI.run('vcol1', 'vtv2', 300);
+    insCI.run('vcol1', 'vm2', 400);
+    insCI.run('vcol1', 'voff1', 50);
+    insCI.run('vcol2', 'vm1', 999);
+    insCI.run('vcol2', 'vm3', 500);
+    db.close();
+  }
+}
+
 (async () => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-ts-'));
   const rsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-rs-'));

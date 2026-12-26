@@ -41,6 +41,8 @@ pub enum Ty {
     },
     /// 嵌套对象（Type.Ref('SystemLlmPatch') 这类可选子对象）
     Obj(&'static Obj),
+    /// Type.Union([T, Type.Null()])：null 直接通过，否则按内部类型校验
+    Nullable(&'static Ty),
 }
 
 impl Ty {
@@ -95,6 +97,12 @@ fn check_value(loc: &str, path: &str, v: &mut Value, ty: &Ty) -> Result<(), Stri
 
 fn check_value_inner(loc: &str, path: &str, v: &mut Value, ty: &Ty) -> Result<(), String> {
     match ty {
+        Ty::Nullable(inner) => {
+            if v.is_null() {
+                return Ok(());
+            }
+            check_value_inner(loc, path, v, inner)
+        }
         Ty::Pattern(pat) => {
             let ok = match v {
                 Value::String(s) => match *pat {
@@ -1181,8 +1189,177 @@ const B_DISCOVER_DOUBAN_COOKIE: Obj = Obj {
     required: &["cookie"],
     props: &[("cookie", Ty::str_len(None, Some(4096)))],
 };
+// ---- video 域（P3-T3a：合集 / 智能合集 / 筛选 / 搜索） ----
+static VID_STR_1: Ty = Ty::Str {
+    min: Some(1),
+    max: None,
+};
+static VID_STR_MAX_500: Ty = Ty::Str {
+    min: None,
+    max: Some(500),
+};
+
+const B_VIDEO_COLLECTION_UPSERT: Obj = Obj {
+    required: &["name"],
+    props: &[
+        (
+            "id",
+            Ty::Str {
+                min: None,
+                max: Some(64),
+            },
+        ),
+        (
+            "name",
+            Ty::Str {
+                min: Some(1),
+                max: Some(64),
+            },
+        ),
+        (
+            "kind",
+            Ty::Str {
+                min: None,
+                max: Some(16),
+            },
+        ),
+        ("description", Ty::Nullable(&VID_STR_MAX_500)),
+        ("coverItemId", Ty::Nullable(&VID_STR_1)),
+        (
+            "sortOrder",
+            Ty::Int {
+                min: Some(0),
+                max: Some(99999),
+            },
+        ),
+    ],
+};
+const Q_VIDEO_COLLECTION_ID: Obj = Obj {
+    required: &["id"],
+    props: &[(
+        "id",
+        Ty::Str {
+            min: Some(1),
+            max: None,
+        },
+    )],
+};
+const B_VIDEO_COLLECTION_ID: Obj = Obj {
+    required: &["id"],
+    props: &[(
+        "id",
+        Ty::Str {
+            min: Some(1),
+            max: None,
+        },
+    )],
+};
+const B_VIDEO_COLLECTION_MERGE: Obj = Obj {
+    required: &["sourceId", "targetId"],
+    props: &[
+        (
+            "sourceId",
+            Ty::Str {
+                min: Some(1),
+                max: None,
+            },
+        ),
+        (
+            "targetId",
+            Ty::Str {
+                min: Some(1),
+                max: None,
+            },
+        ),
+    ],
+};
+const B_VIDEO_COLLECTION_ITEMS: Obj = Obj {
+    required: &["id", "itemIds"],
+    props: &[
+        (
+            "id",
+            Ty::Str {
+                min: Some(1),
+                max: None,
+            },
+        ),
+        (
+            "itemIds",
+            Ty::Arr {
+                min_items: Some(1),
+                max_items: Some(500),
+                items: &VID_STR_1,
+            },
+        ),
+        ("action", Ty::Enum(&["add", "remove"])),
+    ],
+};
+const Q_VIDEO_SMART_ALBUM_ITEMS: Obj = Obj {
+    required: &["key"],
+    props: &[
+        (
+            "key",
+            Ty::Str {
+                min: Some(1),
+                max: None,
+            },
+        ),
+        (
+            "libraryId",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+        (
+            "limit",
+            Ty::Int {
+                min: Some(1),
+                max: Some(200),
+            },
+        ),
+    ],
+};
+const Q_VIDEO_FACETS: Obj = Obj {
+    required: &[],
+    props: &[(
+        "libraryId",
+        Ty::Str {
+            min: None,
+            max: None,
+        },
+    )],
+};
+const Q_VIDEO_SEARCH: Obj = Obj {
+    required: &["q"],
+    props: &[
+        (
+            "q",
+            Ty::Str {
+                min: Some(1),
+                max: Some(100),
+            },
+        ),
+        (
+            "limit",
+            Ty::Int {
+                min: Some(1),
+                max: Some(50),
+            },
+        ),
+    ],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
+        "video.collection_upsert" => (None, Some(&B_VIDEO_COLLECTION_UPSERT)),
+        "video.collection_id_body" => (None, Some(&B_VIDEO_COLLECTION_ID)),
+        "video.collection_id_query" => (Some(&Q_VIDEO_COLLECTION_ID), None),
+        "video.collection_merge" => (None, Some(&B_VIDEO_COLLECTION_MERGE)),
+        "video.collection_items" => (None, Some(&B_VIDEO_COLLECTION_ITEMS)),
+        "video.smart_album_items" => (Some(&Q_VIDEO_SMART_ALBUM_ITEMS), None),
+        "video.facets" => (Some(&Q_VIDEO_FACETS), None),
+        "video.search" => (Some(&Q_VIDEO_SEARCH), None),
         "files.list" => (Some(&Q_LIST), None),
         "files.check" => (None, Some(&B_CHECK)),
         "files.merge" => (None, Some(&B_MERGE)),
