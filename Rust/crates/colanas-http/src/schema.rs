@@ -679,6 +679,61 @@ const B_AUTH_BOOTSTRAP: Obj = Obj {
         ("password", Ty::str_len(Some(8), Some(256))),
     ],
 };
+const AUTH_SCOPES_ITEMS: Ty = Ty::str_len(None, Some(32));
+const B_ACCOUNT_CREATE: Obj = Obj {
+    required: &["username", "password"],
+    props: &[
+        ("username", Ty::str_len(Some(1), Some(64))),
+        ("password", Ty::str_len(Some(1), Some(256))),
+        (
+            "scopes",
+            Ty::Arr {
+                min_items: None,
+                max_items: None,
+                items: &AUTH_SCOPES_ITEMS,
+            },
+        ),
+        ("phone", Ty::str_len(None, Some(32))),
+        ("remark", Ty::str_len(None, Some(200))),
+    ],
+};
+const B_ACCOUNT_UPDATE: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("username", Ty::str_len(Some(1), Some(64))),
+        ("password", Ty::str_len(Some(1), Some(256))),
+        (
+            "scopes",
+            Ty::Arr {
+                min_items: None,
+                max_items: None,
+                items: &AUTH_SCOPES_ITEMS,
+            },
+        ),
+        ("phone", Ty::str_len(None, Some(32))),
+        ("remark", Ty::str_len(None, Some(200))),
+    ],
+};
+const Q_ACCOUNT_POLICY: Obj = Obj {
+    required: &["uid"],
+    props: &[("uid", Ty::str_len(Some(1), None))],
+};
+const B_ACCOUNT_DISABLE: Obj = Obj {
+    required: &["id", "disabled"],
+    props: &[("id", Ty::str_len(Some(1), None)), ("disabled", Ty::Bool)],
+};
+const B_ACCOUNT_ID: Obj = Obj {
+    required: &["id"],
+    props: &[("id", Ty::str_len(Some(1), None))],
+};
+const Q_ACCOUNT_EVENTS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("uid", Ty::str_len(None, Some(64))),
+        ("limit", Ty::str_len(None, Some(8))),
+    ],
+};
 const B_SYSTEM_KILL: Obj = Obj {
     required: &["pid"],
     props: &[("pid", Ty::int(Some(1), None))],
@@ -726,6 +781,12 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "auth.device_approve" => (None, Some(&B_AUTH_DEVICE_APPROVE)),
         "auth.device_cancel" => (None, Some(&B_AUTH_DEVICE_CANCEL)),
         "auth.bootstrap" => (None, Some(&B_AUTH_BOOTSTRAP)),
+        "account.create" => (None, Some(&B_ACCOUNT_CREATE)),
+        "account.update" => (None, Some(&B_ACCOUNT_UPDATE)),
+        "account.policy_get" => (Some(&Q_ACCOUNT_POLICY), None),
+        "account.disable" => (None, Some(&B_ACCOUNT_DISABLE)),
+        "account.id" => (None, Some(&B_ACCOUNT_ID)),
+        "account.events" => (Some(&Q_ACCOUNT_EVENTS), None),
         _ => return None,
     };
     Some(Spec { query, body })

@@ -858,7 +858,7 @@ const requests = [
   { name: 'auth me admin', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
   { name: 'auth me no token', method: 'GET', url: '/api/v1/auth/me', headers: {} },
   { name: 'auth bootstrap bad username', method: 'POST', url: '/api/v1/auth/bootstrap', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'ab', password: 'password123' }) },
-  { name: 'auth bootstrap create admin', method: 'POST', url: '/api/v1/auth/bootstrap', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'admin1', password: 'password123' }), normKeys: ['id', 'createdAt'] },
+  { name: 'auth bootstrap create admin', method: 'POST', url: '/api/v1/auth/bootstrap', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'admin1', password: 'password123' }), normKeys: ['id', 'createdAt'], capture: { adminId: 'id' } },
   { name: 'auth bootstrap again conflict', method: 'POST', url: '/api/v1/auth/bootstrap', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'admin2', password: 'password123' }) },
   { name: 'auth bootstrap status after', method: 'GET', url: '/api/v1/auth/bootstrap', headers: {} },
   { name: 'auth login missing password', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'admin1' }) },
@@ -871,6 +871,34 @@ const requests = [
   { name: 'auth device approve unknown', method: 'POST', url: '/api/v1/auth/device/approve', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ code: 'ABCDEF' }) },
   { name: 'auth device approve no auth', method: 'POST', url: '/api/v1/auth/device/approve', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ code: 'ABCDEF' }) },
   { name: 'auth device page', method: 'GET', url: '/device', headers: {} },
+
+  // ------------------------------------------------------------------ P2b-T6 S2（账号用户管理 / 策略 / 事件记录）
+  { name: 'account create user1', method: 'POST', url: '/api/v1/accounts/users/create', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ username: ' user1 ', password: 'pass12345', scopes: ['files:read', 'video:read'], phone: ' 13800000000 ', remark: ' hello ' }), normKeys: ['id', 'createdAt'], capture: { uid1: 'id' } },
+  { name: 'account create user2', method: 'POST', url: '/api/v1/accounts/users/create', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ username: 'user2', password: 'pass22345' }), normKeys: ['id', 'createdAt'], capture: { uid2: 'id' } },
+  { name: 'account create duplicate username', method: 'POST', url: '/api/v1/accounts/users/create', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ username: 'admin1', password: 'pass32345' }) },
+  { name: 'account list users', method: 'GET', url: '/api/v1/accounts/users', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'lastLoginAt'] },
+  { name: 'account policy get user1', method: 'GET', url: '/api/v1/accounts/users/policy?uid={{cap:uid1}}', headers: { authorization: A }, normKeys: ['uid'] },
+  { name: 'account policy set user1', method: 'POST', url: '/api/v1/accounts/users/policy', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ uid: '{{cap:uid1}}', allowedApps: ['files', 'video'], paths: [{ path: '/media', access: 'rw' }, { path: '/docs\\sub', actions: ['view', 'download'] }] }), normKeys: ['uid'] },
+  { name: 'account policy get user1 after set', method: 'GET', url: '/api/v1/accounts/users/policy?uid={{cap:uid1}}', headers: { authorization: A }, normKeys: ['uid'] },
+  { name: 'account policy set user1 escape path', method: 'POST', url: '/api/v1/accounts/users/policy', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ uid: '{{cap:uid1}}', paths: [{ path: '/a/../b', access: 'ro' }] }), normKeys: ['uid'] },
+  { name: 'account policy set allowedApps empty', method: 'POST', url: '/api/v1/accounts/users/policy', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ uid: '{{cap:uid1}}', allowedApps: [] }), normKeys: ['uid'] },
+  { name: 'account policy get user1 after apps clear', method: 'GET', url: '/api/v1/accounts/users/policy?uid={{cap:uid1}}', headers: { authorization: A }, normKeys: ['uid'] },
+  { name: 'account policy get unknown user', method: 'GET', url: '/api/v1/accounts/users/policy?uid=no-such-user', headers: { authorization: A }, normKeys: ['uid'] },
+  { name: 'account disable user2', method: 'POST', url: '/api/v1/accounts/users/disable', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:uid2}}', disabled: true }) },
+  { name: 'account login disabled user2', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'user2', password: 'pass22345' }) },
+  { name: 'account enable user2', method: 'POST', url: '/api/v1/accounts/users/disable', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:uid2}}', disabled: false }) },
+  { name: 'account login user2 after enable', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'user2', password: 'pass22345' }), normKeys: ['token', 'id'] },
+  { name: 'account update user1', method: 'POST', url: '/api/v1/accounts/users/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:uid1}}', username: 'user1b', password: 'newpass123', phone: '139', remark: 'updated', scopes: ['video:read'] }), normKeys: ['id', 'createdAt'] },
+  { name: 'account update user1 duplicate name', method: 'POST', url: '/api/v1/accounts/users/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:uid1}}', username: 'admin1' }) },
+  { name: 'account update user1 empty scopes', method: 'POST', url: '/api/v1/accounts/users/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:uid1}}', scopes: [] }) },
+  { name: 'account login user1 old password', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'user1b', password: 'pass12345' }) },
+  { name: 'account login user1 new password', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'user1b', password: 'newpass123' }), normKeys: ['token', 'id'] },
+  { name: 'account delete last admin rejected', method: 'POST', url: '/api/v1/accounts/users/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:adminId}}' }) },
+  { name: 'account delete user2', method: 'POST', url: '/api/v1/accounts/users/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:uid2}}' }) },
+  { name: 'account delete unknown', method: 'POST', url: '/api/v1/accounts/users/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'no-such-user' }) },
+  { name: 'account list users final', method: 'GET', url: '/api/v1/accounts/users', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'lastLoginAt'] },
+  { name: 'account login records uid1', method: 'GET', url: '/api/v1/accounts/users/login-records?uid={{cap:uid1}}&limit=5', headers: { authorization: A }, normKeys: ['id', 'uid', 'createdAt', 'userAgent'] },
+  { name: 'account audit logs uid1 latest', method: 'GET', url: '/api/v1/accounts/users/audit-logs?uid={{cap:uid1}}&limit=1', headers: { authorization: A }, normKeys: ['id', 'uid', 'createdAt', 'userAgent'] },
 ];
 
 function normStr(s, side) {
@@ -928,6 +956,30 @@ function interestingHeaders(headers) {
   return out;
 }
 
+function substSpec(spec, caps) {
+  const sub = (s) => String(s).replace(/\{\{cap:([A-Za-z0-9_]+)\}\}/g, (m, k) => (k in caps ? String(caps[k]) : m));
+  let changed = false;
+  const out = Object.assign({}, spec);
+  if (typeof out.url === 'string' && out.url.includes('{{cap:')) { out.url = sub(out.url); changed = true; }
+  if (typeof out.body === 'string' && out.body.includes('{{cap:')) { out.body = sub(out.body); changed = true; }
+  if (out.headers) {
+    const h = {};
+    for (const k of Object.keys(out.headers)) h[k] = typeof out.headers[k] === 'string' ? sub(out.headers[k]) : out.headers[k];
+    out.headers = h;
+  }
+  return changed ? out : out;
+}
+function grabCaptures(spec, res, caps) {
+  if (!spec.capture) return;
+  try {
+    const j = JSON.parse(res.body);
+    for (const [name, path] of Object.entries(spec.capture)) {
+      let v = j;
+      for (const seg of String(path).split('.')) v = v == null ? undefined : v[seg];
+      if (v !== undefined) caps[name] = v;
+    }
+  } catch {}
+}
 async function waitJobTerminal(side, spec) {
   const deadline = Date.now() + 20000;
   for (;;) {
@@ -1165,10 +1217,11 @@ function setupFiles(dir) {
     if (spec.before) spec.before();
     let a, b;
     try {
-      a = await ts.request(spec);
-      if (spec.waitJob) a = await waitJobTerminal(ts, spec);
-      b = await rs.request(spec);
-      if (spec.waitJob) b = await waitJobTerminal(rs, spec);
+      const caps = globalThis.__caps || (globalThis.__caps = { ts: {}, rs: {} });
+      a = await ts.request(substSpec(spec, caps.ts));
+      if (spec.waitJob) a = await waitJobTerminal(ts, spec); else grabCaptures(spec, a, caps.ts);
+      b = await rs.request(substSpec(spec, caps.rs));
+      if (spec.waitJob) b = await waitJobTerminal(rs, spec); else grabCaptures(spec, b, caps.rs);
     } catch (e) {
       failed++;
       console.log(`[ERR ] ${spec.name}: ${e.message}`);

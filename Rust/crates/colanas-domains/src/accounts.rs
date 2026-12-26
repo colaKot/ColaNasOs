@@ -779,8 +779,756 @@ fn register_metas(state: &KernelState) {
     );
 }
 
+// ---------------------------------------------------------------------------
+// S2：账号管理（users create/list/policy/disable/update/delete、login-records、audit-logs）
+// ---------------------------------------------------------------------------
+
+struct AdminUserRow {
+    id: String,
+    username: String,
+    scopes: String,
+    totp_enabled: i64,
+    disabled: i64,
+    phone: String,
+    remark: String,
+    last_login_at: Option<i64>,
+    created_at: i64,
+}
+
+fn to_user_item(r: &AdminUserRow) -> Value {
+    let scopes: Vec<String> = serde_json::from_str(&r.scopes).unwrap_or_default();
+    json!({
+        "id": r.id,
+        "username": r.username,
+        "scopes": scopes,
+        "totpEnabled": r.totp_enabled == 1,
+        "disabled": r.disabled == 1,
+        "phone": r.phone,
+        "remark": r.remark,
+        "lastLoginAt": r.last_login_at,
+        "createdAt": r.created_at,
+    })
+}
+
+async fn load_user(state: &Arc<KernelState>, uid: &str) -> Result<Option<AdminUserRow>, ApiError> {
+    let uid = uid.to_string();
+    state
+        .db
+        .read(move |conn| {
+            let mut stmt = conn.prepare(
+                "select id, username, scopes, totp_enabled, disabled, phone, remark, last_login_at, created_at from auth_users where id = ?1 limit 1",
+            )?;
+            let mut rows = stmt.query(rusqlite::params![uid])?;
+            let Some(r) = rows.next()? else {
+                return Ok(None);
+            };
+            Ok(Some(AdminUserRow {
+                id: r.get(0)?,
+                username: r.get(1)?,
+                scopes: r.get(2)?,
+                totp_enabled: r.get(3)?,
+                disabled: r.get(4)?,
+                phone: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+                remark: r.get::<_, Option<String>>(6)?.unwrap_or_default(),
+                last_login_at: r.get(7)?,
+                created_at: r.get(8)?,
+            }))
+        })
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))
+}
+
+async fn user_create(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let username = js_to_string(body.get("username"));
+    let password = js_to_string(body.get("password"));
+    if username.is_empty() || password.is_empty() {
+        return error_response(
+            &ApiError::code(ErrorCode::BadRequest, "用户名和密码都要填"),
+            &rid,
+        );
+    }
+    let username = username.trim().to_string();
+    let uname_c = username.clone();
+    let exists = state
+        .db
+        .read(move |conn| {
+            let mut stmt = conn.prepare("select 1 from auth_users where username = ?1 limit 1")?;
+            let mut rows = stmt.query(rusqlite::params![uname_c])?;
+            Ok(rows.next()?.is_some())
+        })
+        .await;
+    match exists {
+        Ok(true) => {
+            return error_response(&raw_error(400, "conflict", "这个用户名已经有人用了"), &rid);
+        }
+        Ok(false) => {}
+        Err(e) => return error_response(&ApiError::internal(e.to_string()), &rid),
+    }
+    let salt = rand_hex(16);
+    let id = rand_b64url(8);
+    let scopes: Vec<Value> = body
+        .get("scopes")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let phone: String = js_to_string(body.get("phone"))
+        .trim()
+        .chars()
+        .take(32)
+        .collect();
+    let remark: String = js_to_string(body.get("remark"))
+        .trim()
+        .chars()
+        .take(200)
+        .collect();
+    let hash = hash_password(&password, &salt);
+    let scopes_json = Value::Array(scopes.clone()).to_string();
+    let now = now_secs();
+    let (id_c, uname_c, scopes_json_c, phone_c, remark_c) = (
+        id.clone(),
+        username.clone(),
+        scopes_json.clone(),
+        phone.clone(),
+        remark.clone(),
+    );
+    let ins = state
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "insert into auth_users (id, username, salt, hash, scopes, totp_secret, totp_enabled, disabled, phone, remark, last_login_at, created_at) values (?1, ?2, ?3, ?4, ?5, null, 0, 0, ?6, ?7, null, ?8)",
+                rusqlite::params![id_c, uname_c, salt, hash, scopes_json_c, phone_c, remark_c, now],
+            )?;
+            Ok(())
+        })
+        .await;
+    if let Err(e) = ins {
+        return error_response(&ApiError::internal(e.to_string()), &rid);
+    }
+    write_event(
+        &state,
+        "user_create",
+        &id,
+        &username,
+        user_agent_of(&req),
+        &json!({"scopes": scopes}).to_string(),
+    )
+    .await;
+    json_ok(json!({
+        "id": id,
+        "username": username,
+        "scopes": scopes,
+        "totpEnabled": false,
+        "disabled": false,
+        "phone": phone,
+        "remark": remark,
+        "lastLoginAt": null,
+        "createdAt": now_secs(),
+    }))
+}
+
+async fn user_list(State(state): State<Arc<KernelState>>) -> Response {
+    let res = state
+        .db
+        .read(|conn| {
+            let mut stmt = conn.prepare(
+                "select id, username, scopes, totp_enabled, disabled, phone, remark, last_login_at, created_at from auth_users order by created_at",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok(AdminUserRow {
+                    id: r.get(0)?,
+                    username: r.get(1)?,
+                    scopes: r.get(2)?,
+                    totp_enabled: r.get(3)?,
+                    disabled: r.get(4)?,
+                    phone: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+                    remark: r.get::<_, Option<String>>(6)?.unwrap_or_default(),
+                    last_login_at: r.get(7)?,
+                    created_at: r.get(8)?,
+                })
+            })?;
+            let mut v = Vec::new();
+            for row in rows {
+                v.push(row?);
+            }
+            Ok(v)
+        })
+        .await;
+    match res {
+        Ok(rows) => {
+            let items: Vec<Value> = rows.iter().map(to_user_item).collect();
+            json_ok(json!({"items": items}))
+        }
+        Err(e) => error_response(&ApiError::internal(e.to_string()), ""),
+    }
+}
+
+async fn user_policy_get(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let q = colanas_http::query::parse_query(req.uri().query());
+    let uid = match q.get("uid") {
+        Some(Value::String(s)) => s.clone(),
+        _ => String::new(),
+    };
+    match load_user(&state, &uid).await {
+        Ok(None) => return error_response(&ApiError::not_found("user not found"), &rid),
+        Err(e) => return error_response(&e, &rid),
+        Ok(Some(_)) => {}
+    }
+    let policy = match read_policy(&state.config, &uid) {
+        Ok(p) => p,
+        Err(e) => return error_response(&ApiError::internal(e), &rid),
+    };
+    let allowed_apps = match &policy.apps {
+        Some(apps) => json!(apps),
+        None => Value::Null,
+    };
+    let paths: Vec<Value> = policy.paths.iter().map(|p| p.to_json()).collect();
+    json_ok(json!({"uid": uid, "allowedApps": allowed_apps, "paths": paths}))
+}
+
+async fn user_policy_set(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let uid = js_to_string(body.get("uid"));
+    match load_user(&state, &uid).await {
+        Ok(None) => return error_response(&ApiError::not_found("user not found"), &rid),
+        Err(e) => return error_response(&e, &rid),
+        Ok(Some(_)) => {}
+    }
+    let current = match read_policy(&state.config, &uid) {
+        Ok(p) => p,
+        Err(e) => return error_response(&ApiError::internal(e), &rid),
+    };
+    let apps: Option<Vec<String>> = match body.get("allowedApps") {
+        None => current.apps.clone(),
+        Some(Value::Null) => None,
+        Some(Value::Array(arr)) => {
+            let mut out: Vec<String> = Vec::new();
+            for v in arr {
+                let s = js_to_string(Some(v)).trim().to_string();
+                if !s.is_empty() && !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+            if out.is_empty() { None } else { Some(out) }
+        }
+        Some(_) => None,
+    };
+    let mut paths: Vec<Value> = Vec::new();
+    let paths_err: Option<String> = match body.get("paths") {
+        None => {
+            paths = current.paths.iter().map(|p| p.to_json()).collect();
+            None
+        }
+        Some(Value::Array(arr)) => {
+            let mut err: Option<String> = None;
+            for item in arr {
+                let Some(o) = item.as_object() else { continue };
+                let path = o.get("path").and_then(Value::as_str).unwrap_or("");
+                let actions: Option<Vec<colanas_core::access_policy::PathAction>> =
+                    o.get("actions").and_then(Value::as_array).map(|a| {
+                        a.iter()
+                            .filter_map(|x| {
+                                x.as_str()
+                                    .and_then(colanas_core::access_policy::PathAction::parse)
+                            })
+                            .collect()
+                    });
+                let access = o.get("access").and_then(Value::as_str);
+                match colanas_core::access_policy::normalize_path_rule(
+                    path,
+                    actions.as_ref(),
+                    access,
+                ) {
+                    Ok(rule) => paths.push(rule.to_json()),
+                    Err(e) => {
+                        err = Some(e);
+                        break;
+                    }
+                }
+            }
+            err
+        }
+        Some(_) => {
+            paths = Vec::new();
+            None
+        }
+    };
+    if let Some(e) = paths_err {
+        return error_response(&ApiError::code(ErrorCode::BadRequest, e), &rid);
+    }
+    let mut obj = Map::new();
+    obj.insert(
+        "apps".into(),
+        match &apps {
+            Some(a) => json!(a),
+            None => Value::Null,
+        },
+    );
+    obj.insert("paths".into(), Value::Array(paths.clone()));
+    let key = format!("{}{}", colanas_core::access_policy::POLICY_KEY_PREFIX, uid);
+    if let Err(e) = state.config.set(&key, Value::Object(obj)).await {
+        return error_response(&ApiError::internal(e.to_string()), &rid);
+    }
+    write_event(&state, "policy_update", &uid, "", user_agent_of(&req), "").await;
+    let allowed_apps = match &apps {
+        Some(a) => json!(a),
+        None => Value::Null,
+    };
+    json_ok(json!({"uid": uid, "allowedApps": allowed_apps, "paths": paths}))
+}
+
+async fn user_disable(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let id = js_to_string(body.get("id"));
+    if id.is_empty() {
+        return error_response(&ApiError::not_found("id required"), &rid);
+    }
+    let disabled = body
+        .get("disabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let id_c = id.clone();
+    let res = state
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "update auth_users set disabled = ?1 where id = ?2",
+                rusqlite::params![if disabled { 1i64 } else { 0i64 }, id_c],
+            )?;
+            Ok(())
+        })
+        .await;
+    if let Err(e) = res {
+        return error_response(&ApiError::internal(e.to_string()), &rid);
+    }
+    colanas_core::live_auth::invalidate_live_auth(Some(&id));
+    json_ok(json!({"ok": true}))
+}
+
+async fn user_update(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let id = js_to_string(body.get("id"));
+    let row = if id.is_empty() {
+        None
+    } else {
+        match load_user(&state, &id).await {
+            Ok(r) => r,
+            Err(e) => return error_response(&e, &rid),
+        }
+    };
+    let Some(row) = row else {
+        return error_response(&ApiError::not_found("user not found"), &rid);
+    };
+    let mut changes: Vec<&'static str> = Vec::new();
+    let raw_username = body.get("username").map(js_string_like).unwrap_or_default();
+    if !raw_username.is_empty() && raw_username != row.username {
+        let next_name = raw_username.trim().to_string();
+        let dup = state
+            .db
+            .read({
+                let next_c = next_name.clone();
+                let row_id = row.id.clone();
+                move |conn| {
+                    let mut stmt = conn.prepare(
+                        "select 1 from auth_users where username = ?1 and id <> ?2 limit 1",
+                    )?;
+                    let mut rows = stmt.query(rusqlite::params![next_c, row_id])?;
+                    Ok(rows.next()?.is_some())
+                }
+            })
+            .await;
+        match dup {
+            Ok(true) => {
+                return error_response(&raw_error(400, "conflict", "这个用户名已经有人用了"), &rid);
+            }
+            Ok(false) => {}
+            Err(e) => return error_response(&ApiError::internal(e.to_string()), &rid),
+        }
+        let row_id = row.id.clone();
+        let _ = state
+            .db
+            .write(move |tx| {
+                tx.execute(
+                    "update auth_users set username = ?1 where id = ?2",
+                    rusqlite::params![next_name, row_id],
+                )?;
+                Ok(())
+            })
+            .await;
+        changes.push("username");
+    }
+    if let Some(pw) = body
+        .get("password")
+        .filter(|v| js_truthy(Some(v)))
+        .map(|v| js_to_string(Some(v)))
+        && !pw.is_empty()
+    {
+        let salt = rand_hex(16);
+        let hash = hash_password(&pw, &salt);
+        let row_id = row.id.clone();
+        let _ = state
+            .db
+            .write(move |tx| {
+                tx.execute(
+                    "update auth_users set salt = ?1, hash = ?2 where id = ?3",
+                    rusqlite::params![salt, hash, row_id],
+                )?;
+                Ok(())
+            })
+            .await;
+        changes.push("password");
+    }
+    if let Some(v) = body.get("phone")
+        && !v.is_null()
+    {
+        let phone: String = js_to_string(Some(v)).trim().chars().take(32).collect();
+        let row_id = row.id.clone();
+        let _ = state
+            .db
+            .write(move |tx| {
+                tx.execute(
+                    "update auth_users set phone = ?1 where id = ?2",
+                    rusqlite::params![phone, row_id],
+                )?;
+                Ok(())
+            })
+            .await;
+        changes.push("phone");
+    }
+    if let Some(v) = body.get("remark")
+        && !v.is_null()
+    {
+        let remark: String = js_to_string(Some(v)).trim().chars().take(200).collect();
+        let row_id = row.id.clone();
+        let _ = state
+            .db
+            .write(move |tx| {
+                tx.execute(
+                    "update auth_users set remark = ?1 where id = ?2",
+                    rusqlite::params![remark, row_id],
+                )?;
+                Ok(())
+            })
+            .await;
+        changes.push("remark");
+    }
+    if let Some(v) = body.get("scopes")
+        && !v.is_null()
+    {
+        let arr = v.as_array().cloned().unwrap_or_default();
+        let mut scopes: Vec<String> = Vec::new();
+        for x in arr {
+            let s = js_to_string(Some(&x)).trim().to_string();
+            if !s.is_empty() && !scopes.contains(&s) {
+                scopes.push(s);
+            }
+        }
+        if scopes.len() > 64 {
+            scopes.truncate(64);
+        }
+        if scopes.is_empty() {
+            return error_response(
+                &ApiError::code(ErrorCode::BadRequest, "scopes must not be empty"),
+                &rid,
+            );
+        }
+        let prev: Vec<String> = serde_json::from_str(&row.scopes).unwrap_or_default();
+        let same = prev.len() == scopes.len() && scopes.iter().all(|s| prev.contains(s));
+        if !same {
+            let row_id = row.id.clone();
+            let scopes_json = json!(scopes).to_string();
+            let _ = state
+                .db
+                .write(move |tx| {
+                    tx.execute(
+                        "update auth_users set scopes = ?1 where id = ?2",
+                        rusqlite::params![scopes_json, row_id],
+                    )?;
+                    Ok(())
+                })
+                .await;
+            changes.push("scopes");
+            colanas_core::live_auth::invalidate_live_auth(Some(&row.id));
+        }
+    }
+    if !changes.is_empty() {
+        let actor_name = if raw_username.is_empty() {
+            row.username.clone()
+        } else {
+            raw_username
+        };
+        write_event(
+            &state,
+            "user_update",
+            &row.id,
+            &actor_name,
+            user_agent_of(&req),
+            &changes.join(","),
+        )
+        .await;
+    }
+    match load_user(&state, &row.id).await {
+        Ok(Some(r)) => json_ok(to_user_item(&r)),
+        Ok(None) => error_response(&ApiError::not_found("user not found"), &rid),
+        Err(e) => error_response(&e, &rid),
+    }
+}
+
+fn js_string_like(v: &Value) -> String {
+    js_to_string(Some(v))
+}
+
+async fn user_delete(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let id = js_to_string(body.get("id"));
+    let target = if id.is_empty() {
+        None
+    } else {
+        match load_user(&state, &id).await {
+            Ok(r) => r,
+            Err(e) => return error_response(&e, &rid),
+        }
+    };
+    let Some(target) = target else {
+        return error_response(&ApiError::not_found("user not found"), &rid);
+    };
+    let self_id = req
+        .extensions()
+        .get::<AuthUser>()
+        .map(|u| u.0.sub.clone())
+        .unwrap_or_default();
+    if target.id == self_id {
+        return error_response(
+            &ApiError::code(ErrorCode::BadRequest, "cannot delete yourself"),
+            &rid,
+        );
+    }
+    let scopes: Vec<String> = serde_json::from_str(&target.scopes).unwrap_or_default();
+    if scopes.iter().any(|s| s == "*") {
+        let admins = state
+            .db
+            .read(|conn| {
+                let mut stmt =
+                    conn.prepare("select count(*) from auth_users where scopes like '%\"*\"%'")?;
+                let n: i64 = stmt.query_row([], |r| r.get(0))?;
+                Ok(n)
+            })
+            .await
+            .unwrap_or(0);
+        if admins <= 1 {
+            return error_response(
+                &ApiError::code(
+                    ErrorCode::BadRequest,
+                    "last administrator cannot be deleted",
+                ),
+                &rid,
+            );
+        }
+    }
+    let target_id = target.id.clone();
+    let res = state
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "delete from auth_users where id = ?1",
+                rusqlite::params![target_id],
+            )?;
+            Ok(())
+        })
+        .await;
+    if let Err(e) = res {
+        return error_response(&ApiError::internal(e.to_string()), &rid);
+    }
+    let key = format!(
+        "{}{}",
+        colanas_core::access_policy::POLICY_KEY_PREFIX,
+        target.id
+    );
+    let _ = state
+        .config
+        .set(&key, json!({"apps": null, "paths": []}))
+        .await;
+    write_event(
+        &state,
+        "user_delete",
+        &self_id,
+        &target.username,
+        user_agent_of(&req),
+        "",
+    )
+    .await;
+    json_ok(json!({"ok": true}))
+}
+
+fn query_limit(q: &Map<String, Value>) -> i64 {
+    let raw = match q.get("limit") {
+        Some(Value::String(s)) => s.trim().to_string(),
+        _ => String::new(),
+    };
+    let n: f64 = if raw.is_empty() {
+        0.0
+    } else {
+        raw.parse().unwrap_or(f64::NAN)
+    };
+    let base = if !n.is_finite() || n == 0.0 { 50.0 } else { n };
+    let clamped = base.clamp(1.0, 200.0);
+    clamped.trunc() as i64
+}
+
+async fn auth_events_list(
+    state: &Arc<KernelState>,
+    rid: &str,
+    query: Option<&str>,
+    types: &str,
+) -> Response {
+    let q = colanas_http::query::parse_query(query);
+    let limit = query_limit(&q);
+    let uid = match q.get("uid") {
+        Some(Value::String(s)) => s.clone(),
+        _ => String::new(),
+    };
+    let sql = format!(
+        "select id, type, uid, username, ip, user_agent, detail, created_at from auth_events where type in ({types}) {} order by created_at desc limit ?1",
+        if uid.is_empty() { "" } else { "and uid = ?2" }
+    );
+    let res = state
+        .db
+        .read(move |conn| {
+            let mut stmt = conn.prepare(&sql)?;
+            let mut v = Vec::new();
+            if uid.is_empty() {
+                let rows = stmt.query_map(rusqlite::params![limit], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, String>(5)?,
+                        r.get::<_, String>(6)?,
+                        r.get::<_, i64>(7)?,
+                    ))
+                })?;
+                for row in rows {
+                    v.push(row?);
+                }
+            } else {
+                let rows = stmt.query_map(rusqlite::params![limit, uid], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, String>(5)?,
+                        r.get::<_, String>(6)?,
+                        r.get::<_, i64>(7)?,
+                    ))
+                })?;
+                for row in rows {
+                    v.push(row?);
+                }
+            }
+            Ok(v)
+        })
+        .await;
+    match res {
+        Ok(rows) => {
+            let items: Vec<Value> = rows
+                .into_iter()
+                .map(|(id, ty, uid, username, ip, ua, detail, created)| {
+                    json!({
+                        "id": id,
+                        "type": ty,
+                        "uid": uid,
+                        "username": username,
+                        "ip": ip,
+                        "userAgent": ua,
+                        "detail": detail,
+                        "createdAt": created,
+                    })
+                })
+                .collect();
+            let total = items.len();
+            json_ok(json!({"items": items, "total": total}))
+        }
+        Err(e) => error_response(&ApiError::internal(e.to_string()), rid),
+    }
+}
+
+async fn user_login_records(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let query = req.uri().query().map(str::to_string);
+    auth_events_list(&state, &rid, query.as_deref(), "'login', 'login_failed'").await
+}
+
+async fn user_audit_logs(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let query = req.uri().query().map(str::to_string);
+    auth_events_list(
+        &state,
+        &rid,
+        query.as_deref(),
+        "'user_create', 'user_update', 'user_delete', '2fa_enable', '2fa_disable', 'policy_update'",
+    )
+    .await
+}
+fn register_admin_metas(state: &KernelState) {
+    let m = |method: &str, path: &str, meta: RouteMeta| state.register_meta(method, path, meta);
+    m(
+        "POST",
+        "/api/v1/accounts/users/create",
+        RouteMeta::new("user:write")
+            .schema("account.create")
+            .error_schemas(ERROR_SCHEMAS_400),
+    );
+    m("GET", "/api/v1/accounts/users", RouteMeta::new("user:read"));
+    m(
+        "GET",
+        "/api/v1/accounts/users/policy",
+        RouteMeta::new("user:read").schema("account.policy_get"),
+    );
+    m(
+        "POST",
+        "/api/v1/accounts/users/policy",
+        RouteMeta::new("user:write").error_schemas(&[400, 404]),
+    );
+    m(
+        "POST",
+        "/api/v1/accounts/users/disable",
+        RouteMeta::new("user:write").schema("account.disable"),
+    );
+    m(
+        "POST",
+        "/api/v1/accounts/users/update",
+        RouteMeta::new("user:write").schema("account.update"),
+    );
+    m(
+        "POST",
+        "/api/v1/accounts/users/delete",
+        RouteMeta::new("user:write").schema("account.id"),
+    );
+    m(
+        "GET",
+        "/api/v1/accounts/users/login-records",
+        RouteMeta::new("user:read").schema("account.events"),
+    );
+    m(
+        "GET",
+        "/api/v1/accounts/users/audit-logs",
+        RouteMeta::new("user:read").schema("account.events"),
+    );
+}
+
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
+    register_admin_metas(state);
     Router::new()
         .route("/api/v1/auth/login", post(auth_login))
         .route("/api/v1/auth/device/code", post(device_code))
@@ -793,4 +1541,18 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
             "/api/v1/auth/bootstrap",
             get(bootstrap_get).post(bootstrap_post),
         )
+        .route("/api/v1/accounts/users/create", post(user_create))
+        .route("/api/v1/accounts/users", get(user_list))
+        .route(
+            "/api/v1/accounts/users/policy",
+            get(user_policy_get).post(user_policy_set),
+        )
+        .route("/api/v1/accounts/users/disable", post(user_disable))
+        .route("/api/v1/accounts/users/update", post(user_update))
+        .route("/api/v1/accounts/users/delete", post(user_delete))
+        .route(
+            "/api/v1/accounts/users/login-records",
+            get(user_login_records),
+        )
+        .route("/api/v1/accounts/users/audit-logs", get(user_audit_logs))
 }
