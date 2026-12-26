@@ -129,17 +129,7 @@ pub fn read_thumbs_settings(data_dir: &str) -> ThumbsSettings {
 
 pub fn clamp_thumb_size(raw: Option<&Value>) -> f64 {
     let Some(v) = raw else { return DEFAULT_SIZE };
-    let n = match v {
-        Value::String(s) => {
-            let t = s.trim();
-            if t.is_empty() {
-                0.0
-            } else {
-                t.parse::<f64>().unwrap_or(f64::NAN)
-            }
-        }
-        other => js_number(Some(other)),
-    };
+    let n = js_number(Some(v));
     if !n.is_finite() || n <= 0.0 {
         return DEFAULT_SIZE;
     }
