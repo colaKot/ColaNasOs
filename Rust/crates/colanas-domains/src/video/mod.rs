@@ -10,6 +10,7 @@ pub mod actor_avatars;
 pub mod browse;
 pub mod cards;
 pub mod collections;
+pub mod delete_ops;
 pub mod facets;
 pub mod favorites;
 pub mod home;
@@ -27,6 +28,7 @@ pub mod series;
 pub mod series_sql;
 pub mod series_title;
 pub mod settings;
+pub mod sidecars;
 pub mod smart_albums;
 pub mod sources;
 pub mod stale_cleanup;
@@ -287,6 +289,24 @@ fn register_metas(state: &KernelState) {
         "/api/v1/video/scrape/progress/refresh",
         RouteMeta::new("video:write"),
     );
+    // delete ops
+    m(
+        "POST",
+        "/api/v1/video/items/delete",
+        RouteMeta::new("video:write").schema("video.delete_items_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/items/delete-task",
+        RouteMeta::new("video:write").schema("video.delete_items_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/browse/delete",
+        RouteMeta::new("video:write")
+            .schema("video.browse_delete_body")
+            .error_schemas(ERROR_SCHEMAS_BROWSE),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -308,6 +328,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(browse::routes())
         .merge(image_folders::routes())
         .merge(library_ops::routes())
+        .merge(delete_ops::routes())
 }
 
 pub(crate) fn payload_of(req: &Request) -> TokenPayload {

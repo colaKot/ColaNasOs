@@ -49,7 +49,7 @@ fn is_image_file(file: &str) -> bool {
 }
 
 /// 归一化库内相对路径：拒绝 `..` 与 `.` 段
-fn normalize_browse_path(input: &str) -> Result<String, ()> {
+pub(crate) fn normalize_browse_path(input: &str) -> Result<String, ()> {
     let raw = input.replace('\\', "/");
     let rel = raw
         .trim_start_matches('/')

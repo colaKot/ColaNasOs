@@ -1677,6 +1677,33 @@ const requests = [
   { name: 'video scan enqueue missing library', method: 'POST', url: '/api/v1/video/scan/enqueue', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'nope' }) },
   { name: 'video scan enqueue one library', method: 'POST', url: '/api/v1/video/scan/enqueue', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_prune' }) },
 
+  // ---- video 域第九片（P3-T3i：条目删除 / 删除任务 / 浏览删除 3 路由）
+  { name: 'video items delete schema empty ids', method: 'POST', url: '/api/v1/video/items/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: [] }), before: videoDeleteFixtures },
+  { name: 'video items delete schema missing ids', method: 'POST', url: '/api/v1/video/items/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'video items delete no match', method: 'POST', url: '/api/v1/video/items/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['nope'] }) },
+  { name: 'video items delete movie with same stem image', method: 'POST', url: '/api/v1/video/items/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['vd1'] }) },
+  { name: 'video items delete movie item 404', method: 'GET', url: '/api/v1/video/item?id=vd1', headers: { authorization: A } },
+  { name: 'video browse del root after movie trash', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_del', headers: { authorization: A } },
+  { name: 'video libraries list after movie trash', method: 'GET', url: '/api/v1/video/libraries', headers: { authorization: A } },
+  { name: 'video items delete perm permanent', method: 'POST', url: '/api/v1/video/items/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['vd2'], permanent: true }) },
+  { name: 'video browse del root after perm permanent', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_del', headers: { authorization: A } },
+  { name: 'video items delete task schema empty', method: 'POST', url: '/api/v1/video/items/delete-task', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: [] }) },
+  { name: 'video items delete task no match', method: 'POST', url: '/api/v1/video/items/delete-task', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['nope'] }) },
+  { name: 'video items delete task two permanent', method: 'POST', url: '/api/v1/video/items/delete-task', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['a', 'b'], permanent: true }) },
+  { name: 'video browse delete schema missing path', method: 'POST', url: '/api/v1/video/browse/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_bdel' }) },
+  { name: 'video browse delete schema empty path', method: 'POST', url: '/api/v1/video/browse/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_bdel', path: '' }) },
+  { name: 'video browse delete missing lib', method: 'POST', url: '/api/v1/video/browse/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'nope', path: 'folder1' }) },
+  { name: 'video browse delete missing source', method: 'POST', url: '/api/v1/video/browse/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_bdel', sourceId: 'nope', path: 'folder1' }) },
+  { name: 'video browse delete invalid path', method: 'POST', url: '/api/v1/video/browse/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_bdel', path: '..' }) },
+  { name: 'video browse delete source root refused', method: 'POST', url: '/api/v1/video/browse/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_bdel', path: '/' }) },
+  { name: 'video browse delete missing path 404', method: 'POST', url: '/api/v1/video/browse/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_bdel', path: 'nope' }) },
+  { name: 'video browse delete indexed folder', method: 'POST', url: '/api/v1/video/browse/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_bdel', path: 'folder1' }) },
+  { name: 'video browse bdel root after folder delete', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_bdel', headers: { authorization: A } },
+  { name: 'video browse delete empty folder', method: 'POST', url: '/api/v1/video/browse/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_bdel', path: 'emptyfolder' }) },
+  { name: 'video browse delete unindexed file', method: 'POST', url: '/api/v1/video/browse/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_bdel', path: 'note.txt' }) },
+  { name: 'video browse delete unindexed permanent', method: 'POST', url: '/api/v1/video/browse/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_bdel', path: 'perm.txt', permanent: true }) },
+  { name: 'video browse bdel root final', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_bdel', headers: { authorization: A } },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -2484,6 +2511,53 @@ function videoOpsFixtures() {
       { id: 'vlib_movie', name: '电影库', total: 5, scraped: 1, unscraped: 4, noCNoSub: 3 },
       { id: 'vlib_tv', name: '剧集库', total: 3, scraped: 2, unscraped: 1, noCNoSub: 1 },
     ]), 1766700000000);
+    db.close();
+  }
+}
+
+let videoDeleteFixturesDone = false;
+function videoDeleteFixtures() {
+  if (videoDeleteFixturesDone) return;
+  videoDeleteFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const delFiles = [
+    'del/movie.mkv', 'del/movie.srt', 'del/movie.zh.srt', 'del/movie-poster.jpg', 'del/movie.jpg', 'del/movie.nfo',
+    'del/other.mkv', 'del/other.srt',
+    'del/perm.mkv', 'del/perm.srt', 'del/perm.jpg',
+    'del/keep.mkv',
+    'bdel/folder1/one.mkv', 'bdel/folder1/one.srt', 'bdel/folder1/two.jpg', 'bdel/folder1/extra.txt',
+    'bdel/note.txt', 'bdel/perm.txt', 'bdel/emptyfolder/raw.txt',
+  ];
+  for (const fsRoot of [tsFilesDir, rsFilesDir]) {
+    for (const rel of delFiles) putSyncFile(fsRoot, rel, 'x');
+  }
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const insLib = db.prepare(`insert or replace into video_libraries
+      (id,name,root_path,created_at,items,lib_type,jp_movie,conn_type,online_state,show_in_home,scrape_enabled)
+      values (?,?,?,?,?,?,?,?,?,?,?)`);
+    insLib.run('vlib_del', '删除测试库', 'del', now, 6, 'mixed', 0, 'local', 1, 1, 1);
+    insLib.run('vlib_bdel', '浏览删除库', 'bdel', now, 2, 'mixed', 0, 'local', 1, 1, 1);
+    const insSrc = db.prepare(`insert or replace into video_library_sources
+      (id,library_id,root_path,created_at,conn_type,online_state,sort_order) values (?,?,?,?,?,?,?)`);
+    insSrc.run('vsrc_del', 'vlib_del', 'del', now, 'local', 0, 0);
+    insSrc.run('vsrc_bdel', 'vlib_bdel', 'bdel', now, 'local', 0, 0);
+    const insV = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,dir_path,nfo_name)
+      values (?,?,?,?,?,?,?,?,?,?,?)`);
+    insV.run('vd1', 'vlib_del', 'del/movie.mkv', 'movie.mkv', 10, now - 5, now - 500, 'video', 'mkv', 'del/', null);
+    insV.run('vd2', 'vlib_del', 'del/perm.mkv', 'perm.mkv', 10, now - 5, now - 500, 'video', 'mkv', 'del/', null);
+    insV.run('vd_other', 'vlib_del', 'del/other.mkv', 'other.mkv', 10, now - 5, now - 500, 'video', 'mkv', 'del/', null);
+    insV.run('vd_keep', 'vlib_del', 'del/keep.mkv', 'keep.mkv', 10, now - 5, now - 500, 'video', 'mkv', 'del/', null);
+    insV.run('vd3', 'vlib_bdel', 'bdel/folder1/one.mkv', 'one.mkv', 10, now - 5, now - 500, 'video', 'mkv', 'bdel/folder1/', null);
+    const insI = db.prepare(`insert or replace into image_items
+      (id,library_id,rel_path,title,taken_at,size,mtime,mime,created_at,view_at,dir_path)
+      values (?,?,?,?,?,?,?,?,?,?,?)`);
+    insI.run('idimg1', 'vlib_del', 'del/movie.jpg', 'movie.jpg', now, 2, now, 'image/jpeg', now - 500, 0, 'del/');
+    insI.run('idimg2', 'vlib_del', 'del/perm.jpg', 'perm.jpg', now, 2, now, 'image/jpeg', now - 500, 0, 'del/');
+    insI.run('idimg3', 'vlib_bdel', 'bdel/folder1/two.jpg', 'two.jpg', now, 2, now, 'image/jpeg', now - 500, 0, 'bdel/folder1/');
     db.close();
   }
 }
