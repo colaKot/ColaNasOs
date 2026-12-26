@@ -362,9 +362,7 @@ async fn files_list_impl(
                 std::cmp::Ordering::Greater
             };
         }
-        a.0.to_lowercase()
-            .cmp(&b.0.to_lowercase())
-            .then_with(|| a.0.cmp(&b.0))
+        crate::video::subtitles::locale_compare(&a.0, &b.0)
     });
     let mut items: Vec<Value> = allowed
         .into_iter()
