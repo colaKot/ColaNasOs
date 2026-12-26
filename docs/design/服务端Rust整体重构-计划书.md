@@ -4224,3 +4224,18 @@ TS files/upload.ts#checkHandler：`exists = !st.isDirectory() && st.size === (bo
 | 已知偏差（诚实记录） | ① 未新增 HTTP 层 files/check 集成测试（helper 级覆盖；原路由 schema 可能已把非整数 size 拒在入口）；② merge 跨卷回退未在真实跨盘卷触发；③ 其它剩余迁移项仍待推进 | 记录在案 |
 | 累计 | **P3-T5cz 完成**（upload check size 严格比较与 merge 跨卷错误判断对齐 + 单测；files::upload 单测 1 项；kernel-diff 1385/1385；verify-rust 6/6 81.1 s） | 完成 |
 | 下一步 | 继续核对 upload merge/check 其它字段与错误路径，或推进其它剩余任务 | 待开始 |
+
+### 13.257 第二百五十二轮 P3-T5da：files/merge 的 size 与 total=0 严格语义（v255，2026-12-28）
+
+TS files/upload.ts#mergeHandler 的三处严格比较：① `if (total === 0 && (body.size ?? 0) !== 0)`——缺省/null 视为 0 合格，字符串 "0"、false 等因严格 !== 0 返回 400 invalid total；② 幂等命中 `st.size === (body.size ?? st.size)`；③ 合并后 `if (body.size !== undefined && st.size !== body.size)`——缺省跳过，null/字符串/小数都严格不等返回 422 size mismatch，错误文案 `${body.size}` 输出 CSS 风格模板串。Rust 原用 body_num(...).map(as i64)：null 经 js_number 变 0、小数被截断，导致 null 幂等跳过、小数误通过、空 total 字符串校验偏离。
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| total=0 校验 | 新增 zero_total_size_ok(raw)：None 或 Null -> true；Number 且 as_f64 == Some(0.0) -> true；字符串/布尔/其它/非零 Number -> false；merge 中 total==0 && !zero_total_size_ok 返回 400 invalid total | 完成 |
+| 幂等命中 | merge 取原始 size_raw；目标存在且 !is_dir 时改调 existing_size_matches(st.len(), size_raw)（上一轮 helper；None/Null 通配、数字精确相等、其它 false） | 完成 |
+| 合并后大小 | 新增 js_template_string(raw) 模拟 JS 模板串（Null→"null"、Bool/Number to_string、String 原样、Array/Object→"[object Object]"）；合并后若 size_raw Some：仅 Value::Number 精确等于 merged_len 才通过，否则删除 merged.bin 并返回 422 `size mismatch: expected {expected}, got {merged_len}`（null/字符串/小数均拒绝） | 完成 |
+| 单测扩展 | existing_size_matches_cases 追加 zero_total_size_ok 断言：None/Null/0/0.0 真；"0"/false/1 假 | 通过 |
+| 门禁 | files::upload 单测 **1 项通过**；video 域单测保持 107 项；kernel-diff **1385/1385**；verify-rust **6/6 通过，82.3 s** | 通过 |
+| 已知偏差（诚实记录） | ① 未新增 files/merge HTTP 集成测试（helper 级覆盖；429/422 链路未实测）② js_template_string 对 Array 的 JS 模板串近似为 [object Object]（仅极端非法 body.size 错误文案）③ 其它剩余迁移项仍待推进 | 记录在案 |
+| 累计 | **P3-T5da 完成**（files/merge total=0/size 严格比较与 422 expected 文案对齐 + 单测扩展；files::upload 单测 1 项；kernel-diff 1385/1385；verify-rust 6/6 82.3 s） | 完成 |
+| 下一步 | 继续核对 upload/merge 其它字段与错误路径，或推进其它剩余任务 | 待开始 |

@@ -112,6 +112,24 @@ fn existing_size_matches(len: u64, raw: Option<&Value>) -> bool {
     }
 }
 
+fn js_template_string(v: &Value) -> String {
+    match v {
+        Value::Null => "null".to_string(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.to_string(),
+        Value::String(s) => s.clone(),
+        Value::Array(_) | Value::Object(_) => "[object Object]".to_string(),
+    }
+}
+
+fn zero_total_size_ok(raw: Option<&Value>) -> bool {
+    match raw {
+        None | Some(Value::Null) => true,
+        Some(Value::Number(n)) => n.as_f64() == Some(0.0),
+        _ => false,
+    }
+}
+
 /// POST /files/check：秒传判定 + 已上传分片列表（断点续传）
 pub async fn check(data_dir: &str, body: &Value) -> Result<Value, ApiError> {
     let path_in = body_path(body);
@@ -227,10 +245,11 @@ pub async fn merge(
         return Err(http_error(400, "invalid total"));
     }
     let total = total_f.unwrap_or(0.0) as i64;
-    let size_opt = body_num(body, "size").map(|f| f as i64);
+    let size_raw = body.as_object().and_then(|o| o.get("size"));
     let mtime_ms = body_num(body, "mtimeMs");
     let hash = body_hash(body);
-    if total == 0 && size_opt.unwrap_or(0) != 0 {
+    // TS `total === 0 && (body.size ?? 0) !== 0`：缺省/null 视为 0；只有 Number 0 严格相等
+    if total == 0 && !zero_total_size_ok(size_raw) {
         return Err(http_error(400, "invalid total"));
     }
 
@@ -257,7 +276,7 @@ pub async fn merge(
     // 幂等：目标已存在且尺寸 / hash 一致 → 直接成功
     if let Ok(st) = tokio::fs::metadata(&abs).await
         && !st.is_dir()
-        && st.len() as i64 == size_opt.unwrap_or(st.len() as i64)
+        && existing_size_matches(st.len(), size_raw)
     {
         let hash_ok = match &hash {
             None => true,
@@ -309,14 +328,21 @@ pub async fn merge(
         .await
         .map_err(|e| ApiError::internal(e.to_string()))?
         .len() as i64;
-    if let Some(expect) = size_opt
-        && merged_len != expect
-    {
-        let _ = tokio::fs::remove_file(&merged).await;
-        return Err(http_error(
-            422,
-            &format!("size mismatch: expected {expect}, got {merged_len}"),
-        ));
+    // TS `if (body.size !== undefined && st.size !== body.size)`：缺省跳过；null/字符串/小数等
+    // 因严格不等于 number 的 merged_len 都返回 422（error 里 expected 用 JS 模板串格式）。
+    if let Some(raw) = size_raw {
+        let exact = match raw {
+            Value::Number(n) => n.as_f64().is_some_and(|v| v == merged_len as f64),
+            _ => false,
+        };
+        if !exact {
+            let expected = js_template_string(raw);
+            let _ = tokio::fs::remove_file(&merged).await;
+            return Err(http_error(
+                422,
+                &format!("size mismatch: expected {expected}, got {merged_len}"),
+            ));
+        }
     }
     if let Some(h) = &hash {
         let actual = sha256_file(&merged)
@@ -370,5 +396,12 @@ mod tests {
         assert!(!existing_size_matches(len, Some(&json!(1025))));
         assert!(!existing_size_matches(len, Some(&json!("1024"))));
         assert!(!existing_size_matches(len, Some(&json!(true))));
+        assert!(zero_total_size_ok(None));
+        assert!(zero_total_size_ok(Some(&Value::Null)));
+        assert!(zero_total_size_ok(Some(&json!(0))));
+        assert!(zero_total_size_ok(Some(&json!(0.0))));
+        assert!(!zero_total_size_ok(Some(&json!("0"))));
+        assert!(!zero_total_size_ok(Some(&json!(false))));
+        assert!(!zero_total_size_ok(Some(&json!(1))));
     }
 }
