@@ -1758,6 +1758,43 @@ const requests = [
   { name: 'video jp rank clear first', method: 'POST', url: '/api/v1/video/jp_rank/clear', headers: { authorization: A } },
   { name: 'video jp rank clear second', method: 'POST', url: '/api/v1/video/jp_rank/clear', headers: { authorization: A } },
 
+  // ---- video 域第十二片（P3-T3l：演员列表/作品/库自动字幕开关 3 路由）
+  { name: 'video jp actor list default', method: 'GET', url: '/api/v1/video/jp_actor/list', headers: { authorization: A }, before: videoJpActorListFixtures },
+  { name: 'video jp actor list include blocked 1', method: 'GET', url: '/api/v1/video/jp_actor/list?includeBlocked=1', headers: { authorization: A } },
+  { name: 'video jp actor list include blocked yes', method: 'GET', url: '/api/v1/video/jp_actor/list?includeBlocked=yes', headers: { authorization: A } },
+  { name: 'video jp actor list library movie', method: 'GET', url: '/api/v1/video/jp_actor/list?libraryId=vlib_movie', headers: { authorization: A } },
+  { name: 'video jp actor list resolution 4k', method: 'GET', url: '/api/v1/video/jp_actor/list?resolution=4k', headers: { authorization: A } },
+  { name: 'video jp actor list resolution 1080', method: 'GET', url: '/api/v1/video/jp_actor/list?resolution=1080', headers: { authorization: A } },
+  { name: 'video jp actor list jpTag uncensored', method: 'GET', url: '/api/v1/video/jp_actor/list?jpTag=uncensored', headers: { authorization: A } },
+  { name: 'video jp actor list genre action', method: 'GET', url: '/api/v1/video/jp_actor/list?genre=' + encodeURIComponent('动作'), headers: { authorization: A } },
+  { name: 'video jp actor list genre drama', method: 'GET', url: '/api/v1/video/jp_actor/list?genre=' + encodeURIComponent('剧情'), headers: { authorization: A } },
+  { name: 'video jp actor list source del', method: 'GET', url: '/api/v1/video/jp_actor/list?sourceId=vsrc_del', headers: { authorization: A } },
+  { name: 'video jp actor list source missing', method: 'GET', url: '/api/v1/video/jp_actor/list?sourceId=nope', headers: { authorization: A } },
+  { name: 'video jp actor list library del include blocked', method: 'GET', url: '/api/v1/video/jp_actor/list?libraryId=vlib_del&includeBlocked=1', headers: { authorization: A } },
+  { name: 'video jp actor list limit 1', method: 'GET', url: '/api/v1/video/jp_actor/list?limit=1', headers: { authorization: A } },
+  { name: 'video jp actor list limit abc default', method: 'GET', url: '/api/v1/video/jp_actor/list?limit=abc', headers: { authorization: A } },
+  { name: 'video jp actor works key', method: 'GET', url: '/api/v1/video/jp_actor/works?key=' + encodeURIComponent('演员甲'), headers: { authorization: A } },
+  { name: 'video jp actor works key limit 1', method: 'GET', url: '/api/v1/video/jp_actor/works?key=' + encodeURIComponent('演员甲') + '&limit=1', headers: { authorization: A } },
+  { name: 'video jp actor works name', method: 'GET', url: '/api/v1/video/jp_actor/works?name=' + encodeURIComponent('演员乙'), headers: { authorization: A } },
+  { name: 'video jp actor works fallback nfo key name', method: 'GET', url: '/api/v1/video/jp_actor/works?key=' + encodeURIComponent('无关联甲') + '&name=' + encodeURIComponent('无关联甲'), headers: { authorization: A } },
+  { name: 'video jp actor works fallback nfo name only', method: 'GET', url: '/api/v1/video/jp_actor/works?name=' + encodeURIComponent('无关联甲'), headers: { authorization: A } },
+  { name: 'video jp actor works linked filter empty no fallback', method: 'GET', url: '/api/v1/video/jp_actor/works?key=' + encodeURIComponent('演员甲') + '&name=' + encodeURIComponent('演员甲') + '&genre=' + encodeURIComponent('动作'), headers: { authorization: A } },
+  { name: 'video jp actor works resolution 4k', method: 'GET', url: '/api/v1/video/jp_actor/works?key=' + encodeURIComponent('演员甲') + '&resolution=4k', headers: { authorization: A } },
+  { name: 'video jp actor works jpTag uncensored', method: 'GET', url: '/api/v1/video/jp_actor/works?key=' + encodeURIComponent('演员甲') + '&jpTag=uncensored', headers: { authorization: A } },
+  { name: 'video jp actor works library movie empty', method: 'GET', url: '/api/v1/video/jp_actor/works?key=' + encodeURIComponent('演员甲') + '&libraryId=vlib_movie', headers: { authorization: A } },
+  { name: 'video jp actor works source del', method: 'GET', url: '/api/v1/video/jp_actor/works?key=' + encodeURIComponent('演员甲') + '&sourceId=vsrc_del', headers: { authorization: A } },
+  { name: 'video jp actor works source missing', method: 'GET', url: '/api/v1/video/jp_actor/works?key=' + encodeURIComponent('演员甲') + '&sourceId=nope', headers: { authorization: A } },
+  { name: 'video jp actor works blocked actor works', method: 'GET', url: '/api/v1/video/jp_actor/works?key=' + encodeURIComponent('演员丙'), headers: { authorization: A } },
+  { name: 'video jp actor works limit 0 default', method: 'GET', url: '/api/v1/video/jp_actor/works?key=' + encodeURIComponent('演员甲') + '&limit=0', headers: { authorization: A } },
+  { name: 'video jp actor works no key name', method: 'GET', url: '/api/v1/video/jp_actor/works', headers: { authorization: A } },
+  { name: 'video auto subtitle missing lib', method: 'POST', url: '/api/v1/video/library/auto_subtitle', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope', enabled: true }) },
+  { name: 'video auto subtitle schema empty id', method: 'POST', url: '/api/v1/video/library/auto_subtitle', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '', enabled: true }) },
+  { name: 'video auto subtitle schema missing enabled', method: 'POST', url: '/api/v1/video/library/auto_subtitle', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vlib_bdel' }) },
+  { name: 'video auto subtitle enable', method: 'POST', url: '/api/v1/video/library/auto_subtitle', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vlib_bdel', enabled: true }) },
+  { name: 'video libraries after auto subtitle enable', method: 'GET', url: '/api/v1/video/libraries', headers: { authorization: A } },
+  { name: 'video auto subtitle disable', method: 'POST', url: '/api/v1/video/library/auto_subtitle', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vlib_bdel', enabled: false }) },
+  { name: 'video libraries after auto subtitle disable', method: 'GET', url: '/api/v1/video/libraries', headers: { authorization: A } },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -2665,6 +2702,53 @@ function videoJpActorFixtures() {
       (catalog_type, key, payload, item_count, snapshot_at) values (?,?,?,?,?)`);
     cat.run('jp_rank', 'movie:daily:fixture', '[]', 0, now);
     cat.run('jp_rank', 'actor:weekly:fixture', '[]', 0, now);
+    db.close();
+  }
+}
+
+let videoJpActorListFixturesDone = false;
+function videoJpActorListFixtures() {
+  if (videoJpActorListFixturesDone) return;
+  videoJpActorListFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare('delete from jp_actor_items').run();
+    db.prepare('delete from jp_actors').run();
+    db.prepare('delete from video_actor_favorite').run();
+    db.prepare('delete from video_actor_block').run();
+    db.prepare("delete from video_watch where item_id like 'jla%'").run();
+    db.prepare("delete from video_favorites where item_id like 'jla%'").run();
+    const v = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,dir_path,nfo_name,nfo_actors,nfo_genres,
+       jp_hot_votes,jp_hot_score,nfo_year,uncensored,is_4k,height,width)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    v.run('jla1', 'vlib_del', 'del/jp/jla1.mkv', 'jla1.mkv', 100, now - 100, now - 100, 'video', 'mkv', 'del/jp/', null, '演员甲', '["剧情","4K"]', 10, 4.5, 2020, 1, 1, 2160, 3840);
+    v.run('jla2', 'vlib_del', 'del/jp/jla2.mkv', 'jla2.mkv', 100, now - 200, now - 200, 'video', 'mkv', 'del/jp/', null, '演员甲', '["剧情"]', 5, 4.0, 2019, 0, 0, 1080, 1920);
+    v.run('jla3', 'vlib_movie', 'movies/jla3.mkv', 'jla3.mkv', 100, now - 50, now - 50, 'video', 'mkv', 'movies/', null, '演员乙', '["动作"]', 20, 3.0, 2021, 0, 0, 720, 1280);
+    v.run('jla4', 'vlib_del', 'del/jp/jla4.mkv', 'jla4.mkv', 100, now - 10, now - 10, 'video', 'mkv', 'del/jp/', null, '演员丙', '["动作"]', 8, 2.0, 2018, 0, 0, 1080, 1920);
+    v.run('jla5', 'vlib_del', 'del/jp/jla5.mkv', 'jla5.mkv', 100, now - 20, now - 20, 'video', 'mkv', 'del/jp/', null, '无关联甲', '["剧情"]', 7, 3.5, 2022, 0, 0, 1080, 1920);
+    const prof = JSON.stringify({ heightCm: '165.6', weightKg: 50, bust: '88', waist: 60, hip: 90, cup: 'D', birthday: '1990-01-02', birthplace: '东京' });
+    const a = db.prepare(`insert or replace into jp_actors
+      (id,name,thumb_path,profile,cover_item_id,updated_at,avatar_file) values (?,?,?,?,?,?,?)`);
+    a.run('演员甲', '演员甲', 'https://img/a1.jpg', prof, null, now, 'a1.jpg');
+    a.run('演员乙', '演员乙', null, null, 'jla3', now, 'a2.jpg');
+    a.run('演员丙', '演员丙', null, 'not json', null, now, 'a3.jpg');
+    const link = db.prepare('insert or replace into jp_actor_items (actor_id,item_id) values (?,?)');
+    link.run('演员甲', 'jla1');
+    link.run('演员甲', 'jla2');
+    link.run('演员乙', 'jla3');
+    link.run('演员丙', 'jla4');
+    db.prepare('insert or replace into video_actor_favorite (uid,actor_key,actor_name,created_at) values (?,?,?,?)')
+      .run('admin', '演员甲', '演员甲', now - 300);
+    db.prepare('insert or replace into video_actor_block (uid,actor_key,actor_name,created_at) values (?,?,?,?)')
+      .run('admin', '演员丙', '演员丙', now - 300);
+    db.prepare('insert or replace into video_watch (owner_id,item_id,watched_at) values (?,?,?)')
+      .run('admin', 'jla2', now);
+    db.prepare('insert or replace into video_favorites (owner_id,media_type,item_id,created_at) values (?,?,?,?)')
+      .run('admin', 'video', 'jla1', now);
     db.close();
   }
 }

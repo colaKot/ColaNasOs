@@ -1512,6 +1512,38 @@ const B_VIDEO_ACTOR_COVER: Obj = Obj {
     ],
 };
 
+const Q_VIDEO_ACTOR_LIST: Obj = Obj {
+    required: &[],
+    props: &[
+        ("libraryId", TY_STR),
+        ("limit", TY_STR),
+        ("resolution", TY_STR),
+        ("jpTag", TY_STR),
+        ("genre", TY_STR),
+        ("sourceId", TY_STR),
+        ("includeBlocked", TY_STR),
+    ],
+};
+
+const Q_VIDEO_ACTOR_WORKS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("key", TY_STR),
+        ("name", TY_STR),
+        ("limit", TY_STR),
+        ("libraryId", TY_STR),
+        ("resolution", TY_STR),
+        ("jpTag", TY_STR),
+        ("genre", TY_STR),
+        ("sourceId", TY_STR),
+    ],
+};
+
+const B_VIDEO_AUTO_SUBTITLE: Obj = Obj {
+    required: &["id", "enabled"],
+    props: &[("id", STR_MIN1), ("enabled", Ty::Bool)],
+};
+
 const B_VIDEO_LIBRARY_FLAGS: Obj = Obj {
     required: &["id"],
     props: &[
@@ -2037,6 +2069,9 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.actor_favorite_body" => (None, Some(&B_VIDEO_ACTOR_FAVORITE)),
         "video.actor_block_body" => (None, Some(&B_VIDEO_ACTOR_BLOCK)),
         "video.actor_cover_body" => (None, Some(&B_VIDEO_ACTOR_COVER)),
+        "video.actor_list_query" => (Some(&Q_VIDEO_ACTOR_LIST), None),
+        "video.actor_works_query" => (Some(&Q_VIDEO_ACTOR_WORKS), None),
+        "video.auto_subtitle_body" => (None, Some(&B_VIDEO_AUTO_SUBTITLE)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),
