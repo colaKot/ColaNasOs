@@ -1807,6 +1807,29 @@ const requests = [
   { name: 'video duplicates limit abc schema', method: 'GET', url: '/api/v1/video/duplicates?libraryId=vlib_dup&limit=abc', headers: { authorization: A } },
   { name: 'video duplicates exclude too long schema', method: 'GET', url: '/api/v1/video/duplicates?libraryId=vlib_dup&excludeActors=' + 'a'.repeat(2001), headers: { authorization: A } },
 
+  // ---- video 域第十四片（P3-T3n：影视库创建/修改 2 路由）
+  { name: 'video library create schema empty name', method: 'POST', url: '/api/v1/video/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '', path: 'newlib' }), before: videoLibraryCrudFixtures },
+  { name: 'video library create spaces name', method: 'POST', url: '/api/v1/video/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '   ', path: 'newlib' }) },
+  { name: 'video library create schema empty path', method: 'POST', url: '/api/v1/video/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '空路径', path: '' }) },
+  { name: 'video library create schema empty sources', method: 'POST', url: '/api/v1/video/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '空来源', sources: [] }) },
+  { name: 'video library create missing path', method: 'POST', url: '/api/v1/video/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '缺失', path: 'no_such_dir' }) },
+  { name: 'video library create duplicate sources', method: 'POST', url: '/api/v1/video/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '双源重复', sources: [{ path: 'newlib2' }, { path: 'newlib2' }] }) },
+  { name: 'video library create local', method: 'POST', url: '/api/v1/video/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: ' 新库 ', libType: 'mixed', path: 'newlib' }), normKeys: ['id', 'createdAt'], capture: { newLibId: 'id' } },
+  { name: 'video library create root clash', method: 'POST', url: '/api/v1/video/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '重复根', path: 'newlib' }) },
+  { name: 'video library create smb', method: 'POST', url: '/api/v1/video/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'SMB 库', connType: 'smb', host: ' nas ', share: ' media ', subPath: ' movies ', username: ' u ', password: ' pw ', libType: 'tv' }), normKeys: ['id', 'createdAt'], capture: { smbLibId: 'id' } },
+  { name: 'video library create smb unc in host', method: 'POST', url: '/api/v1/video/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'UNC 库', connType: 'smb', host: '\\\\server\\share\\sub', share: '', subPath: 'deep' }), normKeys: ['id', 'createdAt'] },
+  { name: 'video library create smb missing share', method: 'POST', url: '/api/v1/video/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '缺共享', connType: 'smb', host: 'nas' }) },
+  { name: 'video library update missing lib', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope', name: 'x' }) },
+  { name: 'video library update schema missing id', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'x' }) },
+  { name: 'video library update schema empty name', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', name: '' }) },
+  { name: 'video library update spaces name', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', name: '   ' }) },
+  { name: 'video library update immutable type', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', libType: 'tv' }) },
+  { name: 'video library update name only', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', name: ' 改名 ' }), normKeys: ['id', 'createdAt'] },
+  { name: 'video library update sources duplicate', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', sources: [{ path: 'newlib2' }, { path: 'newlib2' }] }) },
+  { name: 'video library update source missing path', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', path: 'no_such_dir' }) },
+  { name: 'video library update add second source', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', sources: [{ path: 'newlib' }, { path: 'newlib2' }] }), normKeys: ['id', 'createdAt'] },
+  { name: 'video library update smb same source no password', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:smbLibId}}', connType: 'smb', host: 'nas', share: 'media', subPath: 'movies' }), normKeys: ['id', 'createdAt'] },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -2836,6 +2859,16 @@ function videoDupFixtures() {
     add({ id: 'dh2', rel: 'dup/Show.S01E01.1080p.mkv', nfo_name: 'Show', nfo_year: 2020, season: 1, episode: 1, width: 1920, height: 1080, duration: 1000, size: 100 });
     add({ id: 'dh3', rel: 'dup/Show.S01E02.mkv', nfo_name: 'Show', nfo_year: 2020, season: 1, episode: 2, width: 1280, height: 720, duration: 1000, size: 100 });
     db.close();
+  }
+}
+
+let videoLibraryCrudFixturesDone = false;
+function videoLibraryCrudFixtures() {
+  if (videoLibraryCrudFixturesDone) return;
+  videoLibraryCrudFixturesDone = true;
+  for (const fsRoot of [tsFilesDir, rsFilesDir]) {
+    fs.mkdirSync(path.join(fsRoot, 'newlib'), { recursive: true });
+    fs.mkdirSync(path.join(fsRoot, 'newlib2'), { recursive: true });
   }
 }
 

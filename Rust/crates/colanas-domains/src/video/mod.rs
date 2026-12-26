@@ -23,6 +23,7 @@ pub mod jp_actor_routes;
 pub mod jp_filter;
 pub mod jp_rank;
 pub mod library;
+pub mod library_crud;
 pub mod library_ops;
 pub mod list;
 pub mod list_cache;
@@ -53,6 +54,8 @@ const ERROR_SCHEMAS_400: &[u16] = &[400];
 const ERROR_SCHEMAS_403: &[u16] = &[403];
 const ERROR_SCHEMAS_404: &[u16] = &[404];
 const ERROR_SCHEMAS_400_404: &[u16] = &[400, 404];
+const ERROR_SCHEMAS_400_409: &[u16] = &[400, 409];
+const ERROR_SCHEMAS_400_404_409: &[u16] = &[400, 404, 409];
 const ERROR_SCHEMAS_BROWSE: &[u16] = &[400, 404, 503];
 
 fn register_metas(state: &KernelState) {
@@ -377,6 +380,21 @@ fn register_metas(state: &KernelState) {
         "/api/v1/video/duplicates",
         RouteMeta::new("video:read").schema("video.duplicates_query"),
     );
+    // library create/update
+    m(
+        "POST",
+        "/api/v1/video/libraries",
+        RouteMeta::new("video:write")
+            .schema("video.library_create_body")
+            .error_schemas(ERROR_SCHEMAS_400_409),
+    );
+    m(
+        "POST",
+        "/api/v1/video/libraries/update",
+        RouteMeta::new("video:write")
+            .schema("video.library_update_body")
+            .error_schemas(ERROR_SCHEMAS_400_404_409),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -404,6 +422,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(jp_actor_ops::routes())
         .merge(jp_actor_routes::routes())
         .merge(duplicates::routes())
+        .merge(library_crud::routes())
 }
 
 pub(crate) fn payload_of(req: &Request) -> TokenPayload {

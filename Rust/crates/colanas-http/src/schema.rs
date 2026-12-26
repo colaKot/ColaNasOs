@@ -1559,6 +1559,68 @@ const Q_VIDEO_DUPLICATES: Obj = Obj {
     ],
 };
 
+const CONN_VALUES: &[&str] = &["local", "smb"];
+
+const S_VIDEO_SOURCE_INPUT: Obj = Obj {
+    required: &[],
+    props: &[
+        ("connType", Ty::Enum(CONN_VALUES)),
+        ("path", Ty::str_len(None, Some(1024))),
+        ("host", Ty::str_len(None, Some(128))),
+        ("share", Ty::str_len(None, Some(128))),
+        ("subPath", Ty::str_len(None, Some(512))),
+        ("username", Ty::str_len(None, Some(128))),
+        ("password", Ty::str_len(None, Some(256))),
+    ],
+};
+
+const B_VIDEO_LIBRARY_CREATE: Obj = Obj {
+    required: &["name"],
+    props: &[
+        ("name", Ty::str_len(Some(1), Some(64))),
+        ("path", Ty::str_len(Some(1), None)),
+        ("connType", Ty::Enum(CONN_VALUES)),
+        ("host", Ty::str_len(None, Some(128))),
+        ("share", Ty::str_len(None, Some(128))),
+        ("subPath", Ty::str_len(None, Some(512))),
+        ("username", Ty::str_len(None, Some(128))),
+        ("password", Ty::str_len(None, Some(256))),
+        ("libType", TY_STR),
+        (
+            "sources",
+            Ty::Arr {
+                min_items: Some(1),
+                max_items: Some(32),
+                items: &Ty::Obj(&S_VIDEO_SOURCE_INPUT),
+            },
+        ),
+    ],
+};
+
+const B_VIDEO_LIBRARY_UPDATE: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", STR_MIN1),
+        ("name", Ty::str_len(Some(1), Some(64))),
+        ("libType", Ty::str_len(None, Some(16))),
+        ("connType", Ty::Enum(CONN_VALUES)),
+        ("path", Ty::str_len(Some(1), None)),
+        ("host", Ty::str_len(None, Some(128))),
+        ("share", Ty::str_len(None, Some(128))),
+        ("subPath", Ty::str_len(None, Some(512))),
+        ("username", Ty::str_len(None, Some(128))),
+        ("password", Ty::str_len(None, Some(256))),
+        (
+            "sources",
+            Ty::Arr {
+                min_items: Some(1),
+                max_items: Some(32),
+                items: &Ty::Obj(&S_VIDEO_SOURCE_INPUT),
+            },
+        ),
+    ],
+};
+
 const B_VIDEO_LIBRARY_FLAGS: Obj = Obj {
     required: &["id"],
     props: &[
@@ -2088,6 +2150,8 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.actor_works_query" => (Some(&Q_VIDEO_ACTOR_WORKS), None),
         "video.auto_subtitle_body" => (None, Some(&B_VIDEO_AUTO_SUBTITLE)),
         "video.duplicates_query" => (Some(&Q_VIDEO_DUPLICATES), None),
+        "video.library_create_body" => (None, Some(&B_VIDEO_LIBRARY_CREATE)),
+        "video.library_update_body" => (None, Some(&B_VIDEO_LIBRARY_UPDATE)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),

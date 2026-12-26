@@ -22,28 +22,35 @@ use crate::video::payload_of;
 use crate::video::sources::{SourceRow, sources_of, sources_of_many};
 use crate::video::util::{opt_i64, opt_str};
 
-struct LibFull {
-    id: String,
-    name: String,
-    root_path: String,
-    items: i64,
-    created_at: i64,
-    last_scan_at: Option<i64>,
-    lib_type: Option<String>,
-    jp_movie: Option<i64>,
-    conn_type: Option<String>,
-    online_state: Option<i64>,
-    online_checked_at: Option<i64>,
-    show_in_home: Option<i64>,
-    sort_order: Option<i64>,
-    audio_normalize: Option<i64>,
-    scrape_enabled: Option<i64>,
-    auto_scrape: Option<i64>,
-    auto_subtitle: Option<i64>,
+#[derive(Clone)]
+pub(crate) struct LibFull {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) root_path: String,
+    pub(crate) items: i64,
+    pub(crate) created_at: i64,
+    pub(crate) last_scan_at: Option<i64>,
+    pub(crate) lib_type: Option<String>,
+    pub(crate) jp_movie: Option<i64>,
+    pub(crate) conn_type: Option<String>,
+    pub(crate) host: Option<String>,
+    pub(crate) share: Option<String>,
+    pub(crate) sub_path: Option<String>,
+    pub(crate) unc_path: Option<String>,
+    pub(crate) smb_user: Option<String>,
+    pub(crate) smb_password_enc: Option<String>,
+    pub(crate) online_state: Option<i64>,
+    pub(crate) online_checked_at: Option<i64>,
+    pub(crate) show_in_home: Option<i64>,
+    pub(crate) sort_order: Option<i64>,
+    pub(crate) audio_normalize: Option<i64>,
+    pub(crate) scrape_enabled: Option<i64>,
+    pub(crate) auto_scrape: Option<i64>,
+    pub(crate) auto_subtitle: Option<i64>,
 }
 
 impl LibFull {
-    fn from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+    pub(crate) fn from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
         Ok(LibFull {
             id: opt_str(r, "id")?.unwrap_or_default(),
             name: opt_str(r, "name")?.unwrap_or_default(),
@@ -54,6 +61,12 @@ impl LibFull {
             lib_type: opt_str(r, "lib_type")?,
             jp_movie: opt_i64(r, "jp_movie")?,
             conn_type: opt_str(r, "conn_type")?,
+            host: opt_str(r, "host")?,
+            share: opt_str(r, "share")?,
+            sub_path: opt_str(r, "sub_path")?,
+            unc_path: opt_str(r, "unc_path")?,
+            smb_user: opt_str(r, "smb_user")?,
+            smb_password_enc: opt_str(r, "smb_password_enc")?,
             online_state: opt_i64(r, "online_state")?,
             online_checked_at: opt_i64(r, "online_checked_at")?,
             show_in_home: opt_i64(r, "show_in_home")?,
@@ -89,7 +102,7 @@ fn nz(v: Option<i64>, default: i64) -> i64 {
     if n != 0 { n } else { 0 }
 }
 
-fn library_item_of(row: &LibFull, sources: &[SourceRow]) -> Json {
+pub(crate) fn library_item_of(row: &LibFull, sources: &[SourceRow]) -> Json {
     let conn_smb = row.conn_type.as_deref() == Some("smb");
     let checked = row.online_checked_at.filter(|v| *v != 0);
     json!({
