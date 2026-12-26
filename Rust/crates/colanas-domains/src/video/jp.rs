@@ -329,7 +329,20 @@ mod tests {
         );
         assert_eq!(parse_jp_code("PGD-720-UC.mp4").as_deref(), Some("PGD-720"));
         assert_eq!(parse_jp_code("SONE-720.mp4").as_deref(), Some("SONE-720"));
+        assert_eq!(parse_jp_code("[abc-123].mp4").as_deref(), Some("ABC-123"));
+        assert_eq!(
+            parse_jp_code("FC2_PPV_123456.mp4").as_deref(),
+            Some("FC2-PPV-123456")
+        );
+        assert_eq!(
+            parse_jp_code("010203-001.mp4").as_deref(),
+            Some("010203-001")
+        );
         assert_eq!(parse_jp_code("ABC 1080P.mp4"), None);
+        assert_eq!(parse_jp_code("SONE-720P.mp4"), None);
+        let lower_tag = parse_jp_tags_from_name("Movie-uc.1080p.mkv");
+        assert_eq!((lower_tag.uncensored, lower_tag.chinese_sub), (1, 1));
+        assert_eq!(lower_tag.cleaned, "Movie.mkv");
         let t = parse_jp_tags_from_name("a/ABC-123-UC.4K.mkv");
         assert_eq!((t.uncensored, t.chinese_sub), (1, 1));
         assert_eq!(t.cleaned, "a/ABC-123.mkv");
