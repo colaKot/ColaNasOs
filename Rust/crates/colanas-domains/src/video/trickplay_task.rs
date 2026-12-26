@@ -443,6 +443,22 @@ async fn generate_one(
     dir: &PathBuf,
     hwaccel: bool,
 ) -> Result<(), String> {
+    let tmp = PathBuf::from(format!("{}.tmp", dir.to_string_lossy()));
+    let res = generate_one_into(row, library_id, dir, hwaccel, &tmp).await;
+    if res.is_err() {
+        // TS generateOne 在 catch 中删除 `<dir>.tmp`，避免失败残留半成品占用磁盘
+        let _ = fs::remove_dir_all(&tmp);
+    }
+    res
+}
+
+async fn generate_one_into(
+    row: &Row,
+    library_id: &str,
+    dir: &PathBuf,
+    hwaccel: bool,
+    tmp: &PathBuf,
+) -> Result<(), String> {
     let abs = resolve_any_path(&files_root(), Some(&row.rel_path))
         .map_err(|_| "resolve failed".to_string())?;
     let duration_ms = row.duration.max(0);
@@ -451,9 +467,8 @@ async fn generate_one(
     let per_sprite = (COLS * ROWS) as i64;
     let frames = (duration_ms as f64 / 1000.0 / interval as f64).floor() as i64 + 1;
     let tiles = ((frames + per_sprite - 1) / per_sprite).max(1);
-    let tmp = PathBuf::from(format!("{}.tmp", dir.to_string_lossy()));
-    let _ = fs::remove_dir_all(&tmp);
-    fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+    let _ = fs::remove_dir_all(tmp);
+    fs::create_dir_all(tmp).map_err(|e| e.to_string())?;
     let bridge = MediaBridge::new();
     let mut sprites = 0i64;
     let mut cell_w = CELL_W as u32;
@@ -506,7 +521,7 @@ async fn generate_one(
     fs::write(&tmp_index, index.to_string()).map_err(|e| e.to_string())?;
     fs::rename(&tmp_index, tmp.join("index.json")).map_err(|e| e.to_string())?;
     let _ = fs::remove_dir_all(dir);
-    fs::rename(&tmp, dir).map_err(|e| e.to_string())?;
+    fs::rename(tmp, dir).map_err(|e| e.to_string())?;
     Ok(())
 }
 
