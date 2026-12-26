@@ -82,6 +82,8 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                         "updated": r.updated,
                         "skipped": r.skipped,
                         "probed": r.probed,
+                        "nfoFilled": r.nfo_filled,
+                        "missing": r.missing,
                         "pruned": r.pruned,
                         "errors": r.errors.len(),
                     })),
