@@ -18,6 +18,7 @@ pub mod image_scope;
 pub mod jp_filter;
 pub mod jp_rank;
 pub mod library;
+pub mod library_ops;
 pub mod list;
 pub mod list_cache;
 pub mod progress;
@@ -263,6 +264,29 @@ fn register_metas(state: &KernelState) {
             .schema("video.image_folder_delete_body")
             .error_schemas(ERROR_SCHEMAS_404),
     );
+    // library ops / scrape progress
+    m(
+        "POST",
+        "/api/v1/video/libraries/remove",
+        RouteMeta::new("video:write")
+            .schema("video.library_remove_body")
+            .error_schemas(ERROR_SCHEMAS_404),
+    );
+    m(
+        "POST",
+        "/api/v1/video/scan/enqueue",
+        RouteMeta::new("video:write").schema("video.scan_enqueue_body"),
+    );
+    m(
+        "GET",
+        "/api/v1/video/scrape/progress",
+        RouteMeta::new("video:read").schema("video.scrape_progress_query"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/scrape/progress/refresh",
+        RouteMeta::new("video:write"),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -283,6 +307,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(library::routes())
         .merge(browse::routes())
         .merge(image_folders::routes())
+        .merge(library_ops::routes())
 }
 
 pub(crate) fn payload_of(req: &Request) -> TokenPayload {

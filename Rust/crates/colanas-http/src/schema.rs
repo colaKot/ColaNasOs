@@ -1412,6 +1412,27 @@ const Q_VIDEO_BROWSE: Obj = Obj {
     ],
 };
 
+const B_VIDEO_LIBRARY_REMOVE: Obj = Obj {
+    required: &["id"],
+    props: &[("id", Ty::str_len(Some(1), None))],
+};
+
+const B_VIDEO_SCAN_ENQUEUE: Obj = Obj {
+    required: &[],
+    props: &[("libraryId", Ty::str_len(Some(1), None))],
+};
+
+const Q_VIDEO_SCRAPE_PROGRESS: Obj = Obj {
+    required: &[],
+    props: &[(
+        "days",
+        Ty::Int {
+            min: Some(1),
+            max: Some(120),
+        },
+    )],
+};
+
 const B_VIDEO_LIBRARY_FLAGS: Obj = Obj {
     required: &["id"],
     props: &[
@@ -1927,6 +1948,9 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.image_folder_query" => (Some(&Q_VIDEO_IMAGE_FOLDER), None),
         "video.image_folder_delete_body" => (None, Some(&B_VIDEO_IMAGE_FOLDER_DELETE)),
         "video.browse_query" => (Some(&Q_VIDEO_BROWSE), None),
+        "video.library_remove_body" => (None, Some(&B_VIDEO_LIBRARY_REMOVE)),
+        "video.scan_enqueue_body" => (None, Some(&B_VIDEO_SCAN_ENQUEUE)),
+        "video.scrape_progress_query" => (Some(&Q_VIDEO_SCRAPE_PROGRESS), None),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),

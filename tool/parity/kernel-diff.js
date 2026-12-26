@@ -1657,6 +1657,26 @@ const requests = [
   { name: 'video image folders delete dotdot forbidden', method: 'POST', url: '/api/v1/video/image/folders/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_mixed', path: 'mix/../x' }) },
   { name: 'video image folders delete empty path schema', method: 'POST', url: '/api/v1/video/image/folders/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_mixed', path: '' }) },
 
+  // ---- video 域第八片（P3-T3h：库删除 / 扫描入队 / 刮削进度 4 路由）
+  { name: 'video scrape progress default', method: 'GET', url: '/api/v1/video/scrape/progress', headers: { authorization: A }, before: videoOpsFixtures },
+  { name: 'video scrape progress days 1', method: 'GET', url: '/api/v1/video/scrape/progress?days=1', headers: { authorization: A } },
+  { name: 'video scrape progress days 2', method: 'GET', url: '/api/v1/video/scrape/progress?days=2', headers: { authorization: A } },
+  { name: 'video scrape progress days 120', method: 'GET', url: '/api/v1/video/scrape/progress?days=120', headers: { authorization: A } },
+  { name: 'video scrape progress days zero schema', method: 'GET', url: '/api/v1/video/scrape/progress?days=0', headers: { authorization: A } },
+  { name: 'video scrape progress days 121 schema', method: 'GET', url: '/api/v1/video/scrape/progress?days=121', headers: { authorization: A } },
+  { name: 'video scrape progress days abc schema', method: 'GET', url: '/api/v1/video/scrape/progress?days=abc', headers: { authorization: A } },
+  { name: 'video libraries remove missing', method: 'POST', url: '/api/v1/video/libraries/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'video libraries remove empty id schema', method: 'POST', url: '/api/v1/video/libraries/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '' }) },
+  { name: 'video libraries remove cascade', method: 'POST', url: '/api/v1/video/libraries/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vlib_remove' }) },
+  { name: 'video libraries list after remove', method: 'GET', url: '/api/v1/video/libraries', headers: { authorization: A } },
+  { name: 'video browse removed library 404', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_remove', headers: { authorization: A } },
+  { name: 'video item removed 404', method: 'GET', url: '/api/v1/video/item?id=vrm1', headers: { authorization: A } },
+  { name: 'video image folders removed library 404', method: 'GET', url: '/api/v1/video/image/folders?libraryId=vlib_remove', headers: { authorization: A } },
+  { name: 'video scrape progress refresh enqueue', method: 'POST', url: '/api/v1/video/scrape/progress/refresh', headers: { authorization: A } },
+  { name: 'video scan enqueue empty libraryId schema', method: 'POST', url: '/api/v1/video/scan/enqueue', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: '' }) },
+  { name: 'video scan enqueue missing library', method: 'POST', url: '/api/v1/video/scan/enqueue', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'nope' }) },
+  { name: 'video scan enqueue one library', method: 'POST', url: '/api/v1/video/scan/enqueue', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_prune' }) },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -2409,6 +2429,61 @@ function videoBrowseFixtures() {
     ins.run('bra1', 'vlib_browse', 'br/a.mkv', 'a.mkv', 11, now - 10, now - 1000, 'video', 'mkv', 'br/', '浏览片A');
     ins.run('brsub1', 'vlib_browse', 'br/sub1/one.mkv', 'one.mkv', 12, now - 20, now - 1000, 'video', 'mkv', 'br/sub1/', null);
     ins.run('bronly', 'vlib_browse', 'br/onlydir/only.mkv', 'only.mkv', 13, now - 30, now - 1000, 'video', 'mkv', 'br/onlydir/', null);
+    db.close();
+  }
+}
+
+let videoOpsFixturesDone = false;
+function videoOpsFixtures() {
+  if (videoOpsFixturesDone) return;
+  videoOpsFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const fsRoot of [tsFilesDir, rsFilesDir]) {
+    putSyncFile(fsRoot, 'rmlib/x.mkv', 'x');
+    putSyncFile(fsRoot, 'rmlib/p.jpg', 'p');
+  }
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(`insert or replace into video_libraries
+      (id,name,root_path,created_at,items,lib_type,jp_movie,conn_type,online_state,show_in_home,scrape_enabled)
+      values (?,?,?,?,?,?,?,?,?,?,?)`)
+      .run('vlib_remove', '待删库', 'rmlib', now, 1, 'movie', 0, 'local', 1, 1, 1);
+    db.prepare(`insert or replace into video_library_sources
+      (id,library_id,root_path,created_at,conn_type,online_state,sort_order) values (?,?,?,?,?,?,?)`)
+      .run('vsrc_remove', 'vlib_remove', 'rmlib', now, 'local', 0, 0);
+    db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,dir_path,nfo_name)
+      values (?,?,?,?,?,?,?,?,?,?,?)`)
+      .run('vrm1', 'vlib_remove', 'rmlib/x.mkv', 'x.mkv', 10, now - 5, now - 500, 'video', 'mkv', 'rmlib/', null);
+    db.prepare(`insert or replace into image_items
+      (id,library_id,rel_path,title,taken_at,size,mtime,mime,created_at,view_at,dir_path)
+      values (?,?,?,?,?,?,?,?,?,?,?)`)
+      .run('irm1', 'vlib_remove', 'rmlib/p.jpg', 'p.jpg', now, 2, now, 'image/jpeg', now - 500, 0, 'rmlib/');
+    db.prepare(`insert or replace into video_progress (item_id,owner_id,position,percent,updated_at) values (?,?,?,?,?)`)
+      .run('vrm1', 'admin', '00:00:10', 50, now);
+    db.prepare(`insert or replace into video_watch (owner_id,item_id,watched_at) values (?,?,?)`)
+      .run('admin', 'vrm1', now);
+    db.prepare(`insert or replace into video_favorites (owner_id,media_type,item_id,created_at) values (?,?,?,?)`)
+      .run('admin', 'video', 'vrm1', now);
+    db.prepare(`insert or replace into video_collections (id,uid,name,kind,created_at,updated_at,sort_order) values (?,?,?,?,?,?,?)`)
+      .run('vcolrm', 'admin', '删除测试合集', 'custom', now, now, 0);
+    db.prepare(`insert or replace into video_collection_items (collection_id,item_id,added_at) values (?,?,?)`)
+      .run('vcolrm', 'vrm1', now);
+    db.prepare(`insert or replace into jp_actor_items (actor_id,item_id) values (?,?)`)
+      .run('actorrm', 'vrm1');
+    const st = db.prepare(`insert or replace into video_scrape_stats
+      (day,total,scraped,unscraped,with_c,with_sub,no_c_no_sub,detail,created_at) values (?,?,?,?,?,?,?,?,?)`);
+    st.run('2026-12-23', 10, 4, 6, 2, 3, 5, JSON.stringify([
+      { id: 'vlib_movie', name: '电影库', total: 6, scraped: 2, unscraped: 4, noCNoSub: 3, extra: 'x' },
+      { id: 'vlib_tv', name: '剧集库', total: 4, scraped: 2, unscraped: 2, noCNoSub: 2 },
+    ]), 1766500000000);
+    st.run('2026-12-24', 9, 4, 5, 1, 2, 4, 'not json', 1766600000000);
+    st.run('2026-12-25', 8, 3, 5, 3, 2, 4, JSON.stringify([
+      { id: 'vlib_movie', name: '电影库', total: 5, scraped: 1, unscraped: 4, noCNoSub: 3 },
+      { id: 'vlib_tv', name: '剧集库', total: 3, scraped: 2, unscraped: 1, noCNoSub: 1 },
+    ]), 1766700000000);
     db.close();
   }
 }

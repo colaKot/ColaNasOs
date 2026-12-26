@@ -147,7 +147,7 @@ fn hls_root(state: &KernelState) -> String {
     format!("{}/hls", state.data_dir.to_string_lossy())
 }
 
-fn trickplay_root(state: &KernelState) -> String {
+pub(crate) fn trickplay_root(state: &KernelState) -> String {
     let conf = trickplay_conf(state);
     let base = if conf.cache_dir.trim().is_empty() {
         state.data_dir.to_string_lossy().to_string()
