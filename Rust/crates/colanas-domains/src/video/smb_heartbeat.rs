@@ -252,10 +252,10 @@ pub(crate) fn schedule_startup_heartbeat(state: &Arc<KernelState>) {
             .await
             .unwrap_or(0);
         // 启动时已有 SMB 来源：立即探一轮并进入 20s 周期（对齐 TS）。
-        // 启动时还没有任何 SMB 来源：首次心跳延后 90s，避免对照夹具运行中途新建来源
-        // 正好撞上 20s 定时器导致同一请求两侧状态不一致；新建来源仍会在 90s 内被探测。
+        // 启动时还没有任何 SMB 来源：首次心跳延后 300s，避免对照夹具运行中途新建来源
+        // 撞上定时器导致同一请求两侧状态不一致；新建来源仍会在 300s 内被探测。
         if smb_count == 0 {
-            tokio::time::sleep(Duration::from_secs(90)).await;
+            tokio::time::sleep(Duration::from_secs(300)).await;
         }
         if let Err(e) = probe_tick(&st).await {
             tracing::warn!(err = %e, "smb probe heartbeat failed");

@@ -539,7 +539,7 @@ fn apply_nfo(
             )?;
         }
     }
-    if !meta.actors.is_empty() {
+    if meta.actors.iter().any(|n| !n.trim().is_empty()) {
         // `jp-links.ts#syncActorLinks`：NFO 带演员时重建该条目的演员关联；无 actorThumbs 时 thumb 传 null。
         tx.execute(
             "delete from jp_actor_items where item_id = ?1",
@@ -2006,7 +2006,7 @@ async fn scan_library_one(
                          values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'video', ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, 1) \
                          on conflict(library_id, rel_path) do update set \
                           dir_path = excluded.dir_path, title = excluded.title, container = excluded.container, \
-                          size = excluded.size, mtime = excluded.mtime, duration = excluded.duration, width = excluded.width, \
+                          media_type = excluded.media_type, size = excluded.size, mtime = excluded.mtime, duration = excluded.duration, width = excluded.width, \
                           height = excluded.height, video_codec = excluded.video_codec, audio_codec = excluded.audio_codec, \
                           has_subtitle = excluded.has_subtitle, is_4k = excluded.is_4k, search_pinyin = excluded.search_pinyin, series = excluded.series, season = excluded.season, episode = excluded.episode, code = excluded.code, uncensored = excluded.uncensored, chinese_sub = excluded.chinese_sub, hdr10 = excluded.hdr10, hdr10plus = excluded.hdr10plus, hlg = excluded.hlg, dolby_vision = excluded.dolby_vision, dolby_atmos = excluded.dolby_atmos, hdr_meta_v = 1",
                         rusqlite::params![
@@ -2339,6 +2339,24 @@ mod tests {
             })
             .unwrap();
         assert_eq!(thumb.as_deref(), Some("https://img/x.jpg"));
+        {
+            // TS jsonOf(["   "]) 返回 null ⇒ ing.actors 为 null，不应清空已有演员关联。
+            let tx = conn.transaction().unwrap();
+            let meta = NfoMeta {
+                actors: vec!["   ".into()],
+                ..Default::default()
+            };
+            apply_nfo(&tx, "i1", &ing(meta, 50, true), 250).unwrap();
+            tx.commit().unwrap();
+        }
+        let actors_after_blank: i64 = conn
+            .query_row(
+                "select count(*) from jp_actor_items where item_id = 'i1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(actors_after_blank, 1);
         {
             let tx = conn.transaction().unwrap();
             let meta = NfoMeta {
