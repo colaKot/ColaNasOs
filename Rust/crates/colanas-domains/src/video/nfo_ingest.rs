@@ -314,11 +314,137 @@ pub(crate) fn nfo_json_list(items: &[String]) -> Option<String> {
     }
 }
 
+fn is_http_url(s: &str) -> bool {
+    let low = s.to_ascii_lowercase();
+    low.starts_with("http://") || low.starts_with("https://")
+}
+
+fn resolve_art_ref(value: &str, nfo_dir: &Path) -> Option<String> {
+    let text = value.trim();
+    if text.is_empty() {
+        return None;
+    }
+    if is_http_url(text) {
+        return Some(text.to_string());
+    }
+    let p = Path::new(text);
+    let abs = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        nfo_dir.join(p)
+    };
+    Some(abs.to_string_lossy().to_string())
+}
+
+fn usable_art(value: &str, nfo_dir: &Path) -> Option<String> {
+    let resolved = resolve_art_ref(value, nfo_dir)?;
+    if is_http_url(&resolved) || Path::new(&resolved).is_file() {
+        Some(resolved)
+    } else {
+        None
+    }
+}
+
+fn list_dir_files(dir: &Path) -> std::collections::HashMap<String, String> {
+    let mut files = std::collections::HashMap::new();
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for ent in rd.flatten() {
+            if ent.file_type().map(|t| t.is_file()).unwrap_or(false) {
+                let name = ent.file_name().to_string_lossy().to_string();
+                files.insert(name.to_ascii_lowercase(), name);
+            }
+        }
+    }
+    files
+}
+
+fn find_named_image(dir: &Path, names: &[String]) -> Option<String> {
+    let files = list_dir_files(dir);
+    if files.is_empty() {
+        return None;
+    }
+    for name in names {
+        for ext in [".jpg", ".jpeg", ".png", ".webp"] {
+            let key = format!("{name}{ext}").to_ascii_lowercase();
+            if let Some(actual) = files.get(&key) {
+                return Some(dir.join(actual).to_string_lossy().to_string());
+            }
+        }
+    }
+    None
+}
+
+fn stem_of(abs: &str) -> String {
+    let base = Path::new(abs)
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    match base.rfind('.') {
+        Some(i) if i > 0 => base[..i].to_string(),
+        _ => base,
+    }
+}
+
+pub(crate) fn find_local_poster(abs: &str) -> Option<String> {
+    let p = Path::new(abs);
+    let dir = p.parent()?;
+    let stem = stem_of(abs);
+    let names = [
+        format!("{stem}-poster"),
+        format!("{stem}.poster"),
+        format!("{stem}-post"),
+        format!("{stem}.post"),
+        format!("{stem}-cover"),
+        format!("{stem}-folder"),
+        format!("{stem}-thumb"),
+        "poster".to_string(),
+        "folder".to_string(),
+        "cover".to_string(),
+        "thumb".to_string(),
+        stem,
+    ];
+    find_named_image(dir, &names)
+}
+
+pub(crate) fn find_local_fanart(abs: &str) -> Option<String> {
+    let p = Path::new(abs);
+    let dir = p.parent()?;
+    let stem = stem_of(abs);
+    let names = [
+        format!("{stem}-fanart"),
+        format!("{stem}.fanart"),
+        format!("{stem}-backdrop"),
+        format!("{stem}-landscape"),
+        format!("{stem}-background"),
+        format!("{stem}-thumb"),
+        "fanart".to_string(),
+        "background".to_string(),
+        "backdrop".to_string(),
+        "landscape".to_string(),
+    ];
+    find_named_image(dir, &names)
+}
 /// 读取视频旁路 NFO 并解析；无文件/解析失败返回 None。
 pub(crate) fn ingest_nfo_file(abs: &str) -> Option<(NfoMeta, i64)> {
     let nfo = find_nfo_file(abs)?;
     let raw = std::fs::read_to_string(&nfo).ok()?;
-    let meta = parse_nfo(&raw)?;
+    let mut meta = parse_nfo(&raw)?;
+    let nfo_dir = Path::new(&nfo).parent().unwrap_or_else(|| Path::new("."));
+    meta.poster = meta
+        .poster
+        .as_deref()
+        .and_then(|v| usable_art(v, nfo_dir))
+        .or_else(|| find_local_poster(abs));
+    meta.fanart = meta
+        .fanart
+        .as_deref()
+        .and_then(|v| usable_art(v, nfo_dir))
+        .or_else(|| find_local_fanart(abs));
+    meta.thumb = meta
+        .thumb
+        .as_deref()
+        .and_then(|v| usable_art(v, nfo_dir))
+        .or_else(|| meta.poster.clone());
     let mtime = std::fs::metadata(Path::new(&nfo))
         .ok()
         .and_then(|m| m.modified().ok())
@@ -388,5 +514,41 @@ mod tests {
         let m = parse_nfo(xml).unwrap();
         assert_eq!(m.poster.as_deref(), Some("p.jpg"));
         assert_eq!(m.fanart.as_deref(), Some("f.jpg"));
+    }
+
+    #[test]
+    fn local_art_fallback_and_remote_keep() {
+        let dir = std::env::temp_dir().join(format!("colanas_nfo_art_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let video = dir.join("movie.mkv");
+        let nfo = dir.join("movie.nfo");
+        std::fs::write(&video, b"x").unwrap();
+        std::fs::write(dir.join("movie-poster.jpg"), b"p").unwrap();
+        std::fs::write(dir.join("movie-fanart.png"), b"f").unwrap();
+        std::fs::write(
+            &nfo,
+            "<movie><title>T</title><poster>missing.jpg</poster></movie>",
+        )
+        .unwrap();
+        let (m, _) = ingest_nfo_file(&video.to_string_lossy()).unwrap();
+        assert_eq!(
+            m.poster.as_deref(),
+            Some(dir.join("movie-poster.jpg").to_string_lossy().as_ref())
+        );
+        assert_eq!(
+            m.fanart.as_deref(),
+            Some(dir.join("movie-fanart.png").to_string_lossy().as_ref())
+        );
+        assert_eq!(m.thumb, m.poster);
+        std::fs::write(
+            &nfo,
+            "<movie><title>T</title><poster>https://x/p.jpg</poster></movie>",
+        )
+        .unwrap();
+        let (m2, _) = ingest_nfo_file(&video.to_string_lossy()).unwrap();
+        assert_eq!(m2.poster.as_deref(), Some("https://x/p.jpg"));
+        assert_eq!(m2.thumb.as_deref(), Some("https://x/p.jpg"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
