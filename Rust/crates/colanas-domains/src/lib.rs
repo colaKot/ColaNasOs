@@ -16,7 +16,9 @@ use colanas_http::state::KernelState;
 
 pub use colanas_core::module::ModuleFuture;
 
+pub mod ai_access;
 pub mod files;
+pub mod integrations;
 pub mod monitor;
 pub mod pty;
 pub mod system;
@@ -29,6 +31,8 @@ pub fn routers(state: &Arc<KernelState>) -> Vec<Router<Arc<KernelState>>> {
         files::router(state),
         transfer::router(state),
         system::router(state),
+        integrations::router(state),
+        ai_access::router(state),
     ]
 }
 

@@ -75,6 +75,7 @@ const tokFilesWrite = makeToken(['files:write']);
 const tokAdmin = makeToken(['*'], 'admin');
 const A = 'Bearer ' + tokAdmin;
 const FR = 'Bearer ' + tokFilesRead;
+const SW = 'Bearer ' + makeToken(['system:write']);
 const FW = 'Bearer ' + tokFilesWrite;
 const JSON_CT = 'application/json';
 
@@ -422,6 +423,8 @@ function ensureMockServer() {
           res.writeHead(code, { 'content-type': ct || 'text/plain; charset=utf-8' });
           res.end(body);
         };
+        if (req.method === 'POST' && p === '/hook/ok') return send(200, 'ok', 'text/plain');
+        if (req.method === 'POST' && p === '/hook/fail') return send(500, 'err', 'text/plain');
         if (p.startsWith('/bad404/')) return send(404, 'nope');
         if (p.startsWith('/contents/')) {
           const sigObj = JSON.stringify({ keyId: 'k2026a', sig: mockSignature() });
@@ -833,6 +836,22 @@ const requests = [
   { name: 'update install delta success', method: 'POST', url: '/api/v1/system/update/install', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ force: true, mode: 'auto' }), before: installPhaseDelta, waitJob: true, normKeys: ['startedAt', 'updatedAt', 'speed'] },
   { name: 'update after install status', method: 'GET', url: '/api/v1/system/update/status', headers: { authorization: A }, normKeys: ['startedAt', 'updatedAt', 'speed'] },
   { name: 'update after install config', method: 'GET', url: '/api/v1/system/update/config', headers: { authorization: A }, normKeys: ['mtime'] },
+
+  // ------------------------------------------------------------------ P2a-T5（integrations Webhook + ai-access CLI 接入）
+  { name: 'integration webhook create invalid url', method: 'POST', url: '/api/v1/integration/webhooks', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: 'ftp://example.com/hook', events: ['task.done'] }) },
+  { name: 'integration webhook create missing events', method: 'POST', url: '/api/v1/integration/webhooks', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: 'http://127.0.0.1:45917/hook/ok' }) },
+  { name: 'integration webhook create ok', method: 'POST', url: '/api/v1/integration/webhooks', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: 'http://127.0.0.1:45917/hook/ok', events: ['*'], secret: 'secret-123456' }), normKeys: ['id', 'createdAt'] },
+  { name: 'integration webhook create failing target', method: 'POST', url: '/api/v1/integration/webhooks', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: 'http://127.0.0.1:45917/hook/fail', events: ['task.done', 'custom'], secret: 'secret-abcdef' }), normKeys: ['id', 'createdAt'] },
+  { name: 'integration webhook list', method: 'GET', url: '/api/v1/integration/webhooks', headers: { authorization: A }, normKeys: ['id', 'createdAt'] },
+  { name: 'integration webhook remove unknown', method: 'POST', url: '/api/v1/integration/webhooks/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'no-such-hook' }) },
+  { name: 'integration webhook test unknown', method: 'POST', url: '/api/v1/integration/webhooks/test', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'no-such-hook' }) },
+  { name: 'integration emit task.done', method: 'POST', url: '/api/v1/integration/emit', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ event: 'task.done', payload: { n: 1 } }) },
+  { name: 'integration emit custom', method: 'POST', url: '/api/v1/integration/emit', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ event: 'custom' }) },
+  { name: 'integration deliveries filter unknown', method: 'GET', url: '/api/v1/integration/deliveries?hookId=no-such-hook', headers: { authorization: A } },
+  { name: 'ai-access status', method: 'GET', url: '/api/v1/ai-access/status', headers: { authorization: A }, normKeys: ['node'] },
+  { name: 'ai-access install non-admin 403', method: 'POST', url: '/api/v1/ai-access/install', headers: { authorization: SW, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'ai-access install admin', method: 'POST', url: '/api/v1/ai-access/install', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ token: 'tok-123' }), normKeys: ['node'] },
+  { name: 'ai-access status after install', method: 'GET', url: '/api/v1/ai-access/status', headers: { authorization: A }, normKeys: ['node'] },
 ];
 
 function normStr(s, side) {
@@ -904,6 +923,12 @@ async function waitJobTerminal(side, spec) {
 async function startTs(dataDir, filesRoot) {
   process.env.COLANAS_LOG_FILE = '0';
   process.env.LOG_LEVEL = 'silent';
+  process.env.COLANAS_CLI_HOME = path.join(dataDir, 'cli-home');
+  process.env.COLANAS_CLI_NO_PATH = '1';
+  process.env.USERPROFILE = path.join(dataDir, 'home');
+  process.env.HOME = path.join(dataDir, 'home');
+  process.env.LOCALAPPDATA = path.join(dataDir, 'home', 'AppData', 'Local');
+  process.env.APPDATA = path.join(dataDir, 'home', 'AppData', 'Roaming');
   process.env.COLANAS_DEV_TOKEN = '1';
   process.env.COLANAS_JWT_SECRET = SECRET;
   process.env.COLANAS_DEV_INSTANCE = '';
@@ -943,6 +968,12 @@ function startRust(dataDir, filesRoot) {
     COLANAS_KERNEL_TEMPLATE: fs.existsSync(TEMPLATE) ? TEMPLATE : '',
     COLANAS_WEB_DIR: WEB_DIR,
     COLANAS_FILES_ROOT: filesRoot,
+    COLANAS_CLI_HOME: path.join(dataDir, 'cli-home'),
+    COLANAS_CLI_NO_PATH: '1',
+    USERPROFILE: path.join(dataDir, 'home'),
+    HOME: path.join(dataDir, 'home'),
+    LOCALAPPDATA: path.join(dataDir, 'home', 'AppData', 'Local'),
+    APPDATA: path.join(dataDir, 'home', 'AppData', 'Roaming'),
   });
   delete env.COLANAS_DEV_INSTANCE;
   const child = spawn(bin, ['serve'], { env, stdio: ['ignore', 'pipe', 'pipe'] });

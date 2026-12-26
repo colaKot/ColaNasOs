@@ -608,6 +608,38 @@ const B_UPDATE_INSTALL: Obj = Obj {
         ("mode", Ty::Pattern("^(auto|delta|full)$")),
     ],
 };
+const WEBHOOK_EVENTS_ITEMS: Ty = Ty::str_len(None, Some(64));
+const B_WEBHOOK_CREATE: Obj = Obj {
+    required: &["url", "events"],
+    props: &[
+        ("url", Ty::str_len(Some(8), Some(2048))),
+        (
+            "events",
+            Ty::Arr {
+                min_items: Some(1),
+                max_items: Some(16),
+                items: &WEBHOOK_EVENTS_ITEMS,
+            },
+        ),
+        ("secret", Ty::str_len(Some(8), Some(128))),
+    ],
+};
+const B_INTEGRATION_ID: Obj = Obj {
+    required: &["id"],
+    props: &[("id", Ty::str_len(Some(1), None))],
+};
+const B_INTEGRATION_EMIT: Obj = Obj {
+    required: &["event"],
+    props: &[("event", Ty::str_len(Some(1), Some(64)))],
+};
+const Q_INTEGRATION_DELIVERIES: Obj = Obj {
+    required: &[],
+    props: &[("hookId", Ty::str_plain())],
+};
+const B_AI_ACCESS_INSTALL: Obj = Obj {
+    required: &[],
+    props: &[("token", Ty::str_plain()), ("baseUrl", Ty::str_plain())],
+};
 const B_SYSTEM_KILL: Obj = Obj {
     required: &["pid"],
     props: &[("pid", Ty::int(Some(1), None))],
@@ -644,6 +676,11 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "system.update_offline" => (None, Some(&B_UPDATE_OFFLINE)),
         "system.update_check" => (Some(&Q_UPDATE_CHECK), None),
         "system.update_install" => (None, Some(&B_UPDATE_INSTALL)),
+        "integration.webhook_create" => (None, Some(&B_WEBHOOK_CREATE)),
+        "integration.id" => (None, Some(&B_INTEGRATION_ID)),
+        "integration.emit" => (None, Some(&B_INTEGRATION_EMIT)),
+        "integration.deliveries" => (Some(&Q_INTEGRATION_DELIVERIES), None),
+        "ai_access.install" => (None, Some(&B_AI_ACCESS_INSTALL)),
         _ => return None,
     };
     Some(Spec { query, body })
