@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v19（2026-12-26 第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v20（2026-12-26 第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -238,7 +238,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | 契约 | `typify`（OpenAPI→Rust 类型）+ `jsonschema`（按路由编译校验器） | 最新 | 契约文件即源码，不手抄 604 schema |
 | 数据库 | `rusqlite` 0.44.0（`bundled-full`，含 FTS5）+ 自建薄池 | 0.44.0（2026-12-26 最新）；内置 SQLite ≥ 3.53 | 不用 sqlx：SQLite 单写者要显式 actor；rusqlite 可控 pragma / `prepare_cached`，无隐藏线程 |
 | 并行批处理 | rayon | 1.12 | 扫描/phash/聚类/AI 预处理铺满 8C16T |
-| ONNX | `ort`（绑定 ONNX Runtime 1.20，对齐 onnxruntime-node 1.20.0） | 最新 | DirectML/CUDA EP 行为一致；`tract` 无 GPU EP，算力不够 |
+| ONNX | `ort`（绑定 ONNX Runtime 1.20，对齐 onnxruntime-node 1.20.0） | **2.0.0-rc.15**（2026-10-19；crates.io 目前**没有 stable**，只有预发布） | DirectML/CUDA EP 行为一致；`tract` 无 GPU EP，算力不够；`ort` 是选型里唯一非 stable 依赖（P4-T3 前锁版本、在 verify / deny 里记录例外，并验证其绑定的 ORT 覆盖 1.20） |
 | 图像/EXIF | `image` + `kamadak-exif` + `fast_image_resize` | 最新 | 预处理与现算法逐数值对齐 |
 | HTTP 客户端 | reqwest（rustls、gzip/br、proxy、multipart、Range） | 最新 | 替代 undici |
 | 文件监控 | `notify` | 最新 | ReadDirectoryChangesW / inotify |
@@ -251,7 +251,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | 内存分配器 | 默认系统分配器；压测后可选 `mimalloc` | — | 用数据决定，不先上 |
 | 测试/门禁 | `cargo nextest` / `clippy -D warnings` / `cargo-deny` | 最新 | 许可白名单（GPL-3.0）与 sbom 检查 |
 
-> 「最新」口径：2026-12-26 当天 crates.io 最新 stable；编译器 1.101.0（2026-12-24 发布，https://blog.rust-lang.org/2026/12/24/Rust-1.101.0/）。不追 nightly，不用 unstable。
+> 「最新」口径：2026-12-26 当天 crates.io 最新 stable；编译器 1.101.0（2026-12-24 发布，https://blog.rust-lang.org/2026/12/24/Rust-1.101.0/）。不追 nightly，不用 unstable。**唯一例外**：`ort` 无 stable 版本，只能锁 `2.0.0-rc.15` 预发布（见上表）。
 
 ### 5.3 并发与线程模型
 
@@ -377,7 +377,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 
 **鉴权与授权（colanas-core）**
 - secret 来源：`COLANAS_JWT_SECRET` > `<dataDir>/jwt.secret` > 新生成落盘；HS256 用 `hmac`+`sha2` 手写（`kernel/auth.ts` 字节级同格式：b64url 无填充、header `{alg:'HS256',typ:'JWT'}`、payload `{sub,scopes,iat,exp}`、`timingSafeEqual` 比对）。
-- `secret-box`：`scrypt`（Node `scryptSync(secret, salt, 32)` 默认参数 N=16384,r=8,p=1，按用途 salt 缓存）+ `aes-256-gcm`；密文 `v1:<nonce>:<tag>:<cipher>`（base64url，nonce 12 B、tag 16 B）——**必须能解开旧库既有密文**。
+- `secret-box`（`kernel/secret-box.ts`）：`sealSecret(plain, salt)` / `openSecret(sealed, salt)`，salt 由调用方按用途传入；密钥 `scryptSync(secret, salt, 32)`（Node 默认 N=16384,r=8,p=1，派生结果按 salt 缓存）+ `aes-256-gcm`；密文 `v1:<nonce>:<tag>:<cipher>`（base64url，nonce 12 B、tag 16 B）——**必须能解开旧库既有密文**。
 - `cnt_` 访问令牌（`src/modules/auth/api-token.ts`）：前缀 `cnt_` + `randomBytes(24).toString('base64url')`；库内存 `sha256(raw)` hex（`auth_api_tokens.token_hash`）；每次解析校验 revoked / expires / 账号 disabled 并刷新 `last_used_at`，返回 `ownerAdmin`（账号 scopes 含 `*`）供路径 ACL 默认拒绝规则（`effectivePathRules`）使用。
 - scope 匹配（`kernel/auth.ts:77` 的 `hasScope`）：`*` 全通配、精确匹配、或 `<group>:*` 组通配（如 `files:*`）。
 - `loadLiveAuth` 账号实时授权（disabled→403，scopes 并入 `SESSION_BASE_SCOPES`——该常量定义在 `kernel/auth.ts`，合并点在 `src/modules/auth/index.ts` 与 `kernel/index.ts`）；`checkAppAccess`；`checkPathAccess` / `effectivePathRules` / `isFullAccess` / `requestPathsOf`；`QUERY_TOKEN_PATHS` 13 条；HLS `?t=` 签名（`sub = hls:<session>`，兼容 `player:read` 旧值）；`PUBLIC_PATHS` 13 条（`kernel/index.ts:69-90`，含已下线模块遗留的 `/api/v1/share/info`、`/api/v1/share/download` 2 条，照抄）+ 放行前缀 `/api/v1/system/update/{asset,local-apk,local}/`、`/transmission*`。
@@ -393,7 +393,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | 能力 | 输入/参数（与 TS 一致） | 产物/行为 |
 | --- | --- | --- |
 | `thumb(src, dst, size?, atSec?)` | 尺寸、抽帧秒（视频） | 并发闸门 4 + 同图 in-flight 合并（路由层）；缓存 key 不变 |
-| `trickplay(src, dst, {startSec, spanSec, stepSec?, frames?, thumbW, cols, rows, hwaccel?})`（TS handler 名就是 `trickplay`，不是 trickplayTile） | 10×10 雪碧图 | 逐帧 seek 或解码采样，扩展名由算法决定（webp/jpg） |
+| `trickplay(src, dst, {startSec, spanSec, stepSec?, frames?, thumbW, cols, rows, hwaccel?})`（TS handler 名就是 `trickplay`，不是 trickplayTile） | 10×10 雪碧图（`cols`/`rows` 默认 10、上限 16） | 逐帧 seek 或解码采样，扩展名由算法决定（webp/jpg） |
 | `transcode(src, dst, preset, options)` | `audio` / `web720` / `copy` + 参数化编码 | 复用判定同现逻辑 |
 | `hls(src, dir, opts)` | preset/codec/subtitle/audioFilter/hwaccel/audioIndex/hdrToSdr/toneMap/passthrough/srcCodec/seekMs/limitMs/timeoutMs | `index.m3u8` + 分片；分段续转 |
 | `extractSubtitle(src, index, dst, format)` / `subtitleTracks(src)` | 内嵌字幕 | 同 `#embedded:<index>` 伪文件名语义 |
@@ -416,7 +416,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 
 **静态 Web / TLS / 代理**：tower-http ServeDir（precompressed br/gz、`vary`）+ 同 `static-web.ts` 的 cache-control / SPA fallback / 开发 CORS；rustls 同证书；`https-proxy` 同语义；reqwest 全局代理对齐 `configureProxy`。
 
-**更新器（colanas-update）**：平移 `kernel/update/*`：版本目录 `versions/D<NNN>`、临时目录→原子 rename、`current.json` 指针、`manifest.json` sha256 + ed25519（键排序 `canonicalPayload`，`crypto.verify(null, …)` 验签）、**默认禁降级**（`kernel/updater.ts:196-207` 的 `activate()`：目标版本低于当前且未传 `forceDowngrade` 即抛「拒绝降级」，只有 `rollback()` 传 `forceDowngrade: true`）、`rollback()`、boot 健康标记（`<dataDir>/boot.json` 崩溃自愈记账：`attempts` / `firstBootAt`，健康后清零）、断点续传、本地 APK/更新源、`COLANAS_UPDATE_*` 同义；解压只接受 manifest 列出的文件、防 zip-slip / 路径穿越，路径规范化与 `kernel/update/assemble.ts` 逐条对齐。
+**更新器（colanas-update）**：平移 `kernel/update/*`：版本目录 `versions/D<NNN>`、临时目录→原子 rename、`current.json` 指针、`manifest.json` sha256 + ed25519（`canonicalPayload(version, files)` = `JSON.stringify({version, files: 按 key 排序的 {rel: sha256}})`，`crypto.verify(null, …)` 验签）、**默认禁降级**（`kernel/updater.ts:196-207` 的 `activate()`：目标版本低于当前且未传 `forceDowngrade` 即抛「拒绝降级」，只有 `rollback()` 传 `forceDowngrade: true`）、`rollback()`、boot 健康标记（`<dataDir>/boot.json` 崩溃自愈记账：`attempts` / `firstBootAt`，健康后清零）、断点续传（下载器多源 + `Range` 续传 + 熔断换源；失败保留 `.part` 7 天内可续，摘要不符则删 `.part`）、本地 APK/更新源、`COLANAS_UPDATE_*` 同义；解压只接受 manifest 列出的文件、防 zip-slip / 路径穿越，路径规范化与 `kernel/update/assemble.ts` 逐条对齐。
 
 **日志 / 看门狗**：tracing JSON → `logs/kernel.log`（10MB×3）+ stdout、`COLANAS_LOG_FILE=0`、`LOG_LEVEL`、`?token=` 脱敏（原实现 `redactUrl = url.replace(/([?&]token=)[^&]*/gi, '$1***')`，`kernel/index.ts:147`，请求日志 `:170` 与响应日志 `:185` 两处应用）；**日志行必须 pino 兼容**——JSON 字段 `level`（数值 10=trace / 20=debug / 30=info / 40=warn / 50=error / 60=fatal）、`time`（epoch ms 数值）、`msg`（字符串），因为 `/api/v1/system/logs` 的 `parseLogLine`（`src/modules/system/settings.ts:276`）只读这三个字段（非 JSON 行按 info 原样展示）；tracing-subscriber 默认 JSON 输出是 `timestamp` / `level` 字符串 / `fields.message`，**必须自定义 formatter 输出 pino 形状**；watchdog 在 tokio 下无「事件循环阻塞」同构物，改为「调度延迟采样 + 慢请求/慢查询耗时」写同文件 `logs/watchdog.log`，接口字段逐项对照兼容。
 
@@ -722,6 +722,7 @@ pub struct Operation {
 | 2026-12-26 | 第十四轮导出符号/媒体能力/AI 模型清单核对（v17，§13.19）：媒体能力 `trickplayTile`→`trickplay`、`available()` 归媒体桥、补 handlers 全表；dev 重叠模式 13 项跳过清单与 `dev-overlap.marker`；`SESSION_BASE_SCOPES` 出处；clip 配套文件与 ppocrv6 字典；dist_installer 现状 |
 | 2026-12-26 | 第十五轮依赖版本与日志/编解码细节核对（v18，§13.20）：tower-http 0.6→0.7.1（已发布最新 stable，http ^1.0 与 axum 0.8.9 同栈）；补 `?token=` 脱敏实现、编解码探测顺序、npm gen 脚本核对 |
 | 2026-12-26 | 第十六轮基线与数据来源核对（v19，§13.21）：安装包体积按 dist_installer 实测改为十进制 MB（v1.13.0 606.6 / v1.13.4 619.3 / v1.15.0 619.4 MB，原值系 MiB 且无 1.12.1）；§3.6 标注 bench json 覆盖范围与未落盘项；内存 247 MB 复测 248.1 MB 吻合；backup/logs/tmp 目录出处 |
+| 2026-12-26 | 第十七轮 crates 预发布依赖与实现细节核对（v20，§13.22）：`ort` 无 stable（最高 2.0.0-rc.15）标注为唯一非 stable 例外；secret-box 函数名与 salt 语义；canonicalPayload 精确形状；下载器 Range/.part；trickplay 默认 10 上限 16 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -979,3 +980,18 @@ pub struct Operation {
 | errors.json 结构 | `codes` 每项 `{status, message}`（如 `badRequest: {status:400, message:'请求参数不合法'}`），16 个与 §5.9 ErrCode 枚举同序 ✓ | 无 |
 | 队列 exclusive / 索引器续传 | `kernel/queue.ts`：`exclusiveTypes` + `opts.exclusive = true` 同类型串行 ✓；`kernel/sidecar/indexer-bridge.ts`：`index_progress (root, last_seq, entries, updated_at)` upsert ✓ | 无 |
 | 其他 | `.devdata/golden/` 尚未创建（P0-T2 计划项，符合预期）；`docs/bench/x01-ends.md` 里 web 构建体积是旧记录（42.5 MB，现 100.6 MB，不影响计划） | 无 |
+
+### 13.22 第十七轮 crates 预发布依赖与实现细节核对（v20，2026-12-26）
+
+对照 crates.io、`kernel/secret-box.ts`、`kernel/updater.ts`、`kernel/update/downloader.ts`、`sidecars` 常量再核一轮（40+ 项）：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| **`ort` 没有 stable** | crates.io：`ort` `max_stable_version = null`，最高 `2.0.0-rc.15`（2026-10-19 更新）——原文把 `ort` 归到「最新 stable」且声明「不用 unstable」，自相矛盾 | §5.2 ONNX 行写 `2.0.0-rc.15` 并标为唯一非 stable 例外（P4-T3 前锁版本、verify/deny 记录例外、验证 ORT 覆盖 1.20）；脚注补例外说明 |
+| `typify` / `jsonschema` | 最新 stable：`typify 0.11.0`（2026-12-11）、`jsonschema 0.67.0`（2026-12-20）✓ | 无 |
+| secret-box 实现 | `kernel/secret-box.ts`：`sealSecret(plain, salt)` / `openSecret(sealed, salt)`；`key(salt)` 用 `scryptSync(secret, salt, 32)` 并按 salt 缓存；`v1:<nonce>:<tag>:<cipher>`（4 段）✓ | §5.8 补函数名与 salt 由调用方按用途传入 |
+| `canonicalPayload` 精确形状 | `kernel/updater.ts:86-89`：`JSON.stringify({ version, files: sorted })`，`files` 按 key 排序 ✓ | §5.8 更新器写明精确序列化形状 |
+| 下载器续传语义 | `kernel/update/downloader.ts`：多源 + `Range` 续传 + 熔断换源；失败保留 `.part`（7 天内可续传）；摘要不符删 `.part` 换源 ✓ | §5.8 更新器补下载器细节 |
+| trickplay 默认参数 | `sidecars/media/main.js`：`cols` / `rows` 默认 10、上限 16 ✓ | §5.8 媒体表补「默认 10、上限 16」 |
+| AI 预处理常量 | `sidecars/photo-ai/main.js`：106 点、224²、EdgeFace 112² RGB `(x-127.5)/127.5` → 512 维、places365 224 中心裁剪 → 365 类、CLIP pixel_values 1×3×224×224 → 512 维 ✓ | 无 |
+| JWT payload | `kernel/auth.ts` `TokenPayload`：`sub` / `scopes` / `iat` / `exp` ✓ | 无 |
