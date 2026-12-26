@@ -1784,3 +1784,18 @@ P2a 六域收尾后进入 P2b-T6 `accounts(25)`。已盘点 TS 侧：`src/module
 | 门禁 | `node tool/verify-rust.js` **6/6 通过，44.2 s** | 通过 |
 | 已知偏差（诚实记录） | ① `POST /accounts/users/policy` 未在 `schema.rs` 注册 body 校验（TS PolicyBody 的 `allowedApps` nullable 联合与 PathRuleSchema 嵌套/上限 200 等校验错误文案未对照；正常及越界路径行为已实测）；② `writePolicy` 逻辑写在 `accounts.rs`（未下沉到 `colanas-core::access_policy`），仅此处使用；③ 未测试 `cannot delete yourself` 分支与 `4` 个 2FA 审计类型（待 S3/S4 令牌与 2FA 数据）；④ 事件列表只对照了按 uid 过滤的单条/最新一条，未对照同秒多条的全排序与 total 截断（TS `lightMyRequest` UA 与 Rust Node UA 差值已归一，ip 固定 127.0.0.1）；⑤ policy GET 返回 paths 经 `PathRule::to_json`（path+actions），与 TS readPolicy 归一后的形状一致（旧 `access` 字段不回传，已实测） | 记录在案 |
 | 下一步 | S3 API 令牌（3 路由 + `cnt_` 解析接入认证）→ S4 2FA → S5 IP 规则 | 进行中 |
+
+### 13.85 第八十轮 P2b-T6 S3：API 长期访问令牌 3 路由 + `cnt_` 认证实测（v83，2026-12-26）
+
+在 `accounts.rs` 追加 S3 子片（`GET/POST /accounts/tokens`、`POST /accounts/tokens/revoke`），`colanas-core::live_auth` 里既有的 `hash_api_token` / `resolve_api_token` 直接接入中间件：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 令牌列表 `GET /accounts/tokens` | `user:read` + schema `account.tokens_list`（query `uid?` ≤64）；管理员（JWT scopes 含 `*`）可传 `uid` 指定用户，否则固定看自己；`select ... from auth_api_tokens where uid = ?1 order by created_at desc limit 200`；字段 `{id,name,scopes:parse(scopes_json),createdAt,expiresAt:null|number,lastUsedAt:null|number,revoked:revoked_at!==null}`，不回传 token_hash | 通过 |
+| 创建 `POST /accounts/tokens` | `user:write` + schema `account.tokens_create`（uid? ≤64、name 1..64、scopes 数组 1..64 项每项 ≤64、expiresInDays int 0..3650）；`uid` 解析同 TS（管理员且传 uid 时用 else self；uid≠self 查不到 → 400 badRequest `user not found`）；name trim 截 64、空 → 400 `name required`；scopes trim/去重/截 64、空 → 400 `scopes required`；days = clamp 0..3650、>0 时 `expiresAt = ts + days*86400` 否则 null；明文 `cnt_` + 24 字节随机 base64url，落库 `hash_api_token(raw)`（SHA-256 hex）；写 `token_create` 事件 detail=name；返回 `{token, item}`（明文仅此一次） | 通过 |
+| 撤销 `POST /accounts/tokens/revoke` | `user:write` + schema `account.tokens_revoke`（id 必填、uid? ≤64）；uid 解析同上；`update auth_api_tokens set revoked_at = now() where id = ? and uid = ? and revoked_at is null`，受影响 0 行 → 404 notFound `token not found`；成功写 `token_revoke` 事件 detail=id 并返回 `{ok:true}` | 通过 |
+| `cnt_` 认证链路（复用 core） | kernel-diff 实测：`Authorization: Bearer cnt_…` 经中间件 `resolve_api_token` 解析（hash 点查 → 未撤销/未过期/用户未禁用 → 刷 `last_used_at` → TokenPayload 带 `ownerAdmin`），`GET /auth/me` 返回实时账号信息与库内 scopes（`user1b` 的 `video:read`、policy null、既有 pathRules）；受限 scopes 访问 `GET /accounts/users`（需 `user:read`）→ 403 缺少所需权限；撤销后同一 token 再访问 → 401 `invalid or expired token` | 通过 |
+| TS↔Rust 对照 | kernel-diff 394 → **407 个请求**（+13）：list 空、create 缺用户 400、空白 name 400、过滤后空 scopes 400、create 成功（name trim、scopes 去重 trim、expiresInDays=2 → expiresAt 非空，id/token/createdAt/expiresAt 归一，捕获 `utok`/`utokId`）、用 token 访问 `/auth/me`、用 token 访问无权限接口 403、list 含新 token（createdAt/expiresAt/lastUsedAt 归一）、revoke 错 uid 404、revoke 正确 uid 200、已撤销 token 访问 401、重复 revoke 404、list 显示 `revoked:true`；**407/407 一致**（一次通过） | 通过 |
+| 门禁 | `node tool/verify-rust.js` **6/6 通过，43.7 s** | 通过 |
+| 已知偏差（诚实记录） | ① 过期令牌（`expires_at <= now` → 视为无效）路径未在 kernel-diff 构造时间夹具验证（`resolve_api_token` 为 P1 既有实现，本次实测覆盖撤销/禁用逻辑之外的正常使用与撤销后失败）；② 非管理员使用 JWT 自行列出/创建自己令牌的路径未单独对照（管理员带 `uid` 的主路径已测；`uid && 管理员` 分支代码与 TS 同构）；③ `token_create`/`token_revoke` 事件已写库，但 TS 审计接口类型白名单不含这两个 type，故未从 `/audit-logs` 对照；④ `scopes` 与账号策略交集/裁剪在 TS 创建时也不做，仅 `resolveApiToken` 带 `ownerAdmin` 供路径 ACL 默认判断（P1 已有），未新增校验 | 记录在案 |
+| 下一步 | S4 2FA（setup/enable/disable，含 S1 TOTP 登录实测）→ S5 IP 规则 | 进行中 |

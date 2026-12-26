@@ -899,6 +899,21 @@ const requests = [
   { name: 'account list users final', method: 'GET', url: '/api/v1/accounts/users', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'lastLoginAt'] },
   { name: 'account login records uid1', method: 'GET', url: '/api/v1/accounts/users/login-records?uid={{cap:uid1}}&limit=5', headers: { authorization: A }, normKeys: ['id', 'uid', 'createdAt', 'userAgent'] },
   { name: 'account audit logs uid1 latest', method: 'GET', url: '/api/v1/accounts/users/audit-logs?uid={{cap:uid1}}&limit=1', headers: { authorization: A }, normKeys: ['id', 'uid', 'createdAt', 'userAgent'] },
+
+  // ------------------------------------------------------------------ P2b-T6 S3（API 长期访问令牌 cnt_）
+  { name: 'api token list empty', method: 'GET', url: '/api/v1/accounts/tokens?uid={{cap:uid1}}', headers: { authorization: A } },
+  { name: 'api token create missing user', method: 'POST', url: '/api/v1/accounts/tokens', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ uid: 'no-such-user', name: 'x', scopes: ['files:read'] }) },
+  { name: 'api token create blank name', method: 'POST', url: '/api/v1/accounts/tokens', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ uid: '{{cap:uid1}}', name: '   ', scopes: ['files:read'] }) },
+  { name: 'api token create blank scopes', method: 'POST', url: '/api/v1/accounts/tokens', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ uid: '{{cap:uid1}}', name: 'x', scopes: ['', '  '] }) },
+  { name: 'api token create ok', method: 'POST', url: '/api/v1/accounts/tokens', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ uid: '{{cap:uid1}}', name: ' script token ', scopes: ['files:read', ' files:read ', 'video:read'], expiresInDays: 2 }), normKeys: ['token', 'id', 'createdAt', 'expiresAt'], capture: { utok: 'token', utokId: 'item.id' } },
+  { name: 'api token use me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: 'Bearer {{cap:utok}}' }, normKeys: ['id'] },
+  { name: 'api token use forbidden scope', method: 'GET', url: '/api/v1/accounts/users', headers: { authorization: 'Bearer {{cap:utok}}' } },
+  { name: 'api token list after create', method: 'GET', url: '/api/v1/accounts/tokens?uid={{cap:uid1}}', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'expiresAt', 'lastUsedAt'] },
+  { name: 'api token revoke wrong uid', method: 'POST', url: '/api/v1/accounts/tokens/revoke', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:utokId}}', uid: '{{cap:adminId}}' }) },
+  { name: 'api token revoke ok', method: 'POST', url: '/api/v1/accounts/tokens/revoke', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:utokId}}', uid: '{{cap:uid1}}' }) },
+  { name: 'api token use revoked', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: 'Bearer {{cap:utok}}' } },
+  { name: 'api token revoke again', method: 'POST', url: '/api/v1/accounts/tokens/revoke', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:utokId}}', uid: '{{cap:uid1}}' }) },
+  { name: 'api token list revoked', method: 'GET', url: '/api/v1/accounts/tokens?uid={{cap:uid1}}', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'expiresAt', 'lastUsedAt'] },
 ];
 
 function normStr(s, side) {

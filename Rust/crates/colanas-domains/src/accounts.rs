@@ -1526,9 +1526,259 @@ fn register_admin_metas(state: &KernelState) {
     );
 }
 
+// ---------------------------------------------------------------------------
+// S3：API 长期访问令牌（accounts/tokens 3 路由；解析/认证在 colanas-core::live_auth 已就绪）
+// ---------------------------------------------------------------------------
+
+fn current_user(req: &Request) -> (String, bool) {
+    match req.extensions().get::<AuthUser>() {
+        Some(u) => (u.0.sub.clone(), u.0.scopes.iter().any(|s| s == "*")),
+        None => (String::new(), false),
+    }
+}
+
+fn token_item_from_row(
+    id: String,
+    name: String,
+    scopes_json: String,
+    created_at: i64,
+    expires_at: Option<i64>,
+    last_used_at: Option<i64>,
+    revoked_at: Option<i64>,
+) -> Value {
+    let scopes: Vec<String> = serde_json::from_str(&scopes_json).unwrap_or_default();
+    json!({
+        "id": id,
+        "name": name,
+        "scopes": scopes,
+        "createdAt": created_at,
+        "expiresAt": expires_at,
+        "lastUsedAt": last_used_at,
+        "revoked": revoked_at.is_some(),
+    })
+}
+
+async fn tokens_list(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let q = colanas_http::query::parse_query(req.uri().query());
+    let (self_id, admin) = current_user(&req);
+    let q_uid = match q.get("uid") {
+        Some(Value::String(s)) => s.clone(),
+        _ => String::new(),
+    };
+    let uid = if admin && !q_uid.is_empty() {
+        q_uid
+    } else {
+        self_id
+    };
+    let res = state
+        .db
+        .read(move |conn| {
+            let mut stmt = conn.prepare(
+                "select id, name, scopes_json, created_at, expires_at, last_used_at, revoked_at from auth_api_tokens where uid = ?1 order by created_at desc limit 200",
+            )?;
+            let rows = stmt.query_map(rusqlite::params![uid], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, Option<i64>>(4)?,
+                    r.get::<_, Option<i64>>(5)?,
+                    r.get::<_, Option<i64>>(6)?,
+                ))
+            })?;
+            let mut v = Vec::new();
+            for row in rows {
+                v.push(row?);
+            }
+            Ok(v)
+        })
+        .await;
+    match res {
+        Ok(rows) => {
+            let items: Vec<Value> = rows
+                .into_iter()
+                .map(|(id, name, sc, ca, ea, la, ra)| {
+                    token_item_from_row(id, name, sc, ca, ea, la, ra)
+                })
+                .collect();
+            json_ok(json!({"items": items}))
+        }
+        Err(e) => error_response(&ApiError::internal(e.to_string()), &rid),
+    }
+}
+
+async fn tokens_create(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let (self_id, admin) = current_user(&req);
+    let b_uid = js_to_string(body.get("uid"));
+    let uid = if admin && !b_uid.is_empty() {
+        b_uid
+    } else {
+        self_id.clone()
+    };
+    if uid != self_id {
+        match load_user(&state, &uid).await {
+            Ok(None) => {
+                return error_response(
+                    &ApiError::code(ErrorCode::BadRequest, "user not found"),
+                    &rid,
+                );
+            }
+            Err(e) => return error_response(&e, &rid),
+            Ok(Some(_)) => {}
+        }
+    }
+    let name: String = js_to_string(body.get("name"))
+        .trim()
+        .chars()
+        .take(64)
+        .collect();
+    if name.is_empty() {
+        return error_response(
+            &ApiError::code(ErrorCode::BadRequest, "name required"),
+            &rid,
+        );
+    }
+    let mut scopes: Vec<String> = Vec::new();
+    if let Some(arr) = body.get("scopes").and_then(Value::as_array) {
+        for x in arr {
+            let s = js_to_string(Some(x)).trim().to_string();
+            if !s.is_empty() && !scopes.contains(&s) {
+                scopes.push(s);
+            }
+        }
+    }
+    if scopes.len() > 64 {
+        scopes.truncate(64);
+    }
+    if scopes.is_empty() {
+        return error_response(
+            &ApiError::code(ErrorCode::BadRequest, "scopes required"),
+            &rid,
+        );
+    }
+    let days_raw = body.get("expiresInDays").map(view_num_op).unwrap_or(0.0);
+    let mut days = if days_raw.is_finite() { days_raw } else { 0.0 };
+    if days.is_nan() || days == 0.0 {
+        days = 0.0;
+    }
+    days = days.clamp(0.0, 3650.0);
+    let ts = now_secs();
+    let expires_at: Option<i64> = if days > 0.0 {
+        Some(ts + (days as i64) * 86400)
+    } else {
+        None
+    };
+    let raw = format!("cnt_{}", rand_b64url(24));
+    let id = rand_b64url(8);
+    let hash = colanas_core::live_auth::hash_api_token(&raw);
+    let scopes_json = json!(scopes).to_string();
+    let (id_c, uid_c, name_c) = (id.clone(), uid.clone(), name.clone());
+    let ins = state
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "insert into auth_api_tokens (id, uid, name, token_hash, scopes_json, expires_at, last_used_at, revoked_at, created_at) values (?1, ?2, ?3, ?4, ?5, ?6, null, null, ?7)",
+                rusqlite::params![id_c, uid_c, name_c, hash, scopes_json, expires_at, ts],
+            )?;
+            Ok(())
+        })
+        .await;
+    if let Err(e) = ins {
+        return error_response(&ApiError::internal(e.to_string()), &rid);
+    }
+    write_event(&state, "token_create", &uid, "", user_agent_of(&req), &name).await;
+    json_ok(json!({
+        "token": raw,
+        "item": {
+            "id": id,
+            "name": name,
+            "scopes": scopes,
+            "createdAt": ts,
+            "expiresAt": expires_at,
+            "lastUsedAt": null,
+            "revoked": false,
+        },
+    }))
+}
+
+fn view_num_op(v: &Value) -> f64 {
+    match v {
+        Value::Number(n) => n.as_f64().unwrap_or(0.0),
+        Value::String(s) if !s.is_empty() => s.parse::<f64>().unwrap_or(f64::NAN),
+        Value::Bool(b) => {
+            if *b {
+                1.0
+            } else {
+                0.0
+            }
+        }
+        _ => f64::NAN,
+    }
+}
+
+async fn tokens_revoke(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let (self_id, admin) = current_user(&req);
+    let b_uid = js_to_string(body.get("uid"));
+    let uid = if admin && !b_uid.is_empty() {
+        b_uid
+    } else {
+        self_id
+    };
+    let id = js_to_string(body.get("id"));
+    let id_c = id.clone();
+    let uid_c = uid.clone();
+    let now = now_secs();
+    let res = state
+        .db
+        .write(move |tx| {
+            let affected = tx.execute(
+                "update auth_api_tokens set revoked_at = ?1 where id = ?2 and uid = ?3 and revoked_at is null",
+                rusqlite::params![now, id_c, uid_c],
+            )?;
+            Ok(affected)
+        })
+        .await;
+    match res {
+        Ok(0) => error_response(&ApiError::not_found("token not found"), &rid),
+        Ok(_) => {
+            write_event(&state, "token_revoke", &uid, "", user_agent_of(&req), &id).await;
+            json_ok(json!({"ok": true}))
+        }
+        Err(e) => error_response(&ApiError::internal(e.to_string()), &rid),
+    }
+}
+
+fn register_token_metas(state: &KernelState) {
+    let m = |method: &str, path: &str, meta: RouteMeta| state.register_meta(method, path, meta);
+    m(
+        "GET",
+        "/api/v1/accounts/tokens",
+        RouteMeta::new("user:read").schema("account.tokens_list"),
+    );
+    m(
+        "POST",
+        "/api/v1/accounts/tokens",
+        RouteMeta::new("user:write")
+            .schema("account.tokens_create")
+            .error_schemas(ERROR_SCHEMAS_400),
+    );
+    m(
+        "POST",
+        "/api/v1/accounts/tokens/revoke",
+        RouteMeta::new("user:write").schema("account.tokens_revoke"),
+    );
+}
+
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
     register_admin_metas(state);
+    register_token_metas(state);
     Router::new()
         .route("/api/v1/auth/login", post(auth_login))
         .route("/api/v1/auth/device/code", post(device_code))
@@ -1555,4 +1805,9 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
             get(user_login_records),
         )
         .route("/api/v1/accounts/users/audit-logs", get(user_audit_logs))
+        .route(
+            "/api/v1/accounts/tokens",
+            get(tokens_list).post(tokens_create),
+        )
+        .route("/api/v1/accounts/tokens/revoke", post(tokens_revoke))
 }

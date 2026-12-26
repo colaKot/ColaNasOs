@@ -734,6 +734,34 @@ const Q_ACCOUNT_EVENTS: Obj = Obj {
         ("limit", Ty::str_len(None, Some(8))),
     ],
 };
+const TOKEN_SCOPES_ITEMS: Ty = Ty::str_len(None, Some(64));
+const Q_ACCOUNT_TOKENS: Obj = Obj {
+    required: &[],
+    props: &[("uid", Ty::str_len(None, Some(64)))],
+};
+const B_TOKEN_CREATE: Obj = Obj {
+    required: &["name", "scopes"],
+    props: &[
+        ("uid", Ty::str_len(None, Some(64))),
+        ("name", Ty::str_len(Some(1), Some(64))),
+        (
+            "scopes",
+            Ty::Arr {
+                min_items: Some(1),
+                max_items: Some(64),
+                items: &TOKEN_SCOPES_ITEMS,
+            },
+        ),
+        ("expiresInDays", Ty::int(Some(0), Some(3650))),
+    ],
+};
+const B_TOKEN_REVOKE: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("uid", Ty::str_len(None, Some(64))),
+    ],
+};
 const B_SYSTEM_KILL: Obj = Obj {
     required: &["pid"],
     props: &[("pid", Ty::int(Some(1), None))],
@@ -787,6 +815,9 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "account.disable" => (None, Some(&B_ACCOUNT_DISABLE)),
         "account.id" => (None, Some(&B_ACCOUNT_ID)),
         "account.events" => (Some(&Q_ACCOUNT_EVENTS), None),
+        "account.tokens_list" => (Some(&Q_ACCOUNT_TOKENS), None),
+        "account.tokens_create" => (None, Some(&B_TOKEN_CREATE)),
+        "account.tokens_revoke" => (None, Some(&B_TOKEN_REVOKE)),
         _ => return None,
     };
     Some(Spec { query, body })
