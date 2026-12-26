@@ -424,6 +424,13 @@ version = "1.15.0"
 [[package]]
 name = "colanas-media"
 version = "1.15.0"
+dependencies = [
+ "futures-util",
+ "regex-automata",
+ "serde",
+ "serde_json",
+ "tokio",
+]
 
 [[package]]
 name = "colanas-server"
