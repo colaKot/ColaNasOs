@@ -569,6 +569,10 @@ const B_UPDATE_CONFIG: Obj = Obj {
         ("autoCheck", Ty::Bool),
     ],
 };
+const B_UPDATE_OFFLINE: Obj = Obj {
+    required: &["name"],
+    props: &[("name", Ty::str_len(None, Some(200)))],
+};
 const B_SYSTEM_KILL: Obj = Obj {
     required: &["pid"],
     props: &[("pid", Ty::int(Some(1), None))],
@@ -602,6 +606,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "system.client_log" => (None, Some(&B_SYSTEM_CLIENT_LOG)),
         "system.tls_upload" => (None, Some(&B_SYSTEM_TLS_UPLOAD)),
         "system.update_config" => (None, Some(&B_UPDATE_CONFIG)),
+        "system.update_offline" => (None, Some(&B_UPDATE_OFFLINE)),
         _ => return None,
     };
     Some(Spec { query, body })

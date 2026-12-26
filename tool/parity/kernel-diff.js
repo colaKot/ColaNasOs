@@ -166,6 +166,80 @@ function breakVersions() {
     fs.writeFileSync(path.join(v, 'current.json'), JSON.stringify({ id: 'D007', at: 1700000000000 }));
   }
 }
+// ---------------------------------------------------------------------------
+// offline 导入夹具：自带一对 ed25519 测试密钥，通过 COLANAS_UPDATE_PUBKEY 同时覆盖 TS 与 Rust 的公钥来源
+// ---------------------------------------------------------------------------
+const UPDATE_TEST_PUB_PEM = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA2ALBTNv8HGNnCh5J3ZN4ZIdkbtKzBqOd6AbtJLuWHBs=\n-----END PUBLIC KEY-----\n';
+const UPDATE_TEST_PRIV_PEM = '-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIHfnSQ7HgLLMZ0/i0NWpPvdlIrbRmD+1FQlPfQPRYB1+\n-----END PRIVATE KEY-----\n';
+process.env.COLANAS_UPDATE_PUBKEY = UPDATE_TEST_PUB_PEM;
+
+function offlineSignB64(buf) {
+  return require('crypto').sign(null, buf, UPDATE_TEST_PRIV_PEM).toString('base64');
+}
+function offlineManifestText(version, files) {
+  const sorted = {};
+  for (const k of Object.keys(files).sort()) sorted[k] = files[k];
+  return JSON.stringify({ version, files: sorted });
+}
+function writeOfflinePkg(root, name, spec) {
+  const dir = path.join(root, 'update', 'inbox', name);
+  fs.mkdirSync(dir, { recursive: true });
+  const w = (rel, content) => {
+    const abs = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, content);
+  };
+  if (spec.updateText !== undefined) {
+    w('update.json', spec.updateText);
+    if (!spec.skipSig) w('update.json.sig', spec.updateSig !== undefined ? spec.updateSig : offlineSignB64(Buffer.from(spec.updateText, 'utf8')));
+  }
+  if (spec.files) {
+    for (const [rel, content] of Object.entries(spec.files)) w(path.join('files', rel), content);
+  }
+  if (spec.manifestVersion !== undefined) {
+    const mfText = offlineManifestText(spec.manifestVersion, spec.manifestFiles || {});
+    w('files/manifest.json', mfText);
+    if (!spec.skipManifestSig) w('files/manifest.json.sig', spec.manifestSig !== undefined ? spec.manifestSig : offlineSignB64(Buffer.from(mfText, 'utf8')));
+  }
+}
+const sha256Hex = (buf) => require('crypto').createHash('sha256').update(buf).digest('hex');
+function writeOfflineFixtures() {
+  const goodFiles = { 'web/app.js': 'console.log(9);', 'kernel/main.js': 'kernel9', 'electron/kernel-host.js': '//host' };
+  const goodHashes = {};
+  for (const [rel, content] of Object.entries(goodFiles)) goodHashes[rel] = sha256Hex(Buffer.from(content));
+  const goodUpdate = JSON.stringify({ schema: 1, channel: 'stable', releasedAt: '2026-01-02T03:04:05.000Z', keyId: 'k2026a', notes: { zh: 'fixture' }, components: { server: { semver: '0.0.9', version: 9 } } });
+  const zeroSig = Buffer.alloc(64).toString('base64');
+  for (const dir of [tsDataDir, rsDataDir]) {
+    // 正常包
+    writeOfflinePkg(dir, 'pkg-good', { updateText: goodUpdate, files: goodFiles, manifestVersion: 9, manifestFiles: goodHashes });
+    // 缺 .sig
+    writeOfflinePkg(dir, 'pkg-nosig', { updateText: goodUpdate, skipSig: true });
+    // 非 JSON
+    writeOfflinePkg(dir, 'pkg-badjson', { updateText: 'not json', updateSig: 'x' });
+    // 缺 keyId
+    writeOfflinePkg(dir, 'pkg-nokey', { updateText: '{"schema":1}', updateSig: 'x' });
+    // 签名错误
+    writeOfflinePkg(dir, 'pkg-badsig', { updateText: goodUpdate, updateSig: zeroSig });
+    // 结构不合法（schema=2 且缺 releasedAt），签名合法
+    writeOfflinePkg(dir, 'pkg-badstruct', { updateText: JSON.stringify({ schema: 2, keyId: 'k2026a', components: { server: { semver: '0.0.9', version: 9 } } }) });
+    // 没有 server 组件
+    writeOfflinePkg(dir, 'pkg-noserver', { updateText: JSON.stringify({ schema: 1, channel: 'stable', releasedAt: '2026-01-02T03:04:05.000Z', keyId: 'k2026a', components: { client_pc: { semver: '1.0.0', version: 10000 } } }) });
+    // 缺 files/manifest.json
+    writeOfflinePkg(dir, 'pkg-nofiles', { updateText: goodUpdate });
+    // 版本清单签名错误
+    writeOfflinePkg(dir, 'pkg-badversionsig', { updateText: goodUpdate, files: goodFiles, manifestVersion: 9, manifestFiles: goodHashes, manifestSig: zeroSig });
+    // 版本不一致（manifest 8 vs server 9）
+    writeOfflinePkg(dir, 'pkg-mismatch', { updateText: goodUpdate, files: goodFiles, manifestVersion: 8, manifestFiles: goodHashes });
+    // 缺文件
+    writeOfflinePkg(dir, 'pkg-missingfile', { updateText: goodUpdate, files: { 'web/app.js': goodFiles['web/app.js'] }, manifestVersion: 9, manifestFiles: { 'web/app.js': goodHashes['web/app.js'], 'kernel/missing.js': sha256Hex(Buffer.from('x')) } });
+    // 摘要不符
+    writeOfflinePkg(dir, 'pkg-badhash', { updateText: goodUpdate, files: { 'web/app.js': goodFiles['web/app.js'] }, manifestVersion: 9, manifestFiles: { 'web/app.js': '0'.repeat(64) } });
+    // 非法路径段
+    writeOfflinePkg(dir, 'pkg-evilpath', { updateText: goodUpdate, manifestVersion: 9, manifestFiles: { '../evil.js': sha256Hex(Buffer.from('x')) } });
+    // Windows 保留名
+    writeOfflinePkg(dir, 'pkg-reserved', { updateText: goodUpdate, manifestVersion: 9, manifestFiles: { 'con.txt': sha256Hex(Buffer.from('x')) } });
+  }
+}
 function harmonizeTrash() {
   for (const dir of [tsFilesDir, rsFilesDir]) {
     const base = path.join(dir, '.colanas-trash');
@@ -483,6 +557,29 @@ const requests = [
   { name: 'update rollback only one version', method: 'POST', url: '/api/v1/system/update/rollback', headers: { authorization: A }, before: breakVersions },
   { name: 'update status after failed rollback', method: 'GET', url: '/api/v1/system/update/status', headers: { authorization: A }, normKeys: ['updatedAt'] },
   { name: 'update config after rollback', method: 'GET', url: '/api/v1/system/update/config', headers: { authorization: A } },
+
+  // ------------------------------------------------------------------ P2a-T4 第四片（/update/offline 离线包导入：ed25519 验签 + 组装 + 校验）
+  { name: 'update offline wrong scope', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: FR, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-good' }) },
+  { name: 'update offline missing name', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'update offline name too long', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'n'.repeat(201) }) },
+  { name: 'update offline empty name', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '' }), before: writeOfflineFixtures },
+  { name: 'update offline not exist', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'nope' }) },
+  { name: 'update offline nosig', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-nosig' }) },
+  { name: 'update offline badjson', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-badjson' }) },
+  { name: 'update offline nokey', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-nokey' }) },
+  { name: 'update offline badsig', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-badsig' }) },
+  { name: 'update offline badstruct', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-badstruct' }) },
+  { name: 'update offline noserver', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-noserver' }) },
+  { name: 'update offline nofiles', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-nofiles' }) },
+  { name: 'update offline badversionsig', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-badversionsig' }) },
+  { name: 'update offline mismatch', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-mismatch' }) },
+  { name: 'update offline missingfile', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-missingfile' }) },
+  { name: 'update offline badhash', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-badhash' }) },
+  { name: 'update offline evilpath', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-evilpath' }) },
+  { name: 'update offline reserved', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-reserved' }) },
+  { name: 'update offline ok', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-good' }) },
+  { name: 'update status after offline', method: 'GET', url: '/api/v1/system/update/status', headers: { authorization: A }, normKeys: ['updatedAt'] },
+  { name: 'update config after offline', method: 'GET', url: '/api/v1/system/update/config', headers: { authorization: A }, normKeys: ['mtime'] },
 ];
 
 function normStr(s, side) {

@@ -33,6 +33,7 @@ p256 = { version = "0.13", features = ["pkcs8"] }
 sysinfo = "0.32"
 portable-pty = "0.9"
 uuid = { workspace = true }
+ed25519-dalek = { version = "2", features = ["pkcs8"] }
 
 [lints]
 workspace = true

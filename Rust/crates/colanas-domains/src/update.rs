@@ -885,3 +885,483 @@ pub async fn update_rollback(State(state): State<Arc<KernelState>>, req: Request
         Err(msg) => error_response(&ApiError::code(ErrorCode::BadRequest, msg), &rid),
     }
 }
+
+// ---------------------------------------------------------------------------
+// /system/update/offline（离线包导入：update.ts 路由 + service.importOffline +
+// protocol.validateManifest/verify.ts 验签 + assemble.ts 组装/校验 + updater.writePointer + boot.writeBoot）
+// ---------------------------------------------------------------------------
+
+const UPDATE_PUBKEY_K2026A: &str = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0r5+BWYdaGpXHT+rthOnTeWTiLxtOBha/WFIKVRjp3s=\n-----END PUBLIC KEY-----\n";
+
+fn known_key_ids() -> [&'static str; 1] {
+    ["k2026a"]
+}
+
+fn public_key_for(key_id: &str) -> Option<String> {
+    let override_pem = std::env::var("COLANAS_UPDATE_PUBKEY").unwrap_or_default();
+    let t = override_pem.trim();
+    if !t.is_empty() {
+        if t.contains("BEGIN PUBLIC KEY") {
+            return Some(t.to_string());
+        }
+        if let Ok(text) = std::fs::read_to_string(t) {
+            return Some(text);
+        }
+    }
+    if key_id == "k2026a" {
+        return Some(UPDATE_PUBKEY_K2026A.to_string());
+    }
+    None
+}
+
+/// JS `String(v)` 的常用子集（undefined/null/bool/number/string）
+fn js_to_string(v: Option<&Value>) -> String {
+    match v {
+        None => "undefined".to_string(),
+        Some(Value::Null) => "null".to_string(),
+        Some(Value::Bool(b)) => b.to_string(),
+        Some(Value::Number(n)) => {
+            if let Some(i) = n.as_i64() {
+                i.to_string()
+            } else if let Some(u) = n.as_u64() {
+                u.to_string()
+            } else {
+                let f = n.as_f64().unwrap_or(0.0);
+                if f.fract() == 0.0 && f.is_finite() && f.abs() < 1e15 {
+                    format!("{}", f as i64)
+                } else {
+                    f.to_string()
+                }
+            }
+        }
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|x| match x {
+                Value::Null => String::new(),
+                other => js_to_string(Some(other)),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Some(Value::Object(_)) => "[object Object]".to_string(),
+    }
+}
+
+fn verify_ed25519(data: &[u8], sig_b64: &str, pem: &str) -> bool {
+    use base64::Engine as _;
+    use ed25519_dalek::pkcs8::DecodePublicKey;
+    use ed25519_dalek::{Signature, Verifier};
+    let Ok(sig_bytes) = base64::engine::general_purpose::STANDARD.decode(sig_b64.trim()) else {
+        return false;
+    };
+    let Ok(sig_arr) = <[u8; 64]>::try_from(sig_bytes.as_slice()) else {
+        return false;
+    };
+    let Ok(vk) = ed25519_dalek::VerifyingKey::from_public_key_pem(pem) else {
+        return false;
+    };
+    let sig = Signature::from_bytes(&sig_arr);
+    vk.verify(data, &sig).is_ok()
+}
+
+fn verify_bytes(data: &[u8], signature_b64: &str, key_id: &str) -> Result<(), String> {
+    let pem = public_key_for(key_id).ok_or_else(|| format!("未知签名密钥: {key_id}"))?;
+    use base64::Engine as _;
+    let sig_txt = signature_b64.trim();
+    let sig_bytes = base64::engine::general_purpose::STANDARD
+        .decode(sig_txt)
+        .unwrap_or_default();
+    if sig_bytes.is_empty() {
+        return Err("清单签名为空".to_string());
+    }
+    if !verify_ed25519(data, sig_txt, &pem) {
+        return Err("清单签名校验失败（内容被篡改或密钥不匹配）".to_string());
+    }
+    Ok(())
+}
+
+/// /^(\d+)\.(\d+)\.(\d+)$/（对 trim 后字符串）
+fn semver_to_version(s: &str) -> Option<i64> {
+    let t = s.trim();
+    let parts: Vec<&str> = t.split('.').collect();
+    if parts.len() != 3 {
+        return None;
+    }
+    let mut nums: [i64; 3] = [0; 3];
+    for (i, p) in parts.iter().enumerate() {
+        if p.is_empty() || !p.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        nums[i] = p.parse::<i64>().ok()?;
+    }
+    Some(nums[0] * 10_000 + nums[1] * 100 + nums[2])
+}
+
+fn validate_manifest(raw: &Value) -> Result<(), String> {
+    let mut errors: Vec<String> = Vec::new();
+    let Some(obj) = raw.as_object() else {
+        return Err("清单不是对象".to_string());
+    };
+    let schema_ok = matches!(obj.get("schema"), Some(Value::Number(n)) if n.as_f64() == Some(1.0));
+    if !schema_ok {
+        errors.push(format!(
+            "不支持的 schema: {}",
+            js_to_string(obj.get("schema"))
+        ));
+    }
+    if !js_truthy(obj.get("releasedAt")) {
+        errors.push("缺 releasedAt".to_string());
+    }
+    if !js_truthy(obj.get("keyId")) {
+        errors.push("缺 keyId".to_string());
+    }
+    let comps_val = obj.get("components").cloned().unwrap_or(Value::Null);
+    let comps_val = if comps_val.is_null() {
+        json!({})
+    } else {
+        comps_val
+    };
+    if !comps_val.is_object() {
+        errors.push("缺 components".to_string());
+    } else if let Some(comps) = comps_val.as_object() {
+        for (id, c) in comps {
+            let Some(co) = c.as_object() else {
+                errors.push(format!("components.{id} 不是对象"));
+                continue;
+            };
+            let semver = co.get("semver");
+            let version = co.get("version");
+            if !js_truthy(semver) && !matches!(version, Some(Value::Number(_))) {
+                errors.push(format!("components.{id} 缺版本"));
+            }
+            if js_truthy(semver) {
+                let sv = js_to_string(semver);
+                if semver_to_version(&sv).is_none() {
+                    errors.push(format!("components.{id}.semver 不合法: {sv}"));
+                }
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("清单结构不合法: {}", errors.join("; ")))
+    }
+}
+
+fn parse_new_manifest(data: &[u8], sig: &str) -> Result<Value, String> {
+    let parsed: Value =
+        serde_json::from_slice(data).map_err(|_| "update.json 不可解析".to_string())?;
+    let key_id = match parsed.get("keyId") {
+        Some(v) if js_truthy(Some(v)) => js_to_string(Some(v)),
+        _ => String::new(),
+    };
+    if key_id.is_empty() {
+        return Err("update.json 缺 keyId（拒绝未签名清单）".to_string());
+    }
+    verify_bytes(data, sig, &key_id)?;
+    validate_manifest(&parsed)?;
+    Ok(parsed)
+}
+
+/// canonicalPayload(version, files)：`JSON.stringify({version, files: sorted})` 逐字节
+fn canonical_payload(version: &Value, files: &Map<String, Value>) -> Vec<u8> {
+    let mut keys: Vec<&String> = files.keys().collect();
+    keys.sort();
+    let mut s = String::from("{\"version\":");
+    s.push_str(&version.to_string());
+    s.push_str(",\"files\":{");
+    for (i, k) in keys.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(&serde_json::to_string(*k).unwrap_or_default());
+        s.push(':');
+        s.push_str(&serde_json::to_string(&files[*k]).unwrap_or_default());
+    }
+    s.push_str("}}");
+    s.into_bytes()
+}
+
+fn verify_version_manifest(
+    text: &[u8],
+    sig: &str,
+    key_id: &str,
+) -> Result<(Value, Map<String, Value>), String> {
+    let parsed: Value =
+        serde_json::from_slice(text).map_err(|_| "manifest.json 不可解析".to_string())?;
+    let version = parsed.get("version");
+    let files = parsed.get("files");
+    if !js_truthy(version) || !js_truthy(files) {
+        return Err("manifest.json 缺 version/files".to_string());
+    }
+    let pem = public_key_for(key_id).ok_or_else(|| format!("未知签名密钥: {key_id}"))?;
+    let files_obj = files
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let payload = canonical_payload(version.unwrap_or(&Value::Null), &files_obj);
+    if !verify_ed25519(&payload, sig, &pem) {
+        return Err("manifest.json 签名校验失败".to_string());
+    }
+    Ok((version.cloned().unwrap_or(Value::Null), files_obj))
+}
+
+fn js_basename(name: &str) -> String {
+    std::path::Path::new(name)
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default()
+}
+
+const WINDOWS_RESERVED: [&str; 22] = [
+    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
+    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
+
+fn assert_safe_rel(rel: &str) -> Result<(), String> {
+    let p = rel.replace('\\', "/");
+    if p.is_empty() {
+        return Err("空路径".to_string());
+    }
+    if p.starts_with('/') {
+        return Err(format!("绝对路径不允许: {rel}"));
+    }
+    let b = p.as_bytes();
+    if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+        return Err(format!("盘符路径不允许: {rel}"));
+    }
+    if p.contains('\0') {
+        return Err(format!("非法字符: {rel}"));
+    }
+    for seg in p.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            return Err(format!("非法路径段: {rel}"));
+        }
+        if seg.contains(':') {
+            return Err(format!("非法路径段: {rel}"));
+        }
+        let base = seg.split('.').next().unwrap_or("").to_ascii_lowercase();
+        let lower = seg.to_ascii_lowercase();
+        let ext_ok = lower.ends_with('.')
+            || lower.ends_with(".exe")
+            || lower.ends_with(".dll")
+            || lower.ends_with(".js")
+            || lower.ends_with(".json")
+            || lower.ends_with(".txt")
+            || lower.ends_with(".bin");
+        if WINDOWS_RESERVED.contains(&base.as_str()) && ext_ok {
+            return Err(format!("Windows 保留名: {rel}"));
+        }
+    }
+    Ok(())
+}
+
+fn normalize_rel(rel: &str) -> Result<String, String> {
+    let mut p = rel.replace('\\', "/");
+    while let Some(rest) = p.strip_prefix("./") {
+        p = rest.to_string();
+    }
+    assert_safe_rel(&p)?;
+    Ok(p)
+}
+
+fn assemble_version(
+    target_dir: &Path,
+    payload_dir: &Path,
+    files: &Map<String, Value>,
+    manifest_text: &[u8],
+    manifest_sig: &str,
+) -> Result<usize, String> {
+    if target_dir.exists()
+        && std::fs::read_dir(target_dir)
+            .map(|mut it| it.next().is_some())
+            .unwrap_or(false)
+    {
+        return Err(format!("目标目录非空: {}", target_dir.to_string_lossy()));
+    }
+    std::fs::create_dir_all(target_dir).map_err(|e| e.to_string())?;
+    let mut rels: Vec<&String> = files.keys().collect();
+    rels.sort();
+    let mut missing: Vec<String> = Vec::new();
+    for raw in &rels {
+        let rel = normalize_rel(raw)?;
+        let dest = target_dir.join(&rel);
+        let in_payload = payload_dir.join(&rel);
+        let is_file = std::fs::metadata(&in_payload)
+            .map(|m| m.is_file())
+            .unwrap_or(false);
+        if is_file {
+            if let Some(parent) = dest.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            if dest.exists() {
+                let _ = std::fs::remove_file(&dest);
+            }
+            std::fs::copy(&in_payload, &dest).map_err(|e| e.to_string())?;
+        } else {
+            missing.push(rel);
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!(
+            "增量包缺 {} 个文件（例：{}）",
+            missing.len(),
+            missing
+                .iter()
+                .take(3)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    std::fs::write(target_dir.join("manifest.json"), manifest_text).map_err(|e| e.to_string())?;
+    if !manifest_sig.is_empty() {
+        std::fs::write(target_dir.join("manifest.json.sig"), manifest_sig)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(rels.len())
+}
+
+fn verify_tree(dir: &Path, files: &Map<String, Value>) -> Vec<String> {
+    let mut errors: Vec<String> = Vec::new();
+    for (raw_rel, want) in files {
+        let rel = raw_rel.replace('\\', "/");
+        let abs = dir.join(&rel);
+        match std::fs::metadata(&abs) {
+            Err(_) => errors.push(format!("缺文件: {rel}")),
+            Ok(md) if !md.is_file() => errors.push(format!("不是文件: {rel}")),
+            Ok(_) => {
+                if sha256_file(&abs) != js_to_string(Some(want)) {
+                    errors.push(format!("摘要不符: {rel}"));
+                }
+            }
+        }
+    }
+    errors
+}
+
+fn write_version_meta(dir: &Path, semver: &Value, version: &Value) {
+    let vj = dir.join("version.json");
+    if vj.exists() {
+        return;
+    }
+    let mut obj = Map::new();
+    if !semver.is_null() {
+        obj.insert("semver".to_string(), semver.clone());
+    }
+    obj.insert("version".to_string(), version.clone());
+    let vnum = version.as_f64().unwrap_or(0.0) as i64;
+    obj.insert("buildNumber".to_string(), json!(vnum % 100));
+    obj.insert("versionCode".to_string(), version.clone());
+    write_json_atomic(&vj, &Value::Object(obj));
+}
+
+fn import_offline(data_dir: &Path, name: &str) -> Result<String, String> {
+    let base = js_basename(name);
+    let dir = update_dir(data_dir).join("inbox").join(&base);
+    let update_path = dir.join("update.json");
+    let sig_path = dir.join("update.json.sig");
+    if !update_path.exists() || !sig_path.exists() {
+        return Err(format!("离线包不完整（缺 update.json / .sig）：{base}"));
+    }
+    let data = std::fs::read(&update_path).map_err(|e| e.to_string())?;
+    let sig = std::fs::read_to_string(&sig_path).map_err(|e| e.to_string())?;
+    let manifest = parse_new_manifest(&data, &sig)?;
+    let server = manifest
+        .get("components")
+        .and_then(|c| c.get("server"))
+        .filter(|v| js_truthy(Some(v)))
+        .cloned();
+    let Some(server) = server else {
+        return Err("离线包里没有服务端组件".to_string());
+    };
+    let files_dir = dir.join("files");
+    let mf_path = files_dir.join("manifest.json");
+    let mf_sig_path = files_dir.join("manifest.json.sig");
+    if !mf_path.exists() || !mf_sig_path.exists() {
+        return Err("离线包里缺 files/manifest.json 或其签名".to_string());
+    }
+    let mf_text = std::fs::read(&mf_path).map_err(|e| e.to_string())?;
+    let mf_sig_raw = std::fs::read_to_string(&mf_sig_path).map_err(|e| e.to_string())?;
+    let mf_sig = mf_sig_raw.trim().to_string();
+    let mut parsed: Option<(Value, Map<String, Value>)> = None;
+    let mut last_err = String::new();
+    for key_id in known_key_ids() {
+        match verify_version_manifest(&mf_text, &mf_sig, key_id) {
+            Ok(p) => {
+                parsed = Some(p);
+                break;
+            }
+            Err(e) => last_err = e,
+        }
+    }
+    let Some((parsed_version, parsed_files)) = parsed else {
+        return Err(format!("离线包清单验签失败: {last_err}"));
+    };
+    let server_version = server.get("version").cloned().unwrap_or(Value::Null);
+    let same = match (&parsed_version, &server_version) {
+        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        _ => parsed_version == server_version,
+    };
+    if !same {
+        return Err(format!(
+            "离线包版本不一致：update.json={} manifest={}",
+            js_to_string(Some(&server_version)),
+            js_to_string(Some(&parsed_version))
+        ));
+    }
+    let vnum = server_version
+        .as_f64()
+        .filter(|n| n.is_finite() && n.fract() == 0.0 && *n >= 1.0)
+        .map(|n| n as i64)
+        .ok_or_else(|| format!("非法版本号: {}", js_to_string(Some(&server_version))))?;
+    let target_id = version_id(vnum);
+    let versions = data_dir.join("versions");
+    let staging = versions.join(format!(".staging-{target_id}"));
+    let _ = std::fs::remove_dir_all(&staging);
+    assemble_version(&staging, &files_dir, &parsed_files, &mf_text, &mf_sig)?;
+    let errs = verify_tree(&staging, &parsed_files);
+    if !errs.is_empty() {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(format!(
+            "离线包校验失败: {}",
+            errs.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
+        ));
+    }
+    let semver = server.get("semver").cloned().unwrap_or(Value::Null);
+    write_version_meta(&staging, &semver, &server_version);
+    let dest = versions.join(&target_id);
+    let _ = std::fs::remove_dir_all(&dest);
+    std::fs::rename(&staging, &dest).map_err(|e| e.to_string())?;
+    write_pointer(data_dir, &target_id).map_err(|e| e.to_string())?;
+    write_boot(data_dir, &target_id);
+    Ok(target_id)
+}
+
+pub async fn update_offline(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let raw_name = match body.get("name") {
+        Some(v) if js_truthy(Some(v)) => js_to_string(Some(v)),
+        _ => String::new(),
+    };
+    let name = js_basename(&raw_name);
+    if name.is_empty() {
+        return error_response(
+            &ApiError::code(ErrorCode::BadRequest, "缺离线包名".to_string()),
+            &rid,
+        );
+    }
+    let dir = update_dir(&state.data_dir).join("inbox").join(&name);
+    if !dir.join("update.json").exists() {
+        return error_response(
+            &ApiError::not_found(format!("离线包不存在或不是有效目录: {name}")).with_status(400),
+            &rid,
+        );
+    }
+    match import_offline(&state.data_dir, &name) {
+        Ok(id) => json_ok(json!({"ok": true, "id": id})),
+        Err(msg) => error_response(&ApiError::code(ErrorCode::BadRequest, msg), &rid),
+    }
+}
