@@ -150,6 +150,11 @@ pub(crate) struct VideoProbeMeta {
     pub audio_codec: Option<String>,
     pub has_subtitle: bool,
     pub is_4k: bool,
+    pub hdr10: bool,
+    pub hdr10plus: bool,
+    pub hlg: bool,
+    pub dolby_vision: bool,
+    pub dolby_atmos: bool,
 }
 
 /// 基础视频元数据探测（ffprobe -of json -show_format -show_streams）。
@@ -187,8 +192,21 @@ pub(crate) fn parse_video_meta(out: &str) -> VideoProbeMeta {
         meta.duration_ms = Some((dur * 1000.0).round() as i64);
     }
     if let Some(streams) = v.get("streams").and_then(|s| s.as_array()) {
+        let streams_lower = Value::Array(streams.clone()).to_string().to_lowercase();
+        meta.dolby_vision = streams_lower.contains("dovi configuration record")
+            || streams_lower.contains("dv_profile")
+            || streams_lower.contains("dolby vision");
+        meta.hdr10plus = streams_lower.contains("hdr10+")
+            || streams_lower.contains("smpte st 2094")
+            || streams_lower.contains("hdr10plus");
+        meta.hlg = streams_lower.contains("arib-std-b67") || streams_lower.contains("hlg");
+        meta.hdr10 = streams_lower.contains("smpte2084")
+            || streams_lower.contains("mastering display metadata");
         for s in streams {
             let kind = s.get("codec_type").and_then(|c| c.as_str()).unwrap_or("");
+            if kind == "audio" && s.to_string().to_lowercase().contains("atmos") {
+                meta.dolby_atmos = true;
+            }
             let codec = s
                 .get("codec_name")
                 .and_then(|c| c.as_str())
@@ -382,19 +400,32 @@ mod tests {
         assert_eq!(empty.duration_ms, None);
         assert!(!empty.is_4k);
         let s = r#"{"format":{"duration":"123.456"},"streams":[
-          {"codec_type":"audio","codec_name":"aac"},
-          {"codec_type":"video","codec_name":"hevc","width":3840,"height":2160},
+          {"codec_type":"audio","codec_name":"eac3","profile":"Dolby Digital Plus + Dolby Atmos"},
+          {"codec_type":"video","codec_name":"hevc","width":3840,"height":2160,"color_transfer":"smpte2084",
+           "side_data_list":[{"side_data_type":"DOVI configuration record"}]},
           {"codec_type":"subtitle","codec_name":"subrip"},
           {"codec_type":"video","codec_name":"mjpeg","width":640,"height":360}
         ]}"#;
         let m = parse_video_meta(s);
         assert_eq!(m.duration_ms, Some(123456));
         assert_eq!(m.video_codec.as_deref(), Some("hevc"));
-        assert_eq!(m.audio_codec.as_deref(), Some("aac"));
+        assert_eq!(m.audio_codec.as_deref(), Some("eac3"));
         assert_eq!(m.width, Some(3840));
         assert_eq!(m.height, Some(2160));
         assert!(m.is_4k);
         assert!(m.has_subtitle);
+        assert!(m.hdr10);
+        assert!(m.dolby_vision);
+        assert!(m.dolby_atmos);
+        assert!(!m.hdr10plus);
+        assert!(!m.hlg);
+        let s_hdr = r#"{"streams":[{"codec_type":"video","codec_name":"hevc","width":1920,"height":1080,
+          "side_data_list":[{"side_data_type":"SMPTE ST 2094"},{"side_data_type":"arib-std-b67"}]}]}"#;
+        let mh = parse_video_meta(s_hdr);
+        assert!(mh.hdr10plus);
+        assert!(mh.hlg);
+        assert!(!mh.dolby_vision);
+        assert!(!mh.dolby_atmos);
         let s2 = r#"{"format":{"duration":"bad"},"streams":[{"codec_type":"video","codec_name":"h264","width":1920,"height":1080}]}"#;
         let m2 = parse_video_meta(s2);
         assert_eq!(m2.duration_ms, None);

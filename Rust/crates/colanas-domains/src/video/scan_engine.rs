@@ -1179,18 +1179,21 @@ pub(crate) async fn scan_library_basic(
             .write(move |tx| {
                 for w in &writes {
                     tx.execute(
-                        "insert into video_items (id, library_id, rel_path, dir_path, title, container, size, mtime, created_at, media_type, duration, width, height, video_codec, audio_codec, has_subtitle, is_4k, search_pinyin, series, season, episode, code, uncensored, chinese_sub) \
-                         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'video', ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23) \
+                        "insert into video_items (id, library_id, rel_path, dir_path, title, container, size, mtime, created_at, media_type, duration, width, height, video_codec, audio_codec, has_subtitle, is_4k, search_pinyin, series, season, episode, code, uncensored, chinese_sub, hdr10, hdr10plus, hlg, dolby_vision, dolby_atmos, hdr_meta_v) \
+                         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'video', ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, 1) \
                          on conflict(library_id, rel_path) do update set \
                           dir_path = excluded.dir_path, title = excluded.title, container = excluded.container, \
                           size = excluded.size, mtime = excluded.mtime, duration = excluded.duration, width = excluded.width, \
                           height = excluded.height, video_codec = excluded.video_codec, audio_codec = excluded.audio_codec, \
-                          has_subtitle = excluded.has_subtitle, is_4k = excluded.is_4k, search_pinyin = excluded.search_pinyin, series = excluded.series, season = excluded.season, episode = excluded.episode, code = excluded.code, uncensored = excluded.uncensored, chinese_sub = excluded.chinese_sub",
+                          has_subtitle = excluded.has_subtitle, is_4k = excluded.is_4k, search_pinyin = excluded.search_pinyin, series = excluded.series, season = excluded.season, episode = excluded.episode, code = excluded.code, uncensored = excluded.uncensored, chinese_sub = excluded.chinese_sub, hdr10 = excluded.hdr10, hdr10plus = excluded.hdr10plus, hlg = excluded.hlg, dolby_vision = excluded.dolby_vision, dolby_atmos = excluded.dolby_atmos, hdr_meta_v = 1",
                         rusqlite::params![
                             w.id, w.library_id, w.full_rel, w.dir_path, w.title, w.container, w.size, w.mtime, w.now,
                             w.probe.duration_ms, w.probe.width, w.probe.height, w.probe.video_codec, w.probe.audio_codec,
                             if w.probe.has_subtitle { 1 } else { 0 }, if w.probe.is_4k { 1 } else { 0 },
-                            w.search_pinyin, w.series, w.season, w.episode, w.code, w.uncensored, w.chinese_sub
+                            w.search_pinyin, w.series, w.season, w.episode, w.code, w.uncensored, w.chinese_sub,
+                            if w.probe.hdr10 { 1 } else { 0 }, if w.probe.hdr10plus { 1 } else { 0 },
+                            if w.probe.hlg { 1 } else { 0 }, if w.probe.dolby_vision { 1 } else { 0 },
+                            if w.probe.dolby_atmos { 1 } else { 0 }
                         ],
                     )?;
                     if let Some(ing) = &w.nfo {
