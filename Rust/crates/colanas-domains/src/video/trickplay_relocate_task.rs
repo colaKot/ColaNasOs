@@ -56,29 +56,59 @@ fn tree_bytes(p: &Path) -> u64 {
     sum
 }
 
-fn copy_tree_moving(src: &Path, dst: &Path, done: &mut u64) -> Result<(), String> {
+struct RelocateProgress<'a> {
+    ctx: Option<&'a TaskContext>,
+    done: u64,
+    total: u64,
+}
+
+impl RelocateProgress<'_> {
+    async fn report(&self) {
+        if let Some(ctx) = self.ctx {
+            let pct = if self.total > 0 {
+                ((self.done as f64 / self.total as f64) * 100.0)
+                    .round()
+                    .min(100.0)
+            } else {
+                100.0
+            };
+            ctx.progress(pct, Some(self.done as i64), Some(self.total as i64))
+                .await;
+        }
+    }
+}
+
+async fn copy_tree_moving(
+    src: &Path,
+    dst: &Path,
+    prog: &mut RelocateProgress<'_>,
+) -> Result<(), String> {
     let meta = fs::metadata(src).map_err(|e| e.to_string())?;
     if meta.is_dir() {
         fs::create_dir_all(dst).map_err(|e| e.to_string())?;
         let rd = fs::read_dir(src).map_err(|e| e.to_string())?;
         for ent in rd {
             let ent = ent.map_err(|e| e.to_string())?;
-            copy_tree_moving(&ent.path(), &dst.join(ent.file_name()), done)?;
+            let child_src = ent.path();
+            let child_dst = dst.join(ent.file_name());
+            Box::pin(copy_tree_moving(&child_src, &child_dst, prog)).await?;
         }
         let _ = fs::remove_dir_all(src);
         return Ok(());
     }
     fs::copy(src, dst).map_err(|e| e.to_string())?;
-    *done += meta.len();
+    prog.done += meta.len();
+    prog.report().await;
     let _ = fs::remove_file(src);
     Ok(())
 }
 
-fn move_entry(src: &Path, dst: &Path, done: &mut u64) -> Result<(), String> {
+async fn move_entry(src: &Path, dst: &Path, prog: &mut RelocateProgress<'_>) -> Result<(), String> {
     let size = tree_bytes(src);
     match fs::rename(src, dst) {
         Ok(()) => {
-            *done += size;
+            prog.done += size;
+            prog.report().await;
             Ok(())
         }
         Err(err) => {
@@ -92,7 +122,7 @@ fn move_entry(src: &Path, dst: &Path, done: &mut u64) -> Result<(), String> {
             if !cross {
                 return Err(err.to_string());
             }
-            copy_tree_moving(src, dst, done)
+            copy_tree_moving(src, dst, prog).await
         }
     }
 }
@@ -135,21 +165,18 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                     Err(e) => return Err(e.to_string()),
                 }
                 let total: u64 = names.iter().map(|p| tree_bytes(p)).sum();
-                let mut done = 0u64;
-                ctx.progress(0.0, Some(0), Some(total as i64)).await;
+                let mut prog = RelocateProgress {
+                    ctx: Some(&ctx),
+                    done: 0,
+                    total,
+                };
+                prog.report().await;
                 for src in &names {
                     let name = src.file_name().unwrap_or_default();
                     let dst = target.join(name);
                     let _ = fs::remove_dir_all(&dst);
                     let _ = fs::remove_file(&dst);
-                    move_entry(src, &dst, &mut done)?;
-                    let pct = if total > 0 {
-                        ((done as f64 / total as f64) * 100.0).round()
-                    } else {
-                        100.0
-                    };
-                    ctx.progress(pct, Some(done as i64), Some(total as i64))
-                        .await;
+                    move_entry(src, &dst, &mut prog).await?;
                 }
                 set_trickplay_cache_dir(&st, &parent.to_string_lossy()).await?;
                 let _ = fs::remove_dir_all(&from);
@@ -177,8 +204,8 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn tree_bytes_and_move_entry() {
+    #[tokio::test]
+    async fn tree_bytes_and_move_entry() {
         let base = std::env::temp_dir().join(format!(
             "colanas-tp-reloc-{}-{}",
             std::process::id(),
@@ -193,9 +220,13 @@ mod tests {
         fs::write(src.join("lib/key/a.bin"), vec![1u8; 10]).unwrap();
         fs::write(src.join("lib/key/b.bin"), vec![2u8; 5]).unwrap();
         assert_eq!(tree_bytes(&src), 15);
-        let mut done = 0u64;
-        move_entry(&src, &dst, &mut done).unwrap();
-        assert_eq!(done, 15);
+        let mut prog = RelocateProgress {
+            ctx: None,
+            done: 0,
+            total: 15,
+        };
+        move_entry(&src, &dst, &mut prog).await.unwrap();
+        assert_eq!(prog.done, 15);
         assert!(!src.exists());
         assert_eq!(tree_bytes(&dst), 15);
         assert!(is_inside(Path::new("/a/b/trickplay"), Path::new("/a/b")));
