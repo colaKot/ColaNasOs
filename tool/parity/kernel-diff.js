@@ -2058,6 +2058,7 @@ const requests = [
   { name: 'video subtitle fetch file missing', method: 'POST', url: '/api/v1/video/subtitle/fetch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf_off' }) },
   { name: 'video subtitle fetch beside exists', method: 'POST', url: '/api/v1/video/subtitle/fetch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf1' }), normKeys: ['path'] },
   { name: 'video subtitle fetch beside exists again', method: 'POST', url: '/api/v1/video/subtitle/fetch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf1' }), normKeys: ['path'] },
+  { name: 'video subtitle fetch normal no title', method: 'POST', url: '/api/v1/video/subtitle/fetch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf_notitle' }) },
 
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
@@ -3390,6 +3391,7 @@ function videoSubtitleFetchFixtures() {
   for (const fsRoot of [tsFilesDir, rsFilesDir]) {
     putSyncFile(fsRoot, 'sf/movie.mkv', 'x');
     putSyncFile(fsRoot, 'sf/movie.srt', '1\n00:00:01,000 --> 00:00:02,000\nhi\n');
+    putSyncFile(fsRoot, 'sf/1080p.mkv', 'x');
   }
   const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
   for (const dd of [tsDataDir, rsDataDir]) {
@@ -3400,6 +3402,7 @@ function videoSubtitleFetchFixtures() {
       values (?,?,?,?,?,?,?,?,?,?)`);
     ins.run('sf1', 'vlib_subs', 'sf/movie.mkv', 'SF Movie', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null);
     ins.run('sf_off', 'vlib_smb_off', '//nas/share/offline/sf.mkv', 'SF Offline', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null);
+    ins.run('sf_notitle', 'vlib_subs', 'sf/1080p.mkv', 'SF NoTitle', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null);
     db.close();
   }
 }

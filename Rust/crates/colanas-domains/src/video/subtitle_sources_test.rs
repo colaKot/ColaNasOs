@@ -244,7 +244,7 @@ fn le_u32(b: &[u8], off: usize) -> Option<u32> {
     ]))
 }
 
-fn unzip_first_subtitle(buf: &[u8]) -> Option<(String, Vec<u8>)> {
+pub(crate) fn unzip_first_subtitle(buf: &[u8]) -> Option<(String, Vec<u8>)> {
     if buf.len() < 22 {
         return None;
     }
@@ -723,14 +723,17 @@ async fn subtitle_fetch(State(state): State<Arc<KernelState>>, req: Request) -> 
         .read({
             let id = id.clone();
             move |conn| {
-                let mut stmt =
-                    conn.prepare("select id, rel_path, code from video_items where id = ?1")?;
+                let mut stmt = conn.prepare(
+                    "select id, rel_path, code, nfo_name, nfo_year from video_items where id = ?1",
+                )?;
                 let mut rows = stmt.query([&id])?;
                 match rows.next()? {
                     Some(r) => Ok(Some((
                         r.get::<_, Option<String>>(0)?.unwrap_or_default(),
                         r.get::<_, Option<String>>(1)?.unwrap_or_default(),
                         r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                        r.get::<_, Option<String>>(3)?,
+                        r.get::<_, Option<i64>>(4)?,
                     ))),
                     None => Ok(None),
                 }
@@ -741,7 +744,7 @@ async fn subtitle_fetch(State(state): State<Arc<KernelState>>, req: Request) -> 
         Ok(r) => r,
         Err(e) => return internal(&rid, e),
     };
-    let Some((item_id, rel_path, code)) = row else {
+    let Some((item_id, rel_path, code, nfo_name, nfo_year)) = row else {
         return error_response(
             &ApiError::code(colanas_core::error::ErrorCode::NotFound, "video not found"),
             &rid,
@@ -826,17 +829,66 @@ async fn subtitle_fetch(State(state): State<Arc<KernelState>>, req: Request) -> 
         }
         jp_reason = result.reason.to_string();
     }
-    // 普通多源（迅雷 / Assrt / OpenSubtitles）检索尚未迁移，明确返回占位原因。
-    let reason = if jp_reason.is_empty() {
-        "normal_engine_unmigrated".to_string()
+    // 普通多源（迅雷 / Assrt / OpenSubtitles）
+    let env_or = |key: &str, env_name: &str| -> String {
+        let v = js_string(saved.get(key));
+        if !v.is_empty() {
+            v.trim().to_string()
+        } else {
+            std::env::var(env_name)
+                .unwrap_or_default()
+                .trim()
+                .to_string()
+        }
+    };
+    let normal_opts = crate::video::subtitle_normal::NormalOptions {
+        assrt_token: env_or("assrtToken", "COLANAS_ASSRT_TOKEN"),
+        open_subtitles_key: env_or("openSubtitlesKey", "COLANAS_OPENSUBTITLES_KEY"),
+        xunlei: !matches!(saved.get("xunlei"), Some(Value::Bool(false))),
+    };
+    let normal_meta = crate::video::subtitle_normal::NormalMeta {
+        filename: std::path::Path::new(&abs)
+            .file_name()
+            .map(|x| x.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        nfo_name,
+        year: nfo_year.filter(|y| *y > 0),
+        imdb_id: None,
+    };
+    let abs_for_normal = abs.clone();
+    let normal = tokio::task::spawn_blocking(move || {
+        crate::video::subtitle_normal::fetch_normal_subtitle(
+            &abs_for_normal,
+            &normal_meta,
+            &normal_opts,
+        )
+    })
+    .await
+    .unwrap_or(crate::video::subtitle_normal::NormalResult {
+        state: SUB_FAILED,
+        reason: "internal".into(),
+        provider: None,
+    });
+    mark_sub_state(&state, item_id.clone(), normal.state).await;
+    let got = if normal.state == SUB_OK {
+        find_subtitle_beside(&abs)
     } else {
-        format!("{jp_reason} → normal_engine_unmigrated")
+        None
+    };
+    let name = got
+        .as_deref()
+        .and_then(|p| std::path::Path::new(p).file_name())
+        .map(|x| x.to_string_lossy().to_string());
+    let reason = if jp_reason.is_empty() {
+        normal.reason
+    } else {
+        format!("{jp_reason} → {}", normal.reason)
     };
     json_ok(json!({
-        "state": SUB_FAILED,
+        "state": normal.state,
         "reason": reason,
-        "path": Value::Null,
-        "name": Value::Null,
+        "path": got,
+        "name": name,
     }))
 }
 
