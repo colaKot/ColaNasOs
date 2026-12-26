@@ -1597,6 +1597,16 @@ const B_VIDEO_LIBRARY_CREATE: Obj = Obj {
     ],
 };
 
+const B_VIDEO_SUBTITLE_TEST_SOURCES: Obj = Obj {
+    required: &[],
+    props: &[
+        ("javUser", Ty::str_len(None, Some(100))),
+        ("javPass", Ty::str_len(None, Some(200))),
+        ("assrtToken", Ty::str_len(None, Some(200))),
+        ("openSubtitlesKey", Ty::str_len(None, Some(200))),
+    ],
+};
+
 const B_VIDEO_ACTOR_NAME: Obj = Obj {
     required: &["name"],
     props: &[("name", Ty::str_len(Some(1), Some(64)))],
@@ -2294,6 +2304,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.tmdb_test_body" => (None, Some(&B_VIDEO_TMDB_TEST)),
         "video.art_query" => (Some(&Q_VIDEO_ART), None),
         "video.actor_name_body" => (None, Some(&B_VIDEO_ACTOR_NAME)),
+        "video.subtitle_test_sources_body" => (None, Some(&B_VIDEO_SUBTITLE_TEST_SOURCES)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),

@@ -2045,6 +2045,12 @@ const requests = [
   { name: 'video jp actor profile cache hit', method: 'POST', url: '/api/v1/video/jp_actor/profile', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'Test Actor' }) },
   { name: 'video jp actor profile cache hit normalized key', method: 'POST', url: '/api/v1/video/jp_actor/profile', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '  Test   Actor ' }) },
 
+  // ---- video 域第二十五片（P3-T3y：subtitle/test-sources 路由，仅 schema 校验，外部网络探测不纳入对照）
+  { name: 'video subtitle test sources schema javUser too long', method: 'POST', url: '/api/v1/video/subtitle/test-sources', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ javUser: 'u'.repeat(101) }) },
+  { name: 'video subtitle test sources schema javPass too long', method: 'POST', url: '/api/v1/video/subtitle/test-sources', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ javPass: 'p'.repeat(201) }) },
+  { name: 'video subtitle test sources schema assrt too long', method: 'POST', url: '/api/v1/video/subtitle/test-sources', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ assrtToken: 'a'.repeat(201) }) },
+  { name: 'video subtitle test sources schema openSub too long', method: 'POST', url: '/api/v1/video/subtitle/test-sources', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ openSubtitlesKey: 'o'.repeat(201) }) },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];

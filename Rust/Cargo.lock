@@ -369,6 +369,7 @@ dependencies = [
  "colanas-indexer",
  "colanas-media",
  "ed25519-dalek",
+ "flate2",
  "futures-util",
  "hex",
  "if-addrs",

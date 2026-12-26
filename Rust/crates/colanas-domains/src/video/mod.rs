@@ -48,6 +48,7 @@ pub mod source_probe;
 pub mod sources;
 pub mod stale_cleanup;
 pub mod subtitle_engine;
+pub mod subtitle_sources_test;
 pub mod subtitles;
 pub mod tmdb_routes;
 pub mod trickplay;
@@ -461,6 +462,11 @@ fn register_metas(state: &KernelState) {
     );
     m(
         "POST",
+        "/api/v1/video/subtitle/test-sources",
+        RouteMeta::new("video:write").schema("video.subtitle_test_sources_body"),
+    );
+    m(
+        "POST",
         "/api/v1/video/sources/probe",
         RouteMeta::new("video:write")
             .schema("video.source_probe_body")
@@ -567,6 +573,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(tmdb_routes::routes())
         .merge(art::routes())
         .merge(actor_profile::routes())
+        .merge(subtitle_sources_test::routes())
         .merge(jp_rank_routes::routes())
         .merge(library_crud::routes())
 }
