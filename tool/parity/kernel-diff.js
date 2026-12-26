@@ -124,6 +124,26 @@ function writeUpdateFixtures() {
     fs.mkdirSync(path.join(u, 'inbox', 'notpkg'), { recursive: true });
   }
 }
+/** 资产/本地分发夹具：assets/<sha16>-app.bin（200B 序号字节）、local-apk/test.apk（300×0x64）、local/update.json、local/pkg/app.zip（150×0x7a） */
+const UPDATE_APK_BUF = Buffer.alloc(300, 0x64);
+const UPDATE_APK_SHA = require('crypto').createHash('sha256').update(UPDATE_APK_BUF).digest('hex');
+function writeAssetFixtures() {
+  for (const dir of [tsDataDir, rsDataDir]) {
+    const u = path.join(dir, 'update');
+    const assets = path.join(u, 'assets');
+    fs.mkdirSync(assets, { recursive: true });
+    const buf = Buffer.alloc(200);
+    for (let i = 0; i < 200; i++) buf[i] = i & 0xff;
+    fs.writeFileSync(path.join(assets, '0123456789abcdef-app.bin'), buf);
+    const apkDir = path.join(u, 'local-apk');
+    fs.mkdirSync(apkDir, { recursive: true });
+    fs.writeFileSync(path.join(apkDir, 'test.apk'), UPDATE_APK_BUF);
+    const local = path.join(u, 'local');
+    fs.mkdirSync(path.join(local, 'pkg'), { recursive: true });
+    fs.writeFileSync(path.join(local, 'update.json'), '{"version":1}');
+    fs.writeFileSync(path.join(local, 'pkg', 'app.zip'), Buffer.alloc(150, 0x7a));
+  }
+}
 function harmonizeTrash() {
   for (const dir of [tsFilesDir, rsFilesDir]) {
     const base = path.join(dir, '.colanas-trash');
@@ -412,6 +432,24 @@ const requests = [
   { name: 'update config get after empty', method: 'GET', url: '/api/v1/system/update/config', headers: { authorization: A } },
   { name: 'update cache clear', method: 'POST', url: '/api/v1/system/update/cache/clear', headers: { authorization: A } },
   { name: 'update config after cache clear', method: 'GET', url: '/api/v1/system/update/config', headers: { authorization: A } },
+
+  // ------------------------------------------------------------------ P2a-T4 第二片（资产缓存 / 本地 APK / 本地更新源 三条隐藏分发路由）
+  { name: 'update asset bad sha', method: 'GET', url: '/api/v1/system/update/asset/xyz/name.bin' },
+  { name: 'update asset not cached', method: 'GET', url: '/api/v1/system/update/asset/ffffffffffffffff/none.bin', before: writeAssetFixtures },
+  { name: 'update asset ok', method: 'GET', url: '/api/v1/system/update/asset/0123456789abcdef/app.bin' },
+  { name: 'update asset ok 64sha', method: 'GET', url: '/api/v1/system/update/asset/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/app.bin' },
+  { name: 'update asset range', method: 'GET', url: '/api/v1/system/update/asset/0123456789abcdef/app.bin', headers: { range: 'bytes=10-19' } },
+  { name: 'update asset range open end', method: 'GET', url: '/api/v1/system/update/asset/0123456789abcdef/app.bin', headers: { range: 'bytes=190-' } },
+  { name: 'update asset range beyond', method: 'GET', url: '/api/v1/system/update/asset/0123456789abcdef/app.bin', headers: { range: 'bytes=200-210' } },
+  { name: 'update local-apk short sha', method: 'GET', url: '/api/v1/system/update/local-apk/0123456789abcdef/test.apk' },
+  { name: 'update local-apk not found', method: 'GET', url: '/api/v1/system/update/local-apk/' + 'f'.repeat(64) + '/x.apk' },
+  { name: 'update local-apk ok', method: 'GET', url: '/api/v1/system/update/local-apk/' + UPDATE_APK_SHA + '/test.apk' },
+  { name: 'update local-apk range', method: 'GET', url: '/api/v1/system/update/local-apk/' + UPDATE_APK_SHA + '/test.apk', headers: { range: 'bytes=290-299' } },
+  { name: 'update local file json', method: 'GET', url: '/api/v1/system/update/local/update.json' },
+  { name: 'update local file zip', method: 'GET', url: '/api/v1/system/update/local/pkg/app.zip' },
+  { name: 'update local file zip range', method: 'GET', url: '/api/v1/system/update/local/pkg/app.zip', headers: { range: 'bytes=0-9' } },
+  { name: 'update local file missing', method: 'GET', url: '/api/v1/system/update/local/nope.bin' },
+  { name: 'update local file traversal', method: 'GET', url: '/api/v1/system/update/local/..%2Fsettings.json' },
 ];
 
 function normStr(s, side) {

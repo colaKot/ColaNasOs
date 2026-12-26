@@ -223,6 +223,18 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .route(
             "/api/v1/system/update/restart",
             post(super::update::update_restart),
+        )
+        .route(
+            "/api/v1/system/update/asset/{sha}/{name}",
+            get(super::update::update_asset),
+        )
+        .route(
+            "/api/v1/system/update/local-apk/{sha}/{name}",
+            get(super::update::update_local_apk),
+        )
+        .route(
+            "/api/v1/system/update/local/{*rel}",
+            get(super::update::update_local_file),
         );
     // dev-log 与 kernel 的 devTokenEnabled 同款开关（TS: COLANAS_DEV_TOKEN=1 && NODE_ENV!=='production'）
     if state.dev_token_enabled {
