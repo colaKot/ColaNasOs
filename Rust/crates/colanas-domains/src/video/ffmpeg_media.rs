@@ -203,6 +203,7 @@ pub(crate) fn parse_video_meta(out: &str) -> VideoProbeMeta {
         meta.hdr10 = streams_lower.contains("smpte2084")
             || streams_lower.contains("mastering display metadata");
         let mut seen_video = false;
+        let mut seen_audio = false;
         for s in streams {
             let kind = s.get("codec_type").and_then(|c| c.as_str()).unwrap_or("");
             if kind == "audio" && s.to_string().to_lowercase().contains("atmos") {
@@ -227,7 +228,8 @@ pub(crate) fn parse_video_meta(out: &str) -> VideoProbeMeta {
                 {
                     meta.is_4k = true;
                 }
-            } else if kind == "audio" && meta.audio_codec.is_none() {
+            } else if kind == "audio" && !seen_audio {
+                seen_audio = true;
                 meta.audio_codec = codec;
             } else if kind == "subtitle" {
                 meta.has_subtitle = true;
@@ -445,5 +447,12 @@ mod tests {
         assert_eq!(first_no_codec.video_codec, None);
         assert_eq!(first_no_codec.width, Some(800));
         assert_eq!(first_no_codec.height, Some(600));
+        let first_audio_no_codec = parse_video_meta(
+            r#"{"streams":[
+              {"codec_type":"audio","channels":2},
+              {"codec_type":"audio","codec_name":"aac"}
+            ]}"#,
+        );
+        assert_eq!(first_audio_no_codec.audio_codec, None);
     }
 }
