@@ -675,10 +675,282 @@ fn png_exif_taken_at(data: &[u8]) -> Option<i64> {
     None
 }
 
-/// HEIF/AVIF 的 EXIF 位于 meta/iinf/iloc 指向的 Exif 项，这里先近似为扫描文件前 8MB
-/// 查找 `Exif\0\0` 标记，紧跟 TIFF 头（II*\0 / MM\0*）时解析日期；比裸扫描 TIFF 头
-/// 少误命中，但仍不完整解析 ISO BMFF 盒子。
+#[derive(Debug, Clone)]
+struct BmffBox {
+    kind: [u8; 4],
+    payload_start: usize,
+    payload_end: usize,
+}
+
+fn be16_at(d: &[u8], p: usize) -> Option<u16> {
+    d.get(p..p + 2).map(|b| u16::from_be_bytes([b[0], b[1]]))
+}
+
+fn be32_at(d: &[u8], p: usize) -> Option<u32> {
+    d.get(p..p + 4)
+        .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+fn read_var_be(d: &[u8], p: &mut usize, size: usize) -> Option<u64> {
+    if size == 0 {
+        return Some(0);
+    }
+    if size > 8 || *p + size > d.len() {
+        return None;
+    }
+    let mut v = 0u64;
+    for b in &d[*p..*p + size] {
+        v = (v << 8) | u64::from(*b);
+    }
+    *p += size;
+    Some(v)
+}
+
+fn bmff_boxes(d: &[u8], mut p: usize, end: usize) -> Vec<BmffBox> {
+    let end = end.min(d.len());
+    let mut out = Vec::new();
+    while p + 8 <= end {
+        let Some(size32) = be32_at(d, p) else { break };
+        let kind = [d[p + 4], d[p + 5], d[p + 6], d[p + 7]];
+        let mut header = 8usize;
+        let total = if size32 == 1 {
+            let Some(large) = d.get(p + 8..p + 16).map(|b| {
+                let mut a = [0u8; 8];
+                a.copy_from_slice(b);
+                u64::from_be_bytes(a)
+            }) else {
+                break;
+            };
+            header = 16;
+            large as usize
+        } else if size32 == 0 {
+            end - p
+        } else {
+            size32 as usize
+        };
+        if total < header || p + total > end {
+            break;
+        }
+        out.push(BmffBox {
+            kind,
+            payload_start: p + header,
+            payload_end: p + total,
+        });
+        p += total;
+    }
+    out
+}
+
+fn heif_exif_item_ids(d: &[u8], start: usize, end: usize) -> Vec<u32> {
+    let mut out = Vec::new();
+    if start + 6 > end {
+        return out;
+    }
+    let version = d[start];
+    let mut q = start + 4;
+    let count = if version == 0 {
+        let Some(c) = be16_at(d, q) else { return out };
+        q += 2;
+        usize::from(c)
+    } else {
+        let Some(c) = be32_at(d, q) else { return out };
+        q += 4;
+        c as usize
+    };
+    let boxes = bmff_boxes(d, q, end);
+    for (idx, b) in boxes.into_iter().enumerate() {
+        if idx >= count.max(1) || &b.kind != b"infe" {
+            continue;
+        }
+        let p = b.payload_start;
+        if p + 8 > b.payload_end {
+            continue;
+        }
+        let ver = d[p];
+        let mut q = p + 4;
+        let id = if ver >= 3 {
+            let Some(v) = be32_at(d, q) else { continue };
+            q += 4;
+            v
+        } else {
+            let Some(v) = be16_at(d, q) else { continue };
+            q += 2;
+            u32::from(v)
+        };
+        if ver >= 2 {
+            // item_protection_index (16) + item_type (32)
+            q += 2;
+            let item_type = d.get(q..q + 4);
+            if item_type == Some(b"Exif") {
+                out.push(id);
+            }
+        }
+    }
+    out
+}
+
+#[derive(Debug, Clone)]
+struct IlocItem {
+    method: u8,
+    base_offset: u64,
+    extents: Vec<(u64, u64)>,
+}
+
+fn heif_iloc_items(d: &[u8], start: usize, end: usize) -> Vec<(u32, IlocItem)> {
+    let mut out = Vec::new();
+    if start + 8 > end {
+        return out;
+    }
+    let version = d[start];
+    let mut q = start + 4;
+    let offset_size = usize::from(d[q] >> 4);
+    let length_size = usize::from(d[q] & 0x0f);
+    let base_offset_size = usize::from(d[q + 1] >> 4);
+    let index_size = if version == 1 || version == 2 {
+        usize::from(d[q + 1] & 0x0f)
+    } else {
+        0
+    };
+    q += 2;
+    let count = if version < 2 {
+        let Some(c) = be16_at(d, q) else { return out };
+        q += 2;
+        usize::from(c)
+    } else {
+        let Some(c) = be32_at(d, q) else { return out };
+        q += 4;
+        c as usize
+    };
+    for _ in 0..count {
+        if q >= end {
+            break;
+        }
+        let item_id = if version < 2 {
+            let Some(v) = be16_at(d, q) else { break };
+            q += 2;
+            u32::from(v)
+        } else {
+            let Some(v) = be32_at(d, q) else { break };
+            q += 4;
+            v
+        };
+        let mut method = 0u8;
+        if version == 1 || version == 2 {
+            let Some(v) = be16_at(d, q) else { break };
+            q += 2;
+            method = (v & 0x0f) as u8;
+        }
+        if q + 2 > end {
+            break;
+        }
+        q += 2; // data_reference_index
+        let Some(base_offset) = read_var_be(d, &mut q, base_offset_size) else {
+            break;
+        };
+        let Some(extent_count) = be16_at(d, q) else {
+            break;
+        };
+        q += 2;
+        let mut extents = Vec::new();
+        let mut ok = true;
+        for _ in 0..extent_count {
+            if version == 1 || version == 2 {
+                if q + index_size > end {
+                    ok = false;
+                    break;
+                }
+                q += index_size;
+            }
+            let Some(off) = read_var_be(d, &mut q, offset_size) else {
+                ok = false;
+                break;
+            };
+            let Some(len) = read_var_be(d, &mut q, length_size) else {
+                ok = false;
+                break;
+            };
+            extents.push((off, len));
+        }
+        if !ok {
+            break;
+        }
+        out.push((
+            item_id,
+            IlocItem {
+                method,
+                base_offset,
+                extents,
+            },
+        ));
+    }
+    out
+}
+
+/// 按 ISO BMFF `meta / iinf(infe Exif) / iloc` 读取 HEIF/AVIF 的 Exif 项并解析拍摄时间。
+fn heif_meta_exif_taken_at(data: &[u8]) -> Option<i64> {
+    let top = bmff_boxes(data, 0, data.len());
+    let meta = top.iter().find(|b| &b.kind == b"meta")?;
+    if meta.payload_start + 4 > meta.payload_end {
+        return None;
+    }
+    let children = bmff_boxes(data, meta.payload_start + 4, meta.payload_end);
+    let iinf = children.iter().find(|b| &b.kind == b"iinf")?;
+    let iloc = children.iter().find(|b| &b.kind == b"iloc")?;
+    let idat = children.iter().find(|b| &b.kind == b"idat");
+    let ids = heif_exif_item_ids(data, iinf.payload_start, iinf.payload_end);
+    if ids.is_empty() {
+        return None;
+    }
+    let items = heif_iloc_items(data, iloc.payload_start, iloc.payload_end);
+    for (id, item) in items {
+        if !ids.contains(&id) {
+            continue;
+        }
+        let base = match item.method {
+            0 => 0usize,
+            1 => idat?.payload_start,
+            _ => continue,
+        };
+        let Some((off, len)) = item.extents.first().copied() else {
+            continue;
+        };
+        let Ok(start) = usize::try_from(base as u64 + item.base_offset + off) else {
+            continue;
+        };
+        let Ok(length) = usize::try_from(len) else {
+            continue;
+        };
+        if start + 8 > data.len() {
+            continue;
+        }
+        let end = data.len().min(start.saturating_add(length.max(8)));
+        let item_data = &data[start..end];
+        if let Some(off4) = be32_at(item_data, 0) {
+            let tiff_pos = 4usize.saturating_add(off4 as usize);
+            if let Some(rest) = item_data.get(tiff_pos..)
+                && rest.len() >= 8
+                && (&rest[..4] == b"II*\0" || &rest[..4] == b"MM\0*")
+                && let Some(ts) = parse_tiff_exif_datetime(rest, 0)
+            {
+                return Some(ts);
+            }
+        }
+        if item_data.len() >= 8
+            && (&item_data[4..8] == b"II*\0" || &item_data[4..8] == b"MM\0*")
+            && let Some(ts) = parse_tiff_exif_datetime(&item_data[4..], 0)
+        {
+            return Some(ts);
+        }
+    }
+    None
+}
+
+/// HEIF/AVIF 的 EXIF 优先按 meta/iinf/iloc 解析；若文件结构非标准则回退为扫描文件前
+/// 8MB 查找 `Exif\0\0` 标记且紧跟 TIFF 头的近似路径。
 fn scan_tiff_exif_taken_at(data: &[u8]) -> Option<i64> {
+    if let Some(ts) = heif_meta_exif_taken_at(data) {
+        return Some(ts);
+    }
     const MARK: &[u8] = b"Exif\0\0";
     let limit = data.len().min(8 * 1024 * 1024);
     if limit < MARK.len() + 8 {
@@ -1834,6 +2106,84 @@ mod tests {
         assert!(!wants_image_scan("movie"));
         assert!(wants_video_scan("jp_movie"));
         assert!(!wants_image_scan("jp_movie"));
+    }
+
+    #[test]
+    fn heif_meta_exif_cases() {
+        let mut tiff = vec![0u8; 46];
+        tiff[0..2].copy_from_slice(b"II");
+        tiff[2..4].copy_from_slice(&42u16.to_le_bytes());
+        tiff[4..8].copy_from_slice(&8u32.to_le_bytes());
+        tiff[8..10].copy_from_slice(&1u16.to_le_bytes());
+        tiff[10..12].copy_from_slice(&0x0132u16.to_le_bytes());
+        tiff[12..14].copy_from_slice(&2u16.to_le_bytes());
+        tiff[14..18].copy_from_slice(&20u32.to_le_bytes());
+        tiff[18..22].copy_from_slice(&26u32.to_le_bytes());
+        tiff[26..45].copy_from_slice(b"2023:05:06 07:08:09");
+        let mut exif_item = 6u32.to_be_bytes().to_vec();
+        exif_item.extend_from_slice(b"Exif\0\0");
+        exif_item.extend_from_slice(&tiff);
+        let boxed = |kind: &[u8; 4], payload: &[u8]| -> Vec<u8> {
+            let mut v = ((8 + payload.len()) as u32).to_be_bytes().to_vec();
+            v.extend_from_slice(kind);
+            v.extend_from_slice(payload);
+            v
+        };
+        let build = |offset: u32| -> Vec<u8> {
+            let mut iinf_payload = vec![0u8; 4];
+            iinf_payload.extend_from_slice(&1u16.to_be_bytes());
+            let mut infe_payload = vec![2u8, 0, 0, 0];
+            infe_payload.extend_from_slice(&1u16.to_be_bytes());
+            infe_payload.extend_from_slice(&0u16.to_be_bytes());
+            infe_payload.extend_from_slice(b"Exif");
+            infe_payload.push(0);
+            iinf_payload.extend_from_slice(&boxed(b"infe", &infe_payload));
+            let iinf = boxed(b"iinf", &iinf_payload);
+
+            let mut iloc_payload = vec![0u8; 4];
+            iloc_payload.extend_from_slice(&[0x44, 0x40]);
+            iloc_payload.extend_from_slice(&1u16.to_be_bytes());
+            iloc_payload.extend_from_slice(&1u16.to_be_bytes());
+            iloc_payload.extend_from_slice(&0u16.to_be_bytes());
+            iloc_payload.extend_from_slice(&0u32.to_be_bytes());
+            iloc_payload.extend_from_slice(&1u16.to_be_bytes());
+            iloc_payload.extend_from_slice(&offset.to_be_bytes());
+            iloc_payload.extend_from_slice(&(exif_item.len() as u32).to_be_bytes());
+            let iloc = boxed(b"iloc", &iloc_payload);
+
+            let mut meta_payload = vec![0u8; 4];
+            meta_payload.extend_from_slice(&iinf);
+            meta_payload.extend_from_slice(&iloc);
+            let meta = boxed(b"meta", &meta_payload);
+            let ftyp = boxed(b"ftyp", b"heic\0\0\0\0");
+            let mdat = boxed(b"mdat", &exif_item);
+            let mut out = ftyp;
+            out.extend_from_slice(&meta);
+            out.extend_from_slice(&mdat);
+            out
+        };
+        let draft = build(0);
+        let offset = draft.len() - exif_item.len();
+        let file = build(offset as u32);
+        let top = bmff_boxes(&file, 0, file.len());
+        assert_eq!(top.len(), 3);
+        assert_eq!(&top[1].kind, b"meta");
+        let ch = bmff_boxes(&file, top[1].payload_start + 4, top[1].payload_end);
+        assert_eq!(ch.len(), 2);
+        let ids = heif_exif_item_ids(&file, ch[0].payload_start, ch[0].payload_end);
+        assert_eq!(ids, vec![1]);
+        let items = heif_iloc_items(&file, ch[1].payload_start, ch[1].payload_end);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].1.method, 0);
+        assert_eq!(
+            items[0].1.extents,
+            vec![(offset as u64, exif_item.len() as u64)]
+        );
+        let expected =
+            days_from_civil(2023, 5, 6) * 86_400 + 7 * 3600 + 8 * 60 + 9 - local_offset_seconds();
+        assert_eq!(parse_tiff_exif_datetime(&tiff, 0), Some(expected));
+        assert_eq!(heif_meta_exif_taken_at(&file), Some(expected));
+        assert_eq!(scan_tiff_exif_taken_at(&file), Some(expected));
     }
 
     #[test]
