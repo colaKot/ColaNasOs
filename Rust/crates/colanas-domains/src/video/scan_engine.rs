@@ -1670,9 +1670,13 @@ async fn scan_library_one(
                             if w.probe.dolby_atmos { 1 } else { 0 }
                         ],
                     )?;
-                    if let Some(ing) = &w.nfo {
-                        apply_nfo(tx, &w.id, ing, w.now)?;
-                    }
+                    let empty_ing = NfoIngest {
+                        meta: crate::video::nfo_ingest::NfoMeta::default(),
+                        mtime_sec: 0,
+                        source_nfo: false,
+                    };
+                    let ing = w.nfo.as_ref().unwrap_or(&empty_ing);
+                    apply_nfo(tx, &w.id, ing, w.now)?;
                 }
                 Ok(())
             })
@@ -1923,7 +1927,7 @@ mod tests {
              search_pinyin text, title text, series text, code text); \
              create table jp_actors (id text primary key, name text, thumb_path text, updated_at integer); \
              create table jp_actor_items (actor_id text, item_id text, primary key (actor_id, item_id)); \
-             insert into video_items (id) values ('i1');",
+             insert into video_items (id) values ('i1'), ('i2');",
         )
         .unwrap();
         {
@@ -2037,6 +2041,20 @@ mod tests {
         assert_eq!(poster.as_deref(), Some("local.jpg"));
         assert_eq!(source.as_deref(), Some("nfo"));
         assert_eq!(updated, Some(500));
+        {
+            let tx = conn.transaction().unwrap();
+            apply_nfo(&tx, "i2", &ing(NfoMeta::default(), 0, false), 600).unwrap();
+            tx.commit().unwrap();
+        }
+        let (empty_source, empty_updated): (Option<String>, Option<i64>) = conn
+            .query_row(
+                "select nfo_source, nfo_updated_at from video_items where id = 'i2'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(empty_source.as_deref(), Some("none"));
+        assert_eq!(empty_updated, None);
     }
 
     #[test]
