@@ -510,10 +510,15 @@ pub async fn thumb_response(
             }
             schedule_evict(&target.settings);
             match serve_jpeg(&target.out).await {
-                Some(file_body) => {
+                Some((file_body, len)) => {
                     *res.status_mut() = StatusCode::OK;
                     res.headers_mut()
                         .insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
+                    res.headers_mut().insert(
+                        header::CONTENT_LENGTH,
+                        HeaderValue::from_str(&len.to_string())
+                            .unwrap_or_else(|_| HeaderValue::from_static("0")),
+                    );
                     *res.body_mut() = file_body;
                     Ok(res)
                 }
@@ -553,11 +558,10 @@ fn unavailable_response(trace_id: &str) -> Response {
     out
 }
 
-async fn serve_jpeg(path: &Path) -> Option<Body> {
+async fn serve_jpeg(path: &Path) -> Option<(Body, u64)> {
     let st = tokio::fs::metadata(path).await.ok()?;
     let file = tokio::fs::File::open(path).await.ok()?;
-    let _ = st.len();
-    Some(Body::from_stream(ReaderStream::new(file)))
+    Some((Body::from_stream(ReaderStream::new(file)), st.len()))
 }
 
 // ---------------------------------------------------------------------------
