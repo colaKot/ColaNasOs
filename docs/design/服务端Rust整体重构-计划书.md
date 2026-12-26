@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v27（2026-12-26 第二十四轮 JWT secret 解析/迁移条数/update 路由核对，见 §13.29）；v26（第二十三轮 system 标签与域操作数归属核对，见 §13.28）；v25（第二十二轮全量回归与环境变量通配展开，见 §13.27）；v24（第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v28（2026-12-26 第二十五轮 photo-ai/ai-infer 方法与更新源策略核对，见 §13.30）；v27（第二十四轮 JWT secret 解析/迁移条数/update 路由核对，见 §13.29）；v26（第二十三轮 system 标签与域操作数归属核对，见 §13.28）；v25（第二十二轮全量回归与环境变量通配展开，见 §13.27）；v24（第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -410,6 +410,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 - ONNX Runtime 1.20（与 onnxruntime-node 1.20.0 同版本）、模型文件不动、EP 白名单 `dml/cuda/cpu`、**永不启用 webgpu**、会话创建串行。
 - 模型清单（均在 `vendor/models/`，安装态 `resources/models/`；`COLANAS_MODEL_DIR` 可覆盖）：`faces/faceLandMark/faceLandMark.onnx`（22.7 MB，检测 + 106 点 + 224² 对齐）、`faces/edgeface/model.onnx`（6.9 MB，112² RGB、(x−127.5)/127.5 → 512 维）、`places365/resnet50_places365.onnx`（92.5 MB → 365 类）、`clip/vision_model.onnx`（85 MB → 512 维；同目录配套 `text_embeds.bin` + `text_embeds.json`、`query_embeds.bin` + `query_lexicon.json`、`scene_scorable_head.json`、`scene_tags.txt`）、`ppocrv6/{det,rec,cls}` + `ppocrv6_dict.txt`、`activity/siglip2_vision_q4f16.onnx`（52 MB）。`onnx_models/mnist-8` 只是 ai-infer 冒烟模型。
 - 30 个调参 env（`COLANAS_FACE_*` 20、`COLANAS_OCR_*` 5、`COLANAS_PHOTO_AI_*` 5）同名同义。
+- sidecar 方法：`photo-ai` 的 `handlers` = `analyze`（人脸/场景/以图搜图主入口）、`ocr`、`activity`、`phash`、`semantic`、`stats`（`sceneBlend` 是内部模块 `scene-blend.js`，不是 handler）；`ai-infer` 的 `invoke` = `infer` / `list` / `eps` / `unload` ✓。
 - **风险闸门**：先通过原 NDJSON 协议桥接 Node `photo-ai` sidecar 把相册域跑通；再用 `ort` 同进程实现并过 golden 对比（≥200 张真实样本：embedding 余弦 ≥0.999、标签全等、bbox IoU ≥0.99、OCR 文本一致）后才删 sidecar。
 
 **索引 / 扫描（colanas-indexer）**：合并 indexer sidecar 与 `IndexerBridge` 单事务落库；并行 stat/哈希；同批次大小；`sinceSeq` 断点续传；`index_progress` 语义不变。
@@ -418,7 +419,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 
 **静态 Web / TLS / 代理**：tower-http ServeDir（precompressed br/gz、`vary`）+ 同 `static-web.ts` 的 cache-control / SPA fallback / 开发 CORS；rustls 同证书；`https-proxy` 同语义；reqwest 全局代理对齐 `configureProxy`。
 
-**更新器（colanas-update）**：平移 `kernel/update/*`：版本目录 `versions/D<NNN>`、临时目录→原子 rename、`current.json` 指针、`manifest.json` sha256 + ed25519（`canonicalPayload(version, files)` = `JSON.stringify({version, files: 按 key 排序的 {rel: sha256}})`，`crypto.verify(null, …)` 验签）、**默认禁降级**（`kernel/updater.ts:196-207` 的 `activate()`：目标版本低于当前且未传 `forceDowngrade` 即抛「拒绝降级」，只有 `rollback()` 传 `forceDowngrade: true`）、`rollback()`、boot 健康标记（`<dataDir>/boot.json` 崩溃自愈记账：`attempts` / `firstBootAt`，健康后清零）、断点续传（下载器多源 + `Range` 续传 + 熔断换源；失败保留 `.part` 7 天内可续，摘要不符则删 `.part`）、本地 APK/更新源、`COLANAS_UPDATE_*` 同义；解压只接受 manifest 列出的文件、防 zip-slip / 路径穿越，路径规范化与 `kernel/update/assemble.ts` 逐条对齐。
+**更新器（colanas-update）**：平移 `kernel/update/*`：版本目录 `versions/D<NNN>`、临时目录→原子 rename、`current.json` 指针、`manifest.json` sha256 + ed25519（`canonicalPayload(version, files)` = `JSON.stringify({version, files: 按 key 排序的 {rel: sha256}})`，`crypto.verify(null, …)` 验签）、**默认禁降级**（`kernel/updater.ts:196-207` 的 `activate()`：目标版本低于当前且未传 `forceDowngrade` 即抛「拒绝降级」，只有 `rollback()` 传 `forceDowngrade: true`）、`rollback()`、boot 健康标记（`<dataDir>/boot.json` 崩溃自愈记账：`attempts` / `firstBootAt`，健康后清零）、断点续传（下载器多源 + `Range` 续传 + 熔断换源；失败保留 `.part` 7 天内可续，摘要不符则删 `.part`）、本地 APK/更新源（多源顺序：局域网服务端 → GitCode → GitHub → Gitee，`kernel/update/sources.ts` 的 `orderSources`；记住上次好用源 `update/source-memo.json`；测速窗口首字节 8 s / 停滞 6 s / 最低 200 KB/s / 每源最多 2 次）、`COLANAS_UPDATE_*` 同义；解压只接受 manifest 列出的文件、防 zip-slip / 路径穿越，路径规范化与 `kernel/update/assemble.ts` 逐条对齐。
 
 **日志 / 看门狗**：tracing JSON → `logs/kernel.log`（10MB×3）+ stdout、`COLANAS_LOG_FILE=0`、`LOG_LEVEL`、`?token=` 脱敏（原实现 `redactUrl = url.replace(/([?&]token=)[^&]*/gi, '$1***')`，`kernel/index.ts:147`，请求日志 `:170` 与响应日志 `:185` 两处应用）；**日志行必须 pino 兼容**——JSON 字段 `level`（数值 10=trace / 20=debug / 30=info / 40=warn / 50=error / 60=fatal）、`time`（epoch ms 数值）、`msg`（字符串），因为 `/api/v1/system/logs` 的 `parseLogLine`（`src/modules/system/settings.ts:276`）只读这三个字段（非 JSON 行按 info 原样展示）；tracing-subscriber 默认 JSON 输出是 `timestamp` / `level` 字符串 / `fields.message`，**必须自定义 formatter 输出 pino 形状**；watchdog 在 tokio 下无「事件循环阻塞」同构物，改为「调度延迟采样 + 慢请求/慢查询耗时」写同文件 `logs/watchdog.log`，接口字段逐项对照兼容。
 
@@ -733,6 +734,7 @@ pub struct Operation {
 | 2026-12-26 | 第二十二轮全量回归与环境变量通配展开（v25，§13.27）：OpenAPI 483/517/604、实库 131/243/12/1/143/206、隐藏路由 71/68、代码规模四组数字与 60 smoke 全部回归一致；133 env 按组通配展开核对（LOCAL APK 3 个、WATCHDOG 8 个等）；b64url 规则补全 |
 | 2026-12-26 | 第二十三轮 system 标签与域操作数归属核对（v26，§13.28）：system tag 32 = system 27 + 内核 /openapi.json·/health·/ready 3 + ai-access 2（原 §8 system 32 与 ai-access 2 重复计数、内核漏 3）→ §3.2 注、§7 P2a T3、§8 system/内核行与表后注全部改为按域归属 507+10=517 |
 | 2026-12-26 | 第二十四轮 JWT secret 解析/迁移条数/update 路由核对（v27，§13.29）：`resolveSecret` 阈值（env≥16 / 文件≥32 / 生成 32B hex、mode 0600）补全；MIGRATION_ORDER 141 + base 3 复核；`system/update` 10 操作清单 |
+| 2026-12-26 | 第二十五轮 photo-ai/ai-infer 方法与更新源策略核对（v28，§13.30）：photo-ai handlers 实际为 analyze/ocr/activity/phash/semantic/stats；ai-infer infer/list/eps/unload ✓；更新源顺序与 source-memo/测速参数补入 §5.8 更新器 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -1087,3 +1089,12 @@ pub struct Operation {
 | `MIGRATION_ORDER` / base 条数 | `kernel/migrations/manifest.ts` 的 `MIGRATION_ORDER` 解析出 **141** 条（`001_config` … `206_photo_face_covering_indexes`）；`kernel/migrations/base.ts` **3** 条（`001_config`、`160_drop_removed_modules`、`168_drop_media_tool`）✓ 与 §13.5 记录一致 | 无 |
 | `system/update` 路由 | OpenAPI 中 `/api/v1/system/update/*` 共 **10** 个操作：`check`、`install`、`status`、`cancel`、`rollback`、`restart`、`config`（GET+POST）、`cache/clear`、`offline` | §7 P2a T4 列出 10 个操作 |
 | 其他 | `system/update` 路由文件 29KB（`src/modules/system/update.ts`）✓ | 无 |
+
+### 13.30 第二十五轮 photo-ai/ai-infer 方法与更新源策略核对（v28，2026-12-26）
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| photo-ai sidecar 方法 | `sidecars/photo-ai/main.js` 的 `handlers`：`analyze`、`ocr`（ocrOnly）、`activity`（activityOnly）、`phash`（phashOnly）、`semantic`（semanticParse）、`stats`；`sceneBlend` 是内部模块 `scene-blend.js`，不是 handler ✓ | §5.8 AI 节补 sidecar 方法清单 |
+| ai-infer 方法 | `sidecars/ai-infer/main.js`：`invoke('infer' / 'list' / 'eps' / 'unload')`，`EP_ALLOW = ['dml','cuda','cpu']` 过滤 `webgpu` ✓ 与 §5.6「通用 infer/list/eps/unload」一致 | 无 |
+| gpu-probe.ps1 引用 | `kernel/gpu-probe.ts` 候选路径含 `sidecars/gpu/gpu-probe.ps1`（含 cwd 兜底）✓ | 无 |
+| **更新源策略** | `kernel/update/sources.ts`：默认顺序「局域网服务端 → GitCode → GitHub → Gitee」；`orderSources(urls, preferred)`；源记忆落盘 `<dataDir>/update/source-memo.json`；`FIRST_BYTE_TIMEOUT_MS = 8_000`、`STALL_WINDOW_MS = 6_000`、`MIN_SPEED_BYTES = 200 * 1024`、`MAX_ATTEMPTS_PER_SOURCE = 2`；`joinUrl` / `sourceLabel` | §5.8 更新器条补多源顺序、源记忆与测速参数 |
