@@ -107,6 +107,9 @@ async fn scan(State(state): State<Arc<KernelState>>, req: Request) -> Response {
         total.nfo_filled += r.nfo_filled;
         total.missing += r.missing;
         total.pruned += r.pruned;
+        if !r.errors.is_empty() {
+            tracing::warn!(library = %lib_name, errors = ?r.errors, "video.scan: source unreachable");
+        }
         for e in r.errors {
             total.errors.push(format!("{lib_name}: {e}"));
         }
@@ -122,6 +125,20 @@ async fn scan(State(state): State<Arc<KernelState>>, req: Request) -> Response {
             )
             .await;
     }
+    tracing::info!(
+        libraries = libs.len(),
+        videos = total.videos,
+        images = total.images,
+        added = total.added,
+        updated = total.updated,
+        skipped = total.skipped,
+        probed = total.probed,
+        missing = total.missing,
+        pruned = total.pruned,
+        nfo_filled = total.nfo_filled,
+        errors = total.errors.len(),
+        "video.scan"
+    );
     json_ok(scan_totals_json(libs.len() as i64, &total))
 }
 

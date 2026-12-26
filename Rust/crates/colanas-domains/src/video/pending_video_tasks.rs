@@ -77,6 +77,7 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                     Some(json!({
                         "libraryId": library_id,
                         "videos": r.videos,
+                        "images": r.images,
                         "added": r.added,
                         "updated": r.updated,
                         "skipped": r.skipped,

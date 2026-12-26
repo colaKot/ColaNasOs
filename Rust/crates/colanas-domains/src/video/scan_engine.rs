@@ -682,6 +682,7 @@ pub(crate) async fn scan_library_basic(
                 && *esize == Some(size)
                 && *emtime == Some(mtime)
             {
+                sum.skipped += 1;
                 continue;
             }
             let title = title_of(rel_inside);
