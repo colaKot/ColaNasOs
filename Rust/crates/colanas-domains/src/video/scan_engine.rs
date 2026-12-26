@@ -26,6 +26,33 @@ const VIDEO_EXTS: &[&str] = &[
     "mp4", "m4v", "mkv", "avi", "mov", "wmv", "flv", "webm", "ts", "mpg", "mpeg", "rmvb", "rm",
 ];
 
+const IGNORED_DIR_NAMES: &[&str] = &[
+    "@eadir",
+    "#recycle",
+    ".trash",
+    "$recycle.bin",
+    "system volume information",
+    ".git",
+    "node_modules",
+    "sample",
+    ".colanas_ai",
+];
+const IGNORED_FILE_NAMES: &[&str] = &[".ds_store", "thumbs.db", "desktop.ini", "ehthumbs.db"];
+const MAX_WALK_DEPTH: usize = 32;
+
+fn is_ignored_dir_name(name: &str) -> bool {
+    IGNORED_DIR_NAMES.contains(&name.to_ascii_lowercase().as_str())
+}
+
+fn is_ignored_file_name(name: &str) -> bool {
+    let l = name.to_ascii_lowercase();
+    IGNORED_FILE_NAMES.contains(&l.as_str())
+        || l.starts_with("~$")
+        || l.ends_with(".part")
+        || l.ends_with(".tmp")
+        || l.ends_with(".crdownload")
+}
+
 fn video_container(name: &str) -> Option<String> {
     let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
     if VIDEO_EXTS.contains(&ext.as_str()) {
@@ -72,7 +99,13 @@ fn item_id_of(library_id: &str, full_rel: &str) -> String {
     format!("{library_id}_{b64}")
 }
 
-fn walk_video_files(root: &Path, rel_base: &str, out: &mut Vec<(String, PathBuf)>, limit: usize) {
+fn walk_video_files(
+    root: &Path,
+    rel_base: &str,
+    out: &mut Vec<(String, PathBuf)>,
+    limit: usize,
+    depth: usize,
+) {
     if out.len() >= limit {
         return;
     }
@@ -94,8 +127,10 @@ fn walk_video_files(root: &Path, rel_base: &str, out: &mut Vec<(String, PathBuf)
             continue;
         };
         if ft.is_dir() {
-            walk_video_files(&p, &rel, out, limit);
-        } else if ft.is_file() && video_container(&name).is_some() {
+            if !is_ignored_dir_name(&name) && depth < MAX_WALK_DEPTH {
+                walk_video_files(&p, &rel, out, limit, depth + 1);
+            }
+        } else if ft.is_file() && !is_ignored_file_name(&name) && video_container(&name).is_some() {
             out.push((rel, p));
         }
     }
@@ -1087,7 +1122,13 @@ fn image_mime_of(name: &str) -> Option<&'static str> {
     })
 }
 
-fn walk_image_files(root: &Path, rel_base: &str, out: &mut Vec<(String, PathBuf)>, limit: usize) {
+fn walk_image_files(
+    root: &Path,
+    rel_base: &str,
+    out: &mut Vec<(String, PathBuf)>,
+    limit: usize,
+    depth: usize,
+) {
     if out.len() >= limit {
         return;
     }
@@ -1111,8 +1152,10 @@ fn walk_image_files(root: &Path, rel_base: &str, out: &mut Vec<(String, PathBuf)
             continue;
         };
         if ft.is_dir() {
-            walk_image_files(&p, &rel, out, limit);
-        } else if ft.is_file() && image_mime_of(&name).is_some() {
+            if !is_ignored_dir_name(&name) && depth < MAX_WALK_DEPTH {
+                walk_image_files(&p, &rel, out, limit, depth + 1);
+            }
+        } else if ft.is_file() && !is_ignored_file_name(&name) && image_mime_of(&name).is_some() {
             out.push((rel, p));
         }
     }
@@ -1469,7 +1512,7 @@ async fn scan_library_one(
     let wants_video = wants_video_scan(&lib_type);
     let mut files: Vec<(String, PathBuf)> = Vec::new();
     if wants_video {
-        walk_video_files(&root, "", &mut files, max_files);
+        walk_video_files(&root, "", &mut files, max_files, 0);
     }
     let source_prefix = source_rel_prefix(&lib.root_path);
     let existing: HashMap<String, ExistingVal> = if wants_video {
@@ -1732,7 +1775,7 @@ async fn scan_library_one(
     }
     if wants_image_scan(&lib_type) {
         let mut image_files: Vec<(String, PathBuf)> = Vec::new();
-        walk_image_files(&root, "", &mut image_files, max_files);
+        walk_image_files(&root, "", &mut image_files, max_files, 0);
         let image_existing: HashMap<String, (String, Option<i64>, Option<i64>)> = state
             .db
             .read({
@@ -2480,5 +2523,21 @@ mod tests {
         assert_eq!(image_title_of(" a .jpg"), " a ");
         assert_eq!(image_title_of("noext"), "noext");
         assert_eq!(image_title_of("a..jpg"), "a.");
+    }
+
+    #[test]
+    fn walk_ignore_name_cases() {
+        assert!(is_ignored_dir_name("@eaDir"));
+        assert!(is_ignored_dir_name("#recycle"));
+        assert!(is_ignored_dir_name("SAMPLE"));
+        assert!(is_ignored_dir_name(".colanas_ai"));
+        assert!(!is_ignored_dir_name("samples"));
+        assert!(is_ignored_file_name("Thumbs.db"));
+        assert!(is_ignored_file_name("~$draft.mkv"));
+        assert!(is_ignored_file_name("movie.tmp"));
+        assert!(is_ignored_file_name("movie.crdownload"));
+        assert!(is_ignored_file_name("x.part"));
+        assert!(!is_ignored_file_name("movie.mkv"));
+        assert_eq!(MAX_WALK_DEPTH, 32);
     }
 }
