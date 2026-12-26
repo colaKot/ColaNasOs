@@ -502,6 +502,21 @@ async fn generate_one(
     Ok(())
 }
 
+/// 启动 15s 后导入一次外部 trickplay_out 缓存（对齐 TS index.ts 启动的延时导入，不自动全量生成）。
+pub(crate) fn schedule_startup_import(state: &Arc<KernelState>) {
+    let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let st = state.clone();
+    handle.spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+        let (imported, _skipped) = import_external_trickplay(&st, "").await;
+        if imported > 0 {
+            tracing::info!(imported, "video.trickplay import on boot");
+        }
+    });
+}
+
 pub(crate) fn register_tasks(state: &Arc<KernelState>) {
     let st = state.clone();
     let st_task = st.clone();

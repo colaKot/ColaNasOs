@@ -602,6 +602,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     actor_gfriends_task::register_tasks(state);
     pending_video_tasks::register_tasks(state);
     trickplay_task::register_tasks(state);
+    trickplay_task::schedule_startup_import(state);
     Router::new()
         .merge(collections::routes())
         .merge(smart_albums::routes())
