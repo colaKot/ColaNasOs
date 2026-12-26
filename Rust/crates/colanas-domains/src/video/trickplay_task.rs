@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use crate::files::fs_root::{files_root, resolve_any_path};
 use crate::video::settings::{trickplay_enabled, trickplay_hwaccel_enabled, trickplay_root};
 use crate::video::sources::offline_smb_prefixes;
-use crate::video::trickplay::trickplay_key;
+use crate::video::trickplay::{legacy_trickplay_keys, trickplay_key};
 
 const MIN_DURATION_MS: i64 = 60_000;
 const CELL_W: f64 = 320.0;
@@ -65,6 +65,58 @@ fn valid_trickplay_index(path: &std::path::Path) -> Option<Value> {
         return None;
     }
     Some(v)
+}
+
+/// `trickplay.ts#migrateLegacyCache`：旧 key 目录若规格一致则原地 rename 到新 key，并把 index.json 的 name 改为当前文件名。
+fn migrate_legacy_cache(lib_root: &Path, row: &Row, new_key: &str) -> bool {
+    let new_dir = lib_root.join(new_key);
+    if new_dir.join("index.json").exists() {
+        return false;
+    }
+    let name = row
+        .rel_path
+        .replace('\\', "/")
+        .rsplit('/')
+        .find(|s| !s.is_empty())
+        .unwrap_or("")
+        .to_string();
+    for legacy in legacy_trickplay_keys(&row.rel_path, row.size, row.mtime) {
+        if legacy == new_key {
+            continue;
+        }
+        let old_dir = lib_root.join(&legacy);
+        let Ok(raw) = fs::read_to_string(old_dir.join("index.json")) else {
+            continue;
+        };
+        let Ok(Value::Object(idx)) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        let cell_w_ok = idx.get("cellW").and_then(|v| v.as_f64()) == Some(320.0);
+        let shape_ok = ["sprites", "count", "cellW", "cellH"].iter().all(|k| {
+            idx.get(*k)
+                .map(|v| match v {
+                    Value::Null => false,
+                    Value::Bool(b) => *b,
+                    Value::Number(n) => n.as_f64().unwrap_or(0.0) != 0.0,
+                    Value::String(s) => !s.is_empty(),
+                    _ => true,
+                })
+                .unwrap_or(false)
+        });
+        if !cell_w_ok || !shape_ok || fs::rename(&old_dir, &new_dir).is_err() {
+            continue;
+        }
+        let cur_name = idx.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        if cur_name != name {
+            let mut updated = idx;
+            updated.insert("name".to_string(), Value::String(name.clone()));
+            if let Ok(text) = serde_json::to_string(&Value::Object(updated)) {
+                let _ = fs::write(new_dir.join("index.json"), text);
+            }
+        }
+        return true;
+    }
+    false
 }
 
 /// `trickplay.ts#purgeLibraryTrickplay`：删除库目录下不在 `keep` 集合中的缓存子项，返回删除项数。
@@ -232,6 +284,8 @@ struct Row {
     id: String,
     rel_path: String,
     duration: i64,
+    size: i64,
+    mtime: i64,
 }
 
 async fn generate_one(
@@ -352,7 +406,7 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                         let library_id = library_id.clone();
                         move |conn| {
                             let mut stmt = conn.prepare(
-                                "select id, rel_path, coalesce(duration, 0) from video_items \
+                                "select id, rel_path, coalesce(duration, 0), coalesce(size, 0), coalesce(mtime, 0) from video_items \
                                   where library_id = ?1 and media_type = 'video' and coalesce(duration, 0) >= ?2",
                             )?;
                             let mut rs = stmt.query(rusqlite::params![&library_id, MIN_DURATION_MS])?;
@@ -362,6 +416,8 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                                     id: r.get::<_, Option<String>>(0)?.unwrap_or_default(),
                                     rel_path: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
                                     duration: r.get::<_, Option<i64>>(2)?.unwrap_or(0),
+                                    size: r.get::<_, Option<i64>>(3)?.unwrap_or(0),
+                                    mtime: r.get::<_, Option<i64>>(4)?.unwrap_or(0),
                                 });
                             }
                             Ok(out)
@@ -386,6 +442,9 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                     let key = trickplay_key(&row.rel_path, Some(row.duration));
                     valid.insert(key.clone());
                     let dir = root.join(&key);
+                    if !dir.join("index.json").exists() {
+                        let _ = migrate_legacy_cache(&root, row, &key);
+                    }
                     if path_offline(&row.rel_path, &offline)
                         || dir.join("index.json").exists()
                     {
@@ -459,6 +518,37 @@ mod tests {
         assert!(base.join("keep").exists());
         assert!(!base.join("stale_dir").exists());
         assert!(!base.join("stale_file").exists());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn migrate_legacy_key_and_rewrite_name() {
+        let base = std::env::temp_dir().join(format!("colanas_tp_mig_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let row = Row {
+            id: "i1".into(),
+            rel_path: "lib/a/b.mkv".into(),
+            duration: 120_000,
+            size: 999,
+            mtime: 12345,
+        };
+        let new_key = trickplay_key(&row.rel_path, Some(row.duration));
+        let legacy = legacy_trickplay_keys(&row.rel_path, row.size, row.mtime);
+        assert_eq!(legacy.len(), 2);
+        assert!(legacy.iter().all(|k| k.len() == 32));
+        let old = base.join(&legacy[1]);
+        fs::create_dir_all(&old).unwrap();
+        fs::write(
+            old.join("index.json"),
+            r#"{"v":1,"name":"old.mkv","sprites":3,"count":5,"cellW":320,"cellH":180}"#,
+        )
+        .unwrap();
+        assert!(migrate_legacy_cache(&base, &row, &new_key));
+        assert!(!old.exists());
+        let raw = fs::read_to_string(base.join(&new_key).join("index.json")).unwrap();
+        let v: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(v["name"], "b.mkv");
         let _ = fs::remove_dir_all(&base);
     }
 }

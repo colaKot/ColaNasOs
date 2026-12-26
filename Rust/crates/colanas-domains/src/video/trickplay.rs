@@ -75,6 +75,23 @@ pub(crate) fn trickplay_key(rel_path: &str, duration_ms: Option<i64>) -> String 
     hex[..32].to_string()
 }
 
+/// `trickplay.ts#legacyTrickplayKeys`：历史两代缓存 key（完整路径+size+mtime / size+mtime）。
+pub(crate) fn legacy_trickplay_keys(rel_path: &str, size: i64, mtime: i64) -> Vec<String> {
+    let rel = rel_path.replace('\\', "/");
+    let spec = format!(
+        "{TRICKPLAY_INTERVAL_SEC}|{TRICKPLAY_CELL_W}|{TRICKPLAY_COLS}x{TRICKPLAY_ROWS}|v{TRICKPLAY_VERSION}"
+    );
+    let hash = |s: &str| {
+        let mut h = Sha1::new();
+        h.update(s.as_bytes());
+        hex::encode(h.finalize())[..32].to_string()
+    };
+    vec![
+        hash(&format!("{rel}|{size}|{mtime}|{spec}")),
+        hash(&format!("{size}|{mtime}|{spec}")),
+    ]
+}
+
 fn js_truthy(v: Option<&Value>) -> bool {
     match v {
         None | Some(Value::Null) => false,
