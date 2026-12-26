@@ -1795,6 +1795,18 @@ const requests = [
   { name: 'video auto subtitle disable', method: 'POST', url: '/api/v1/video/library/auto_subtitle', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vlib_bdel', enabled: false }) },
   { name: 'video libraries after auto subtitle disable', method: 'GET', url: '/api/v1/video/libraries', headers: { authorization: A } },
 
+  // ---- video 域第十三片（P3-T3m：重复视频四钥匙并查集 1 路由）
+  { name: 'video duplicates library', method: 'GET', url: '/api/v1/video/duplicates?libraryId=vlib_dup', headers: { authorization: A }, before: videoDupFixtures, normKeys: ['tookMs', 'btime'] },
+  { name: 'video duplicates library limit 2', method: 'GET', url: '/api/v1/video/duplicates?libraryId=vlib_dup&limit=2', headers: { authorization: A }, normKeys: ['tookMs', 'btime'] },
+  { name: 'video duplicates exclude actor cn', method: 'GET', url: '/api/v1/video/duplicates?libraryId=vlib_dup&excludeActors=' + encodeURIComponent('三上悠亚'), headers: { authorization: A }, normKeys: ['tookMs', 'btime'] },
+  { name: 'video duplicates exclude actor en', method: 'GET', url: '/api/v1/video/duplicates?libraryId=vlib_dup&excludeActors=' + encodeURIComponent('Aya Ueto'), headers: { authorization: A }, normKeys: ['tookMs', 'btime'] },
+  { name: 'video duplicates exclude actor unknown', method: 'GET', url: '/api/v1/video/duplicates?libraryId=vlib_dup&excludeActors=unknownactor', headers: { authorization: A }, normKeys: ['tookMs', 'btime'] },
+  { name: 'video duplicates library empty', method: 'GET', url: '/api/v1/video/duplicates?libraryId=no_such_lib', headers: { authorization: A }, normKeys: ['tookMs', 'btime'] },
+  { name: 'video duplicates limit zero schema', method: 'GET', url: '/api/v1/video/duplicates?libraryId=vlib_dup&limit=0', headers: { authorization: A } },
+  { name: 'video duplicates limit 501 schema', method: 'GET', url: '/api/v1/video/duplicates?libraryId=vlib_dup&limit=501', headers: { authorization: A } },
+  { name: 'video duplicates limit abc schema', method: 'GET', url: '/api/v1/video/duplicates?libraryId=vlib_dup&limit=abc', headers: { authorization: A } },
+  { name: 'video duplicates exclude too long schema', method: 'GET', url: '/api/v1/video/duplicates?libraryId=vlib_dup&excludeActors=' + 'a'.repeat(2001), headers: { authorization: A } },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -2749,6 +2761,80 @@ function videoJpActorListFixtures() {
       .run('admin', 'jla2', now);
     db.prepare('insert or replace into video_favorites (owner_id,media_type,item_id,created_at) values (?,?,?,?)')
       .run('admin', 'video', 'jla1', now);
+    db.close();
+  }
+}
+
+let videoDupFixturesDone = false;
+function videoDupFixtures() {
+  if (videoDupFixturesDone) return;
+  videoDupFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const files = [
+    'dup/ABF-017-1080p.mkv', 'dup/ABF-017-4K.mkv',
+    'dup/db1.mkv', 'dup/db2.mkv', 'dup/db3.mkv',
+    'dup/dc1.mkv', 'dup/dc2.mkv', 'dup/dd1.mkv', 'dup/dd2.mkv',
+    'dup/XYZ-001-CD1.mkv', 'dup/XYZ-001-CD2.mkv',
+    'dup/ACT-100-a.mkv', 'dup/ACT-100-b.mkv',
+    'dup/FLG-002-LTX.mkv', 'dup/FLG-002.mp4',
+    'dup/Show.S01E01.mkv', 'dup/Show.S01E01.1080p.mkv', 'dup/Show.S01E02.mkv',
+  ];
+  for (const fsRoot of [tsFilesDir, rsFilesDir]) {
+    for (const rel of files) putSyncFile(fsRoot, rel, 'x');
+  }
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(`insert or replace into video_libraries
+      (id,name,root_path,created_at,items,lib_type,jp_movie,conn_type,online_state,show_in_home,scrape_enabled)
+      values (?,?,?,?,?,?,?,?,?,?,?)`)
+      .run('vlib_dup', '查重测试库', 'dup', now, 18, 'movie', 0, 'local', 1, 1, 1);
+    db.prepare(`insert or replace into video_library_sources
+      (id,library_id,root_path,created_at,conn_type,online_state,sort_order) values (?,?,?,?,?,?,?)`)
+      .run('vsrc_dup', 'vlib_dup', 'dup', now, 'local', 0, 0);
+    const ins = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,dir_path,
+       nfo_name,nfo_original_name,nfo_imdb_id,nfo_douban_id,code,nfo_year,season,episode,
+       duration,width,height,video_codec,nfo_score,nfo_poster,nfo_fanart,nfo_thumb,
+       uncensored,chinese_sub,is_4k,hdr10,hdr10plus,hlg,dolby_vision,dolby_atmos,nfo_actors,nfo_source)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const add = (o) => ins.run(
+      o.id, 'vlib_dup', o.rel, o.title || o.rel.split('/').pop(), o.size ?? 1000, o.mtime ?? (now - 100),
+      now - 500, 'video', o.container || 'mkv', 'dup/',
+      o.nfo_name ?? null, o.nfo_original_name ?? null, o.nfo_imdb_id ?? null, o.nfo_douban_id ?? null,
+      o.code ?? null, o.nfo_year ?? null, o.season ?? null, o.episode ?? null,
+      o.duration ?? null, o.width ?? null, o.height ?? null, o.video_codec ?? 'h264',
+      o.nfo_score ?? null, o.nfo_poster ?? null, o.nfo_fanart ?? null, o.nfo_thumb ?? null,
+      o.uncensored ?? 0, o.chinese_sub ?? 0, o.is_4k ?? 0, o.hdr10 ?? 0, o.hdr10plus ?? 0,
+      o.hlg ?? 0, o.dolby_vision ?? 0, o.dolby_atmos ?? 0, o.nfo_actors ?? null, o.nfo_source ?? null,
+    );
+    // ABF-017：同番号两份，4K+中字胜出
+    add({ id: 'da1', rel: 'dup/ABF-017-1080p.mkv', code: 'ABF-017', nfo_name: 'ABF-017', nfo_year: 2018, width: 1920, height: 1080, duration: 3600000, size: 1000, nfo_score: 8.5, nfo_poster: 'p.jpg', hdr10: 1 });
+    add({ id: 'da2', rel: 'dup/ABF-017-4K.mkv', code: 'ABF-017', nfo_name: 'ABF-017', nfo_year: 2018, width: 3840, height: 2160, duration: 3600000, size: 5000, mtime: now - 90, nfo_score: 9, nfo_thumb: 't.jpg', chinese_sub: 1, is_4k: 1, dolby_vision: 1, dolby_atmos: 1 });
+    // IMDB + 标题并查集三份，同规格靠创建时间早者胜出
+    add({ id: 'db1', rel: 'dup/db1.mkv', nfo_name: 'Shared Movie', nfo_imdb_id: 'tt777', nfo_year: 2022, width: 1920, height: 1080, duration: 1000000, size: 2000 });
+    add({ id: 'db2', rel: 'dup/db2.mkv', nfo_name: 'Shared Movie', nfo_imdb_id: 'tt777', nfo_year: 2022, width: 1920, height: 1080, duration: 1000000, size: 2000 });
+    add({ id: 'db3', rel: 'dup/db3.mkv', nfo_name: 'Shared Movie', nfo_year: 2022, width: 1920, height: 1080, duration: 1000000, size: 2000 });
+    // 同名不同年不并
+    add({ id: 'dc1', rel: 'dup/dc1.mkv', nfo_name: 'Same Title', nfo_year: 2020, width: 1920, height: 1080, duration: 1000, size: 100 });
+    add({ id: 'dc2', rel: 'dup/dc2.mkv', nfo_name: 'Same Title', nfo_year: 2021, width: 1920, height: 1080, duration: 1000, size: 100 });
+    // 括号序号不同不并
+    add({ id: 'dd1', rel: 'dup/dd1.mkv', nfo_name: '街拍2023 (55)', width: 1920, height: 1080, duration: 1000, size: 100 });
+    add({ id: 'dd2', rel: 'dup/dd2.mkv', nfo_name: '街拍2023 (57)', width: 1920, height: 1080, duration: 1000, size: 100 });
+    // 同番号 CD1+CD2 各一份：整组都是建议保留 -> 过滤掉
+    add({ id: 'de1', rel: 'dup/XYZ-001-CD1.mkv', code: 'XYZ-001', nfo_name: 'XYZ-001', width: 1920, height: 1080, duration: 1000, size: 100 });
+    add({ id: 'de2', rel: 'dup/XYZ-001-CD2.mkv', code: 'XYZ-001', nfo_name: 'XYZ-001', width: 1920, height: 1080, duration: 1000, size: 100 });
+    // 演员排除组：中字版胜出；跨写法演员键归一
+    add({ id: 'df1', rel: 'dup/ACT-100-a.mkv', code: 'ACT-100', nfo_name: 'ACT-100', width: 1920, height: 1080, duration: 1000, size: 100, nfo_actors: JSON.stringify(['三上悠亜']) });
+    add({ id: 'df2', rel: 'dup/ACT-100-b.mkv', code: 'ACT-100', nfo_name: 'ACT-100', width: 1920, height: 1080, duration: 1000, size: 100, chinese_sub: 1, nfo_actors: JSON.stringify(['三上悠亚', 'Aya Ueto']) });
+    // 标记测试组：LTX/JP/HDR/Atmos
+    add({ id: 'dg1', rel: 'dup/FLG-002-LTX.mkv', code: 'FLG-002', nfo_name: 'FLG-002', width: 1280, height: 720, duration: 1000, size: 100, hdr10: 1 });
+    add({ id: 'dg2', rel: 'dup/FLG-002.mp4', container: 'mp4', code: 'FLG-002', nfo_name: 'FLG-002', width: 1920, height: 1080, duration: 1000, size: 100, dolby_atmos: 1 });
+    // 电视剧按季集分：E01 两份同组，E02 单独不成组
+    add({ id: 'dh1', rel: 'dup/Show.S01E01.mkv', nfo_name: 'Show', nfo_year: 2020, season: 1, episode: 1, width: 1280, height: 720, duration: 1000, size: 100 });
+    add({ id: 'dh2', rel: 'dup/Show.S01E01.1080p.mkv', nfo_name: 'Show', nfo_year: 2020, season: 1, episode: 1, width: 1920, height: 1080, duration: 1000, size: 100 });
+    add({ id: 'dh3', rel: 'dup/Show.S01E02.mkv', nfo_name: 'Show', nfo_year: 2020, season: 1, episode: 2, width: 1280, height: 720, duration: 1000, size: 100 });
     db.close();
   }
 }

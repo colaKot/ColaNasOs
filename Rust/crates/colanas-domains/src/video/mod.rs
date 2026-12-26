@@ -12,6 +12,7 @@ pub mod browse;
 pub mod cards;
 pub mod collections;
 pub mod delete_ops;
+pub mod duplicates;
 pub mod facets;
 pub mod favorites;
 pub mod home;
@@ -371,6 +372,11 @@ fn register_metas(state: &KernelState) {
             .schema("video.auto_subtitle_body")
             .error_schemas(ERROR_SCHEMAS_404),
     );
+    m(
+        "GET",
+        "/api/v1/video/duplicates",
+        RouteMeta::new("video:read").schema("video.duplicates_query"),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -397,6 +403,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(scrape_settings::routes())
         .merge(jp_actor_ops::routes())
         .merge(jp_actor_routes::routes())
+        .merge(duplicates::routes())
 }
 
 pub(crate) fn payload_of(req: &Request) -> TokenPayload {

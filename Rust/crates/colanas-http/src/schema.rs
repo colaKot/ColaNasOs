@@ -1544,6 +1544,21 @@ const B_VIDEO_AUTO_SUBTITLE: Obj = Obj {
     props: &[("id", STR_MIN1), ("enabled", Ty::Bool)],
 };
 
+const Q_VIDEO_DUPLICATES: Obj = Obj {
+    required: &[],
+    props: &[
+        ("libraryId", TY_STR),
+        (
+            "limit",
+            Ty::Int {
+                min: Some(1),
+                max: Some(500),
+            },
+        ),
+        ("excludeActors", Ty::str_len(None, Some(2000))),
+    ],
+};
+
 const B_VIDEO_LIBRARY_FLAGS: Obj = Obj {
     required: &["id"],
     props: &[
@@ -2072,6 +2087,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.actor_list_query" => (Some(&Q_VIDEO_ACTOR_LIST), None),
         "video.actor_works_query" => (Some(&Q_VIDEO_ACTOR_WORKS), None),
         "video.auto_subtitle_body" => (None, Some(&B_VIDEO_AUTO_SUBTITLE)),
+        "video.duplicates_query" => (Some(&Q_VIDEO_DUPLICATES), None),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),
