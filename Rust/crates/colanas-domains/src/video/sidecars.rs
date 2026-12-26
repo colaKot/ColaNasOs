@@ -28,8 +28,12 @@ pub fn js_basename(input: &str) -> String {
 }
 
 /// Node `path.extname`：最后一个点不在首字符时，从该点起（含点）作为扩展名。
+/// 特例：基名为 `..` 时 Node 返回空串（首字符点 + 末尾点构成其 preDotState 特判）。
 pub fn js_extname(name: &str) -> String {
     let base = js_basename(name);
+    if base == ".." {
+        return String::new();
+    }
     match base.rfind('.') {
         Some(i) if i > 0 => base[i..].to_string(),
         _ => String::new(),
@@ -155,6 +159,9 @@ mod tests {
         assert_eq!(js_basename("dir/a.b.mkv"), "a.b.mkv");
         assert_eq!(js_extname("a.b.mkv"), ".mkv");
         assert_eq!(js_extname(".hidden"), "");
+        assert_eq!(js_extname(".."), "");
+        assert_eq!(js_extname("..."), ".");
+        assert_eq!(js_stem(".."), "..");
         assert_eq!(js_stem("a.b.mkv"), "a.b");
         assert_eq!(norm_abs("C:\\Foo\\Bar"), "c:/foo/bar");
     }
