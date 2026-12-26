@@ -2017,6 +2017,27 @@ const requests = [
   { name: 'video tmdb test mock blank key', method: 'POST', url: '/api/v1/video/tmdb/test', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: '   ' }), normKeys: ['latencyMs'] },
   { name: 'video tmdb test mock explicit key', method: 'POST', url: '/api/v1/video/tmdb/test', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: 'other-key' }), normKeys: ['latencyMs'] },
 
+  // ---- video 域第二十三片（P3-T3w：art 1 路由）
+  { name: 'video art schema missing id', method: 'GET', url: '/api/v1/video/art', headers: { authorization: A }, before: videoArtFixtures },
+  { name: 'video art schema empty id', method: 'GET', url: '/api/v1/video/art?id=', headers: { authorization: A } },
+  { name: 'video art schema bad kind', method: 'GET', url: '/api/v1/video/art?id=va_vid_poster&kind=logo', headers: { authorization: A } },
+  { name: 'video art schema size high', method: 'GET', url: '/api/v1/video/art?id=va_vid_poster&size=2049', headers: { authorization: A } },
+  { name: 'video art schema size negative', method: 'GET', url: '/api/v1/video/art?id=va_vid_poster&size=-1', headers: { authorization: A } },
+  { name: 'video art unknown item', method: 'GET', url: '/api/v1/video/art?id=nope', headers: { authorization: A } },
+  { name: 'video art image item', method: 'GET', url: '/api/v1/video/art?id=va_img1', headers: { authorization: A }, checkHeaders: ['cache-control'], rawText: true },
+  { name: 'video art image offline', method: 'GET', url: '/api/v1/video/art?id=va_img_off', headers: { authorization: A } },
+  { name: 'video art poster nfo', method: 'GET', url: '/api/v1/video/art?id=va_vid_poster', headers: { authorization: A }, checkHeaders: ['cache-control'], rawText: true },
+  { name: 'video art fanart nfo', method: 'GET', url: '/api/v1/video/art?id=va_vid_poster&kind=fanart', headers: { authorization: A }, rawText: true },
+  { name: 'video art thumb fallback png', method: 'GET', url: '/api/v1/video/art?id=va_vid_thumb&kind=poster', headers: { authorization: A }, rawText: true },
+  { name: 'video art still filtered poster', method: 'GET', url: '/api/v1/video/art?id=va_vid_still', headers: { authorization: A } },
+  { name: 'video art still fanart local fallback', method: 'GET', url: '/api/v1/video/art?id=va_vid_still&kind=fanart', headers: { authorization: A }, rawText: true },
+  { name: 'video art fanart fallback poster', method: 'GET', url: '/api/v1/video/art?id=va_vid_fanart_fallback&kind=fanart', headers: { authorization: A }, rawText: true },
+  { name: 'video art remote redirect', method: 'GET', url: '/api/v1/video/art?id=va_vid_remote', headers: { authorization: A }, checkHeaders: ['location'], rawText: true },
+  { name: 'video art missing target redirect', method: 'GET', url: '/api/v1/video/art?id=va_vid_missing_target', headers: { authorization: A }, checkHeaders: ['location'], rawText: true },
+  { name: 'video art empty file redirect', method: 'GET', url: '/api/v1/video/art?id=va_vid_empty', headers: { authorization: A }, checkHeaders: ['location'], rawText: true },
+  { name: 'video art no art', method: 'GET', url: '/api/v1/video/art?id=va_vid_no_art', headers: { authorization: A } },
+  { name: 'video art source offline', method: 'GET', url: '/api/v1/video/art?id=va_vid_off', headers: { authorization: A } },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -3336,6 +3357,46 @@ function videoScrapeOpsFixtures() {
         'subs/', 'Original Name', 'Orig', 2020, 8.5, 'overview', 120, '2020-01-02', 'Studio',
         '["剧情"]', '["日本"]', '["A"]', '["D"]', 'p.jpg', 'f.jpg', 't.jpg', 'tt123', '123',
         55, 'nfo', 1, 100);
+    db.close();
+  }
+}
+
+let videoArtFixturesDone = false;
+function videoArtFixtures() {
+  if (videoArtFixturesDone) return;
+  videoArtFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const [dd, fsRoot] of [[tsDataDir, tsFilesDir], [rsDataDir, rsFilesDir]]) {
+    putSyncFile(fsRoot, 'va/poster.mkv', 'x');
+    putSyncFile(fsRoot, 'va/poster.jpg', 'ARTPOSTERJPG');
+    putSyncFile(fsRoot, 'va/thumb.png', 'ARTPNG');
+    putSyncFile(fsRoot, 'va/fanart.jpg', 'ARTFANART');
+    putSyncFile(fsRoot, 'va/still/movie.mkv', 'x');
+    putSyncFile(fsRoot, 'va/still/movie-thumb.jpg', 'STILLTHUMB');
+    putSyncFile(fsRoot, 'va/img-thumb.jpg', 'NFO_STILL');
+    putSyncFile(fsRoot, 'va/empty.jpg', Buffer.alloc(0));
+    putSyncFile(fsRoot, 'va/art.jpg', 'ARTIMAGE');
+    const abs = (rel) => path.join(fsRoot, ...rel.split('/'));
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const insV = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,nfo_poster,nfo_fanart,nfo_thumb)
+      values (?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insV.run('va_vid_poster', 'vlib_movie', 'va/poster.mkv', 'Art Poster', 1, SYNC_FIXED_MS, now, 'video', 'mkv', abs('va/poster.jpg'), abs('va/fanart.jpg'), abs('va/thumb.png'));
+    insV.run('va_vid_thumb', 'vlib_movie', 'va/poster.mkv', 'Art Thumb', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null, null, abs('va/thumb.png'));
+    insV.run('va_vid_still', 'vlib_movie', 'va/still/movie.mkv', 'Art Still', 1, SYNC_FIXED_MS, now, 'video', 'mkv', abs('va/img-thumb.jpg'), null, null);
+    insV.run('va_vid_fanart_fallback', 'vlib_movie', 'va/none/movie.mkv', 'Art Fanart Fallback', 1, SYNC_FIXED_MS, now, 'video', 'mkv', abs('va/poster.jpg'), null, null);
+    insV.run('va_vid_remote', 'vlib_movie', 'va/remote.mkv', 'Art Remote', 1, SYNC_FIXED_MS, now, 'video', 'mkv', 'https://img.example/remote.jpg?x=1', null, null);
+    insV.run('va_vid_missing_target', 'vlib_movie', 'va/missing.mkv', 'Art Missing Target', 1, SYNC_FIXED_MS, now, 'video', 'mkv', abs('va/nope.jpg'), null, null);
+    insV.run('va_vid_empty', 'vlib_movie', 'va/empty.mkv', 'Art Empty', 1, SYNC_FIXED_MS, now, 'video', 'mkv', abs('va/empty.jpg'), null, null);
+    insV.run('va_vid_no_art', 'vlib_movie', 'va/none/movie.mkv', 'Art None', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null, null, null);
+    insV.run('va_vid_off', 'vlib_smb_off', '//nas/share/offline/art.mkv', 'Art Offline', 1, SYNC_FIXED_MS, now, 'video', 'mkv', 'https://img.example/remote.jpg', null, null);
+    const insImg = db.prepare(`insert or replace into image_items
+      (id,library_id,rel_path,title,taken_at,size,mtime,width,height,mime,created_at,natural_name,dir_path)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insImg.run('va_img1', 'vlib_mixed', 'va/art.jpg', 'ArtImg', 1700000010, 8, 1700000010000, 1, 1, 'image/jpeg', now, 'art', 'va/');
+    insImg.run('va_img_off', 'vlib_mixed', '//nas/share/offline/pic.jpg', 'ArtImgOff', 1700000010, 8, 1700000010000, 1, 1, 'image/jpeg', now, 'pi', 'va/');
     db.close();
   }
 }

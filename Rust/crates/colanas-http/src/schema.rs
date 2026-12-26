@@ -1597,6 +1597,15 @@ const B_VIDEO_LIBRARY_CREATE: Obj = Obj {
     ],
 };
 
+const Q_VIDEO_ART: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("kind", Ty::Enum(&["poster", "fanart"])),
+        ("size", Ty::int(Some(0), Some(2048))),
+    ],
+};
+
 const B_VIDEO_TMDB_SEARCH: Obj = Obj {
     required: &["q"],
     props: &[
@@ -2278,6 +2287,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.jp_rank_body" => (None, Some(&B_VIDEO_JP_RANK)),
         "video.tmdb_search_body" => (None, Some(&B_VIDEO_TMDB_SEARCH)),
         "video.tmdb_test_body" => (None, Some(&B_VIDEO_TMDB_TEST)),
+        "video.art_query" => (Some(&Q_VIDEO_ART), None),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),

@@ -10,6 +10,7 @@ pub mod actor_avatar_route;
 pub mod actor_avatars;
 pub mod actor_misc;
 pub mod actors;
+pub mod art;
 pub mod browse;
 pub mod cards;
 pub mod collections;
@@ -447,6 +448,11 @@ fn register_metas(state: &KernelState) {
             .error_schemas(ERROR_SCHEMAS_404),
     );
     m(
+        "GET",
+        "/api/v1/video/art",
+        RouteMeta::new("video:read").schema("video.art_query"),
+    );
+    m(
         "POST",
         "/api/v1/video/sources/probe",
         RouteMeta::new("video:write")
@@ -552,6 +558,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(actor_avatar_route::routes())
         .merge(scrape_ops::routes())
         .merge(tmdb_routes::routes())
+        .merge(art::routes())
         .merge(jp_rank_routes::routes())
         .merge(library_crud::routes())
 }
