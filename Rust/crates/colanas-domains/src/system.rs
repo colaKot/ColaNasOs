@@ -135,6 +135,37 @@ fn register_metas(state: &KernelState) {
         "/api/v1/system/tls/clear",
         RouteMeta::new("system:write"),
     );
+    // update.ts 第一片（status/cancel/config/cache clear/restart；check/install/rollback/offline/资产待后续片）
+    m(
+        "GET",
+        "/api/v1/system/update/status",
+        RouteMeta::new("system:read"),
+    );
+    m(
+        "POST",
+        "/api/v1/system/update/cancel",
+        RouteMeta::new("system:write"),
+    );
+    m(
+        "GET",
+        "/api/v1/system/update/config",
+        RouteMeta::new("system:read"),
+    );
+    m(
+        "PUT",
+        "/api/v1/system/update/config",
+        RouteMeta::new("system:write").schema("system.update_config"),
+    );
+    m(
+        "POST",
+        "/api/v1/system/update/cache/clear",
+        RouteMeta::new("system:write"),
+    );
+    m(
+        "POST",
+        "/api/v1/system/update/restart",
+        RouteMeta::new("system:write"),
+    );
 }
 
 /// system 域路由（第一片）
@@ -172,7 +203,27 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
             "/api/v1/system/monitor",
             get(super::monitor::system_monitor),
         )
-        .route("/api/v1/system/terminal/ws", get(super::pty::terminal_ws));
+        .route("/api/v1/system/terminal/ws", get(super::pty::terminal_ws))
+        .route(
+            "/api/v1/system/update/status",
+            get(super::update::update_status),
+        )
+        .route(
+            "/api/v1/system/update/cancel",
+            post(super::update::update_cancel),
+        )
+        .route(
+            "/api/v1/system/update/config",
+            get(super::update::update_config_get).put(super::update::update_config_put),
+        )
+        .route(
+            "/api/v1/system/update/cache/clear",
+            post(super::update::update_cache_clear),
+        )
+        .route(
+            "/api/v1/system/update/restart",
+            post(super::update::update_restart),
+        );
     // dev-log 与 kernel 的 devTokenEnabled 同款开关（TS: COLANAS_DEV_TOKEN=1 && NODE_ENV!=='production'）
     if state.dev_token_enabled {
         r = r.route("/api/v1/system/dev-log", post(dev_log));

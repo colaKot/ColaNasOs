@@ -1615,3 +1615,15 @@ P2a-T3 第三片落地 `settings.ts` 的 TLS 三条路由，实测结果：
 | 门禁 | `node tool/verify-rust.js` **6/6 通过，21.2 s**（kernel-diff 241/241 不变；WS 不进 HTTP diff） | 通过 |
 | 已知偏差（诚实记录） | ① 底层 PTY 实现不同导致终端初始控制序列与个别回显细节不完全逐字节一致（node-pty vs portable-pty/ConPTY）；② 空闲回收（30 分钟）与输出限流（512 KB/s）只按 TS 逻辑移植，未做 30 分钟实测；③ 退出码轮询间隔 100 ms（TS 事件回调即时）；④ 非 Windows 路径（`/bin/sh -l`）未在 Linux 上实测 | 记录在案 |
 | P2a-T3 收尾 | system 域 T3 范围 22 条路由全部迁移（21 HTTP + 1 WS）；T3 遗留项：`restart` 仅 smoke、服务启动层 HTTPS 入口未接线、TLS 偏差（P-384/Ed25519）、monitor 非 Windows nvidia-smi 分支 | 下一步 P2a-T4 update 域 |
+
+### 13.73 第六十八轮 P2a-T4 第一片 update 域基础路由实测（v71，2026-12-26）
+
+P2a-T4 起步：`kernel/update/service.ts`（74 KB）体积很大，按片推进。第一片落地基础状态/配置/缓存 6 条路由：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 已迁移路由（6） | 新模块 `colanas-domains/src/update.rs`：`GET /system/update/status`（system:read；`{job}` 为 idle 默认态：phase idle/percent 0/loaded 0/total 0/speed 0/…/mode ''、autoRun false）、`POST /system/update/cancel`（system:write；空闲时原样返回 idle job，对齐 TS `cancel()` 无 busy 时直接 jobStatus()）、`GET /system/update/config`（system:read；`manifestUrls` 默认 GitCode contents API `@@release/update.json?ref=main` + GitHub raw 两条、老 raw 地址按 `LEGACY_MANIFEST_URLS` 精确迁移并去重、`COLANAS_UPDATE_MANIFEST` 环境变量优先；`channel` 默认 stable；`autoCheck` 严格 `=== true`；`versionDir` 读 `versions/current.json` + `version.json`/`electron/kernel-host.js` 存在判定；`inboxDir`；`offline` 扫 `update/inbox/*/update.json` 并列 name/size/mtime(四舍五入 ms)；`cacheBytes/cacheFiles` 统计 `update/cache`+`update/assets` 递归字节与文件数）、`PUT /system/update/config`（system:write，schema `system.update_config`：manifestUrls ≤8 项 × ≤500 字符、channel ≤20、autoCheck 布尔；浅合并 prev+patch → manifestUrls 逐项 trim 去空 → 原子写 `update/settings.json`（JSON 2 空格）；响应同 GET）、`POST /system/update/cache/clear`（system:write；先统计再递归删 cache/assets，回 `{ok:true,freedBytes,files}`）、`POST /system/update/restart`（system:write；先回 `{ok:true}`，400 ms 后停队列并 exit(0)，与 `/system/restart` 同款） | 通过 |
+| 校验配套 | `colanas-http::schema` 新增 `system.update_config`（`UPDATE_MANIFEST_URLS` 的 `Ty::Arr` + 三个可选字段） | 通过 |
+| TS↔Rust 对照 | `kernel-diff.js` 241 → **258 个请求**（+17：status/cancel 空闲态与错 scope 403 ×2、config 错 scope、带夹具 config（新增 `writeUpdateFixtures`：往两套 dataDir 写 cache/a.bin 60B + cache/sub/b.bin 40B + assets/c.bin 50B 共 150 字节 3 文件、inbox/pkg1（update.json + web/app.js，固定 mtime）、inbox/notpkg（非离线包不应列出））、PUT 校验 ×4（channel 21 字、manifestUrls 9 项、url 501 字、autoCheck='yes'）、保存（trim/去空、channel pre、autoCheck true）、回读、老 raw 地址迁移、保存空数组（`[]` 落盘后回读又回退默认两条——对齐 TS `saved.manifestUrls.length > 0` 判定）、cache clear（freedBytes 150 / files 3）、清后 config cache 归零且 offline 仍在）；**258/258 一致** | 通过 |
+| 门禁 | `node tool/verify-rust.js` **6/6 通过，22.4 s** | 通过 |
+| 本片未做（下一片） | `/system/update/check`（服务端/客户端双通道检查 + 6h 缓存 + 清单拉取/验签/源 memo）、`/update/install`、`/update/rollback`（需 updater 版本指针/回滚）、`/update/offline`（离线包导入）、资产路由 `/update/asset/:sha/:name`、`/update/local-apk/:sha/:name`、`/update/local/*`；另 `update/restart` 只回 ok 不实测（会退出进程） | 下一片继续 |

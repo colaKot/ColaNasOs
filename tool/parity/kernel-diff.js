@@ -100,6 +100,30 @@ function writeLogFixtures() {
     fs.writeFileSync(path.join(logs, 'other.log'), 'secret\n');
   }
 }
+/** 往两套 dataDir 写 update 夹具：cache/assets（150 字节 3 文件，固定 mtime）+ inbox/pkg1（离线包目录）+ inbox/notpkg（非离线包） */
+function writeUpdateFixtures() {
+  for (const dir of [tsDataDir, rsDataDir]) {
+    const u = path.join(dir, 'update');
+    const cache = path.join(u, 'cache');
+    const assets = path.join(u, 'assets');
+    fs.mkdirSync(path.join(cache, 'sub'), { recursive: true });
+    fs.mkdirSync(assets, { recursive: true });
+    const w = (f, content) => {
+      fs.writeFileSync(f, content);
+      fs.utimesSync(f, FIXED_MTIME, FIXED_MTIME);
+    };
+    w(path.join(cache, 'a.bin'), Buffer.alloc(60, 0x61));
+    w(path.join(cache, 'sub', 'b.bin'), Buffer.alloc(40, 0x62));
+    w(path.join(assets, 'c.bin'), Buffer.alloc(50, 0x63));
+    const inbox = path.join(u, 'inbox', 'pkg1');
+    fs.mkdirSync(path.join(inbox, 'web'), { recursive: true });
+    w(path.join(inbox, 'update.json'), '{"version":7}');
+    w(path.join(inbox, 'web', 'app.js'), 'console.log(1);');
+    fs.utimesSync(path.join(inbox, 'web'), FIXED_MTIME, FIXED_MTIME);
+    fs.utimesSync(inbox, FIXED_MTIME, FIXED_MTIME);
+    fs.mkdirSync(path.join(u, 'inbox', 'notpkg'), { recursive: true });
+  }
+}
 function harmonizeTrash() {
   for (const dir of [tsFilesDir, rsFilesDir]) {
     const base = path.join(dir, '.colanas-trash');
@@ -369,6 +393,25 @@ const requests = [
   { name: 'system tls info after clear', method: 'GET', url: '/api/v1/system/tls', headers: { authorization: A } },
   { name: 'system monitor wrong scope', method: 'GET', url: '/api/v1/system/monitor', headers: { authorization: FR } },
   { name: 'system monitor ok (live metrics, status only)', method: 'GET', url: '/api/v1/system/monitor', headers: { authorization: A }, statusOnly: true },
+
+  // ------------------------------------------------------------------ P2a-T4 update 域第一片（status/cancel/config/cache clear）
+  { name: 'update status idle', method: 'GET', url: '/api/v1/system/update/status', headers: { authorization: A }, before: writeUpdateFixtures },
+  { name: 'update cancel idle', method: 'POST', url: '/api/v1/system/update/cancel', headers: { authorization: A } },
+  { name: 'update status wrong scope', method: 'GET', url: '/api/v1/system/update/status', headers: { authorization: FR } },
+  { name: 'update cancel wrong scope', method: 'POST', url: '/api/v1/system/update/cancel', headers: { authorization: FR } },
+  { name: 'update config wrong scope', method: 'GET', url: '/api/v1/system/update/config', headers: { authorization: FR } },
+  { name: 'update config get with fixtures', method: 'GET', url: '/api/v1/system/update/config', headers: { authorization: A } },
+  { name: 'update config channel too long', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ channel: 'c'.repeat(21) }) },
+  { name: 'update config urls too many', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ manifestUrls: Array.from({ length: 9 }, (_, i) => 'https://u' + i + '.example/update.json') }) },
+  { name: 'update config url too long', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ manifestUrls: ['x'.repeat(501)] }) },
+  { name: 'update config autoCheck bad type', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ autoCheck: 'yes' }) },
+  { name: 'update config save', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ manifestUrls: [' https://a.example/u.json ', '', '   '], channel: 'pre', autoCheck: true }) },
+  { name: 'update config get after save', method: 'GET', url: '/api/v1/system/update/config', headers: { authorization: A } },
+  { name: 'update config legacy url migrate', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ manifestUrls: ['https://raw.gitcode.com/cocacola23/ColaNasOs/raw/main/release/update.json?inline=false', 'https://a.example/u.json'] }) },
+  { name: 'update config empty urls save', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ manifestUrls: [] }) },
+  { name: 'update config get after empty', method: 'GET', url: '/api/v1/system/update/config', headers: { authorization: A } },
+  { name: 'update cache clear', method: 'POST', url: '/api/v1/system/update/cache/clear', headers: { authorization: A } },
+  { name: 'update config after cache clear', method: 'GET', url: '/api/v1/system/update/config', headers: { authorization: A } },
 ];
 
 function normStr(s, side) {

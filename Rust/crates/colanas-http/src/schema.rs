@@ -556,6 +556,19 @@ const B_SYSTEM_TLS_UPLOAD: Obj = Obj {
         ("key", Ty::str_len(Some(1), Some(200_000))),
     ],
 };
+const UPDATE_MANIFEST_URLS: Ty = Ty::Arr {
+    min_items: None,
+    max_items: Some(8),
+    items: &Ty::str_len(None, Some(500)),
+};
+const B_UPDATE_CONFIG: Obj = Obj {
+    required: &[],
+    props: &[
+        ("manifestUrls", UPDATE_MANIFEST_URLS),
+        ("channel", Ty::str_len(None, Some(20))),
+        ("autoCheck", Ty::Bool),
+    ],
+};
 const B_SYSTEM_KILL: Obj = Obj {
     required: &["pid"],
     props: &[("pid", Ty::int(Some(1), None))],
@@ -588,6 +601,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "system.logs" => (Some(&Q_SYSTEM_LOGS), None),
         "system.client_log" => (None, Some(&B_SYSTEM_CLIENT_LOG)),
         "system.tls_upload" => (None, Some(&B_SYSTEM_TLS_UPLOAD)),
+        "system.update_config" => (None, Some(&B_UPDATE_CONFIG)),
         _ => return None,
     };
     Some(Spec { query, body })
