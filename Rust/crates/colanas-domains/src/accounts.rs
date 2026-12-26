@@ -1953,11 +1953,139 @@ fn register_totp_metas(state: &KernelState) {
     );
 }
 
+// ---------------------------------------------------------------------------
+// S5：IP 黑名单（/security/ip/add、list、remove + 中间件拦截）
+// ---------------------------------------------------------------------------
+
+fn is_ipv4_literal(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('.').collect();
+    parts.len() == 4
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.len() <= 3 && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn is_ip_or_cidr(s: &str) -> bool {
+    if let Some((base, bits)) = s.split_once('/') {
+        is_ipv4_literal(base)
+            && !bits.is_empty()
+            && bits.len() <= 2
+            && bits.bytes().all(|b| b.is_ascii_digit())
+    } else {
+        is_ipv4_literal(s)
+    }
+}
+
+async fn ip_add(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let rule = match body.get("rule") {
+        Some(v) if js_truthy(Some(v)) => js_to_string(Some(v)).trim().to_string(),
+        _ => String::new(),
+    };
+    if !is_ip_or_cidr(&rule) {
+        return error_response(
+            &ApiError::code(ErrorCode::BadRequest, "invalid ip or cidr"),
+            &rid,
+        );
+    }
+    let now = now_secs();
+    let rule_c = rule.clone();
+    let res = state
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "insert into ip_rules (rule, created_at) values (?1, ?2) on conflict(rule) do nothing",
+                rusqlite::params![rule_c, now],
+            )?;
+            Ok(())
+        })
+        .await;
+    if let Err(e) = res {
+        return error_response(&ApiError::internal(e.to_string()), &rid);
+    }
+    state.refresh_ip_rules().await;
+    json_ok(json!({"ok": true}))
+}
+
+async fn ip_list(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let res = state
+        .db
+        .read(|conn| {
+            let mut stmt =
+                conn.prepare("select rule, created_at from ip_rules order by created_at desc")?;
+            let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+            let mut out = Vec::new();
+            for r in rows {
+                out.push(r?);
+            }
+            Ok(out)
+        })
+        .await;
+    match res {
+        Ok(rows) => {
+            let items: Vec<Value> = rows
+                .into_iter()
+                .map(|(rule, created_at)| json!({"rule": rule, "createdAt": created_at}))
+                .collect();
+            json_ok(json!({"items": items}))
+        }
+        Err(e) => error_response(&ApiError::internal(e.to_string()), &rid),
+    }
+}
+
+async fn ip_remove(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let rule = match body.get("rule") {
+        Some(v) if js_truthy(Some(v)) => js_to_string(Some(v)),
+        _ => String::new(),
+    };
+    let res = state
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "delete from ip_rules where rule = ?1",
+                rusqlite::params![rule],
+            )?;
+            Ok(())
+        })
+        .await;
+    if let Err(e) = res {
+        return error_response(&ApiError::internal(e.to_string()), &rid);
+    }
+    state.refresh_ip_rules().await;
+    json_ok(json!({"ok": true}))
+}
+
+fn register_ip_metas(state: &KernelState) {
+    let m = |method: &str, path: &str, meta: RouteMeta| state.register_meta(method, path, meta);
+    m(
+        "POST",
+        "/api/v1/security/ip/add",
+        RouteMeta::new("user:write")
+            .schema("security.ip_rule")
+            .error_schemas(ERROR_SCHEMAS_400),
+    );
+    m(
+        "GET",
+        "/api/v1/security/ip/list",
+        RouteMeta::new("user:read"),
+    );
+    m(
+        "POST",
+        "/api/v1/security/ip/remove",
+        RouteMeta::new("user:write").schema("security.ip_rule"),
+    );
+}
+
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
     register_admin_metas(state);
     register_token_metas(state);
     register_totp_metas(state);
+    register_ip_metas(state);
     Router::new()
         .route("/api/v1/auth/login", post(auth_login))
         .route("/api/v1/auth/device/code", post(device_code))
@@ -1992,4 +2120,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .route("/api/v1/accounts/users/2fa/setup", post(totp_setup))
         .route("/api/v1/accounts/users/2fa/enable", post(totp_enable))
         .route("/api/v1/accounts/users/2fa/disable", post(totp_disable))
+        .route("/api/v1/security/ip/add", post(ip_add))
+        .route("/api/v1/security/ip/list", get(ip_list))
+        .route("/api/v1/security/ip/remove", post(ip_remove))
 }

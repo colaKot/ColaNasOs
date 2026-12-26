@@ -769,6 +769,10 @@ const B_ACCOUNT_TOTP_ENABLE: Obj = Obj {
         ("code", Ty::str_len(Some(6), Some(6))),
     ],
 };
+const B_SECURITY_IP_RULE: Obj = Obj {
+    required: &["rule"],
+    props: &[("rule", Ty::str_len(Some(3), Some(64)))],
+};
 const B_SYSTEM_KILL: Obj = Obj {
     required: &["pid"],
     props: &[("pid", Ty::int(Some(1), None))],
@@ -826,6 +830,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "account.tokens_create" => (None, Some(&B_TOKEN_CREATE)),
         "account.tokens_revoke" => (None, Some(&B_TOKEN_REVOKE)),
         "account.totp_enable" => (None, Some(&B_ACCOUNT_TOTP_ENABLE)),
+        "security.ip_rule" => (None, Some(&B_SECURITY_IP_RULE)),
         _ => return None,
     };
     Some(Spec { query, body })

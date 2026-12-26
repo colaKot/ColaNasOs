@@ -1814,3 +1814,19 @@ P2a 六域收尾后进入 P2b-T6 `accounts(25)`。已盘点 TS 侧：`src/module
 | 门禁 | `node tool/verify-rust.js` **6/6 通过，47.7 s** | 通过 |
 | 已知偏差（诚实记录） | ① 两端 setup 生成的随机 secret 不同（归一为 `<ts>`，uri 同样归一），各自用自己 secret 实测；② 历史明文 `totp_secret` 懒迁移（enable 时 `!is_sealed → seal_totp`）代码与 TS 同构，但 kernel-diff 未构造明文 secret 夹具单独对照；③ disable 未知用户（TS 同样直接返回 `{ok:true}` 并写事件）未单独构造用例；④ code 长度校验 400 的 `statusCode` 裁剪靠 schema + `error_schemas(400)` 声明，未单独发非法长度请求（与 S2 同类处理） | 记录在案 |
 | 下一步 | S5 IP 规则（/security/ip/add、list、remove + 中间件 IP 黑名单拦截）为 accounts 域最后一片 | 进行中 |
+
+### 13.87 第八十二轮 P2b-T6 S5：IP 黑名单 3 路由 + 中间件拦截（v85，2026-12-26）
+
+在 `accounts.rs` 追加 S5 子片（`POST /security/ip/add`、`GET /security/ip/list`、`POST /security/ip/remove`），并在 `colanas-http` 补齐与 TS `isBlocked` 等价的匹配与触发链路：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| `POST /security/ip/add` | `user:write` + schema `security.ip_rule`（rule 3..64）+ `error_schemas(400)`；`rule` 按 TS `(body.rule\|\|'').trim()`；不含 `/` 校验 `^(\d{1,3}\.){3}\d{1,3}$`、含 `/` 校验 `^(\d{1,3}\.){3}\d{1,3}\/\d{1,2}$`（仅格式校验、不校验 0..255/掩码范围，与 TS 正则一致）；不合法 → 400 `invalid ip or cidr`；`insert into ip_rules (rule, created_at) values (?, now) on conflict(rule) do nothing`；写库后刷新内存规则集并返回 `{ok:true}` | 通过 |
+| `GET /security/ip/list` | `user:read`；`select rule, created_at from ip_rules order by created_at desc` → `{items:[{rule,createdAt}]}` | 通过 |
+| `POST /security/ip/remove` | `user:write` + schema `security.ip_rule`；直接 `delete from ip_rules where rule = ?`（**不 trim**，与 TS 一致）；刷新内存规则集并返回 `{ok:true}` | 通过 |
+| 内核拦截（`colanas-http`） | `KernelState` 新增 `ip_rules: RwLock<Option<Vec<String>>>` 缓存（首请求懒加载、add/remove 后 `refresh_ip_rules` 刷新）；`lib.rs` 新增 `ip_to_int` / `is_ip_blocked`（精确 IP + IPv4 CIDR 掩码匹配，对齐 TS `ipToInt`/`isBlocked`，非法 IP/CIDR 跳过）；`request_middleware` 在取 `ClientIp` 后、CORS 与认证之前判定，命中返回 403 `{error:'forbidden',message:'ip blocked'}`（`ApiError::code` 不带 `statusCode`，对齐 TS `reply.code(403).send`） | 通过 |
+| TS↔Rust 对照 | kernel-diff 420 → **435 个请求**（+15）：list 空、add 非法文本 400、add 非法 CIDR 400、add `' 10.0.0.1 '` trim 后 200、重复 add 200（幂等）、list 单条（createdAt 归一）、add `10.0.0.0/8`、list 两条（顺序一致、createdAt 归一）、remove 带空格不命中、list 仍两条、remove exact、remove cidr、list 空、**最后** add `127.0.0.1` 后请求 `/api/v1/auth/me` 两端均 403 `ip blocked`（用例置于数组末尾，之后不再发请求）；**435/435 一致** | 通过 |
+| 门禁 | `node tool/verify-rust.js` **6/6 通过，51.4 s** | 通过 |
+| 已知偏差（诚实记录） | ① **作用范围比 TS 更严**：TS 的 `onRequest` 钩子注册在 auth 插件封装上下文内，仅拦截 auth 插件路由（`/auth/*`、`/accounts/*`、`/security/ip/*`、`/device`）；Rust 在全局 `request_middleware` 中对所有路径生效（含 `/health`、静态页与其他域 API），按“黑名单应全局生效”的推荐做法实现，已在代码注释标明；② 黑色名单变更后“同 IP 先被拦、remove 后再放行”的闭环无法经 HTTP 自测（`127.0.0.1` 被拦后无法再调用 remove，TS 同样自锁），仅实测 add 后立即拦截 + 非匹配 CIDR 规则不误拦；③ `ip_to_int` 对 `Number('')` 等 JS 宽松转换边界未逐字复刻（仅用于 OS peer 地址与已校验规则，常规点分十进制一致）；④ IPv6 规则/地址两边都不匹配（TS `ipToInt` 返回 null 同理）；⑤ add/remove 后规则集刷新由随后的 block 判定与 list 间接验证 | 记录在案 |
+| 累计 | **P2b-T6 accounts/auth 域 S1~S5 全部迁完**（24 条 route 声明 / 27 个 HTTP 操作：登录、bootstrap、`/auth/me`、设备授权 4 路由 + 授权页、用户管理 9、API 令牌 3、2FA 3、IP 规则 3）；kernel-diff 368 → **435** 条全一致 | 完成 |
+| 下一步 | P2b-T7 sync 域（23 路由） | 待开始 |

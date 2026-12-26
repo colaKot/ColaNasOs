@@ -75,6 +75,8 @@ pub struct KernelState {
     pub web_dir: Option<PathBuf>,
     /// 路由元数据表（key = `"<METHOD> <axum MatchedPath>"`）：内核路由 + 各域登记的路由
     route_meta: RwLock<HashMap<String, RouteMeta>>,
+    /// IP 黑名单缓存（ip_rules 表；首请求懒加载，add/remove 后刷新）
+    ip_rules: RwLock<Option<Vec<String>>>,
     request_seq: AtomicU64,
 }
 
@@ -109,6 +111,7 @@ impl KernelState {
             background: BackgroundMode::normal(),
             ready: RwLock::new(ReadyState::default()),
             route_meta: RwLock::new(HashMap::new()),
+            ip_rules: RwLock::new(None),
             request_seq: AtomicU64::new(0),
         }
     }
@@ -135,6 +138,37 @@ impl KernelState {
     }
 
     /// 登记内核路由（tasks / events）的元数据（`build_router` 时调用一次）
+    /// 刷新并返回 IP 黑名单规则（add / remove 写库后调用）
+    pub async fn refresh_ip_rules(&self) -> Vec<String> {
+        let loaded = self
+            .db
+            .read(|conn| {
+                let mut stmt = conn.prepare("select rule from ip_rules")?;
+                let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+                let mut out = Vec::new();
+                for r in rows {
+                    out.push(r?);
+                }
+                Ok(out)
+            })
+            .await
+            .unwrap_or_default();
+        *self.ip_rules.write().unwrap_or_else(|e| e.into_inner()) = Some(loaded.clone());
+        loaded
+    }
+
+    /// 取当前 IP 黑名单快照；首次访问从库加载，之后走内存缓存
+    pub async fn ip_rules_snapshot(&self) -> Vec<String> {
+        if let Some(v) = self
+            .ip_rules
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+        {
+            return v;
+        }
+        self.refresh_ip_rules().await
+    }
     pub fn register_kernel_metas(&self) {
         for (method, path) in [
             ("GET", "/api/v1/tasks"),

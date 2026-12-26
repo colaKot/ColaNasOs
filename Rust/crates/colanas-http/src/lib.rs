@@ -198,6 +198,54 @@ fn method_has_body(method: &Method) -> bool {
     )
 }
 
+/// IPv4 点分十进制 → u32（对齐 TS `ipToInt`；非法返回 None）
+pub fn ip_to_int(ip: &str) -> Option<u32> {
+    let parts: Vec<&str> = ip.split('.').collect();
+    if parts.len() != 4 {
+        return None;
+    }
+    let mut out: u32 = 0;
+    for p in parts {
+        let n: i64 = p.parse().ok()?;
+        if !(0..=255).contains(&n) {
+            return None;
+        }
+        out = (out << 8) | (n as u32);
+    }
+    Some(out)
+}
+
+/// 精确 IP / IPv4 CIDR 黑名单匹配（对齐 TS `isBlocked`）
+pub fn is_ip_blocked(ip: &str, rules: &[String]) -> bool {
+    let Some(target) = ip_to_int(ip) else {
+        return false;
+    };
+    for rule in rules {
+        if let Some((base, bits_raw)) = rule.split_once('/') {
+            let Some(base_int) = ip_to_int(base) else {
+                continue;
+            };
+            let Ok(bits) = bits_raw.parse::<i32>() else {
+                continue;
+            };
+            if !(0..=32).contains(&bits) {
+                continue;
+            }
+            let mask = if bits == 0 {
+                0
+            } else {
+                u32::MAX << (32 - bits)
+            };
+            if (target & mask) == (base_int & mask) {
+                return true;
+            }
+        } else if ip_to_int(rule) == Some(target) {
+            return true;
+        }
+    }
+    false
+}
+
 async fn request_middleware(
     State(state): State<Arc<KernelState>>,
     mut req: Request,
@@ -213,7 +261,16 @@ async fn request_middleware(
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ci| ci.0.ip().to_string())
         .unwrap_or_else(|| "127.0.0.1".to_string());
-    req.extensions_mut().insert(ClientIp(ip));
+    req.extensions_mut().insert(ClientIp(ip.clone()));
+
+    // ③-pre IP 黑名单（对齐 TS auth 插件 onRequest：认证之前生效；Rust 提升为全局拦截）
+    let ip_block_rules = state.ip_rules_snapshot().await;
+    if !ip_block_rules.is_empty() && is_ip_blocked(&ip, &ip_block_rules) {
+        return error_response(
+            &ApiError::code(ErrorCode::Forbidden, "ip blocked"),
+            &request_id,
+        );
+    }
 
     // 开发期 CORS（devTokenEnabled 同一开关）：OPTIONS 立即 204 空体
     let origin = req.headers().get(header::ORIGIN).cloned();

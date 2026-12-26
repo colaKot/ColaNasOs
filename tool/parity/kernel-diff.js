@@ -929,6 +929,23 @@ const requests = [
   { name: '2fa login after disable', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'user1b', password: 'newpass123' }), normKeys: ['token', 'id'] },
   { name: '2fa enable after disable without setup', method: 'POST', url: '/api/v1/accounts/users/2fa/enable', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:uid1}}', code: '123456' }) },
   { name: '2fa audit log after disable', method: 'GET', url: '/api/v1/accounts/users/audit-logs?uid={{cap:uid1}}&limit=1', headers: { authorization: A }, normKeys: ['id', 'uid', 'createdAt', 'userAgent'] },
+
+  // ------------------------------------------------------------------ P2b-T6 S5（IP 黑名单：add/list/remove + 拦截）
+  { name: 'ip list empty', method: 'GET', url: '/api/v1/security/ip/list', headers: { authorization: A } },
+  { name: 'ip add invalid text', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: 'not-an-ip' }) },
+  { name: 'ip add invalid cidr', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '10.0.0.0/abc' }) },
+  { name: 'ip add exact trimmed', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: ' 10.0.0.1 ' }) },
+  { name: 'ip add duplicate', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '10.0.0.1' }) },
+  { name: 'ip list one', method: 'GET', url: '/api/v1/security/ip/list', headers: { authorization: A }, normKeys: ['createdAt'] },
+  { name: 'ip add cidr', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '10.0.0.0/8' }) },
+  { name: 'ip list two', method: 'GET', url: '/api/v1/security/ip/list', headers: { authorization: A }, normKeys: ['createdAt'] },
+  { name: 'ip remove untrimmed miss', method: 'POST', url: '/api/v1/security/ip/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: ' 10.0.0.1 ' }) },
+  { name: 'ip list after untrimmed remove', method: 'GET', url: '/api/v1/security/ip/list', headers: { authorization: A }, normKeys: ['createdAt'] },
+  { name: 'ip remove exact', method: 'POST', url: '/api/v1/security/ip/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '10.0.0.1' }) },
+  { name: 'ip remove cidr', method: 'POST', url: '/api/v1/security/ip/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '10.0.0.0/8' }) },
+  { name: 'ip list empty again', method: 'GET', url: '/api/v1/security/ip/list', headers: { authorization: A } },
+  { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
+  { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
 
 function normStr(s, side) {
