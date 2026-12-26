@@ -4,7 +4,7 @@
 
 ## 版本号
 
-语义化 `MAJOR.MINOR.PATCH`。**patch = 0 是正式版，patch > 0 是预览版**（例如正式 `1.12.0` 之后的预览为 `1.12.1`、`1.12.2`）；GitHub 只接 `X.Y.0`。当前公开版 **v1.13.0**（Android buildCode 175）。
+语义化 `MAJOR.MINOR.PATCH`。**patch = 0 是正式版，patch > 0 是预览版**（例如正式 `1.12.0` 之后的预览为 `1.12.1`、`1.12.2`）；GitHub 只接 `X.Y.0`。当前公开版 **v1.15.0**（Android buildCode 192）。
 
 ```bash
 node tool/version.js --set=1.12.0   # 新增包一律先 --bump；升正式版用 --set
@@ -44,7 +44,7 @@ ColaNasOs-Client-<ver>-windows-x64.zip     桌面客户端便携包
 ColaNasOs-Client-<ver>-android-arm64.apk   手机 / 平板
 ColaNasOs-Client-<ver>-android-arm64-tv.apk 电视 / 盒子
 ColaNasOs-Photo-<ver>-android-arm64.apk    相册独立端（安卓）
-ColaNasOs-Photo-<ver>-harmony-arm64.hap    相册独立端（鸿蒙，按需出包；v1.13.0 未构建）
+ColaNasOs-Photo-<ver>-harmony-arm64.hap    相册独立端（鸿蒙，按需出包；v1.15.0 未构建）
 ```
 
 ⚠️ 三份安卓包 `apk` / `apk_tv` / `apk_photo` 身份不同、**绝不互通**：客户端检查更新分别带 `build=phone|tv|photo`，服务端只回对应身份的包（本地调试可用 `COLANAS_LOCAL_PHOTO_APK_DIR` 指向相册包）。它们**体积可能一样**但 AOT 快照/applicationId 不同 —— 校验要用 `libapp.so` 的哈希与 manifest，不是看大小。
@@ -86,13 +86,13 @@ cd dist_installer && sha256sum *<ver>*
 ## GitHub Release
 
 ```bash
-git tag -a v1.13.0 -m "ColaNasOs 1.13.0"
-git push gitcode main v1.13.0  # 双平台发布再补 git push origin main v1.13.0
+git tag -a v1.15.0 -m "ColaNasOs 1.15.0"
+git push gitcode main v1.15.0  # 双平台发布再补 git push origin main v1.15.0
 ```
 
-**先推 tag 再建 Release**：顺序反了 GitCode 会把 Release 弄丢、GitHub 会降成 draft。双平台发布时再补 `git push origin main v1.13.0`。
+**先推 tag 再建 Release**：顺序反了 GitCode 会把 Release 弄丢、GitHub 会降成 draft。双平台发布时再补 `git push origin main v1.15.0`。
 
-release 说明按主题分组（新增 / 修复 / 升级说明 / 校验），资产挂当前产物（v1.13.0 共 6 个：服务端 + PC 安装版 / 便携包 + 手机 / TV / 相册独立端三份 APK；鸿蒙本版未构建）。更新发布：`client_android.assets` 含 `apk` / `apk_tv`，相册端 `apk_photo` 只在该包真正出版本时挂。正式版清单 `release/update.json` 最后上传（增量资产要先用 `dist_release/upload.json` 传完）。
+release 说明按主题分组（新增 / 修复 / 升级说明 / 校验），资产挂当前产物（v1.15.0 共 6 个：服务端 + PC 安装版 / 便携包 + 手机 / TV / 相册独立端三份 APK；鸿蒙本版未构建）。更新发布：`client_android.assets` 含 `apk` / `apk_tv`，相册端 `apk_photo` 只在该包真正出版本时挂。正式版清单 `release/update.json` 最后上传（增量资产要先用 `dist_release/upload.json` 传完）。
 
 > 上传大文件（服务端 551 MB）：GitHub 用 `curl --http1.1` 直连 `uploads.github.com` 可达 3~5 MB/s；本机 21578 代理对大 POST 慢且会 SSL 中断，python urllib 走代理只有约 0.2 MB/s。GitCode 直连传 551 MB 约 9 分钟。上传后必须用 `GET /releases/{id}/assets` 核对 `state=uploaded` 与 size —— `starter` 状态的假附件下载会 404，要先 `DELETE /releases/assets/{id}` 再重传；上传脚本只按「名字 + size」判重、不看 `state`，容易误报「已存在」。release 对象里的 assets 数组有缓存，也不可信。
 

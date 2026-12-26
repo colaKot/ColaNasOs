@@ -10,13 +10,13 @@
 <p align="center">
   <a href="https://cola.gexuan.net/"><b>官网</b></a> ·
   <a href="https://cola.gexuan.net/#download">在线下载</a> ·
-  <a href="https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.14.0">GitCode Releases</a> ·
-  <a href="https://github.com/colaKot/ColaNasOs/releases/tag/v1.14.0">GitHub Releases</a> ·
+  <a href="https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.15.0">GitCode Releases</a> ·
+  <a href="https://github.com/colaKot/ColaNasOs/releases/tag/v1.15.0">GitHub Releases</a> ·
   <a href="https://github.com/colaKot/ColaNasOs/wiki">Wiki 文档</a>
 </p>
 
 <p align="center">
-  <code>Windows 10/11 x64</code> · <code>GPL-3.0</code> · <code>v1.14.0</code> · <code>Flutter</code> · <code>Electron</code> · <code>本地 AI</code>
+  <code>Windows 10/11 x64</code> · <code>GPL-3.0</code> · <code>v1.15.0</code> · <code>Flutter</code> · <code>Electron</code> · <code>本地 AI</code>
 </p>
 
 <p align="center">
@@ -60,20 +60,19 @@
 - **一套多选交互**：相册、影视、音乐的选中态统一走 `packages/nas_ui` 的选择态基座 —— 工具栏勾选进入、卡片勾选角标、内联操作条（全选 / 业务动作 / 关闭），不再各页各写一套。
 - **内置下载器与优雅退出**：随包内置 transmission-daemon 与同源 Web UI 代理，也支持外部 RPC；退出应用前先 `torrent-stop` 发 `stopped` 公告再停进程，内核热重启不打断做种，也不会被 tracker 当成新的做种位置。
 - **鉴权与隔离**：JWT 密钥落盘持久化（重启不踢客户端）、自动登录与多端口服务发现、子账号权限域、路径越界拦截、分片上传与 Range 下载。
+- **多账号快速切换**：设置页「账号」置顶于「服务端」上方，保存登录成功过的服务器地址与账号并按最近登录时间倒序排列（刚刚登录的排第一）；左下角头像可随时呼出账号浮层切换，切换前二次确认，确认后重建界面并清理影视、图片库、文件夹收藏、音乐、传输、同步等缓存，彻底刷新为新账号内容。
 - **外观自由定制**：5 种导航布局（左侧双栏 / 顶部一体栏 / 悬浮二级 / 单列树形 / 底部 Dock）× 4 套视觉风格（气泡 / 墨白 / 书卷 / 夜墨）任意组合，外观页顶部一行切换底色、配色、字体与语言，每个选项带实时缩略预览；手机端只保留配色、字体与语言。
 - **电视端按遥控器设计**：TV 独立入口用顶部 tab + D-pad 逐行焦点；返回键先回当前栏目 tab、在 tab 上连按两次才退出；播放器把操作栏与快进/暂停拆成独立键位。大屏按视口等比缩放，4K 电视也能一屏看到多行海报。
 - **开发体验与可验证交付**：`dev.bat` 一键起开发内核（7888，改服务端秒级自动重启）+ Flutter 5173 热重载；正式服务端固定 7788，两套互不干扰。错误码登记、i18n 缺键检查、权限域清单、迁移顺序对账、行为用例覆盖矩阵全部纳入本地门禁，数十个定向 smoke 覆盖各模块。
 
-## 最新变化（v1.14.0 正式版）
+## 最新变化（v1.15.0 正式版）
 
-当前公开安装包是 **v1.14.0**，完整更新记录见官网与 Release 页面。本版要点：
+当前公开安装包是 **v1.15.0**，完整更新记录见官网与 Release 页面。本版要点：
 
-- **全新「设置 → 外观」**：布局与视觉风格拆成两组独立选项，5 种布局 × 4 套风格自由组合；顶部一行切换底色模式、配色、字体与语言，每个选项带对应骨架与配色的缩略预览，黑底白底都支持。
-- **导航布局优化**：顶部一体栏去掉大标题卡，二级菜单紧贴一级通栏；底部 Dock 二级菜单改为悬浮胶囊挂在 Dock 上方；悬浮二级与左侧栏支持「一级菜单名」显示开关；单列树形一级菜单字号加大加粗，长菜单按分组加标题与分隔线，侧栏更紧凑。
-- **手机端精简**：手机紧凑布局下不显示布局与视觉风格画廊，也不显示一级菜单名开关，只保留配色、字体与语言。
-- **相册与影视**：相册 AI 识别、缩略图缓存与旅程回放持续优化；影视 NFO 刮削、查重等多项修复。
-- **更新与官网**：官网换用当前客户端真实截图（相册人脸精准打码）与正式应用图标；设置里新增更新日志与法律声明入口；支持本地更新目录。
-- **升级说明**：服务端可从 **1.13.4** 增量升级（变化 8 个文件、增量约 3.29 MB）；首次安装或跨版本请用全量包。安卓三包沿用正式签名，可直接覆盖安装；相册独立端与主客户端可并存。
+- **多账号快速切换**：设置页「账号」置顶于「服务端」上方并对所有账号权限开放；保存登录成功过的服务器地址与账号，按最近登录时间倒序排列——刚刚登录的排第一、上一次登录的排第二；左下角头像可随时呼出账号浮层（纯白面板、不加灰色蒙版）。
+- **二次确认与全量刷新**：切换前先确认；确认后重建整棵界面树，并清理影视选中库与详情栈、图片库翻页缓存、音乐缓存与播放队列、文件收藏与最近访问、传输记录、发现页、相册备份库、同步调度权限与局域网测速等状态，旧账号迟到的请求不再回写新账号。
+- **账号隔离细节**：文件夹收藏 / 最近访问按「服务器 + 账号」分开存储；账号浮层重新设计为当前账号卡 + 轻量其他账号列表 + 底部操作；有记住密码时静默重登、失效时回落登录页并保留账号记录。
+- **升级说明**：服务端可从 **1.14.0** 增量升级（变化 35 个文件、增量约 3.75 MB）；首次安装或跨版本请用全量包。安卓手机 / TV / 相册独立端三包沿用正式签名，可直接覆盖安装；相册独立端与主客户端可并存。
 
 ## 功能模块
 
@@ -103,16 +102,16 @@ Electron 44.9.3（外壳）+ `utilityProcess` 内核（TypeScript / Fastify / Ky
 
 ## 下载与安装
 
-当前版本 **v1.14.0**：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.14.0)，GitHub 备份 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v1.14.0)，官网下载页：<https://cola.gexuan.net/#download>。
+当前版本 **v1.15.0**：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.15.0)，GitHub 备份 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v1.15.0)，官网下载页：<https://cola.gexuan.net/#download>。
 
 | 平台 | 产物 | 说明 |
 | --- | --- | --- |
-| Windows 服务端 | `ColaNasOs-Server-1.14.0-Setup.exe` | 安装版：托盘 + 内核 + Web 界面 + 本地 AI 运行时 |
-| Windows 客户端 | `ColaNasOs-Client-1.14.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
-| Windows 客户端便携 | `ColaNasOs-Client-1.14.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
-| Android 客户端 | `ColaNasOs-Client-1.14.0-android-arm64.apk` | arm64 手机 / 平板 |
-| Android TV 客户端 | `ColaNasOs-Client-1.14.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
-| Android 相册独立端 | `ColaNasOs-Photo-1.14.0-android-arm64.apk` | 只做相册（`com.colanas.photo`），可与主客户端并存；更新通道与主包分开 |
+| Windows 服务端 | `ColaNasOs-Server-1.15.0-Setup.exe` | 安装版：托盘 + 内核 + Web 界面 + 本地 AI 运行时 |
+| Windows 客户端 | `ColaNasOs-Client-1.15.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
+| Windows 客户端便携 | `ColaNasOs-Client-1.15.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
+| Android 客户端 | `ColaNasOs-Client-1.15.0-android-arm64.apk` | arm64 手机 / 平板 |
+| Android TV 客户端 | `ColaNasOs-Client-1.15.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
+| Android 相册独立端 | `ColaNasOs-Photo-1.15.0-android-arm64.apk` | 只做相册（`com.colanas.photo`），可与主客户端并存；更新通道与主包分开 |
 
 本版未构建鸿蒙安装包；1.7.0 的相册独立端鸿蒙包仍可继续使用。
 

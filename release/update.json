@@ -1,127 +1,154 @@
 {
   "schema": 1,
   "channel": "stable",
-  "releasedAt": "2026-12-19T10:04:27.090Z",
+  "releasedAt": "2026-12-26T01:36:24.029Z",
   "keyId": "k2026a",
   "notes": {
-    "zh": "1.14.0 正式版：全新 5 布局 × 4 风格外观系统、导航布局优化与手机端精简；相册/影视多项修复；官网与更新体验升级。"
+    "zh": "正式版 1.15.0：账号切换体验全面升级——设置页账号置顶、按最近登录排序的常用账号列表、左下角头像快速切换、切换前二次确认，切换后重建界面并清理各模块缓存与旧请求，彻底刷新为新账号内容。"
   },
   "components": {
     "server": {
-      "semver": "1.14.0",
-      "version": 11400,
+      "semver": "1.15.0",
+      "version": 11500,
       "delta": {
         "from": [
-          "1.13.4"
+          "1.14.0"
         ],
         "files": [
           {
             "path": "web/main.dart.js",
-            "size": 6985071,
-            "sha256": "1a59bd34325c23c5fe0038f4dc40c1a59b149e105d0bdfbe32f972ba7a121be5",
+            "size": 7057256,
+            "sha256": "a1a3164654913a4f64484fec32cd457200e7d055b73993f7e8f491315e4f5197",
             "br": {
-              "size": 1423379,
-              "sha256": "e6d779b603453f01a56032f19acb7f9512fdb63b15a7a955f77dff76aa9efc41"
+              "size": 1437605,
+              "sha256": "de8199e476f159affd5dd2bf09ef2907c698d8c881f2192521e4b0d5dcca72f5"
             },
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/0-1a59bd34325c-main.dart.js.br"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/0-a1a316465491-main.dart.js.br"
             ]
           },
           {
             "path": "web/main.dart.js.gz",
-            "size": 1934897,
-            "sha256": "88437bd88fdd9d1ec21d25929b6176fd66e0b6ff06ba9a15dec3b1b62ada15f6",
+            "size": 1955464,
+            "sha256": "b9a119961de39d9be95e78d1029a57ccad572bdcb7b791047d70b621f0d57d97",
             "br": {
-              "size": 1934905,
-              "sha256": "358495355fa57727374aafab62eda8506ff5ed2a8fbe7455112e4b4c733e70cd"
+              "size": 1955472,
+              "sha256": "84c1c8af2b1d3fa7ca0da22bf91cb01962ea74dc15a620aaa0b016ddad34e775"
             },
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/1-88437bd88fdd-main.dart.js.gz.br"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/1-b9a119961de3-main.dart.js.gz.br"
             ]
           }
         ],
         "bundles": [
           {
-            "name": "smallfiles-542affe5509d.brb",
-            "size": 14412,
-            "sha256": "542affe5509d1742eb163586e9589ebdc8d6ffa5b5b02ac567674ca113200185",
+            "name": "smallfiles-a47530f82878.brb",
+            "size": 461336,
+            "sha256": "a47530f8287823384e357e36a1d4951060680a8c05a40ce8e48fe62b66347574",
             "members": [
+              "electron/kernel-host.js",
+              "kernel/index.js",
+              "kernel/migrations/manifest.js",
+              "kernel/queue.js",
+              "kernel/watchdog.js",
+              "sidecars/media/main.js",
+              "src/modules/ai-access/index.js",
+              "src/modules/library-watch.js",
+              "src/modules/music/lyrics.js",
+              "src/modules/photo/migrations.js",
+              "src/modules/photo/retrieval.js",
+              "src/modules/photo/routes/timeline.js",
+              "src/modules/pt/index.js",
+              "src/modules/system/settings.js",
+              "src/modules/video/embedded-subs.js",
+              "src/modules/video/nfo.js",
+              "src/modules/video/routes/image-folders.js",
+              "src/modules/video/routes/items.js",
+              "src/modules/video/scan.js",
+              "src/modules/video/schemas.js",
+              "src/modules/video/stale-cleanup.js",
               "version.json",
               "web/.last_build_id",
+              "web/assets/assets/i18n/en-US.json",
+              "web/assets/assets/i18n/en-US.json.gz",
+              "web/assets/assets/i18n/zh-CN.json",
+              "web/assets/assets/i18n/zh-CN.json.gz",
+              "web/assets/fonts/MaterialIcons-Regular.otf",
+              "web/assets/fonts/MaterialIcons-Regular.otf.gz",
               "web/build-stamp.json",
               "web/flutter_bootstrap.js",
               "web/flutter_bootstrap.js.gz",
               "web/version.json"
             ],
             "urls": [
-              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/smallfiles-542affe5509d.brb"
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/smallfiles-a47530f82878.brb"
             ]
           }
         ],
         "urlBase": [
-          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0"
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0"
         ],
         "manifest": {
-          "size": 72780,
-          "sha256": "2fe88961a2b97934b180d1571fda24edcd442acb236332ac809c55229f1077d3",
+          "size": 72890,
+          "sha256": "86edd67a2b9c1eaac38a97d393e23257b76ee3f3daf12515a4f2290037fac2ed",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/manifest-D11400-2fe88961a2b9.json"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/manifest-D11500-86edd67a2b9c.json"
           ]
         }
       },
       "full": {
-        "size": 619329957,
-        "sha256": "44ac24ce1383d052cc7fdc2263e22392f85fc35f70c7b5f0f6e49231029af3a6",
+        "size": 619397707,
+        "sha256": "93eb79ce198aea175076e354a875bf84b03be61d6222770b50b282f7d160c200",
         "urls": [
-          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Server-1.14.0-Setup.exe"
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Server-1.15.0-Setup.exe"
         ]
       }
     },
     "client_pc": {
-      "semver": "1.14.0",
-      "version": 11400,
-      "versionCode": 180,
+      "semver": "1.15.0",
+      "version": 11500,
+      "versionCode": 192,
       "assets": {
         "setup": {
-          "size": 34524328,
-          "sha256": "cf1f610013198f3a195afa4d804fd3a65be3f2ec5134cf040017639dd3a714bf",
+          "size": 34577131,
+          "sha256": "98c171596a2b9b4c568bad92cd51fbbf883ef9ce248b21e397d61eb8df2c826e",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-Setup.exe"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Client-1.15.0-Setup.exe"
           ]
         },
         "portable": {
-          "size": 45940901,
-          "sha256": "96236fe792075322f87da1d4993bcb3edb9c3308953b567db51b69e67692bf15",
+          "size": 45990383,
+          "sha256": "afcb024e12f118f4c302e8399f38c7f72d33785c13d884b5417b9bfb1d58f170",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-windows-x64.zip"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Client-1.15.0-windows-x64.zip"
           ]
         }
       }
     },
     "client_android": {
-      "semver": "1.14.0",
-      "version": 11400,
-      "versionCode": 180,
+      "semver": "1.15.0",
+      "version": 11500,
+      "versionCode": 192,
       "assets": {
         "apk": {
-          "size": 51788271,
-          "sha256": "01d88d0aa11c461075444120ae3332edb596d8ddcfa033956131ceec39019819",
+          "size": 51856259,
+          "sha256": "0c17f395adb71ffffd1d591bdc049dd6959b6c1d26e9d1b07d7ef8035b3e1a1f",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-android-arm64.apk"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Client-1.15.0-android-arm64.apk"
           ]
         },
         "apk_tv": {
-          "size": 51788277,
-          "sha256": "268e08ab949e39dfd00de1da1b28f7c718588051718f3cee17766157601085aa",
+          "size": 51856255,
+          "sha256": "71334be11ea6d4b9b4e7c3b11cfff54c112782803dd8a93b213f48bb77eecb56",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Client-1.14.0-android-arm64-tv.apk"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Client-1.15.0-android-arm64-tv.apk"
           ]
         },
         "apk_photo": {
-          "size": 51722733,
-          "sha256": "8cbf7a7e5b271409b537cd0cdc5ac023292abc8fac911efd9334b3acdbd072d2",
+          "size": 51856257,
+          "sha256": "4bdcb8b0a3743ca900dbbe78640bb8d484f9f9e4bb247ecfe50d5989dcfdf77e",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.14.0/ColaNasOs-Photo-1.14.0-android-arm64.apk"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Photo-1.15.0-android-arm64.apk"
           ]
         }
       }
