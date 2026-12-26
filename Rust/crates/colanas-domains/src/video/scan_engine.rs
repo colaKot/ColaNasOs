@@ -2331,6 +2331,37 @@ mod tests {
         assert_eq!(parse_tiff_exif_datetime(&tiff, 0), Some(expected));
         assert_eq!(heif_meta_exif_taken_at(&file), Some(expected));
         assert_eq!(scan_tiff_exif_taken_at(&file), Some(expected));
+        // method 1：Exif 数据放在 meta 内 idat 盒，iloc version=1 + construction_method=1。
+        let mut iinf_payload = vec![0u8; 4];
+        iinf_payload.extend_from_slice(&1u16.to_be_bytes());
+        let mut infe_payload = vec![2u8, 0, 0, 0];
+        infe_payload.extend_from_slice(&1u16.to_be_bytes());
+        infe_payload.extend_from_slice(&0u16.to_be_bytes());
+        infe_payload.extend_from_slice(b"Exif");
+        infe_payload.push(0);
+        iinf_payload.extend_from_slice(&boxed(b"infe", &infe_payload));
+        let iinf = boxed(b"iinf", &iinf_payload);
+
+        let mut iloc1_payload = vec![1u8, 0, 0, 0];
+        iloc1_payload.extend_from_slice(&[0x44, 0x40]);
+        iloc1_payload.extend_from_slice(&1u16.to_be_bytes());
+        iloc1_payload.extend_from_slice(&1u16.to_be_bytes());
+        iloc1_payload.extend_from_slice(&1u16.to_be_bytes()); // construction_method = 1
+        iloc1_payload.extend_from_slice(&0u16.to_be_bytes());
+        iloc1_payload.extend_from_slice(&0u32.to_be_bytes());
+        iloc1_payload.extend_from_slice(&1u16.to_be_bytes());
+        iloc1_payload.extend_from_slice(&0u32.to_be_bytes());
+        iloc1_payload.extend_from_slice(&(exif_item.len() as u32).to_be_bytes());
+        let iloc1 = boxed(b"iloc", &iloc1_payload);
+        let idat = boxed(b"idat", &exif_item);
+        let mut meta1_payload = vec![0u8; 4];
+        meta1_payload.extend_from_slice(&iinf);
+        meta1_payload.extend_from_slice(&iloc1);
+        meta1_payload.extend_from_slice(&idat);
+        let mut file_idat = boxed(b"ftyp", b"heic\0\0\0\0");
+        file_idat.extend_from_slice(&boxed(b"meta", &meta1_payload));
+        assert_eq!(heif_meta_exif_taken_at(&file_idat), Some(expected));
+        assert_eq!(scan_tiff_exif_taken_at(&file_idat), Some(expected));
     }
 
     #[test]
