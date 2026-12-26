@@ -35,6 +35,17 @@ fn video_container(name: &str) -> Option<String> {
     }
 }
 
+/// TS `imageTitleOf`：basename 去掉末尾 `\.[^.]+`（不 trim，点开头文件得到空串）。
+fn image_title_of(rel: &str) -> String {
+    let base = rel.rsplit('/').next().unwrap_or(rel);
+    if let Some(idx) = base.rfind('.')
+        && idx + 1 < base.len()
+    {
+        return base[..idx].to_string();
+    }
+    base.to_string()
+}
+
 fn title_of(rel: &str) -> String {
     let base = rel.rsplit('/').next().unwrap_or(rel);
     let without_ext = match base.rfind('.') {
@@ -1771,7 +1782,7 @@ async fn scan_library_one(
             } else {
                 sum.added += 1;
             }
-            let title = title_of(rel_inside);
+            let title = image_title_of(rel_inside);
             let (width, height) = image_dimensions(&abs.to_string_lossy());
             let id = image_existing
                 .get(&full_rel)
@@ -2420,5 +2431,10 @@ mod tests {
         assert_eq!(title_of("  spaced  .mp4"), "spaced");
         assert_eq!(title_of("a/b.c.mkv"), "b.c");
         assert_eq!(title_of("   .mkv"), "   .mkv");
+        assert_eq!(image_title_of("dir/.hidden"), "");
+        assert_eq!(image_title_of("a."), "a.");
+        assert_eq!(image_title_of(" a .jpg"), " a ");
+        assert_eq!(image_title_of("noext"), "noext");
+        assert_eq!(image_title_of("a..jpg"), "a.");
     }
 }
