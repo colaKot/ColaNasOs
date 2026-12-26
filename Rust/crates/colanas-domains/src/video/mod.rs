@@ -62,6 +62,7 @@ pub mod subtitle_sources_test;
 pub mod subtitles;
 pub mod tmdb_routes;
 pub mod trickplay;
+pub mod trickplay_relocate_task;
 pub mod util;
 
 use std::sync::Arc;
@@ -585,6 +586,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     subtitle_library_task::register_tasks(state);
     avatar_cache_task::register_tasks(state);
     actor_thumbs_task::register_tasks(state);
+    trickplay_relocate_task::register_tasks(state);
     Router::new()
         .merge(collections::routes())
         .merge(smart_albums::routes())

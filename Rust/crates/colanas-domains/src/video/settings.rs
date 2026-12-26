@@ -160,6 +160,19 @@ pub(crate) fn trickplay_root(state: &KernelState) -> String {
         .to_string()
 }
 
+pub(crate) async fn set_trickplay_cache_dir(
+    state: &Arc<KernelState>,
+    dir: &str,
+) -> Result<(), String> {
+    let mut next = config_map(state, TRICK_CFG);
+    next.insert("cacheDir".into(), Value::String(dir.to_string()));
+    state
+        .config
+        .set(TRICK_CFG, Value::Object(next))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 pub(crate) fn trickplay_enabled(state: &KernelState) -> bool {
     trickplay_conf(state).enabled
 }
