@@ -78,6 +78,7 @@ async fn scan(State(state): State<Arc<KernelState>>, req: Request) -> Response {
         updated: 0,
         skipped: 0,
         probed: 0,
+        nfo_filled: 0,
         missing: 0,
         pruned: 0,
         errors: Vec::new(),
@@ -101,6 +102,7 @@ async fn scan(State(state): State<Arc<KernelState>>, req: Request) -> Response {
         total.updated += r.updated;
         total.skipped += r.skipped;
         total.probed += r.probed;
+        total.nfo_filled += r.nfo_filled;
         total.missing += r.missing;
         total.pruned += r.pruned;
         for e in r.errors {

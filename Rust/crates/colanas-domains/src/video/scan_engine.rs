@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use crate::files::fs_root::{files_root, resolve_any_path};
 use crate::video::ffmpeg_media::probe_video_meta;
 use crate::video::nfo_ingest::{NfoMeta, ingest_nfo_file, nfo_json_list};
+use crate::video::sidecars::find_nfo_file;
 use crate::video::sources::LibraryRow;
 
 const VIDEO_EXTS: &[&str] = &[
@@ -81,11 +82,25 @@ fn walk_video_files(root: &Path, rel_base: &str, out: &mut Vec<(String, PathBuf)
     }
 }
 
+fn nfo_mtime_secs(abs: &str) -> Option<i64> {
+    let p = find_nfo_file(abs)?;
+    let m = fs::metadata(&p).ok()?.modified().ok()?;
+    Some(m.duration_since(UNIX_EPOCH).ok()?.as_secs() as i64)
+}
 fn now_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+#[derive(Clone)]
+struct ExistingVal {
+    id: String,
+    size: Option<i64>,
+    mtime: Option<i64>,
+    nfo_updated_at: Option<i64>,
+    nfo_source: Option<String>,
 }
 
 struct WriteRow {
@@ -170,6 +185,7 @@ pub(crate) struct ScanSummary {
     pub updated: i64,
     pub skipped: i64,
     pub probed: i64,
+    pub nfo_filled: i64,
     pub missing: i64,
     pub pruned: i64,
     pub errors: Vec<String>,
@@ -187,6 +203,7 @@ pub(crate) async fn scan_library_basic(
         updated: 0,
         skipped: 0,
         probed: 0,
+        nfo_filled: 0,
         missing: 0,
         pruned: 0,
         errors: Vec::new(),
@@ -207,20 +224,29 @@ pub(crate) async fn scan_library_basic(
     let max_files = usize::try_from(limit.clamp(1, 200000)).unwrap_or(200000);
     let mut files: Vec<(String, PathBuf)> = Vec::new();
     walk_video_files(&root, "", &mut files, max_files);
-    let existing: HashMap<String, (String, Option<i64>, Option<i64>)> = state
+    let existing: HashMap<String, ExistingVal> = state
         .db
         .read({
             let lib_id = lib.id.clone();
             move |conn| {
                 let mut stmt = conn.prepare(
-                    "select id, rel_path, size, mtime from video_items where library_id = ?1 and media_type = 'video'",
+                    "select id, rel_path, size, mtime, nfo_updated_at, nfo_source from video_items where library_id = ?1 and media_type = 'video'",
                 )?;
                 let mut rs = stmt.query([&lib_id])?;
                 let mut out = HashMap::new();
                 while let Some(r) = rs.next()? {
                     let id: String = r.get(0)?;
                     let rel: String = r.get(1)?;
-                    out.insert(rel, (id, r.get(2)?, r.get(3)?));
+                    out.insert(
+                        rel,
+                        ExistingVal {
+                            id,
+                            size: r.get(2)?,
+                            mtime: r.get(3)?,
+                            nfo_updated_at: r.get(4)?,
+                            nfo_source: r.get(5)?,
+                        },
+                    );
                 }
                 Ok(out)
             }
@@ -231,6 +257,7 @@ pub(crate) async fn scan_library_basic(
     let now = now_secs();
     let mut seen: HashSet<String> = HashSet::new();
     let mut writes: Vec<WriteRow> = Vec::new();
+    let mut backfills: Vec<(String, NfoMeta, i64, i64)> = Vec::new();
     for (rel_inside, abs) in &files {
         let full_rel = if lib.root_path.ends_with('/') {
             format!("{}{}", lib.root_path, rel_inside)
@@ -248,11 +275,22 @@ pub(crate) async fn scan_library_basic(
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
-        if let Some((_, esize, emtime)) = existing.get(&full_rel)
-            && *esize == Some(size)
-            && *emtime == Some(mtime)
+        if let Some(prev) = existing.get(&full_rel)
+            && prev.size == Some(size)
+            && prev.mtime == Some(mtime)
         {
             sum.skipped += 1;
+            let abs_s = abs.to_string_lossy();
+            if let Some(nfo_mtime) = nfo_mtime_secs(&abs_s) {
+                let had_no_nfo =
+                    matches!(prev.nfo_source.as_deref(), None | Some("") | Some("none"));
+                if (nfo_mtime > prev.nfo_updated_at.unwrap_or(0) || had_no_nfo)
+                    && let Some((meta, mtime_sec)) = ingest_nfo_file(&abs_s)
+                {
+                    backfills.push((prev.id.clone(), meta, mtime_sec, now));
+                    sum.nfo_filled += 1;
+                }
+            }
             continue;
         }
         if existing.contains_key(&full_rel) {
@@ -262,13 +300,16 @@ pub(crate) async fn scan_library_basic(
         }
         let id = existing
             .get(&full_rel)
-            .map(|(id, _, _)| id.clone())
+            .map(|v| v.id.clone())
             .unwrap_or_else(|| item_id_of(&lib.id, &full_rel));
         let container = video_container(rel_inside).unwrap_or_default();
         let probe = probe_video_meta(&abs.to_string_lossy()).await;
         let nfo = ingest_nfo_file(&abs.to_string_lossy());
         if probe.duration_ms.is_some() {
             sum.probed += 1;
+        }
+        if nfo.is_some() {
+            sum.nfo_filled += 1;
         }
         writes.push(WriteRow {
             id,
@@ -316,6 +357,21 @@ pub(crate) async fn scan_library_basic(
             return sum;
         }
     }
+    if !backfills.is_empty() {
+        let res = state
+            .db
+            .write(move |tx| {
+                for (id, meta, nfo_mtime, now) in &backfills {
+                    apply_nfo(tx, id, meta, *nfo_mtime, *now)?;
+                }
+                Ok(())
+            })
+            .await;
+        if let Err(e) = res {
+            sum.errors
+                .push(format!("{}: nfo backfill failed: {e}", lib.root_path));
+        }
+    }
     let missing: Vec<String> = existing
         .keys()
         .filter(|rel| !seen.contains(*rel))
@@ -358,7 +414,7 @@ pub(crate) fn scan_totals_json(libraries: i64, sum: &ScanSummary) -> Value {
         "probed": sum.probed,
         "missing": sum.missing,
         "pruned": sum.pruned,
-        "nfoFilled": 0,
+        "nfoFilled": sum.nfo_filled,
         "errors": sum.errors,
     })
 }
