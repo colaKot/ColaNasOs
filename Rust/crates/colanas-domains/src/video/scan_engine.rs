@@ -1336,7 +1336,84 @@ struct VideoProbePending {
     mtime: i64,
 }
 
+fn empty_scan_summary() -> ScanSummary {
+    ScanSummary {
+        videos: 0,
+        images: 0,
+        added: 0,
+        updated: 0,
+        skipped: 0,
+        probed: 0,
+        nfo_filled: 0,
+        missing: 0,
+        pruned: 0,
+        errors: Vec::new(),
+    }
+}
+
+fn merge_scan_summary(acc: &mut ScanSummary, part: ScanSummary) {
+    acc.videos += part.videos;
+    acc.images += part.images;
+    acc.added += part.added;
+    acc.updated += part.updated;
+    acc.skipped += part.skipped;
+    acc.probed += part.probed;
+    acc.nfo_filled += part.nfo_filled;
+    acc.missing += part.missing;
+    acc.pruned += part.pruned;
+    acc.errors.extend(part.errors);
+}
+
 pub(crate) async fn scan_library_basic(
+    state: &std::sync::Arc<colanas_http::state::KernelState>,
+    lib: &LibraryRow,
+    limit: i64,
+    prune: bool,
+) -> ScanSummary {
+    let sources: Vec<String> = state
+        .db
+        .read({
+            let lib_id = lib.id.clone();
+            move |conn| {
+                let mut stmt = conn.prepare(
+                    "select root_path from video_library_sources where library_id = ?1 and coalesce(conn_type, 'local') = 'local' order by sort_order, rowid",
+                )?;
+                let mut rs = stmt.query([&lib_id])?;
+                let mut out = Vec::new();
+                while let Some(r) = rs.next()? {
+                    let root: String = r.get(0)?;
+                    if !root.trim().is_empty() {
+                        out.push(root);
+                    }
+                }
+                Ok(out)
+            }
+        })
+        .await
+        .unwrap_or_default();
+    let roots = if sources.is_empty() {
+        vec![lib.root_path.clone()]
+    } else {
+        sources
+    };
+    if roots.len() == 1 {
+        let mut one = lib.clone();
+        one.root_path = roots[0].clone();
+        return scan_library_one(state, &one, limit, prune).await;
+    }
+    // 多来源（当前只处理 local）：逐个来源扫描；因 prune 不能跨来源安全删除，
+    // 多来源场景统一不 prune（记录为已知偏差）。
+    let mut acc = empty_scan_summary();
+    for root in roots {
+        let mut one = lib.clone();
+        one.root_path = root;
+        let part = scan_library_one(state, &one, limit, false).await;
+        merge_scan_summary(&mut acc, part);
+    }
+    acc
+}
+
+async fn scan_library_one(
     state: &std::sync::Arc<colanas_http::state::KernelState>,
     lib: &LibraryRow,
     limit: i64,
@@ -2255,5 +2332,24 @@ mod tests {
         assert!(hdr_meta_stale(Some(0)));
         assert!(!hdr_meta_stale(Some(1)));
         assert!(!hdr_meta_stale(Some(2)));
+    }
+
+    #[test]
+    fn merge_scan_summary_cases() {
+        let mut a = empty_scan_summary();
+        a.videos = 2;
+        a.added = 1;
+        a.errors.push("a: err".into());
+        let mut b = empty_scan_summary();
+        b.videos = 3;
+        b.images = 4;
+        b.skipped = 1;
+        b.errors.push("b: err".into());
+        merge_scan_summary(&mut a, b);
+        assert_eq!(a.videos, 5);
+        assert_eq!(a.images, 4);
+        assert_eq!(a.added, 1);
+        assert_eq!(a.skipped, 1);
+        assert_eq!(a.errors.len(), 2);
     }
 }
