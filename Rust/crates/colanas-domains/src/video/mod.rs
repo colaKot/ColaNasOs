@@ -11,14 +11,18 @@ pub mod cards;
 pub mod collections;
 pub mod facets;
 pub mod favorites;
+pub mod image_scope;
 pub mod jp_filter;
 pub mod jp_rank;
+pub mod list;
+pub mod list_cache;
 pub mod progress;
 pub mod search;
 pub mod series;
 pub mod series_sql;
 pub mod smart_albums;
 pub mod sources;
+pub mod stale_cleanup;
 pub mod util;
 
 use std::sync::Arc;
@@ -182,11 +186,25 @@ fn register_metas(state: &KernelState) {
             .schema("video.series_list_query")
             .error_schemas(ERROR_SCHEMAS_400),
     );
+    // list / list count
+    m(
+        "GET",
+        "/api/v1/video/list",
+        RouteMeta::new("video:read")
+            .schema("video.list_query")
+            .error_schemas(ERROR_SCHEMAS_400),
+    );
+    m(
+        "GET",
+        "/api/v1/video/list/count",
+        RouteMeta::new("video:read").schema("video.list_count_query"),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
+    list::bind_cache(state);
     Router::new()
         .merge(collections::routes())
         .merge(smart_albums::routes())
@@ -195,6 +213,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(progress::routes())
         .merge(favorites::routes())
         .merge(series::routes())
+        .merge(list::routes())
 }
 
 pub(crate) fn payload_of(req: &Request) -> TokenPayload {

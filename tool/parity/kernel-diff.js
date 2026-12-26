@@ -1431,6 +1431,166 @@ const requests = [
   { name: 'video series list empty cursor', method: 'GET', url: '/api/v1/video/series?cursor=', headers: { authorization: A } },
   { name: 'video series list limit0 schema', method: 'GET', url: '/api/v1/video/series?limit=0', headers: { authorization: A } },
 
+  // ---- video 域第四片（P3-T3d：列表 / 计数 2 路由）
+  { name: 'video list movie default', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie', headers: { authorization: A }, before: videoListFixtures },
+  { name: 'video list movie limit2 page1', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&limit=2', headers: { authorization: A }, capture: { listCur1: 'nextCursor' } },
+  { name: 'video list movie limit2 page2', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&limit=2&cursor={{cap:listCur1}}', headers: { authorization: A } },
+  { name: 'video list movie empty cursor', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&cursor=', headers: { authorization: A } },
+  { name: 'video list movie name asc explicit', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=name&sortOrder=asc', headers: { authorization: A } },
+  { name: 'video list movie name desc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=name&sortOrder=desc', headers: { authorization: A } },
+  { name: 'video list movie createTime desc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=createTime', headers: { authorization: A } },
+  { name: 'video list movie createTime asc page1', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=createTime&sortOrder=asc&limit=1', headers: { authorization: A }, capture: { listCreateCur1: 'nextCursor' } },
+  { name: 'video list movie createTime asc page2', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=createTime&sortOrder=asc&limit=1&cursor={{cap:listCreateCur1}}', headers: { authorization: A }, capture: { listCreateCur2: 'nextCursor' } },
+  { name: 'video list movie createTime asc page3', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=createTime&sortOrder=asc&limit=1&cursor={{cap:listCreateCur2}}', headers: { authorization: A } },
+  { name: 'video list movie year desc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=year', headers: { authorization: A } },
+  { name: 'video list movie score desc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=score', headers: { authorization: A } },
+  { name: 'video list movie duration desc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=duration', headers: { authorization: A } },
+  { name: 'video list movie viewTime desc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=viewTime', headers: { authorization: A } },
+  { name: 'video list movie viewTime asc page1', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=viewTime&sortOrder=asc&limit=1', headers: { authorization: A }, capture: { listViewCur1: 'nextCursor' } },
+  { name: 'video list movie viewTime asc page2', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=viewTime&sortOrder=asc&limit=1&cursor={{cap:listViewCur1}}', headers: { authorization: A }, capture: { listViewCur2: 'nextCursor' } },
+  { name: 'video list movie viewTime asc page3', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=viewTime&sortOrder=asc&limit=1&cursor={{cap:listViewCur2}}', headers: { authorization: A } },
+  { name: 'video list movie takenTime desc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=takenTime', headers: { authorization: A } },
+  { name: 'video list movie takenTime asc page1', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=takenTime&sortOrder=asc&limit=1', headers: { authorization: A }, capture: { listTakenCur1: 'nextCursor' } },
+  { name: 'video list movie takenTime asc page2', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=takenTime&sortOrder=asc&limit=1&cursor={{cap:listTakenCur1}}', headers: { authorization: A } },
+  { name: 'video list movie sortBy bogus fallback', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortBy=bogus', headers: { authorization: A } },
+  { name: 'video list movie sortOrder bogus fallback', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sortOrder=sideways', headers: { authorization: A } },
+  { name: 'video list movie years 2024', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&years=2024', headers: { authorization: A } },
+  { name: 'video list movie years empty and 2024', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&years=0,2024', headers: { authorization: A } },
+  { name: 'video list movie years invalid ignored', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&years=abcd,12345', headers: { authorization: A } },
+  { name: 'video list movie genres sci-fi', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&genres=%E7%A7%91%E5%B9%BB', headers: { authorization: A } },
+  { name: 'video list movie regions us', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&regions=%E7%BE%8E%E5%9B%BD', headers: { authorization: A } },
+  { name: 'video list movie actor dirty name', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&actor=%E6%8F%90%E8%8E%AB%E8%A5%BF%C2%B7%E6%9F%A5%E6%8B%89%E6%A2%85', headers: { authorization: A } },
+  { name: 'video list movie director', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&director=%E8%AF%BA%E5%85%B0', headers: { authorization: A } },
+  { name: 'video list movie watched true', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&watched=true', headers: { authorization: A } },
+  { name: 'video list movie watched false', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&watched=false', headers: { authorization: A } },
+  { name: 'video list movie watched bogus ignored', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&watched=bogus', headers: { authorization: A } },
+  { name: 'video list movie scraped true', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&scraped=true', headers: { authorization: A } },
+  { name: 'video list movie scraped false', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&scraped=false', headers: { authorization: A } },
+  { name: 'video list movie flag 4k', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&flag=4k', headers: { authorization: A } },
+  { name: 'video list movie flag hdr', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&flag=hdr', headers: { authorization: A } },
+  { name: 'video list movie flag atmos', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&flag=atmos', headers: { authorization: A } },
+  { name: 'video list movie flag long', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&flag=long', headers: { authorization: A } },
+  { name: 'video list movie resolution 1080', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&resolution=1080', headers: { authorization: A } },
+  { name: 'video list jp resolution 4k', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_jp&resolution=4k', headers: { authorization: A } },
+  { name: 'video list jp tag uncensored', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_jp&jpTag=uncensored', headers: { authorization: A } },
+  { name: 'video list jp tag ltx', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_jp&jpTag=ltx', headers: { authorization: A } },
+  { name: 'video list jp tag cracked', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_jp&jpTag=cracked', headers: { authorization: A } },
+  { name: 'video list movie combined filters', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&genres=%E7%A7%91%E5%B9%BB&years=2024&flag=4k&watched=true&scraped=true&sortBy=score&sortOrder=desc&limit=5', headers: { authorization: A } },
+  { name: 'video list movie source movies2', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sourceId=vsrc_movie2', headers: { authorization: A } },
+  { name: 'video list movie source movies root', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sourceId=vsrc_movie1', headers: { authorization: A } },
+  { name: 'video list movie source unknown empty', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sourceId=nope', headers: { authorization: A } },
+  { name: 'video list movie source cross lib empty', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&sourceId=vsrc_jp', headers: { authorization: A } },
+  { name: 'video list tv series gap', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_tv&series=Gap.Show', headers: { authorization: A } },
+  { name: 'video list tv series none', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_tv&series=none', headers: { authorization: A } },
+  { name: 'video list tv series whitespace ignored', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_tv&series=%20%20', headers: { authorization: A } },
+  { name: 'video list tv series last of us', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_tv&series=The.Last.of.Us', headers: { authorization: A } },
+  { name: 'video list movie series none', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&series=none', headers: { authorization: A } },
+  { name: 'video list movie series trimmed', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&series=%20The.Last.of.Us%20', headers: { authorization: A } },
+  { name: 'video list tv q gap fts', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_tv&q=Gap', headers: { authorization: A } },
+  { name: 'video list tv q pinyin zui', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_tv&q=zui', headers: { authorization: A } },
+  { name: 'video list movie q chinese two chars', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&q=%E6%B2%99%E4%B8%98', headers: { authorization: A } },
+  { name: 'video list movie q fts interstellar', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&q=Interstellar', headers: { authorization: A } },
+  { name: 'video list movie q pinyin shaqiu2', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&q=shaqiu2', headers: { authorization: A } },
+  { name: 'video list movie q pinyin liu', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&q=liu', headers: { authorization: A } },
+  { name: 'video list movie q no match', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&q=zzznomatch', headers: { authorization: A } },
+  { name: 'video list movie q blank ignored', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&q=%20%20', headers: { authorization: A } },
+  { name: 'video list movie folder dotdot invalid', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&folderPath=movies%2F..%2Fx', headers: { authorization: A } },
+  { name: 'video list movie folder outside forbidden', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&folderPath=other%2Fx', headers: { authorization: A } },
+  { name: 'video list movie folder valid ignored', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&folderPath=movies&folderMode=exact', headers: { authorization: A } },
+  { name: 'video list movie folder slash normalized', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&folderPath=%2Fmovies%2F&folderMode=subtree', headers: { authorization: A } },
+  { name: 'video list no library all', method: 'GET', url: '/api/v1/video/list', headers: { authorization: A } },
+  { name: 'video list no library limit2 page1', method: 'GET', url: '/api/v1/video/list?limit=2', headers: { authorization: A }, capture: { listAllCur1: 'nextCursor' } },
+  { name: 'video list no library limit2 page2', method: 'GET', url: '/api/v1/video/list?limit=2&cursor={{cap:listAllCur1}}', headers: { authorization: A } },
+  { name: 'video list cursor invalid', method: 'GET', url: '/api/v1/video/list?cursor=not-base64%21%21', headers: { authorization: A } },
+  { name: 'video list cursor old title rejected', method: 'GET', url: '/api/v1/video/list?cursor=eyJ0IjoieCIsImkiOiJ2bTEifQ', headers: { authorization: A } },
+  { name: 'video list cursor old time rejected', method: 'GET', url: '/api/v1/video/list?cursor=MTcwMDAwMDAwMHx2bTE', headers: { authorization: A } },
+  { name: 'video list prune missing file lib', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_prune', headers: { authorization: A } },
+  { name: 'video item pruned missing file gone', method: 'GET', url: '/api/v1/video/item?id=vprune1', headers: { authorization: A } },
+  { name: 'video list count prune lib after prune', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_prune', headers: { authorization: A } },
+  { name: 'video list prune missing folder', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_prunefolder&folderPath=pf%2Fgone&folderMode=subtree', headers: { authorization: A } },
+  { name: 'video list count prune folder after prune', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_prunefolder', headers: { authorization: A } },
+  { name: 'video list images movie lib', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image', headers: { authorization: A } },
+  { name: 'video list images limit1 page1', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&limit=1', headers: { authorization: A }, capture: { imgCur1: 'nextCursor' } },
+  { name: 'video list images limit1 page2', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&limit=1&cursor={{cap:imgCur1}}', headers: { authorization: A }, capture: { imgCur2: 'nextCursor' } },
+  { name: 'video list images limit1 page3', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&limit=1&cursor={{cap:imgCur2}}', headers: { authorization: A } },
+  { name: 'video list images createTime desc page1', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&sortBy=createTime&limit=1', headers: { authorization: A }, capture: { imgCreateCur1: 'nextCursor' } },
+  { name: 'video list images createTime desc page2', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&sortBy=createTime&limit=1&cursor={{cap:imgCreateCur1}}', headers: { authorization: A }, capture: { imgCreateCur2: 'nextCursor' } },
+  { name: 'video list images createTime desc page3', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&sortBy=createTime&limit=1&cursor={{cap:imgCreateCur2}}', headers: { authorization: A } },
+  { name: 'video list images createTime asc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&sortBy=createTime&sortOrder=asc', headers: { authorization: A } },
+  { name: 'video list images takenTime desc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&sortBy=takenTime', headers: { authorization: A } },
+  { name: 'video list images viewTime desc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&sortBy=viewTime', headers: { authorization: A } },
+  { name: 'video list images sortBy bogus fallback', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&sortBy=bogus', headers: { authorization: A } },
+  { name: 'video list images sortOrder bogus fallback', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&sortOrder=sideways', headers: { authorization: A } },
+  { name: 'video list images letter c', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&letter=c', headers: { authorization: A } },
+  { name: 'video list images letter d', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&letter=d', headers: { authorization: A } },
+  { name: 'video list images letter hash', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&letter=%23', headers: { authorization: A } },
+  { name: 'video list images letter z', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&letter=z', headers: { authorization: A } },
+  { name: 'video list images folder movies exact', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&folderPath=movies&folderMode=exact', headers: { authorization: A } },
+  { name: 'video list images folder movies subtree', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&folderPath=movies&folderMode=subtree', headers: { authorization: A } },
+  { name: 'video list images folder movies2 exact empty', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&folderPath=movies2&folderMode=exact', headers: { authorization: A } },
+  { name: 'video list images folder other forbidden', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&folderPath=other&folderMode=exact', headers: { authorization: A } },
+  { name: 'video list images folder dotdot invalid', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_movie&mediaType=image&folderPath=..', headers: { authorization: A } },
+  { name: 'video list images missing library empty', method: 'GET', url: '/api/v1/video/list?libraryId=nope&mediaType=image', headers: { authorization: A } },
+  { name: 'video list images no library all', method: 'GET', url: '/api/v1/video/list?mediaType=image', headers: { authorization: A } },
+  { name: 'video list mixed default name asc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed', headers: { authorization: A } },
+  { name: 'video list mixed default cache repeat', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed', headers: { authorization: A } },
+  { name: 'video list mixed name limit1 page1', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&limit=1', headers: { authorization: A }, capture: { mixCur1: 'nextCursor' } },
+  { name: 'video list mixed name limit1 page2', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&limit=1&cursor={{cap:mixCur1}}', headers: { authorization: A }, capture: { mixCur2: 'nextCursor' } },
+  { name: 'video list mixed name limit1 page3', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&limit=1&cursor={{cap:mixCur2}}', headers: { authorization: A } },
+  { name: 'video list mixed createTime desc page1', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&sortBy=createTime&limit=1', headers: { authorization: A }, capture: { mixCreateCur1: 'nextCursor' } },
+  { name: 'video list mixed createTime desc page2', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&sortBy=createTime&limit=1&cursor={{cap:mixCreateCur1}}', headers: { authorization: A }, capture: { mixCreateCur2: 'nextCursor' } },
+  { name: 'video list mixed createTime desc page3', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&sortBy=createTime&limit=1&cursor={{cap:mixCreateCur2}}', headers: { authorization: A } },
+  { name: 'video list mixed createTime asc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&sortBy=createTime&sortOrder=asc', headers: { authorization: A } },
+  { name: 'video list mixed takenTime desc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&sortBy=takenTime', headers: { authorization: A } },
+  { name: 'video list mixed viewTime desc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&sortBy=viewTime', headers: { authorization: A } },
+  { name: 'video list mixed viewTime asc', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&sortBy=viewTime&sortOrder=asc', headers: { authorization: A } },
+  { name: 'video list mixed letter b', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&letter=b', headers: { authorization: A } },
+  { name: 'video list mixed mediaType video', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&mediaType=video', headers: { authorization: A } },
+  { name: 'video list mixed mediaType image', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&mediaType=image', headers: { authorization: A } },
+  { name: 'video list mixed mediaType video limit1', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&mediaType=video&limit=1', headers: { authorization: A } },
+  { name: 'video list mixed folder exact root', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&folderPath=mix&folderMode=exact', headers: { authorization: A } },
+  { name: 'video list mixed folder subtree root', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&folderPath=mix&folderMode=subtree', headers: { authorization: A } },
+  { name: 'video list mixed folder exact sub', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&folderPath=mix%2Fsub&folderMode=exact', headers: { authorization: A } },
+  { name: 'video list mixed folder subtree sub', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&folderPath=mix%2Fsub&folderMode=subtree', headers: { authorization: A } },
+  { name: 'video list mixed folder outside forbidden', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&folderPath=other&folderMode=exact', headers: { authorization: A } },
+  { name: 'video list mixed folder dotdot invalid', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&folderPath=mix%2F..%2Fx', headers: { authorization: A } },
+  { name: 'video list mixed folder bogus mode', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&folderPath=mix%2Fsub&folderMode=bogus', headers: { authorization: A } },
+  { name: 'video list mixed series gap', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&series=Gap.Show', headers: { authorization: A } },
+  { name: 'video list mixed series none', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&series=none', headers: { authorization: A } },
+  { name: 'video list mixed source ignored', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&sourceId=nope', headers: { authorization: A } },
+  { name: 'video list mixed cursor invalid', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&cursor=not-base64%21%21', headers: { authorization: A } },
+  { name: 'video list mixed old title cursor ignored', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&cursor=eyJ0IjoieCIsImkiOiJ2bTEifQ', headers: { authorization: A } },
+  { name: 'video list mixed old time cursor ignored', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&cursor=MTcwMDAwMDAwMHx2bTE', headers: { authorization: A } },
+  { name: 'video list mixed folder deleted empty', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&folderPath=mix%2Fdeleted&folderMode=subtree', headers: { authorization: A } },
+  { name: 'video list count default all', method: 'GET', url: '/api/v1/video/list/count', headers: { authorization: A } },
+  { name: 'video list count movie lib', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_movie', headers: { authorization: A } },
+  { name: 'video list count jp lib', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_jp', headers: { authorization: A } },
+  { name: 'video list count tv lib', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_tv', headers: { authorization: A } },
+  { name: 'video list count tv gap series', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_tv&series=Gap.Show', headers: { authorization: A } },
+  { name: 'video list count tv series none', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_tv&series=none', headers: { authorization: A } },
+  { name: 'video list count tv series whitespace', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_tv&series=%20%20', headers: { authorization: A } },
+  { name: 'video list count tv q gap fts', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_tv&q=gap', headers: { authorization: A } },
+  { name: 'video list count tv q pinyin zui', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_tv&q=zui', headers: { authorization: A } },
+  { name: 'video list count tv q chinese ep1', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_tv&q=%E7%AC%AC1%E9%9B%86', headers: { authorization: A } },
+  { name: 'video list count mixed default', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed', headers: { authorization: A } },
+  { name: 'video list count mixed mediaType image', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed&mediaType=image', headers: { authorization: A } },
+  { name: 'video list count mixed mediaType video', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed&mediaType=video', headers: { authorization: A } },
+  { name: 'video list count mixed q banana', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed&q=banana', headers: { authorization: A } },
+  { name: 'video list count mixed q pingguo', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed&q=pingguo', headers: { authorization: A } },
+  { name: 'video list count mixed letter b', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed&letter=b', headers: { authorization: A } },
+  { name: 'video list count mixed letter hash', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed&letter=%23', headers: { authorization: A } },
+  { name: 'video list count mixed folder exact root', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed&folderPath=mix&folderMode=exact', headers: { authorization: A } },
+  { name: 'video list count mixed folder subtree root', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed&folderPath=mix&folderMode=subtree', headers: { authorization: A } },
+  { name: 'video list count mixed folder exact sub', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed&folderPath=mix%2Fsub&folderMode=exact', headers: { authorization: A } },
+  { name: 'video list count mixed folder subtree sub', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed&folderPath=mix%2Fsub&folderMode=subtree', headers: { authorization: A } },
+  { name: 'video list count mixed folder deleted', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed&folderPath=mix%2Fdeleted&folderMode=subtree', headers: { authorization: A } },
+  { name: 'video list count mixed folder outside zero', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed&folderPath=other&folderMode=exact', headers: { authorization: A } },
+  { name: 'video list count mixed folder dotdot zero', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_mixed&folderPath=mix%2F..%2Fx', headers: { authorization: A } },
+  { name: 'video list count movie mediaType image zero', method: 'GET', url: '/api/v1/video/list/count?libraryId=vlib_movie&mediaType=image', headers: { authorization: A } },
+  { name: 'video list count no lib mediaType video all', method: 'GET', url: '/api/v1/video/list/count?mediaType=video', headers: { authorization: A } },
+  { name: 'video list count no lib mediaType image zero', method: 'GET', url: '/api/v1/video/list/count?mediaType=image', headers: { authorization: A } },
+  { name: 'video list count letter too long schema', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&letter=ABC', headers: { authorization: A } },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -2059,6 +2219,70 @@ function videoSeriesFixtures() {
     add('vgap22', 'tv/gap/s02e02.mkv', 'Gap.Show.S02E02.mkv', 7007, now - 81, 'Gap.Show', 2, 2, 'gap show');
     add('valpha11', 'tv/alpha/s01e01.mkv', 'Alpha.Show.S01E01.mkv', 7101, now - 150, 'Alpha.Show', 1, 1, 'alpha show');
     add('valpha12', 'tv/alpha/s01e02.mkv', 'Alpha.Show.S01E02.mkv', 7102, now - 140, 'Alpha.Show', 1, 2, 'alpha show');
+    db.close();
+  }
+}
+
+let videoListFixturesDone = false;
+function videoListFixtures() {
+  if (videoListFixturesDone) return;
+  videoListFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const files = [
+    'movies/a.mkv', 'movies2/b.mkv', 'movies2/[流浪地球 2].2023.mkv',
+    'jp/ABF-017-UC.ltx.4k.mkv', 'jp/XYZ-123.ltx.mkv',
+    'tv/thelast/s01e01.mkv', 'tv/thelast/s01e02.mkv', 'tv/thelast/s01e03.mkv',
+    'tv/gap/s01e01.mkv', 'tv/gap/s01e03.mkv', 'tv/gap/s01e05.mkv', 'tv/gap/s02e01.mkv', 'tv/gap/s02e02.mkv',
+    'tv/alpha/s01e01.mkv', 'tv/alpha/s01e02.mkv',
+    'movies/cover.jpg', 'movies/delta.jpg', 'movies/echo.jpg',
+    'mix/apple.mp4', 'mix/Apple.2024.jpg', 'mix/banana.jpg', 'mix/sub/cherry.jpg',
+  ];
+  for (const fsRoot of [tsFilesDir, rsFilesDir]) {
+    for (const rel of files) putSyncFile(fsRoot, rel, 'x');
+  }
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare('update image_items set natural_name=?, dir_path=?, created_at=?, taken_at=?, mtime=?, width=?, height=? where id=?')
+      .run('cover', 'movies/', 1700000000, 1700000000, 1700000000000, 800, 1200, 'vimg1');
+    const insImg = db.prepare(`insert or replace into image_items
+      (id,library_id,rel_path,title,taken_at,size,mtime,width,height,mime,created_at,natural_name,dir_path)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insImg.run('vimg2', 'vlib_movie', 'movies/delta.jpg', 'Delta', 1700000200, 222, 1700000002000, 100, 200, 'image/jpeg', 1700000002, 'delta', 'movies/');
+    insImg.run('vimg3', 'vlib_movie', 'movies/echo.jpg', 'Echo', 1700000400, 333, 1700000003000, 300, 400, 'image/jpeg', 1700000003, 'echo', 'movies/');
+    insImg.run('vimgmix_same', 'vlib_mixed', 'mix/Apple.2024.jpg', 'Apple.2024.mkv', 1700000100, 400, 1700000001500, 1200, 1800, 'image/jpeg', 1700000004, 'apple 2024', 'mix/');
+    insImg.run('vimgmix1', 'vlib_mixed', 'mix/banana.jpg', 'Banana', 1700000200, 200, 1700000002500, 800, 600, 'image/jpeg', 1700000002, 'banana', 'mix/');
+    insImg.run('vimgmix3', 'vlib_mixed', 'mix/sub/cherry.jpg', 'Cherry', 1700000300, 300, 1700000003500, 640, 480, 'image/jpeg', 1700000003, 'cherry', 'mix/sub/');
+    const insLib = db.prepare(`insert or replace into video_libraries
+      (id,name,root_path,created_at,items,lib_type,jp_movie,conn_type,online_state,show_in_home,scrape_enabled)
+      values (?,?,?,?,?,?,?,?,?,?,?)`);
+    insLib.run('vlib_mixed', '混合库', 'mix', now, 4, 'mixed', 0, 'local', 1, 1, 1);
+    insLib.run('vlib_prune', '待清理库', 'prune', now, 1, 'movie', 0, 'local', 1, 1, 1);
+    insLib.run('vlib_prunefolder', '待清理目录库', 'pf', now, 1, 'mixed', 0, 'local', 1, 1, 1);
+    const insSrc = db.prepare(`insert or replace into video_library_sources
+      (id,library_id,root_path,created_at,conn_type,online_state,sort_order) values (?,?,?,?,?,?,?)`);
+    insSrc.run('vsrc_mix', 'vlib_mixed', 'mix', now, 'local', 0, 0);
+    insSrc.run('vsrc_prune', 'vlib_prune', 'prune', now, 'local', 0, 0);
+    insSrc.run('vsrc_pf', 'vlib_prunefolder', 'pf', now, 'local', 0, 0);
+    const insV = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,duration,width,height,container,has_subtitle,
+       series,season,episode,nfo_name,nfo_year,nfo_score,nfo_genres,nfo_regions,nfo_actors,nfo_directors,
+       nfo_poster,nfo_thumb,search_pinyin,dir_path)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insV.run('vmix1', 'vlib_mixed', 'mix/apple.mp4', 'Apple.2024.mkv', 500, 1700000001000, 1700000001, 'video', 3600000, 1920, 1080, 'mp4', 0,
+      null, null, null, '苹果', 2024, 8.1, '["剧情"]', '["日本"]', '["苹果演员"]', '[]',
+      'mix/Apple.2024.jpg', null, 'pingguo', 'mix/');
+    insV.run('vprune1', 'vlib_prune', 'prune/x.mkv', 'Prune.mkv', 1, now - 50, now - 100, 'video', null, null, null, 'mkv', 0,
+      null, null, null, null, null, null, null, null, null, null, null, null, null, 'prune/');
+    insV.run('vpf1', 'vlib_prunefolder', 'pf/gone/x.mkv', 'PruneFolder.mkv', 1, now - 50, now - 100, 'video', null, null, null, 'mkv', 0,
+      null, null, null, null, null, null, null, null, null, null, null, null, null, 'pf/gone/');
+    const insWatch = db.prepare('insert or replace into video_watch (owner_id,item_id,watched_at) values (?,?,?)');
+    insWatch.run('admin', 'vmix1', now - 5);
+    const insProg = db.prepare('insert or replace into video_progress (item_id,owner_id,position,percent,updated_at) values (?,?,?,?,?)');
+    insProg.run('vm2', 'admin', '', 30, 1700004000);
+    insProg.run('vm1', 'admin', '', 100, 1700003000);
+    insProg.run('vmix1', 'admin', '10s', 10, 1700005000);
     db.close();
   }
 }

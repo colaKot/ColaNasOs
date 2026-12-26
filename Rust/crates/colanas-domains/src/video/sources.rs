@@ -32,6 +32,8 @@ pub fn normalize_conn_type(input: Option<&str>) -> String {
 pub struct LibraryRow {
     pub id: String,
     pub root_path: String,
+    pub lib_type: Option<String>,
+    pub jp_movie: Option<i64>,
     pub conn_type: Option<String>,
     pub host: Option<String>,
     pub share: Option<String>,
@@ -51,6 +53,8 @@ impl LibraryRow {
         Ok(LibraryRow {
             id: opt_str(row, "id")?.unwrap_or_default(),
             root_path: opt_str(row, "root_path")?.unwrap_or_default(),
+            lib_type: opt_str(row, "lib_type")?,
+            jp_movie: opt_i64(row, "jp_movie")?,
             conn_type: opt_str(row, "conn_type")?,
             host: opt_str(row, "host")?,
             share: opt_str(row, "share")?,
@@ -70,7 +74,7 @@ impl LibraryRow {
 /// `helpers.ts#loadLibrary`
 pub fn load_library(conn: &Connection, id: &str) -> rusqlite::Result<Option<LibraryRow>> {
     let mut stmt = conn.prepare(
-        "select id, root_path, conn_type, host, share, sub_path, unc_path, smb_user,
+        "select id, root_path, lib_type, jp_movie, conn_type, host, share, sub_path, unc_path, smb_user,
                 smb_password_enc, online_state, online_checked_at, items, last_scan_at, created_at
            from video_libraries where id = ?1",
     )?;

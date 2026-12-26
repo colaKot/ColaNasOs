@@ -209,6 +209,8 @@ pub struct MediaRow {
     pub nfo_tmdb_id: Option<i64>,
     pub nfo_source: Option<String>,
     pub watched: Option<i64>,
+    pub cover_width: Option<i64>,
+    pub cover_height: Option<i64>,
 }
 
 impl MediaRow {
@@ -261,6 +263,8 @@ impl MediaRow {
             nfo_tmdb_id: opt_i64(row, "nfo_tmdb_id")?,
             nfo_source: opt_str(row, "nfo_source")?,
             watched: opt_i64_maybe(row, "watched")?,
+            cover_width: None,
+            cover_height: None,
         })
     }
 }
@@ -375,8 +379,8 @@ pub fn to_item(r: &MediaRow) -> Value {
         json!(json_list(r.nfo_directors.as_deref())),
     );
     m.insert("hasArt".into(), json!(has_art));
-    m.insert("coverWidth".into(), Value::Null);
-    m.insert("coverHeight".into(), Value::Null);
+    m.insert("coverWidth".into(), json!(r.cover_width));
+    m.insert("coverHeight".into(), json!(r.cover_height));
     m.insert("imdbId".into(), json!(r.nfo_imdb_id));
     m.insert("doubanId".into(), json!(r.nfo_douban_id));
     m.insert("tmdbId".into(), json!(r.nfo_tmdb_id));
@@ -477,6 +481,63 @@ pub fn decode_sort_cursor(cursor: Option<&str>) -> Option<SortCursor> {
         id: id.to_string(),
         tiebreak,
     })
+}
+
+/// SQLite 值 → JSON（用于列表的 sort_key 表达式列）
+pub fn opt_json(row: &Row<'_>, name: &str) -> rusqlite::Result<Value> {
+    match row.get_ref(name)? {
+        ValueRef::Null => Ok(Value::Null),
+        ValueRef::Integer(i) => Ok(json!(i)),
+        ValueRef::Real(f) => Ok(serde_json::Number::from_f64(f)
+            .map(Value::Number)
+            .unwrap_or(Value::Null)),
+        ValueRef::Text(t) => Ok(Value::String(String::from_utf8_lossy(t).to_string())),
+        ValueRef::Blob(_) => Ok(Value::Null),
+    }
+}
+
+fn decode_b64url(cursor: &str) -> Option<Vec<u8>> {
+    URL_SAFE_NO_PAD
+        .decode(cursor)
+        .or_else(|_| URL_SAFE.decode(cursor))
+        .ok()
+}
+
+/// `util.ts#decodeCursor`（老标题游标 `{t,i}`）
+pub fn decode_title_cursor(cursor: Option<&str>) -> Option<(String, String)> {
+    let cursor = cursor?;
+    if cursor.is_empty() {
+        return None;
+    }
+    let bytes = decode_b64url(cursor)?;
+    let text = String::from_utf8(bytes).ok()?;
+    let parsed: Value = serde_json::from_str(&text).ok()?;
+    let obj = parsed.as_object()?;
+    let t = obj.get("t")?.as_str()?;
+    let i = obj.get("i")?.as_str()?;
+    Some((t.to_string(), i.to_string()))
+}
+
+/// `util.ts#decodeTimeCursor`（`takenAt|id`）
+pub fn decode_time_cursor(cursor: Option<&str>) -> Option<(f64, String)> {
+    let cursor = cursor?;
+    if cursor.is_empty() {
+        return None;
+    }
+    let bytes = decode_b64url(cursor)?;
+    let text = String::from_utf8(bytes).ok()?;
+    let mut parts = text.split('|');
+    let taken_raw = parts.next().unwrap_or("");
+    let id = parts.next().unwrap_or("");
+    let taken = taken_raw
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|f| f.is_finite())?;
+    if id.is_empty() {
+        return None;
+    }
+    Some((taken, id.to_string()))
 }
 
 /// `util.ts#likePattern`：转义 `\\ % _` 再包 `%...%`

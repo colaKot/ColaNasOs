@@ -1350,6 +1350,61 @@ const Q_VIDEO_SEARCH: Obj = Obj {
     ],
 };
 
+const Q_VIDEO_LIST_COUNT: Obj = Obj {
+    required: &[],
+    props: &[
+        (
+            "libraryId",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+        (
+            "series",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        (
+            "mediaType",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+        (
+            "q",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        (
+            "folderPath",
+            Ty::Str {
+                min: None,
+                max: Some(1024),
+            },
+        ),
+        (
+            "folderMode",
+            Ty::Str {
+                min: None,
+                max: Some(16),
+            },
+        ),
+        (
+            "letter",
+            Ty::Str {
+                min: None,
+                max: Some(2),
+            },
+        ),
+    ],
+};
+
 const Q_VIDEO_LIST: Obj = Obj {
     required: &[],
     props: &[
@@ -1763,6 +1818,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.facets" => (Some(&Q_VIDEO_FACETS), None),
         "video.search" => (Some(&Q_VIDEO_SEARCH), None),
         "video.list_query" => (Some(&Q_VIDEO_LIST), None),
+        "video.list_count_query" => (Some(&Q_VIDEO_LIST_COUNT), None),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),
