@@ -187,7 +187,7 @@ pub(crate) fn parse_video_meta(out: &str) -> VideoProbeMeta {
                 .or_else(|| d.as_f64())
         })
         && dur.is_finite()
-        && dur >= 0.0
+        && dur > 0.0
     {
         meta.duration_ms = Some((dur * 1000.0).round() as i64);
     }
@@ -202,6 +202,7 @@ pub(crate) fn parse_video_meta(out: &str) -> VideoProbeMeta {
         meta.hlg = streams_lower.contains("arib-std-b67") || streams_lower.contains("hlg");
         meta.hdr10 = streams_lower.contains("smpte2084")
             || streams_lower.contains("mastering display metadata");
+        let mut seen_video = false;
         for s in streams {
             let kind = s.get("codec_type").and_then(|c| c.as_str()).unwrap_or("");
             if kind == "audio" && s.to_string().to_lowercase().contains("atmos") {
@@ -211,7 +212,8 @@ pub(crate) fn parse_video_meta(out: &str) -> VideoProbeMeta {
                 .get("codec_name")
                 .and_then(|c| c.as_str())
                 .map(|c| c.to_string());
-            if kind == "video" && meta.video_codec.is_none() {
+            if kind == "video" && !seen_video {
+                seen_video = true;
                 meta.video_codec = codec;
                 meta.width = s.get("width").and_then(|x| x.as_i64());
                 meta.height = s.get("height").and_then(|x| x.as_i64());
@@ -432,5 +434,16 @@ mod tests {
         assert!(!m2.is_4k);
         assert!(!m2.has_subtitle);
         assert_eq!(m2.audio_codec, None);
+        let zero = parse_video_meta(r#"{"format":{"duration":"0"},"streams":[]}"#);
+        assert_eq!(zero.duration_ms, None);
+        let first_no_codec = parse_video_meta(
+            r#"{"streams":[
+              {"codec_type":"video","width":800,"height":600},
+              {"codec_type":"video","codec_name":"mjpeg","width":640,"height":360}
+            ]}"#,
+        );
+        assert_eq!(first_no_codec.video_codec, None);
+        assert_eq!(first_no_codec.width, Some(800));
+        assert_eq!(first_no_codec.height, Some(600));
     }
 }
