@@ -380,6 +380,12 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                         "matched": total_matched,
                     })),
                 );
+                if total_matched > 0 {
+                    let _ = st
+                        .queue
+                        .enqueue_if_idle("video.actor.avatarCache", &json!({}), None, Some(1))
+                        .await;
+                }
                 Ok(json!(total_matched))
             }
         })),
