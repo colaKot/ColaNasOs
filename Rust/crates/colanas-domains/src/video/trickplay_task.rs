@@ -365,7 +365,7 @@ pub(crate) async fn import_external_trickplay(
             {
                 continue;
             }
-            if !seen.insert(name.clone()) {
+            if seen.contains(&name) {
                 continue;
             }
             let src = ent.path();
@@ -378,6 +378,7 @@ pub(crate) async fn import_external_trickplay(
             };
             let dst = root_base.join(&target_lib).join(&name);
             if dst.join("index.json").exists() {
+                seen.insert(name.clone());
                 skipped += 1;
                 continue;
             }
@@ -400,6 +401,7 @@ pub(crate) async fn import_external_trickplay(
             match ok {
                 Ok(()) => {
                     imported += 1;
+                    seen.insert(name.clone());
                     let _ = lib_id;
                 }
                 Err(_) => {
