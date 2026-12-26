@@ -36,6 +36,13 @@ fn strip_ext(name: &str) -> (&str, &str) {
     }
 }
 
+fn strip_code_ext(name: &str) -> &str {
+    match name.rfind('.') {
+        Some(idx) if idx + 1 < name.len() => &name[..idx],
+        _ => name,
+    }
+}
+
 fn parse_fc2(base: &str) -> Option<String> {
     let chars: Vec<char> = base.chars().collect();
     let n = chars.len();
@@ -178,7 +185,7 @@ fn parse_standard(base: &str) -> Option<String> {
 
 /// 从路径文件名解析日本作品番号。
 pub(crate) fn parse_jp_code(rel_path: &str) -> Option<String> {
-    let (stem, _) = strip_ext(base_name(rel_path));
+    let stem = strip_code_ext(base_name(rel_path));
     let cleaned: String = stem
         .chars()
         .map(|c| {
@@ -356,6 +363,9 @@ mod tests {
         );
         assert_eq!(parse_jp_code("ABC 1080P.mp4"), None);
         assert_eq!(parse_jp_code("SONE-720P.mp4"), None);
+        assert_eq!(parse_jp_code(".ABC-123"), None);
+        assert_eq!(parse_jp_code(".ABC-123.mp4").as_deref(), Some("ABC-123"));
+        assert_eq!(parse_jp_code("ABC-123.").as_deref(), Some("ABC-123"));
         let lower_tag = parse_jp_tags_from_name("Movie-uc.1080p.mkv");
         assert_eq!((lower_tag.uncensored, lower_tag.chinese_sub), (1, 1));
         assert_eq!(lower_tag.cleaned, "Movie.mkv");
