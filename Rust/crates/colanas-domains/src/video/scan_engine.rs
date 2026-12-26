@@ -1543,7 +1543,7 @@ async fn scan_library_one(
             sum.skipped += 1;
             let abs_s = abs.to_string_lossy();
             let nfo_mtime = nfo_mtime_secs(&abs_s);
-            let local_meta = nfo_mtime.is_some() || find_local_poster(&abs_s).is_some();
+            let local_meta = find_nfo_file(&abs_s).is_some() || find_local_poster(&abs_s).is_some();
             if should_backfill_nfo(
                 prev.nfo_source.as_deref(),
                 nfo_mtime,
@@ -1927,7 +1927,9 @@ mod tests {
              search_pinyin text, title text, series text, code text); \
              create table jp_actors (id text primary key, name text, thumb_path text, updated_at integer); \
              create table jp_actor_items (actor_id text, item_id text, primary key (actor_id, item_id)); \
-             insert into video_items (id) values ('i1'), ('i2');",
+             insert into video_items (id) values ('i1'), ('i2');
+             insert into video_items (id, nfo_name, nfo_overview, nfo_source, nfo_updated_at) \
+             values ('i3', 'Old', 'plot', 'nfo', 100);",
         )
         .unwrap();
         {
@@ -2055,6 +2057,27 @@ mod tests {
             .unwrap();
         assert_eq!(empty_source.as_deref(), Some("none"));
         assert_eq!(empty_updated, None);
+        {
+            let tx = conn.transaction().unwrap();
+            apply_nfo(&tx, "i3", &ing(NfoMeta::default(), 200, false), 600).unwrap();
+            tx.commit().unwrap();
+        }
+        let (i3_name, i3_overview, i3_source, i3_updated): (
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<i64>,
+        ) = conn
+            .query_row(
+                "select nfo_name, nfo_overview, nfo_source, nfo_updated_at from video_items where id = 'i3'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(i3_name, None);
+        assert_eq!(i3_overview, None);
+        assert_eq!(i3_source.as_deref(), Some("none"));
+        assert_eq!(i3_updated, Some(600));
     }
 
     #[test]
