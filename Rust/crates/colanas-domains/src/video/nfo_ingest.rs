@@ -129,6 +129,118 @@ fn tag_text(xml: &str, tag: &str) -> Option<String> {
     if text.is_empty() { None } else { Some(text) }
 }
 
+fn is_word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn attr_matches(attrs: &str, attr: &str, value: &str) -> bool {
+    let low = attrs.to_ascii_lowercase();
+    let attr_l = attr.to_ascii_lowercase();
+    let value_l = value.to_ascii_lowercase();
+    let bytes = low.as_bytes();
+    let value_bytes = value_l.as_bytes();
+    let mut from = 0usize;
+    while let Some(pos) = low[from..].find(&attr_l) {
+        let start = from + pos;
+        let after = start + attr_l.len();
+        let before_ok = start == 0 || !is_word_byte(bytes[start - 1]);
+        if before_ok {
+            let mut i = after;
+            while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i < bytes.len() && bytes[i] == b'=' {
+                i += 1;
+                while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                    i += 1;
+                }
+                if i < bytes.len() && (bytes[i] == b'"' || bytes[i] == b'\'') {
+                    let quote = bytes[i];
+                    i += 1;
+                    let end = i + value_bytes.len();
+                    if end < bytes.len() && &bytes[i..end] == value_bytes && bytes[end] == quote {
+                        return true;
+                    }
+                }
+            }
+        }
+        from = after;
+    }
+    false
+}
+
+fn tag_block_with_attr<'a>(xml: &'a str, tag: &str, attr: &str, value: &str) -> Option<&'a str> {
+    let lower = xml.to_ascii_lowercase();
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let mut from = 0usize;
+    while let Some(pos) = lower[from..].find(&open) {
+        let start = from + pos;
+        let after = start + open.len();
+        let first = lower[after..].chars().next();
+        if matches!(
+            first,
+            Some('>') | Some(' ') | Some('\t') | Some('\n') | Some('\r') | Some('/')
+        ) {
+            let gt = after + lower[after..].find('>')?;
+            if attr_matches(&xml[start..gt], attr, value) {
+                let end = gt + 1 + lower[gt + 1..].find(&close)?;
+                return Some(&xml[gt + 1..end]);
+            }
+        }
+        from = after;
+    }
+    None
+}
+
+fn tag_text_with_attr(xml: &str, tag: &str, attr: &str, value: &str) -> Option<String> {
+    let block = tag_block_with_attr(xml, tag, attr, value)?;
+    let text = strip_tags(block);
+    if text.is_empty() { None } else { Some(text) }
+}
+
+fn strip_people_blocks(xml: &str) -> String {
+    let lower = xml.to_ascii_lowercase();
+    let mut out = String::new();
+    let mut last = 0usize;
+    loop {
+        let mut best: Option<(usize, &str)> = None;
+        for tag in ["actor", "director"] {
+            let needle = format!("<{tag}");
+            let mut from = last;
+            while let Some(pos) = lower[from..].find(&needle) {
+                let start = from + pos;
+                let after = start + needle.len();
+                let boundary = lower[after..].chars().next();
+                if matches!(
+                    boundary,
+                    Some('>') | Some(' ') | Some('\t') | Some('\n') | Some('\r') | Some('/')
+                ) {
+                    if best.is_none_or(|(b, _)| start < b) {
+                        best = Some((start, tag));
+                    }
+                    break;
+                }
+                from = after;
+            }
+        }
+        let Some((start, tag)) = best else {
+            out.push_str(&xml[last..]);
+            break;
+        };
+        out.push_str(&xml[last..start]);
+        let Some(gt) = lower[start..].find('>').map(|x| start + x) else {
+            break;
+        };
+        let close = format!("</{tag}>");
+        let Some(end) = lower[gt + 1..].find(&close).map(|x| gt + 1 + x) else {
+            break;
+        };
+        last = end + close.len();
+    }
+    out
+}
+
 fn tag_all(xml: &str, tag: &str) -> Vec<String> {
     let mut out = Vec::new();
     let lower = xml.to_ascii_lowercase();
@@ -138,6 +250,14 @@ fn tag_all(xml: &str, tag: &str) -> Vec<String> {
     while let Some(pos) = lower[from..].find(&open) {
         let start = from + pos;
         let after = start + open.len();
+        let boundary = lower[after..].chars().next();
+        if !matches!(
+            boundary,
+            Some('>') | Some(' ') | Some('\t') | Some('\n') | Some('\r') | Some('/')
+        ) {
+            from = after;
+            continue;
+        }
         let Some(gt_rel) = lower[after..].find('>') else {
             break;
         };
@@ -156,70 +276,73 @@ fn tag_all(xml: &str, tag: &str) -> Vec<String> {
 }
 
 fn unique_id(xml: &str, kind: &str) -> Option<String> {
-    // <uniqueid type="imdb" ...>tt123</uniqueid>
-    let lower = xml.to_ascii_lowercase();
-    let needle = format!("type=\"{kind}\"");
-    let needle2 = format!("type='{kind}'");
-    let mut from = 0usize;
-    while let Some(pos) = lower[from..].find("<uniqueid") {
-        let start = from + pos;
-        let gt = lower[start..].find('>').map(|x| start + x + 1)?;
-        let end = lower[gt..].find("</uniqueid>").map(|x| gt + x)?;
-        let attrs = &lower[start..gt];
-        if attrs.contains(&needle) || attrs.contains(&needle2) {
-            let v = strip_tags(&xml[gt..end]);
-            if !v.is_empty() {
-                return Some(v);
-            }
-        }
-        from = end + 1;
+    if let Some(v) = tag_text_with_attr(xml, "uniqueid", "type", kind) {
+        return Some(v);
     }
     tag_text(xml, &format!("{kind}id"))
 }
 
+fn js_float(raw: &str) -> Option<f64> {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == '.' || *c == '-')
+        .collect();
+    let bytes = cleaned.as_bytes();
+    let mut i = 0usize;
+    if i < bytes.len() && bytes[i] == b'-' {
+        i += 1;
+    }
+    let start_digits = i;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    let mut has_digits = i > start_digits;
+    if i < bytes.len() && bytes[i] == b'.' {
+        i += 1;
+        let frac_start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        has_digits = has_digits || i > frac_start;
+    }
+    if !has_digits {
+        return None;
+    }
+    let s = &cleaned[..i];
+    let v = s.parse::<f64>().ok()?;
+    (v.is_finite()).then_some(v)
+}
+
 fn to_number(s: Option<String>) -> Option<i64> {
-    s.and_then(|v| v.trim().parse::<i64>().ok())
+    s.as_deref().and_then(js_float).map(|v| v.trunc() as i64)
 }
 
 fn to_score(s: Option<String>) -> Option<f64> {
-    s.and_then(|v| v.trim().parse::<f64>().ok())
-        .filter(|v| v.is_finite())
+    s.as_deref().and_then(js_float).filter(|v| v.is_finite())
+}
+
+fn pick_score(xml: &str) -> Option<f64> {
+    for name in ["imdb", "themoviedb", "tmdb"] {
+        if let Some(block) = tag_block_with_attr(xml, "rating", "name", name) {
+            let v = tag_text(block, "value").or_else(|| tag_text(block, "rating"));
+            if let Some(n) = to_score(v) {
+                return Some(n);
+            }
+        }
+    }
+    to_score(tag_text(xml, "rating"))
 }
 
 fn pick_art(xml: &str) -> (Option<String>, Option<String>, Option<String>) {
-    let mut poster = tag_text(xml, "poster");
-    let mut fanart = tag_text(xml, "fanart");
-    let mut thumb = tag_text(xml, "thumb");
-    if poster.is_none() || fanart.is_none() {
-        let lower = xml.to_ascii_lowercase();
-        let mut from = 0usize;
-        while let Some(pos) = lower[from..].find("<thumb") {
-            let start = from + pos;
-            let Some(gt_rel) = lower[start..].find('>') else {
-                break;
-            };
-            let gt = start + gt_rel + 1;
-            let Some(close_rel) = lower[gt..].find("</thumb>") else {
-                break;
-            };
-            let attrs = &lower[start..gt];
-            let val = strip_tags(&xml[gt..gt + close_rel]);
-            if !val.is_empty() {
-                if attrs.contains("aspect=\"poster\"") || attrs.contains("aspect='poster'") {
-                    if poster.is_none() {
-                        poster = Some(val);
-                    }
-                } else if attrs.contains("aspect=\"fanart\"") || attrs.contains("aspect='fanart'") {
-                    if fanart.is_none() {
-                        fanart = Some(val);
-                    }
-                } else if thumb.is_none() {
-                    thumb = Some(val);
-                }
-            }
-            from = gt + close_rel + 8;
-        }
-    }
+    let poster = tag_text_with_attr(xml, "thumb", "aspect", "poster")
+        .or_else(|| tag_text_with_attr(xml, "thumb", "type", "poster"));
+    let fanart = tag_text(xml, "fanart");
+    let thumb = if poster.is_some() {
+        None
+    } else {
+        let stripped = strip_people_blocks(xml);
+        tag_text(&stripped, "thumb")
+    };
     (poster, fanart, thumb)
 }
 
@@ -314,16 +437,12 @@ pub(crate) fn parse_nfo(xml: &str) -> Option<NfoMeta> {
     }
     let (poster, fanart, thumb) = pick_art(xml);
     let mut regions = tag_all(xml, "country");
-    for r in tag_all(xml, "region") {
-        if !regions.contains(&r) {
-            regions.push(r);
-        }
-    }
+    regions.extend(tag_all(xml, "region"));
     Some(NfoMeta {
         title,
         original_title,
         year,
-        score: to_score(tag_text(xml, "rating")),
+        score: pick_score(xml),
         overview: tag_text(xml, "plot")
             .or_else(|| tag_text(xml, "outline"))
             .or_else(|| tag_text(xml, "overview")),
@@ -574,7 +693,8 @@ mod tests {
         assert_eq!(m.imdb_id.as_deref(), Some("tt1234567"));
         assert_eq!(m.douban_id.as_deref(), Some("12345"));
         assert_eq!(m.tmdb_id, Some(880));
-        assert_eq!(m.poster.as_deref(), Some("http://x/poster.jpg"));
+        assert_eq!(m.poster, None);
+        assert_eq!(m.thumb, None);
         assert_eq!(
             nfo_json_list(&m.actors).as_deref(),
             Some(r#"["Actor A","Actor B"]"#)
@@ -590,10 +710,51 @@ mod tests {
     fn parse_none_and_art_aspects() {
         assert!(parse_nfo("").is_none());
         assert!(parse_nfo("<movie><plot>x</plot></movie>").is_none());
-        let xml = "<movie><title>T</title><thumb aspect=\"poster\">p.jpg</thumb><thumb aspect=\"fanart\">f.jpg</thumb></movie>";
+        let xml = "<movie><title>T</title><thumb aspect=\"poster\">p.jpg</thumb><fanart>f.jpg</fanart><thumb aspect=\"fanart\">ignored.jpg</thumb></movie>";
         let m = parse_nfo(xml).unwrap();
         assert_eq!(m.poster.as_deref(), Some("p.jpg"));
         assert_eq!(m.fanart.as_deref(), Some("f.jpg"));
+        assert_eq!(m.thumb, None);
+        let typed =
+            parse_nfo("<movie><title>T</title><thumb type = 'poster'>tp.jpg</thumb></movie>")
+                .unwrap();
+        assert_eq!(typed.poster.as_deref(), Some("tp.jpg"));
+        assert_eq!(typed.thumb, None);
+        let people_only = parse_nfo(
+            "<movie><title>T</title><actor><name>A</name><thumb>http://x/a.jpg</thumb></actor><director><thumb>http://x/d.jpg</thumb></director></movie>",
+        )
+        .unwrap();
+        assert_eq!(people_only.poster, None);
+        assert_eq!(people_only.thumb, None);
+        let plain = parse_nfo(
+            "<movie><title>T</title><actor><name>A</name><thumb>http://x/a.jpg</thumb></actor><thumb>movie.jpg</thumb></movie>",
+        )
+        .unwrap();
+        assert_eq!(plain.thumb.as_deref(), Some("movie.jpg"));
+    }
+
+    #[test]
+    fn parse_score_and_loose_numbers() {
+        let xml = r#"<movie>
+          <title>T</title>
+          <year>2024-01-01</year>
+          <runtime>95 min</runtime>
+          <ratings>
+            <rating name="imdb"><value>8.6/10</value></rating>
+            <rating name="tmdb"><value>7.1</value></rating>
+          </ratings>
+        </movie>"#;
+        let m = parse_nfo(xml).unwrap();
+        assert_eq!(m.year, Some(2024));
+        assert_eq!(m.runtime, Some(95));
+        assert_eq!(m.score, Some(8.61));
+        let fallback = parse_nfo(
+            "<movie><title>T</title><ratings><rating name='tmdb'><value>7.2</value></rating></ratings><rating>6.5</rating></movie>",
+        )
+        .unwrap();
+        assert_eq!(fallback.score, Some(7.2));
+        let flat = parse_nfo("<movie><title>T</title><rating>6.5</rating></movie>").unwrap();
+        assert_eq!(flat.score, Some(6.5));
     }
 
     #[test]
@@ -631,8 +792,11 @@ mod tests {
         let ing2 = ingest_nfo_file(&video.to_string_lossy()).unwrap();
         assert!(ing2.source_nfo);
         let m2 = ing2.meta;
-        assert_eq!(m2.poster.as_deref(), Some("https://x/p.jpg"));
-        assert_eq!(m2.thumb.as_deref(), Some("https://x/p.jpg"));
+        assert_eq!(
+            m2.poster.as_deref(),
+            Some(dir.join("movie-poster.jpg").to_string_lossy().as_ref())
+        );
+        assert_eq!(m2.thumb, m2.poster);
         let _ = std::fs::remove_file(&nfo);
         let ing3 = ingest_nfo_file(&video.to_string_lossy()).unwrap();
         assert!(!ing3.source_nfo);
