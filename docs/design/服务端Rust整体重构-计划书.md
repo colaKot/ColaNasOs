@@ -1,0 +1,667 @@
+# ColaNasOs 服务端整体 Rust 重构计划书
+
+> 基线：v1.15.0（2026-12-26，`G:\work\ColaNasOs`，commit `8f87fe3`）
+> 目标运行时：Rust **1.101.0** stable（2026-12-24 发布，edition 2024，`rust-toolchain.toml` 锁定）
+> 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + 4 个 sidecar 工作负载 + Electron 外壳（收尾阶段）
+> 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
+> 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
+> 修订：v3（2026-12-26 按用户要求：Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs` 目录，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+
+---
+
+## 0. 一页结论
+
+- **目标形态**：一个 Rust 单二进制 `colanas-server_Rust.exe`（过渡期名；tokio 多线程），进程内自带 HTTP 层、内核、16 个域模块、媒体/索引/AI 工作池；取消 Node sidecar 与 NDJSON 跨进程序列化；SQLite 单写者 + 多读者；`rayon` 吃满 8 核 16 线程。
+- **并存约定**：Rust 工作区在仓库内 `G:\work\ColaNasOs\Rust`（与旧 TS 代码同一仓库、保持在 `G:\work\ColaNasOs` 目录）；过渡期产物/安装/进程/数据目录带 `_Rust` 后缀与旧版隔离，生成 exe 仍落原 `dist_installer\` 目录；**完全稳定后删掉旧 TS 代码、exe 改回原名**（§1）。
+- **兼容边界**：`contracts/openapi.json`（483 路径 / 517 操作 / 604 schema）、131 张表 / 143 条迁移、数据目录布局、20 类后台任务、133 个环境变量、13 种语言文案、更新器 `versions/D<NNN>` 格式——**逐项对齐，客户端一行不改**。
+- **切换方式**：旧 TS 内核原样作对照 oracle；用「契约清点 + 58 套 smoke 双后端适配 + 8 套 behavior + 差异回放 + AI golden 对比 + 基准对照」六道门禁，全绿后由外壳启动开关一次性切换，旧内核保留一版可回退。
+- **收益（有实测基线，不吹）**：常驻内存 ~247 MB → ≤ 130 MB；启动 ≤ 0.5 s；2000 张照片扫描 1258 ms → ≤ 450 ms；结构性消除事件循环阻塞（历史峰值 9420 ms → 归零）；批处理吞吐 ≥ 2×；换掉 Electron 后解包体积约 −550 MB。
+- **诚实边界**：SQLite 为主的读接口本来就 P50 0.3 ms / P95 4.6 ms，Rust 不会让它们更快（0–5%），目标是**持平不劣化**；收益来自并发模型、批处理、内存、体积与稳定性。
+
+---
+
+## 1. 命名与并存约定（`_Rust` 过渡期）
+
+用户 2026-12-26 指示（含同日两次修正）：服务端 Rust 重构的**所有代码放到仓库内 `G:\work\ColaNasOs\Rust`**，整个过程保持在 `G:\work\ColaNasOs` 目录；以后生成的服务端先带 `_Rust` 结尾（隔离旧版）；**生成的 exe 仍放以前的生成目录 `G:\work\ColaNasOs\dist_installer\`**；等完全稳定了，再删掉旧的 TS 代码，exe 改名字回原来的。
+
+### 1.1 过渡期 vs 稳定切换后的命名表
+
+| 对象 | 过渡期（旧版仍在） | 稳定切换后（去后缀） |
+| --- | --- | --- |
+| Rust 工作区目录 | `G:\work\ColaNasOs\Rust`（主仓库内子目录，Cargo workspace；旧 TS 代码原地保留作 oracle） | 删除旧 TS 服务端代码，`Rust/` 保留为正式服务端源码目录，仓库根仍为 `G:\work\ColaNasOs` |
+| 生成产物目录（exe / 安装器） | `G:\work\ColaNasOs\dist_installer\`（与旧版同一目录；`colanas-server_Rust.exe` / `ColaNasOs-Server-<版本>_Rust-Setup.exe`） | 同目录，文件名去 `_Rust` |
+| 主程序 | `colanas-server_Rust.exe`（Cargo `[[bin]] name = "colanas-server_Rust"`） | `colanas-server.exe` |
+| 安装器 | `ColaNasOs-Server-<版本>_Rust-Setup.exe` | `ColaNasOs-Server-<版本>-Setup.exe` |
+| 安装目录 / 产品显示名 | `ColaNasOs_Rust` | `ColaNasOs` |
+| 数据目录 | `%APPDATA%\colanas_os_server_rust` | `%APPDATA%\colanas_os_server` |
+| 默认端口 | 7789（旧版 7788，可同时运行） | 7788 |
+| 单实例互斥量 / 自启值名 | `ColaNasOs_Rust` / `ColaNasOs 客户端_Rust` | 原名 |
+| 更新目录（本地 APK / 更新源） | `update_rust/` | `update/` |
+| 版本号 | 与旧版同一 `tool/version.js` 口径（1.15.0） | 同 |
+
+### 1.2 隔离规则（为什么每个都要带后缀）
+
+1. **目录**：Rust 工作区在仓库内 `G:\work\ColaNasOs\Rust\`（Cargo workspace；主仓库 `.gitignore` 忽略 `/Rust/target/`）；TS 旧代码原地保留只读作对照 oracle；仓库根、旧代码、旧数据一律保持在 `G:\work\ColaNasOs`，不建仓库外目录。
+2. **数据目录**：Rust 版开发/试用期用 `colanas_os_server_rust`，**绝不写旧版真实库**（旧版服务正在跑，同一 SQLite 两个进程会互相踩）；实库验证一律用副本。
+3. **端口**：Rust 版默认 7789；旧版 7788 不动。
+4. **exe / 安装器 / 安装目录**：同机可并存安装，不覆盖旧版文件；卸载旧版不影响新版。
+5. **互斥量 / 自启项**：带 `_Rust` 后缀，避免单实例互斥把旧版挤掉。
+6. **稳定后**：删除旧 TS 服务端代码 → 新 exe/安装器/安装目录去 `_Rust` 后缀（仍在 `dist_installer\`）→ 数据目录指回 `colanas_os_server`（schema 完全一致，直接改路径/改名即可）→ 端口回 7788 → 自启项改回原名（§12 切换日清单）。
+
+### 1.3 仓库内布局（保持在 `G:\work\ColaNasOs`）
+
+```
+G:\work\ColaNasOs\                 # 服务端主仓库（根目录不变）
+├─ Rust\                           # 新增：Rust 服务工作区（Cargo workspace，全部重构代码放这里）
+│  ├─ Cargo.toml                   # [workspace] members = crates/*（resolver 3、lints、release profile）
+│  ├─ Cargo.lock / rust-toolchain.toml  # Rust 1.101.0 + rustfmt + clippy
+│  ├─ crates\                      # colanas-* 各 crate（§5.4）
+│  ├─ parity\                      # 冻结基线（openapi / schema / env / routes / golden）
+│  └─ target\                      # cargo 构建产物（.gitignore 已忽略 /Rust/target/）
+├─ kernel\ src\modules\ sidecars\ electron\ tool\ contracts\ ...  # 旧 TS 实现：过渡期 oracle，P6 清理
+├─ dist_installer\                 # 生成 exe / 安装器的原目录（不改）
+│  ├─ colanas-server_Rust.exe      # 过渡期内核 exe（稳定后 colanas-server.exe）
+│  └─ ColaNasOs-Server-<版本>_Rust-Setup.exe  # 过渡期安装器（稳定后去 _Rust）
+└─ docs\design\服务端Rust整体重构-计划书.md
+```
+
+---
+
+## 2. 目标、硬约束与边界
+
+### 2.1 必须一模一样（Parity Contract）
+
+| 维度 | 现状事实（已核对） | 验收手段 |
+| --- | --- | --- |
+| HTTP 契约 | 483 路径 / 517 操作 / 604 schema / operationId / tags / 字段名 / 必填 / nullable / 枚举；错误体 `{statusCode, error, code, traceId, message, details}`；`GET /openapi.json` | 路由清点测试 + OpenAPI 语义 diff = 0 + 差异回放 |
+| 鉴权与授权 | JWT HS256（`jwt.secret` / `COLANAS_JWT_SECRET`）、`cnt_` 访问令牌哈希、scope、设备码登录、账号实时授权、app 白名单、路径 ACL（相对 `filesRoot()` 折算）、13 条 query-token 白名单路径、HLS `?t=` 短期签名、匿名 `PUBLIC_PATHS` | 每条 401/403/200 的表驱动测试 |
+| 数据库 | 实库 2.83 GB：131 表 / 143 迁移 / 243 索引 / 12 触发器 / 1 视图 / 4 组 FTS5（`video_items_fts`、`photo_ocr_fts`、`files_meta_fts`、`photo_captions_fts`）；`_migrations`；WAL + `synchronous=NORMAL` + `busy_timeout=5000` + `foreign_keys=ON` + `temp_store=MEMORY` + `cache_size=-64000` + `mmap_size=256MB` | 实库副本跑全部读接口 + 迁移幂等 + `quick_check` |
+| 数据目录与缓存 | `%APPDATA%\colanas_os_server`：`colanas.sqlite`、`logs/`、`thumbs/`（key = `sha1(rel|size|fileSize|mtimeMs)`）、`tmp/`、`backup/`、`jwt.secret`、`kernel.pid`、`update/` 等；转码/HLS/trickplay 产物目录与命名 | 文件路径对账 + 媒体产物对账 |
+| 后台行为 | 20 类任务类型、6 状态队列（pending/running/paused/done/failed/canceled）、priority/exclusive/重试 15 s 起/progress(done,total)/cancel/recover/enqueueIfIdle；EventBus 序号与 `events/recent`；Watch/Poll；dev 重叠守卫；日志 10 MB×3 轮转 | smoke:task/state/watch + 行为用例 |
+| 更新器 | `versions/D<NNN>`、先临时目录再原子 rename、`current.json` 唯一指针、`manifest.json` sha256 + ed25519 验签（键排序 canonicalPayload）、默认禁降级、`rollback()`、本地 APK/更新源 | smoke:update / updater + 真机切换/回滚演练 |
+| 静态 Web 托管 | `apps/colanas_os/build/web` 预压 `.br`/`.gz`、`Accept-Encoding` 选件、`immutable` 缓存、SPA 回退、开发期 CORS | smoke:web + 缓存头断言 |
+| 外部二进制 | jellyfin-ffmpeg、transmission、`llama-server` / `llama-tts`、`onnx_models/`、`vendor/voices`——**不换、不改调用语义** | 同机同参数产物对比 |
+| 环境变量 | 133 个去重名（`COLANAS_FACE_*` / `COLANAS_OCR_*` 等模型调参、排障开关、`WATCHDOG_*`） | 同名同义，逐条勾选 |
+
+### 2.2 可以改的（架构自由）
+
+- 进程模型：4 个 Node sidecar 折叠进单进程工作池；
+- 并发与 IO 模型：单线程事件循环 → tokio 多线程 + 专用阻塞池 + rayon；
+- 内部协议：NDJSON over stdio 消失（photo-ai 每次 512 维 embedding 以 JSON 数组往返的拷贝一起消失）；
+- 代码组织：`kernel` + `src/modules` 重排为 Cargo workspace；
+- 测试与门禁：Node 门禁保留，新增 `cargo fmt / clippy / nextest / deny`。
+
+### 2.3 非目标
+
+- 不新增功能、不改界面、不改客户端、不改接口语义与错误语义；
+- 不改表名/列名/索引语义（schema 变更只能追加迁移，编号接 143 之后）；
+- 不升级 ffmpeg / llama / transmission / ONNX 模型文件；
+- 不引入 Postgres / Redis / Docker（ADR-0005）；
+- Windows x64 是唯一交付验收目标；Linux/macOS 只保证 `cargo build` 能过。
+
+---
+
+## 3. 现状基线（2026-12-26 实测）
+
+### 3.1 代码规模（约 10.5 万行）
+
+| 位置 | 文件 | 行数 | 说明 |
+| --- | --- | --- | --- |
+| `kernel/` | 56 | 12,081 | Fastify 装配、认证/ACL、DB/迁移、队列、事件、i18n、契约、sidecar 守护、更新器、LLM/TTS、watch/poll、watchdog |
+| `src/modules/` | 220 | 86,693 | 16 个域模块（`photo` 64 文件 / 1.07 MB，`video` 51 文件 / 0.89 MB） |
+| `sidecars/` | 11 | 4,745 | `media`（ffmpeg 全流程）、`photo-ai`（ONNX）、`indexer`、`ai-infer`、`gpu`、`echo` |
+| `electron/` | 6 | 1,877 | 外壳：托盘、单实例、自启、更新 UI、`kernel-host`（utilityProcess 启动内核） |
+
+### 3.2 运行时、域与操作数
+
+Node 24（Electron 44 `utilityProcess`）+ Fastify 5 + TypeBox + Kysely + better-sqlite3 12.11.1（SQLite 3.53.2）+ onnxruntime-node 1.20.0 + node-pty + undici + pino。
+
+| 域 | 操作 | 域 | 操作 | 域 | 操作 |
+| --- | --- | --- | --- | --- | --- |
+| photo | 156 | accounts | 25 | rss | 16 |
+| video | 83 | discover | 23 | offline | 11 |
+| blog | 40 | sync | 23 | transfer | 10 |
+| music | 36 | files | 18 | integration | 6 |
+| system | 32 | tasks（内核） | 5 | player / auth / events | 2 / 1 / 1 |
+| pt | 29 | | | **合计** | **517** |
+
+### 3.3 数据库结构（实库只读统计）
+
+`colanas.sqlite` 2.83 GB；131 表、143 条迁移已应用、243 索引、12 触发器、1 视图。
+
+| 分组 | 表数 | 代表表 |
+| --- | --- | --- |
+| photo | 41 | photo_items、photo_faces、photo_embeddings、photo_face_clusters、photo_scenes、photo_ocr、photo_memories、photo_journey_*、photo_growth_*、photo_albums… |
+| FTS5（4 组 × 5） | 20 | video_items_fts、photo_ocr_fts、files_meta_fts、photo_captions_fts（含 shadow 表） |
+| video（含 jp） | 15 | video_items、video_progress、video_meta、video_libraries、video_collection*、jp_actors、jp_actor_items… |
+| music | 10 | music_tracks、music_playlists、music_plays、music_settings、music_lastfm_*… |
+| blog | 8 | blog_episodes、blog_translations、blog_local_sources、blog_collections… |
+| sync | 6 | sync_jobs、sync_conflicts、sync_baseline、sync_runs、sync_versions… |
+| rss / pt / auth | 5 / 5 / 3 | rss_feeds、rss_rules；pt_sites、pt_downloads；auth_users、auth_api_tokens… |
+| 其余 | 14 | _migrations、config、tasks、files_meta、webhooks、webhook_deliveries、index_progress、player_sessions、transfer_sessions、media_catalog、file_op_logs、discover_favorites、image_items、ip_rules |
+
+数据量：`photo_items` 66,769、`video_items` 7,307、`music_tracks` 9,491、`tasks` 40,733。
+
+### 3.4 后台任务类型（20 类，任务名必须原名注册）
+
+`files.index`、`music.scan`、`offline.encode`、`photo.ai.scan`、`photo.scan`、`pt.download-sync`、`pt.favorite-scan`、`pt.subscription`、`video.actor.avatarCache`、`video.actor.gfriendsThumbs`、`video.actor.profile`、`video.actor.thumbs`、`video.actor.tmdbThumbs`、`video.items.delete`、`video.scan`、`video.scrape.auto`、`video.scrape.progress`、`video.subtitle.fetch`、`video.trickplay`、`video.trickplay.relocate`。
+
+### 3.5 环境变量（133 个去重名，分 8 组）
+
+| 组 | 例 | 说明 |
+| --- | --- | --- |
+| 基础运行 | `PORT`、`COLANAS_DATA_DIR`、`COLANAS_FILES_ROOT`、`COLANAS_CONTRACTS_DIR`、`COLANAS_WEB_DIR`、`LOG_LEVEL`、`COLANAS_LOG_FILE`、`COLANAS_JWT_SECRET` | 路径/端口/日志/密钥 |
+| 开发与测试 | `COLANAS_DEV_TOKEN`、`COLANAS_DEV_INSTANCE`、`COLANAS_KERNEL_TEMPLATE`、`COLANAS_DEV_PEER_CHECK`、`COLANAS_PEER_PORT` | 重叠守卫、模板库 |
+| 媒体/ffmpeg | `COLANAS_FFMPEG`、`COLANAS_MEDIA_CONCURRENCY`、`COLANAS_MEDIA_SIDECAR*`、`COLANAS_TRICKPLAY_*`、`COLANAS_HLS_*`、`COLANAS_PLAYER_JOBS`、`COLANAS_GPU_PROBE` | 保留同名同义 |
+| 相册人脸/OCR | `COLANAS_FACE_*`（约 22 个）、`COLANAS_OCR_*`、`COLANAS_PHOTO_AI_*`、`COLANAS_ACTIVITY_THRESHOLD`、`COLANAS_VECTOR_SCAN_LIMIT`、`COLANAS_MD5_BACKFILL` | 模型阈值，**逐条从源码转写** |
+| LLM/TTS | `COLANAS_LLM_*`、`COLANAS_TTS_*`、`DASHSCOPE_API_KEY` | 本地 llama + 云端 |
+| 队列/监控 | `COLANAS_TASK_CONCURRENCY`、`COLANAS_TASK_POLL_MS`、`COLANAS_TASK_RETRY_BASE_MS`、`COLANAS_TASK_RETENTION_DAYS`、`WATCHDOG_*`、`WATCHDOG_AUTO_RESTART` | 队列与看门狗 |
+| 文件监控/刷新 | `COLANAS_WATCH*`、`COLANAS_POLL_INTERVAL_MS`、`COLANAS_VERIFY_INTERVAL_MS`、`COLANAS_PARSE_WORKERS`、`COLANAS_PARSE_BATCH` | watch/poll/解析池 |
+| 更新/外壳/第三方 | `COLANAS_UPDATE_*`、`COLANAS_APP_VERSION`、`COLANAS_VERSION_ID`、`COLANAS_VERSIONED_KERNEL`、`COLANAS_LOCAL_*_APK_DIR`、`LASTFM_API_*`、`COLANAS_OPENSUBTITLES_KEY`、`HTTP_PROXY`/`HTTPS_PROXY` | 更新器与外部 API |
+
+### 3.6 性能基线（`docs/bench/server-bench-latest.json`，2026-12-21，2000 张库）
+
+| 指标 | 实测 |
+| --- | --- |
+| 扫描 2000 张 | 1257.9 ms |
+| 相册读（50 请求） | P50 0.3 ms / P95 4.6 ms / max 5.4 ms |
+| 缩略图（24 请求，6 并发） | P50 199.1 ms / P95 859.5 ms / max 892.6 ms |
+| 常驻内存 | ~247 MB |
+| 看门狗历史阻塞峰值 | 9420 ms / 5025 ms（客户端 599） |
+| 服务端安装包（v1.12.1 / v1.13.4） | 578.1 MB / 590.6 MB |
+| 解包（`win-unpacked`，合计 ~1.39 GB） | Electron 运行时 ~350 MB、`app.asar` 25.6 MB、`app.asar.unpacked` 274.1 MB（onnxruntime-node 180、better-sqlite3 47.8、@napi-rs 37.9、node-pty 8.4）；resources 1,042 MB（models 291.5、ffmpeg 176、llama 101.1、geo 65.4、web 95.9） |
+
+### 3.7 为什么必须换并发模型
+
+1. **单事件循环是全站瓶颈**：请求、同步 `better-sqlite3` 查询、JSON、哈希、EXIF 都在一个线程；一次重活卡 9.4 s，全站 599。
+2. **sidecar 跨进程 JSON 序列化是白给的开销**：512 维 embedding 以 JSON 数组走 stdio；缩略图/转码两跳 RPC；Supervisor 心跳/重启/NDJSON 分帧都是纯成本。
+3. **V8 常驻成本**：247 MB idle、~1–2 s 启动、Electron + 274 MB 原生 node_modules。
+
+---
+
+## 4. 方案对比与选择（已定：方案 A）
+
+| 维度 | A. 整体重写 + 差异对照 + 一次性切换（**已选**） | B. 绞杀者：Rust 网关分域分流双内核 | C. Rust 内核 + 保留 TS 域模块桥接 |
+| --- | --- | --- | --- |
+| 架构彻底性 | 高：一次定型目标架构 | 低：长期双内核 + 网关 | 不成立：不是整体 Rust |
+| 一致性风险 | 中：被六道对照门禁兜住 | 高：双写者共库、后台任务分区、WS/stream 代理 | 中 |
+| 运行期复杂度 | 低：一个进程 | 高 | 高：长期双运行时 |
+| 回退能力 | 启动开关 `COLANAS_KERNEL=ts` 一键回退 | 看似逐域回切，共享 SQLite 写语义并不干净 | 无意义 |
+
+**选择 A 的理由**：用户要「整体重构 + 最优架构」；工期不是约束（AI 驱动开发），真正风险是「功能不一致」，所以把力气花在把旧实现当 oracle 的自动化对照设施（§9）上，而不是双栈并行的运维复杂度上。
+
+---
+
+## 5. 目标架构
+
+### 5.1 总体形态
+
+```
+Electron 薄壳 / Rust 托盘壳（P5，先薄壳后可选替换）
+        │ spawn + 健康心跳
+        ▼
+colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
+ ├─ colanas-http      axum 0.8 + hyper 1 + tower-http 0.6
+ │      中间件链：trace/log → body limit → auth → scope → app ACL → path ACL → schema 校验 → handler → 错误信封 → (dev) CORS
+ ├─ colanas-core      config · i18n · EventBus · TaskQueue · auth · access-policy · secret-box · watchdog/metrics
+ ├─ colanas-db        rusqlite(bundled-full, FTS5) · 1 写者 actor · N 读连接 · 迁移器（v143 基线快照）
+ ├─ colanas-domains   16 域模块（Module trait：id / dependsOn / migrations / register）
+ ├─ colanas-media     ffmpeg 编排：thumb · trickplay · transcode · hls · subtitleTracks/extract · encode（Semaphore 4）
+ ├─ colanas-ai        ort（ONNX Runtime 1.20，EP: dml/cuda/cpu，禁 webgpu）· 人脸/CLIP/places365/OCR/activity/semantic
+ ├─ colanas-indexer   并行 walk → 批事务 → sinceSeq 续传
+ ├─ colanas-llm       llama-server（HTTP、空闲 5min 退出、GPU→CPU 回退）· llama-tts（逐块 CLI + atempo）
+ ├─ colanas-update    versions/D<NNN> · manifest sha256+ed25519 · 断点续传 · 本地 APK 源
+ ├─ colanas-sys       sysinfo · gpu-probe · PTY（portable-pty）
+ └─ colanas-server    启动顺序（对齐 kernel/index.ts）· 模块装配 · 优雅退出
+        │
+        ├─ SQLite: colanas.sqlite（同一 schema、同一 pragma）
+        └─ 外部进程：jellyfin-ffmpeg · transmission · llama-server · llama-tts
+```
+
+### 5.2 技术选型（2026-12-26 crates.io / rustup 最新 stable 基线，`Cargo.lock` 锁定）
+
+| 层 | 选型 | 版本基线 | 取舍理由 |
+| --- | --- | --- | --- |
+| 语言 | Rust | **1.101.0**（2026-12-24），edition 2024 | 用户要求最新版；`rust-toolchain.toml` 钉死，6 周节奏评审升级 |
+| 运行时 | tokio | 1.55 | 多线程 work-stealing；`spawn_blocking` 隔离阻塞 |
+| HTTP | axum + hyper 1 + tower-http 0.6 | axum 0.8.9（0.9 开发中不追） | tower 中间件一对一映射 Fastify hooks；tower-http 自带 precompressed 静态文件与 range |
+| 序列化 | serde / serde_json | 最新 | 与 OpenAPI 生成类型天然对齐 |
+| 契约 | `typify`（OpenAPI→Rust 类型）+ `jsonschema`（按路由编译校验器） | 最新 | 契约文件即源码，不手抄 604 schema |
+| 数据库 | `rusqlite`（`bundled-full`，含 FTS5）+ 自建薄池 | 最新；内置 SQLite ≥ 3.53 | 不用 sqlx：SQLite 单写者要显式 actor；rusqlite 可控 pragma / `prepare_cached`，无隐藏线程 |
+| 并行批处理 | rayon | 1.12 | 扫描/phash/聚类/AI 预处理铺满 8C16T |
+| ONNX | `ort`（绑定 ONNX Runtime 1.20，对齐 onnxruntime-node 1.20.0） | 最新 | DirectML/CUDA EP 行为一致；`tract` 无 GPU EP，算力不够 |
+| 图像/EXIF | `image` + `kamadak-exif` + `fast_image_resize` | 最新 | 预处理与现算法逐数值对齐 |
+| HTTP 客户端 | reqwest（rustls、gzip/br、proxy、multipart、Range） | 最新 | 替代 undici |
+| 文件监控 | `notify` | 最新 | ReadDirectoryChangesW / inotify |
+| 终端 | axum WS + `portable-pty` | 最新 | 替代 node-pty（ConPTY） |
+| TLS | rustls + rcgen | 最新 | 自签与 HTTPS 代理同语义 |
+| 加密 | `jsonwebtoken`(HS256) / `ed25519-dalek` / `sha2` / `sha1` / `md-5` / `hex` / `base64` / `rand` | 最新 | 与 auth.ts / secret-box.ts / 更新器验签逐字节兼容 |
+| 日志 | `tracing` + `tracing-subscriber`(json) + `tracing-appender` | 最新 | 10 MB×3 轮转、`?token=` 脱敏 |
+| 系统 | `sysinfo` | 最新 | 系统信息 |
+| 中文排序 | 从 `pinyin-pro` 导出静态拼音表 + 同比较算法 | — | 排序结果必须与 TS 逐字一致 |
+| 内存分配器 | 默认系统分配器；压测后可选 `mimalloc` | — | 用数据决定，不先上 |
+| 测试/门禁 | `cargo nextest` / `clippy -D warnings` / `cargo-deny` | 最新 | 许可白名单（GPL-3.0）与 sbom 检查 |
+
+> 「最新」口径：2026-12-26 当天 crates.io 最新 stable；编译器 1.101.0（2026-12-24 发布，https://blog.rust-lang.org/2026/12/24/Rust-1.101.0/）。不追 nightly，不用 unstable。
+
+### 5.3 并发与线程模型
+
+| 工作 | 执行位置 | 理由 |
+| --- | --- | --- |
+| HTTP 收发 / WS / 流式文件 | tokio worker（= 物理核 8） | 纯 async I/O，绝不阻塞 |
+| SQLite 读 | 专用读线程池 `min(逻辑核, 8)`，`query_only=ON` | 长查询不拖 runtime |
+| SQLite 写 | **单写者 actor**（1 OS 线程 + mpsc），事务批量提交 | SQLite 单写者本质；消除 `SQLITE_BUSY` 与锁风暴；`tasks.progress` 高频写按 200 ms 合并 |
+| CPU 批处理 | rayon 全局池（16 线程） | 真并行，替代 Node 单线程 |
+| 媒体 | async 编排 + `tokio::process` ffmpeg + `Semaphore(4)`（`COLANAS_MEDIA_CONCURRENCY`） | 保留并发闸门与取消语义；BelowNormal 优先级 |
+| AI | 专用推理线程持有 `ort::Session`，会话创建全局串行 | ONNX Runtime 创建非线程安全；EP 白名单 |
+| 监控 / 轮询 / 队列调度 | tokio task + `Notify`（500 ms 兜底） | 事件驱动，不逐 worker 轮询 DB |
+| 大文件上传/下载/播放 | `ReaderStream` → `Body::from_stream`，Range 分片 | 不整块进内存 |
+
+硬规则：`clippy::await_holding_lock = deny`；async 函数内禁止 `std::fs` / 同步 DB / `thread::sleep`（统一走阻塞池封装）；任何全局锁不得跨 `.await`。
+
+### 5.4 Cargo workspace（crates 职责）
+
+| crate | 职责 | 依赖 |
+| --- | --- | --- |
+| `colanas-core` | config、paths、errors（16 个 ErrCode）、i18n、EventBus、TaskQueue、auth（JWT + scoped token）、access-policy、secret-box、watchdog/metrics、dev-instance、module trait | colanas-db |
+| `colanas-db` | 读池 + 写者 actor + 迁移器 + `migrations/0000_baseline_v143.sql` + 行类型生成 | rusqlite、rayon |
+| `colanas-contract` | build.rs：typify 生成 DTO；per-route 编译校验器；OpenAPI 导出与路由清点 | typify、jsonschema、serde |
+| `colanas-http` | axum 装配、中间件链、错误信封、static-web、tls、https-proxy、ws | colanas-core、tower-http、axum |
+| `colanas-media` | ffmpeg 引擎（thumb/trickplay/transcode/hls/subtitle/extract/encode/cancel/available）+ `play-quality.generated.json` | tokio |
+| `colanas-ai` | ort 会话 + photo-ai（face/edgeface/places365/clip）+ OCR + activity/semantic/sceneBlend + ai-infer 通用入口 | ort、image、rayon |
+| `colanas-indexer` | 并行扫描流水线（walk/批/续传） | rayon、colanas-db |
+| `colanas-llm` | llama-server 客户端 + llama-tts 编排 | reqwest、tokio |
+| `colanas-update` | 版本目录更新器、manifest/ed25519、下载器、本地更新源/APK | ed25519-dalek、reqwest、zip |
+| `colanas-sys` | sysinfo、gpu-probe、PTY | sysinfo、portable-pty |
+| `colanas-domains` | 16 个域模块（每域一个目录，`pub fn module() -> DomainModule`） | 上述全部 |
+| `colanas-server` | `[[bin]] colanas-server_Rust`：启动顺序、装配、优雅退出 | colanas-domains、colanas-http |
+
+### 5.5 内核文件去向映射（kernel/ 56 个文件）
+
+| 现文件（`kernel/`） | 去向 | 说明 |
+| --- | --- | --- |
+| `index.ts` 39.6KB | `colanas-server::bootstrap` + `colanas-http::middleware` | 启动顺序、hook 链、/health /ready /tasks /events/recent |
+| `db.ts`、`migrator.ts`、`migrations/{base,manifest}.ts` | `colanas-db` | 池、写者 actor、迁移器、基线快照 |
+| `queue.ts` 21.9KB | `colanas-core::queue` | SQLite 持久化队列 |
+| `bus.ts` | `colanas-core::events` | EventBus |
+| `auth.ts`、`access-policy.ts` 14.2KB、`secret-box.ts` | `colanas-core::auth / policy / secret` | JWT、ACL、加密盒 |
+| `config.ts`、`system-settings.ts` | `colanas-core::config` | config 表 + 系统设置 |
+| `errors.ts`、`i18n.ts`、`cache-stats.ts`、`catalog-store.ts`、`transfer-store.ts` | `colanas-core` 对应模块 | 错误码、文案、指标、目录、续传会话 |
+| `contract.ts`、`contracts.ts` | `colanas-contract` | OpenAPI 注册/导出 |
+| `route.ts`、`static-web.ts` 12.8KB、`tls.ts`、`https-proxy.ts`、`proxy-fetch.ts` | `colanas-http` | 路由辅助、静态托管、TLS、代理 |
+| `watchdog.ts`、`watchdog-supervisor.ts` | `colanas-core::watchdog` | 心跳/指标/日志 |
+| `fs-watch.ts` 13.5KB、`poll.ts` | `colanas-core::watch / poll` | notify + interval |
+| `gpu-probe.ts` | `colanas-sys::gpu` | GPU 探测 |
+| `dev-instance.ts` | `colanas-core::dev_instance` | 重叠实例守卫 |
+| `registry.ts`、`modules.ts`、`types.ts` | `colanas-core::module` + `colanas-domains` | Module trait、拓扑挂载、降级 |
+| `sidecar/supervisor.ts`、`protocol.ts` | **删除** | 进程内工作池替代 |
+| `sidecar/media-bridge.ts` 16.9KB | `colanas-media::bridge` | 媒体能力桥 |
+| `sidecar/indexer-{bridge,service}.ts` | `colanas-indexer` | 扫描流水线 |
+| `llm/{engine,download,paths}.ts` | `colanas-llm::server` | llama-server 客户端/下载 |
+| `tts/{engine,download,paths,voices}.ts` | `colanas-llm::tts` | llama-tts 编排（30KB engine） |
+| `update/*`（10 个文件 113KB，`service.ts` 74.6KB） | `colanas-update` | 版本目录更新器 |
+
+### 5.6 sidecar 去向映射（sidecars/ 11 个文件）
+
+| 现文件 | 去哪 | 说明 |
+| --- | --- | --- |
+| `media/main.js` 88.5KB + `gpu-pipeline.js` 10.5KB + `source-probe.js` 2.9KB | `colanas-media` | 全部 ffmpeg 能力；`play-quality.generated.json` 直接 `include_str!` |
+| `photo-ai/main.js` 33.8KB + `ocr.js` 14.2 + `semantic.js` 8.2 + `activity.js` 6.7 + `scene-blend.js` 6.6 | `colanas-ai` | 人脸/场景/CLIP/OCR/活动语义 |
+| `ai-infer/main.js` 6.8KB | `colanas-ai::onnx` | 通用 infer/list/eps/unload；EP 白名单、串行 create |
+| `indexer/main.js` 4.2KB | `colanas-indexer` | 并行 walk + batch + sinceSeq |
+| `gpu/gpu-probe.ps1` 5.7KB | `colanas-sys::gpu` | 仍可调用同脚本，保持探测顺序 |
+| `echo/main.js` 2.0KB | 删除 | 冒烟用，改 Rust 内置 echo 路由/测试 |
+
+### 5.7 启动顺序（对齐 `kernel/index.ts`，逐步骤对照）
+
+| # | 现步骤 | Rust 落点 |
+| --- | --- | --- |
+| 1 | 解析 options/env（dataDir、port、`COLANAS_*`） | `colanas-server::bootstrap::Options` |
+| 2 | dev-instance 探活（仅 `COLANAS_DEV_INSTANCE=1`，800ms） | `colanas-core::dev_instance` |
+| 3 | 日志轮转（10MB×3）+ pino JSON + stdout | `tracing` + 自定义 rolling |
+| 4 | Fastify + 错误处理器 + swagger + websocket | `colanas-http::app` |
+| 5 | 打开 DB（可选模板复制）→ watchdog 启动 → 请求归因 hook | `colanas-db::open` |
+| 6 | `quick_check` 完整性失败即拒绝启动 | `colanas-db::integrity` |
+| 7 | Migrator：BASE_MIGRATIONS + 各模块 migrations（按 MIGRATION_ORDER） | `colanas-db::migrator`（v143 基线快照） |
+| 8 | config → migrateDeprecatedLlmModel → systemSettings → configureProxy | `colanas-core::config` |
+| 9 | i18n 从 `contracts/locales.json` | `colanas-core::i18n` |
+| 10 | 重叠模式（peer 命中 → 仅界面与接口，跳过后台任务/recover） | `colanas-core::dev_instance` |
+| 11 | TaskQueue.create + recover（resetting running→pending） | `colanas-core::queue` |
+| 12 | secret（`jwt.secret` 读取或生成） | `colanas-core::auth` |
+| 13 | 构造 KernelApi（tasks/events/config/i18n/contract/paths/cache/watchdog/media/indexer/watch/poll） | `colanas-core::Kernel` |
+| 14 | 认证 preHandler（PUBLIC_PATHS → update 资源 → /transmission → HLS token → Bearer/query → JWT/API token → live auth → scope → app ACL → path ACL → req.user） | `colanas-http::auth_mw` |
+| 15 | onSend 信封（`code` / `traceId` / `details`） | `colanas-http::envelope` |
+| 16 | `/openapi.json`、`/health`、`/ready`、dev-token、`/api/v1/tasks`、`/api/v1/events/recent`、`/api/v1/tasks/:id` | `colanas-server::kernel_routes` |
+| 17 | `registry.mount(app, k, migrator, MIGRATION_ORDER)`（拓扑排序、逐模块 register、失败降级） | `colanas-domains::mount` |
+| 18 | 404 / 静态托管兜底 | `colanas-http::static_web` |
+| 19 | 业务后台（watch/poll 订阅、域启动任务） | 各域 `register` |
+| 20 | listen → 回调端口；关闭时停 watch/poll/queue/media → 关 DB | `colanas-server::main` |
+
+### 5.8 关键子系统设计
+
+**数据库层（colanas-db）**
+- pragma 与现库完全一致（§2.1）；启动 `quick_check`；迁移后 `ANALYZE`；每读连接 `prepare_cached`。
+- 对外接口：`db.read(|conn| ...)`（读池 + `spawn_blocking`）、`db.write(|tx| ...)`（写者 actor 串行，支持合批事务）。写者 actor 提供 `progress(task_id, pct, done, total)` 合并写（200 ms 窗口）。
+- 迁移：冻结 v143 基线快照（`0000_baseline_v143.sql` + 143 行 `_migrations`）供新库一次建成；老库只读 `_migrations` 最大编号、只追加 SQL；确需变更编号接 144 并同步登记到 TS `MIGRATION_ORDER`（双内核期约定）。
+- 行类型：build.rs 从基线库 `PRAGMA table_info` 生成 131 张表的行结构体（`colanas-db::rows`），避免手抄。
+
+**契约层（colanas-contract）**
+- `contracts/openapi.json` 冻结为 `parity/openapi.v1.15.0.json`，作为**唯一规范源**：Rust 类型（typify 生成）与 Flutter 客户端生成器（`tool/gen-client.js`）同读一份 —— ADR-0001 的升级版，新增 ADR-0010。
+- 请求：per-route 已编译 JSON Schema 校验器（`jsonschema`）→ 强类型 handler；400 形态（`statusCode/error/code/message`）与 Fastify/TypeBox 逐字段对齐（用回放抓真响应）。
+- 响应：handler 返回生成类型，字段名保持 OpenAPI 原样（snake_case 不转）；`null`/缺省按 schema `required` 控制 `skip_serializing_if`。
+- 门禁：Router 注册表清点 = 517 op / 483 path / 604 schema；`GET /openapi.json` 语义 diff = 0。
+- 数值/时间：JS `number` → JSON 整型 i64 毫秒时间戳；浮点字段用 f64 按 serde_json 规则输出（不加 `.0` 差异，回放对比兜底）。
+
+**鉴权与授权（colanas-core）**
+- 同一 secret 文件与 env、同 HS256 参数；`cnt_` 令牌同哈希同表（`auth_api_tokens`）；`loadLiveAuth` 账号实时授权（disabled→403，scopes 并入 `SESSION_BASE_SCOPES`）；`checkAppAccess`；`checkPathAccess` / `effectivePathRules` / `isFullAccess` / `requestPathsOf`；`QUERY_TOKEN_PATHS` 13 条；HLS `?t=` 签名（`sub = hls:<session>`，兼容 `player:read` 旧值）；`PUBLIC_PATHS` 与 `/api/v1/system/update/*`、`/transmission*` 放行。
+- 全部写成表驱动测试（每条第 401/403/200 断言）。
+
+**任务队列与事件（colanas-core）**
+- 20 个任务类型原名注册；6 状态机；`priority` / `exclusive` / `attempts+max_attempts` / `next_run_at`（`RETRY_BASE_MS=15000` 起）/ `progress(done,total)` / `isCanceled()` / `recover()` / `enqueueIfIdle` / dev 重叠模式合成 canceled 记录。
+- 调度：事件驱动（`Notify`）+ 500 ms 兜底轮询；`exclusive` 用按 type 信号量；`COLANAS_TASK_*` 同名生效。
+- EventBus：同序号语义；`/tasks`、`/tasks/:id`、`/events/recent` 返回形态逐字段一致。
+
+**媒体引擎（colanas-media）**
+
+| 能力 | 输入/参数（与 TS 一致） | 产物/行为 |
+| --- | --- | --- |
+| `thumb(src, dst, size?, atSec?)` | 尺寸、抽帧秒（视频） | 并发闸门 4 + 同图 in-flight 合并（路由层）；缓存 key 不变 |
+| `trickplayTile(src, dst, {startSec, spanSec, stepSec?, frames?, thumbW, cols, rows, hwaccel?})` | 10×10 雪碧图 | 逐帧 seek 或解码采样，扩展名由算法决定（webp/jpg） |
+| `transcode(src, dst, preset, options)` | `audio` / `web720` / `copy` + 参数化编码 | 复用判定同现逻辑 |
+| `hls(src, dir, opts)` | preset/codec/subtitle/audioFilter/hwaccel/audioIndex/hdrToSdr/toneMap/passthrough/srcCodec/seekMs/limitMs/timeoutMs | `index.m3u8` + 分片；分段续转 |
+| `extractSubtitle(src, index, dst, format)` / `subtitleTracks(src)` | 内嵌字幕 | 同 `#embedded:<index>` 伪文件名语义 |
+| `encode(src, dir, opts, onProgress)` | 离线下载转码 | 进度回调；`cancel(dir)` |
+| `available()` | ffmpeg + 脚本探测 | 缺依赖 → `E_MEDIA_UNAVAILABLE` → 503 |
+
+- 硬解/编码器探测顺序 nvenc→qsv→amf→cpu；Windows BelowNormal 进程优先级；取消用按 `dir` 的 `CancellationToken` → kill 进程树。
+- 搬运源：`sidecars/media/main.js`（88.5KB）+ `gpu-pipeline.js` + `source-probe.js` + `kernel/sidecar/media-bridge.ts`。
+
+**AI 引擎（colanas-ai）**
+- ONNX Runtime 1.20（与 onnxruntime-node 1.20.0 同版本）、模型文件不动、EP 白名单 `dml/cuda/cpu`、**永不启用 webgpu**、会话创建串行。
+- 模型清单：`faces/faceLandMark`（检测 + 106 点 + 224² 对齐）、`faces/edgeface`（112² RGB、(x−127.5)/127.5 → 512 维）、`places365`（resnet50 → 365 类）、`clip/vision_model`（1×3×224×224 → 512 维）、OCR det/rec。
+- 60+ 调参 env（`COLANAS_FACE_*`、`COLANAS_OCR_*`、`COLANAS_PHOTO_AI_*`）同名同义。
+- **风险闸门**：先通过原 NDJSON 协议桥接 Node `photo-ai` sidecar 把相册域跑通；再用 `ort` 同进程实现并过 golden 对比（≥200 张真实样本：embedding 余弦 ≥0.999、标签全等、bbox IoU ≥0.99、OCR 文本一致）后才删 sidecar。
+
+**索引 / 扫描（colanas-indexer）**：合并 indexer sidecar 与 `IndexerBridge` 单事务落库；并行 stat/哈希；同批次大小；`sinceSeq` 断点续传；`index_progress` 语义不变。
+
+**Watch / Poll**：`notify` + 同 debounce/cooldown env；PollService 同 interval 快照比对；`/ready` 里 `watch`/`poll` 字段一致。
+
+**静态 Web / TLS / 代理**：tower-http ServeDir（precompressed br/gz、`vary`）+ 同 `static-web.ts` 的 cache-control / SPA fallback / 开发 CORS；rustls 同证书；`https-proxy` 同语义；reqwest 全局代理对齐 `configureProxy`。
+
+**更新器（colanas-update）**：平移 `kernel/update/*`：版本目录 `versions/D<NNN>`、临时目录→原子 rename、`current.json` 指针、`manifest.json` sha256 + ed25519（键排序 canonicalPayload）、禁降级、`rollback()`、boot 健康标记、断点续传、本地 APK/更新源、`COLANAS_UPDATE_*` 同义。
+
+**日志 / 看门狗**：tracing JSON → `logs/kernel.log`（10MB×3）+ stdout、`COLANAS_LOG_FILE=0`、`LOG_LEVEL`、`?token=` 脱敏；watchdog 在 tokio 下无「事件循环阻塞」同构物，改为「调度延迟采样 + 慢请求/慢查询耗时」写同文件 `logs/watchdog.log`，接口字段逐项对照兼容。
+
+**LLM / TTS**：仍外呼 `llama-server`（OpenAI 兼容、空闲 5 分钟退出、串行队列、GPU 失败退 `-ngl 0`）与 `llama-tts`（300 字块、wav 拼接、ffmpeg `atempo` 语速校准）；`COLANAS_LLM_*` / `COLANAS_TTS_*` 同义。
+
+**外壳（P5）**
+- P5a：`electron/kernel-host.ts` 保留，按 `COLANAS_KERNEL=ts|rust` 启动 `colanas-server_Rust.exe`；托盘、单实例、自启、更新 UI、`shell-session.json` / `lifecycle.log` 不变 —— 一键回退。
+- P5b（默认做）：Rust 托盘壳（`tray-icon` + 系统浏览器/`wry` WebView2）：托盘菜单、命名互斥 + 探活、开机自启注册表、更新提示；之后移除 Electron。
+- 安装器：打包脚本把 `colanas-server_Rust.exe` 放进 resources（sidecars 目录删除）；P5b 后换 NSIS / cargo-packager；签名（自签 pfx / signtool / SignPath）流程不变。
+
+### 5.9 关键接口草图（给实现者的契约）
+
+```rust
+// colanas-core::module —— 域模块统一入口（对应 kernel/types.ts ServerModule + registry.ts）
+pub trait DomainModule: Send + Sync {
+    fn id(&self) -> &'static str;
+    fn depends_on(&self) -> &'static [&'static str] { &[] }
+    fn migrations(&self) -> &'static [Migration] { &[] }
+    fn register<'a>(&'a self, ctx: &'a mut DomainCtx<'a>) -> BoxFuture<'a, Result<()>>;
+}
+
+// colanas-db —— 读池 + 单写者 actor
+pub struct Db { /* writer: mpsc::Sender<WriteCmd>, readers: ReadPool */ }
+impl Db {
+    pub async fn read<T: Send + 'static>(
+        &self, f: impl FnOnce(&rusqlite::Connection) -> Result<T> + Send + 'static,
+    ) -> Result<T>;
+    pub async fn write<T: Send + 'static>(
+        &self, f: impl FnOnce(&rusqlite::Transaction<'_>) -> Result<T> + Send + 'static,
+    ) -> Result<T>;
+    /// 高频进度合并写（200 ms 窗口），对应 tasks.progress
+    pub fn progress(&self, task_id: &str, pct: f64, done: Option<i64>, total: Option<i64>);
+}
+
+// colanas-core::queue —— 与 kernel/queue.ts 同语义
+pub enum TaskState { Pending, Running, Paused, Done, Failed, Canceled }
+#[async_trait]
+pub trait TaskHandler: Send + Sync {
+    async fn run(&self, payload: serde_json::Value, ctx: TaskContext) -> Result<serde_json::Value>;
+}
+impl TaskQueue {
+    pub async fn enqueue(&self, ty: &str, payload: Value, opts: EnqueueOptions) -> Result<String>;
+    pub async fn enqueue_if_idle(&self, ty: &str, payload: Value, opts: EnqueueOptions) -> Result<EnqueueOutcome>;
+    pub fn register(&self, ty: &str, handler: Arc<dyn TaskHandler>, opts: TaskOptions) -> Result<()>;
+    pub async fn cancel(&self, id: &str) -> Result<()>;
+    pub async fn recover(&self) -> Result<usize>;
+}
+
+// colanas-core::error —— contracts/errors.json 16 个错误码一一对应
+pub enum ErrCode {
+    BadRequest, Unauthorized, Forbidden, AppForbidden, PathForbidden, NotFound, Conflict, Gone,
+    Corrupted, Unsupported, Empty, TooLarge, Unavailable, MediaUnavailable, AiUnavailable, Internal,
+}
+
+// colanas-contract —— 契约登记（对应 kernel/contract.ts + route.ts secured）
+pub struct Operation {
+    pub operation_id: &'static str,
+    pub method: Method,
+    pub path: &'static str,
+    pub tags: &'static [&'static str],
+    pub scopes: &'static [&'static str],
+}
+```
+
+---
+
+## 6. 性能目标与验收线
+
+| 指标 | 基线（实测） | 目标（验收线） | 收益来源 |
+| --- | --- | --- | --- |
+| 常驻内存（同实库、同 64 MB SQLite 页缓存） | ~247 MB | ≤ 130 MB | 无 V8/Fastify/pino；有界缓冲；空库 idle ≤ 40 MB |
+| 启动到 `/ready`（库已迁移） | ~1–2 s | ≤ 500 ms | 无 Node 模块加载/契约读盘 |
+| 扫描 2000 张照片 | 1257.9 ms | ≤ 450 ms | rayon 并行 EXIF/哈希 + 单写者事务批写 |
+| 相册读 P95（时间轴/统计） | 4.6 ms | ≤ 4.6 ms（±10%，不得劣化） | SQLite 决定，持平即通过 |
+| 缩略图 6 并发 P95 | 859.5 ms | ≤ 600 ms | 去 NDJSON 往返与单线程调度；ffmpeg 启动是下限 |
+| 并发 50 请求 P99 | 以 s02 为基线 | ≤ 基线 | tokio 多线程 + 无共享事件循环 |
+| 事件循环阻塞 / 599 超时 | 历史 9420 ms 峰值 | 结构上为 0 | 全部阻塞工作进专用池 |
+| 全量批处理（phash/聚类/AI 后处理） | 单线程 | ≥ 2× | 8C16T rayon + 零拷贝 `f32` |
+| 内核二进制 | — | ≤ 35 MB（strip + lto） | 静态分派、无运行时 |
+| 解包体积（`win-unpacked` 全量，含模型 291.5 / ffmpeg 176 / llama 101.1 / geo 65.4 / web 95.9 等固定项） | ~1.39 GB | ≤ 820 MB（约 −550 MB） | 去 Electron 运行时(~350 MB) + node_modules(274 MB) + asar(26 MB)，加回 Rust exe 与 ORT 动态库 |
+| 72h soak | — | RSS 漂移 ≤ 10%，无 panic / 无 5xx | 有界队列与泄漏验收 |
+
+> 测量方法沿用 `tool/qa/bench-server.js` 流程（2000 张种子库 → 扫描 → 首页/时间轴读 50 次 → 缩略图 24 次 6 并发 → watchdog），新增 Rust 指标：`/ready` 耗时、进程 RSS、二进制体积、soak 采样。SQLite 读与 ffmpeg 启动这类外部下限目标定为「持平不劣化」，不吹翻倍。
+
+---
+
+## 7. 分阶段实施（P0–P6）
+
+每步的通过判据都是可执行门禁，不达标不进下一阶段。
+
+### P0 基线与对照设施（进行中）
+- **P0-T1（已完成）**：`G:\work\ColaNasOs\Rust\` 工作区骨架（`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`crates/colanas-server`，bin `colanas-server_Rust.exe`）；Rust 1.101.0 + rustfmt + clippy；`cargo build/test` 通过（MSVC 18.10.3）；`.gitignore` 忽略 `/Rust/target/`。早先建在仓库外的 `G:\work\_Rust` 已按用户要求删除。
+- **P0-T2 冻结基线**：`parity/openapi.v1.15.0.json`（483/517/604 清点）、`parity/schema_v143.sql` + `parity/migrations_v143.txt`（从干净 v1.15.0 库导出）、`parity/env_vars.txt`（133）、`parity/task_types.txt`（20）、`parity/routes_inventory.json`、`parity/golden/`（AI/媒体样本清单）。
+- **P0-T3 对照设施**：`tool/check/_backend.js`（ts=`startKernel+inject` / rust=HTTP 同一接口面），58 个 smoke 只改取内核入口不改断言；`tool/qa/bench-server.js --backend=ts|rust`；`tool/parity/replay.js`（录制/回放/易变字段归一化白名单：时间戳、id、traceId）。
+- **P0-T4 工具链**：`Rust/` 与旧仓同根，`node_modules` / `vendor` / `contracts` / `tool` 直接可用（无需 junction）；`npm run build` 可跑 TS oracle；`tool/verify-rust.js`（cargo fmt --check、clippy -D、nextest、parity）；构建产物统一复制到 `dist_installer\`。
+- **判据**：同一套 smoke + 8 个 behavior 用例在 ts 后端全绿；replay ts-vs-ts diff = 0。
+
+依赖顺序：`P0 → P1 → P2a → P2b → P3（media/indexer/llm → video/videoPlayer/music/pt/blog/offline）→ P4（photo + ai）→ P5 → P6`。photo 依赖 files/media/ai；video/offline 依赖 media；blog 依赖 llm；所有域依赖 P1 内核。
+
+### P1 内核垂直切片
+- **P1-T1** 12 个 crate 骨架 + 依赖版本锁定 + `cargo deny` 许可白名单 + `rust-toolchain.toml`。
+- **P1-T2** `colanas-core` 基础：tracing 日志（10MB×3 轮转、`?token=` 脱敏、`COLANAS_LOG_FILE=0`、`LOG_LEVEL`）、config（`config` 表 + system-settings）、error（16 ErrCode + 默认状态码/文案）、i18n（`locales.json` + messages）、secret-box。
+- **P1-T3** `colanas-db`：open + 7 条 pragma + `quick_check` + 读池（`query_only`）+ 写者 actor + migrator（v143 基线快照 / 追加 SQL / `_migrations`）+ build.rs 行类型生成。
+- **P1-T4** `colanas-contract`：载入 `parity/openapi.v1.15.0.json`、typify 生成 DTO、per-route 校验器、路由清点测试、`/openapi.json` 输出。
+- **P1-T5** `colanas-http`：axum 装配、中间件链（auth → scope → app ACL → path ACL → 校验）、onSend 信封（`code`/`traceId`/`details`）、`PUBLIC_PATHS`/`QUERY_TOKEN_PATHS`/HLS token/update 资源放行、开发 CORS、`/health` `/ready`。
+- **P1-T6** `colanas-core::{queue,events}`：20 类型注册接口、6 状态机、`priority`/`exclusive`/退避/`enqueueIfIdle`/`recover`、`/api/v1/tasks`、`/tasks/:id`、`/events/recent`。
+- **P1-T7** 内核周边：watchdog（调度延迟 + 慢操作 → `logs/watchdog.log`）、watch/poll（notify/interval）、dev-instance 重叠守卫、static-web（precompressed br/gz + 缓存 + SPA fallback）、TLS、https-proxy、`configureProxy`。
+- **P1-T8** `colanas-domains::mount` 模块注册器（拓扑排序、缺依赖报错、单模块失败降级）+ 16 个域空白模块占位。
+- **P1-T9** 验收：内核类 smoke 12 套全绿；空库 idle RSS ≤ 40 MB；冷启动 ≤ 500 ms；实库副本 `quick_check` ok + 迁移幂等。
+- **判据**：内核类 smoke（api、auth、auth-secret、state、task、db、bootstrap、cache、https、web、terminal、i18n）全绿；空库 idle RSS ≤ 40 MB；冷启动 ≤ 500 ms。
+
+### P2 基础域
+- **P2a**
+  - **T1 files(18)**：`fs-root`/`list`/`ops`/`upload`/`download`/`thumb`/`thumbs-cache`/`fts`/`ignore`/`oplog`/`visibility`/`walk` + `files.index` 任务；路径 ACL 基准、Range/ETag、缩略图 key/并发合并、FTS5。
+  - **T2 transfer(10)**：`transfer_sessions` 断点续传 + `kernel/transfer-store.ts`。
+  - **T3 system(32)**：`settings`/`index`/`perf-report`/`dev-log` + PTY 终端 WS（portable-pty / ConPTY）。
+  - **T4 update**：`colanas-update` 平移 `kernel/update/*`（版本目录、manifest/ed25519、下载/续传、本地 APK/更新源、boot/rollback）+ `system/update` 29KB 路由。
+  - **T5 integrations(6) + ai-access(2)**：Webhook 签名投递/重试；CLI 接入状态与安装。
+- **P2b**
+  - **T6 accounts(25)**：`auth/index.ts` 58KB（bootstrap/login/设备码/账号管理/切换/权限）+ `api-token`（`cnt_`）+ `live-auth` + `device-authorize-page` + `kernel/auth.ts`。
+  - **T7 sync(23)**：`plan`/`versions`/`util`/`routes/*`；三向 merge（ADR-0007）、冲突 resolve、`sync_versions`。
+  - **T8 rss(16)**：`rss/index.ts` 54KB（抓取/解析/规则/下载去重）。
+  - **T9 discover(23)**：`api`/`douban*`/`tmdb`/`rating`。
+- **判据**：smoke:files-index / files-op / upload / download / transfer / system / update / updater / install / https / webhook / sync / rss / auth / bootstrap + behavior auth/rss/sync/system/webhook 全绿；差异回放这些域 diff = 0。
+
+### P3 媒体与播放域
+- **P3-T1 `colanas-media`**：`sidecars/media/*` 全量平移（thumb / trickplay / transcode / hls / subtitle / encode / cancel / available）；并发 Semaphore(4)、探测顺序、产物命名与缓存 key 对账。
+- **P3-T2 `colanas-indexer`**：并行 walk + 批事务 + `sinceSeq` 续传（替代 indexer sidecar + IndexerBridge）。
+- **P3-T3 video(83)**：`scan`/`scrape`/`subtitles`/`embedded-subs`/`subtitle-fetch`/`subtitle-normal`/`trickplay`/`series*`/`tmdb`/`nfo`/`jp-*`/`actor-avatars*`/`sources`/`smb`/`routes/*`（items 89KB）+ 9 种 `video.*` 任务。
+- **P3-T4 videoPlayer(2) + music(36)**：HLS 会话/转码选择/字幕烧录（`videoPlayer/index.ts` 71KB）；music 的 `lastfm`/`lyrics`/`scan`/`scrape`/`search`/`state`/`transcode`/`routes/*` + `music.scan`。
+- **P3-T5 pt(29)**：`pt/index.ts` 142KB 平移、`daemon`/`transmission`/`mteam`/`selection`/`search`/`webui`、`/transmission` 反代票据、3 种 `pt.*` 任务。
+- **P3-T6 blog(40) + offline(11) + `colanas-llm`**：`news`/`local`/`script`/`generate`/`translate`/`settings`/`schedule`/`web-fill`；`offline.encode`；`llama-server` 客户端与 `llama-tts` 编排。
+- **判据**：smoke:media（500 张基准）、thumb、video（111 项）、video-duplicates / video-image / video-progress / video-series / video-trickplay、subtitles、player、music / music-compat / music-detail / lyrics、pt、blog、download、offline、indexer、watch；behavior video/music；媒体产物对账（尺寸/时长/命名/缓存键）；缩略图指标达标。
+
+### P4 相册与 AI 域
+- **P4-T1 photo 核心**：libraries/timeline/search/albums/stats/scan/exif/phash/delete/curation 基础 + `photo.scan` 任务。
+- **P4-T2 photo AI 桥接**：用原 NDJSON 协议调用现 Node `photo-ai` sidecar，先把 `photo.ai.scan` 跑通（零风险）。
+- **P4-T3 `colanas-ai`（ort 同进程）**：faceLandMark/edgeface/places365/CLIP/OCR + activity/semantic/sceneBlend；golden 对比（≥200 样本）通过后切换并删 sidecar。
+- **P4-T4 photo 其余**：faces/clusters/scene-tags/activities/memories/curation/cleanup/growth/journey/map-tile/retrieval/captions/backup/label-backup/xmp-sidecar/live-photo/content-md5。
+- **判据**：smoke:photo、photo-ai、photo-media、photo-journey、photo-retrieval、photo-backup-dedup、ai、cache + behavior photo；golden 对比通过（§5.8）；实库副本只读全接口 200。
+
+### P5 打包、外壳与安装器
+- **P5-T1（P5a）**：`kernel-host.ts` 加 `COLANAS_KERNEL=ts|rust` 开关；`tool/build-pack.js` 产出 `ColaNasOs-Server-<版本>_Rust-Setup.exe`，安装目录 `ColaNasOs_Rust`、数据目录 `colanas_os_server_rust`、端口 7789、互斥量/自启名带 `_Rust`；先保留 Electron。
+- **P5-T2（P5b，默认做）**：Rust 托盘壳（`tray-icon` + 系统浏览器/`wry`）：托盘菜单、命名互斥 + 探活、开机自启注册表、更新提示；移除 Electron。
+- **P5-T3**：安装器/签名/复制升级/回滚/卸载；与旧版同机并行验收。
+- **判据**：`installer.check` 37/37、`smoke:packaged`、`smoke:update`、`smoke:updater`；升级/回滚/坏签名拒绝/卸载演练；解包体积达标；与旧版同机并行互不干扰。
+
+### P6 切换与收尾
+- 默认开关切 rust；本机自用 soak 72h + 一周日常使用；执行 §12 切换日清单；归档/删除 TS 内核与 sidecars、清 `package.json` 服务端依赖；更新 `docs/01/02/03`、`AGENTS.md`、新增 ADR-0010；Node 门禁切换为 Rust 版 `verify`；sbom / 许可检查。
+- **判据**：Rust 版全量 verify 通过 + 72h soak + 一周无回归 → 删除 `COLANAS_KERNEL=ts` 回退路径（或再留一版）。
+
+---
+
+## 8. 域级迁移手册（16 域）
+
+| 域 | 操作 | TS 关键文件（`src/modules/<域>/`） | 任务 | 迁移注意点 |
+| --- | --- | --- | --- | --- |
+| photo | 156 | `ai/{face,vision}.ts`（83KB/46KB）、`journey/*`、`geo/*`、`routes/*`、`scan.ts`、`exif.ts`、`phash.ts`、`curation.ts`、`memories.ts`、`growth.ts`、`captions.ts`、`backup.ts`、`map.ts`、`retrieval.ts`、`delete.ts`、`live-photo.ts`、`xmp-sidecar.ts`、`label-backup.ts`、`migrations.ts` 65KB | photo.scan、photo.ai.scan | 最大域；60+ 调参 env 逐条对齐；AI golden 对比；`photo_*` 41 表 |
+| video | 83 | `scan.ts`、`scrape.ts`、`subtitles.ts`、`embedded-subs.ts`、`subtitle-fetch.ts`、`subtitle-normal.ts`、`trickplay.ts`、`series*.ts`、`tmdb.ts`、`nfo.ts`、`jp-*.ts`（jp-routes 54KB）、`actor-avatars*.ts`、`sources.ts`、`smb.ts`、`routes/items.ts` 89KB | video.scan、video.scrape.auto/progress、video.subtitle.fetch、video.trickplay(.relocate)、video.actor.*、video.items.delete（9 种） | 路由最碎；字幕/内嵌轨/雪碧图/日本片刮削规则多；SMB 片源 |
+| blog | 40 | `news.ts` 41KB、`local.ts` 38KB、`script.ts` 38KB、`generate.ts`、`translate.ts`、`settings.ts`、`schedule.ts`、`web-fill.ts` | （LLM/TTS 走 llm 引擎） | 调 `llama-server`/`llama-tts` 与云端 DashScope；音频流 `?token=` |
+| music | 36 | `routes/*`、`lastfm.ts` 25KB、`lyrics.ts` 23KB、`scan.ts`、`scrape.ts`、`search.ts` / `search-equiv.ts` 30KB、`state.ts`、`transcode.ts`、`ffmpeg.ts` | music.scan | Last.fm OAuth 回调匿名放行；歌词抓取；兼容播放器 stream |
+| system | 32 | `index.ts`、`settings.ts` 25KB、`update.ts` 29KB、`pty.ts`、`perf-report.ts`、`dev-log.ts` + `kernel/update/*` | — | 更新器（`colanas-update`）、系统设置、终端 WS（ConPTY） |
+| pt | 29 | `index.ts` 142KB（全项目最大单文件）、`daemon.ts`、`transmission.ts`、`mteam.ts`、`selection.ts`、`search.ts`、`webui.ts` | pt.download-sync、pt.favorite-scan、pt.subscription | 外部 transmission-daemon 与 `/transmission` 反代票据；选种规则 |
+| accounts | 25 | `index.ts` 58KB、`api-token.ts`、`live-auth.ts`、`device-authorize-page.ts`（+ `kernel/auth.ts`） | — | JWT、设备码登录、账号切换、实时授权、API 令牌 |
+| discover | 23 | `api.ts` 51KB、`douban*.ts`、`tmdb.ts`、`rating.ts` | — | 豆瓣/TMDB 抓取与缓存表 |
+| sync | 23 | `plan.ts` 14KB、`versions.ts`、`util.ts` 23KB、`routes/*`、`migrations.ts` | — | 三向 merge 语义（ADR-0007）、冲突 resolve、`sync_versions` |
+| files | 18 | `index.ts` 30KB、`list.ts`、`ops.ts`、`upload.ts`、`download.ts`、`thumb.ts`、`thumbs-cache.ts`、`fts.ts`、`ignore.ts`、`oplog.ts`、`visibility.ts`、`fs-root.ts`、`walk.ts` | files.index | 路径 ACL 基准 `filesRoot()`、Range/ETag、缩略图 key 与并发合并、FTS5 |
+| rss | 16 | `index.ts` 54KB（单体） | — | 抓取/解析/规则/下载去重（`rss_downloaded`） |
+| offline | 11 | `index.ts` 31KB、`artifacts.ts`、`repo.ts` | offline.encode | 走 media engine 转码 |
+| transfer | 10 | `index.ts`、`migrations.ts`、`schemas.ts`（+ `kernel/transfer-store.ts`） | — | `transfer_sessions` 断点续传 |
+| integration | 6 | `index.ts` | — | Webhook 签名投递与重试（`webhook_deliveries`） |
+| ai-access | 2 | `index.ts` 9KB | — | CLI 接入状态/安装 |
+| 内核 | 5/2/1/1 | `kernel/index.ts`（tasks / events / player? / auth dev-token） | — | `tasks`、`player`、`events`、`auth` 标签的核内路由 |
+
+---
+
+## 9. 验证与门禁（Parity Gates）
+
+1. **路由清点**：Router 注册项 == 483 path / 517 op / 604 schema / operationId 全集。
+2. **OpenAPI 等价**：`GET /openapi.json` 与冻结基线语义 diff = 0。
+3. **smoke 双后端**：58 套脚本通过 `_backend.js` 同时跑 ts 与 rust；断言不改（按粗略统计：37 个只有 `app.inject`、5 个走真 HTTP、5 个两者都有、11 个其他写法）。
+4. **behavior 矩阵**：8 个域用例（auth/music/photo/rss/sync/system/video/webhook）在 rust 后端通过。
+5. **差异回放**：同一请求序列打两套内核（克隆的同一 dataDir 快照），归一化易变字段后 JSON diff = 0；覆盖读接口全量 + 写流程子集。
+6. **Golden AI / 媒体对账**：AI 输出容差对比（§5.8）；缩略图/trickplay/HLS 产物尺寸、时长、命名、缓存键一致。
+7. **实库兼容**：2.83 GB 实库副本：迁移幂等、`quick_check` ok、全部读接口 200、关键写流程在副本上跑通。
+8. **基准阈值**：§6 全表达标（`bench-server.js --backend=rust`）。
+9. **安装/更新/回滚演练 + 72 h soak**。
+10. **Rust 门禁**：`cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo nextest run --workspace`、`cargo deny check`。
+
+---
+
+## 10. 发布与交付管道（过渡期）
+
+- **构建**：在 `G:\work\ColaNasOs\Rust` 下 `cargo build --release` → `Rust/target/release/colanas-server_Rust.exe`（lto=fat、strip、panic=abort）；**复制到以前的生成目录 `G:\work\ColaNasOs\dist_installer\`**（内核 exe 与安装器都放这，文件名带 `_Rust`）。
+- **安装器**：产出到原目录 `G:\work\ColaNasOs\dist_installer\ColaNasOs-Server-<版本>_Rust-Setup.exe`，安装目录 `ColaNasOs_Rust`；appId / 快捷方式 / 托盘显示名带 `_Rust`；卸载项分离。
+- **版本号**：仍由 `tool/version.js` 单一真源驱动（Cargo `workspace.package.version` 从同一处同步，build.rs 注入 `COLANAS_VERSION`）。
+- **更新源**：过渡期更新清单走 `update_rust/`，避免与旧版 `update/` 混用；本地 APK 目录同名后缀。
+- **签名**：沿用自签 pfx（`.devcert/colanas-codesign.pfx`）与 SignPath 流程，签名对象是 `_Rust` 安装包。
+- **文档**：每个域的结论同步写回本计划书附录「进度记录」。
+
+---
+
+## 11. 风险与缓解
+
+| 风险 | 缓解 |
+| --- | --- |
+| ONNX 数值/EP 与 node 版不一致 | 同一 ONNX Runtime 1.20；golden 样本容差对比；先经 NDJSON 桥接现 Node sidecar 跑通相册域，再切 `ort` |
+| 契约细节差异（校验失败文案、错误码、null/缺省、数字格式） | 差异回放逐条收口；白名单只允许时间戳/id/traceId |
+| SQLite 写争用 | 单写者 actor + 事务合并（progress 节流）；保持原 WAL/pragma；`busy_timeout` |
+| 60+ 相册 AI 调参 env 逻辑遗漏 | 同名同义；逐条从源码转写；golden 对比兜底；133 个 env 全表勾选 |
+| JS 数值/日期语义差异（Date ms、f64） | 统一 i64 毫秒时间戳；接口 snapshot 对比 |
+| 双内核同库冲突 | 过渡期 Rust 用独立数据目录 `colanas_os_server_rust` + 端口 7789；实库只用副本；单实例互斥带 `_Rust` |
+| Windows 路径/UNC/长路径/文件锁 | 专门用例覆盖 smoke:files-op / upload / transfer / download |
+| 功能遗漏 | 五张销账清单：517 操作 / 20 任务类型 / 131 表 / 133 env / 13 语言文案 |
+| 编译时间膨胀 | workspace 分层、单 domains crate 增量、可选 sccache |
+| 并行旧/新版安装混淆 | 命名全带 `_Rust` 后缀（§1），安装目录/数据目录/端口/互斥量/自启/更新目录全隔离 |
+
+---
+
+## 12. 稳定后切换日清单（cutover checklist）
+
+1. Rust 版通过 §9 全部门禁 + 72h soak + 一周试用。
+2. 停止旧服务端（旧内核与外壳全退）。
+3. 备份 `%APPDATA%\colanas_os_server`（可选）。
+4. 删除旧 TS 服务端代码（`kernel/`、`src/modules/`、`sidecars/`、`electron/` 若已换壳）并提交；`Rust/` 与 `dist_installer/` 留在 `G:\work\ColaNasOs` 不动。
+5. 新工程转正：`Rust/` 保留在 `G:\work\ColaNasOs\Rust` 作为正式服务端源码目录（不搬动）；`Rust/target/release/colanas-server_Rust.exe` 复制为 `dist_installer\colanas-server.exe`（Cargo `[[bin]] name` 同步改回）。
+6. exe 改名：`colanas-server_Rust.exe` → `colanas-server.exe`（Cargo `[[bin]] name` 同步改回）。
+7. 安装器改名：`ColaNasOs-Server-<版本>_Rust-Setup.exe` → `ColaNasOs-Server-<版本>-Setup.exe`；产品名/安装目录/快捷方式/卸载项去 `_Rust`。
+8. 数据目录切换：`%APPDATA%\colanas_os_server_rust` → `%APPDATA%\colanas_os_server`（schema 相同，直接改名或指回旧库）。
+9. 端口回 7788；互斥量/自启项/更新目录去 `_Rust` 后缀。
+10. 清 TS 遗留：`kernel/`、`src/modules/`、`sidecars/`、`electron/`（若已换托盘壳）、`package.json` 服务端依赖；门禁改 Rust 版 `verify`；`docs/01/02/03`、`AGENTS.md`、ADR-0010 更新。
+11. 打一个正式版本（`tool/version.js --bump`），本地验证安装/升级/回滚。
+
+---
+
+## 13. 附录
+
+### 13.1 决策记录（本计划）
+
+| 编号 | 决策 | 状态 |
+| --- | --- | --- |
+| D-01 | 方案 A：整体重写 + 差异对照 + 一次性切换 | 已定（2026-12-26） |
+| D-02 | Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`（保持在 `G:\work\ColaNasOs`）；过渡期产物/安装/数据/端口全带 `_Rust` 后缀隔离，生成 exe 仍落原 `dist_installer\`；稳定后删旧 TS 代码并改名 | 已定（2026-12-26，含同日修正） |
+| D-03 | 契约文件 `contracts/openapi.json` 冻结为唯一规范源；Rust 由 typify 生成类型（拟 ADR-0010） | 计划中 |
+| D-04 | SQLite 用 rusqlite + 单写者 actor + 读池；迁移用 v143 基线快照 + 追加式 SQL | 计划中 |
+| D-05 | sidecar 全部折叠进 Rust 工作池；photo-ai 用 `ort`（同 ONNX Runtime 1.20）并设 golden 闸门 | 计划中 |
+| D-06 | P5 先保留 Electron 薄壳换内核（P5a），再做 Rust 托盘壳替换 Electron（P5b） | 计划中（待确认） |
+
+### 13.2 参考
+
+- Rust 1.101.0 发布公告：https://blog.rust-lang.org/2026/12/24/Rust-1.101.0/
+- axum 版本：crates.io axum 0.8.9；tokio 1.55.0（2026-12-20）
+- 现有架构：`docs/01-架构总览.md`、`docs/02-服务端内核.md`、`docs/03-契约与接口.md`、`docs/adr/0001~0009`
+- 基准：`docs/bench/server-bench-latest.json`
+
+### 13.3 进度记录
+
+| 日期 | 内容 |
+| --- | --- |
+| 2026-12-26 | 计划批准（方案 A）；Rust 1.101.0 工具链安装；`G:\work\ColaNasOs\Rust` workspace 骨架 + `colanas-server_Rust` bin 编译/测试通过（P0-T1）；按用户要求撤销仓库外 `_Rust` 目录，所有 Rust 代码归入 `G:\work\ColaNasOs\Rust`，产物仍落 `dist_installer`（计划书 v3） |
+
+### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
+
+- **photo（41）**：photo_libraries, photo_items, photo_albums, photo_album_items, photo_faces, photo_scenes, photo_embeddings, photo_face_clusters, photo_activities, photo_ocr, photo_cleanup_batches, photo_cleanup_items, photo_memories, photo_memory_excludes, photo_face_rebuild_runs, photo_backup_jobs, photo_operation_log, photo_scene_tags, photo_memory_marks, photo_phash_groups, photo_gps_candidates, photo_smart_rules, photo_delete_batches, photo_face_merge_log, photo_deleted_fp, photo_growth_stages, photo_growth_stage_assets, photo_growth_track_state, photo_library_shares, photo_item_user_state, photo_captions, photo_label_backup_batches, photo_label_backup, photo_journey_trips, photo_journey_stops, photo_journey_frames, photo_journey_trip_ops, photo_journey_trip_alias, photo_journey_place_names, photo_journey_state, photo_journey_home
+- **FTS5（4 组 × 5 = 20）**：video_items_fts、photo_ocr_fts、files_meta_fts、photo_captions_fts（各含 _data/_idx/_docsize/_config 影子表）
+- **video（13）**：video_libraries, video_items, video_progress, video_meta, video_favorites, video_collections, video_collection_items, video_series_favorites, video_watch, video_library_sources, video_scrape_stats, video_actor_favorite, video_actor_block
+- **jp（2）**：jp_actors, jp_actor_items
+- **music（10）**：music_libraries, music_tracks, music_playlists, music_playlist_items, music_plays, music_collections, music_favorites, music_settings, music_lastfm_cache, music_lastfm_accounts
+- **blog（8）**：blog_settings, blog_episodes, blog_translations, blog_llm_usage, blog_local_sources, blog_collections, blog_collection_items, blog_local_progress
+- **sync（6）**：sync_jobs, sync_conflicts, sync_tasks, sync_baseline, sync_runs, sync_versions
+- **rss（5）**：rss_feeds, rss_items, rss_rules, rss_rule_hits, rss_downloaded
+- **pt（5）**：pt_sites, pt_candidates, pt_subscriptions, pt_downloads, pt_rules
+- **auth（3）**：auth_users, auth_events, auth_api_tokens
+- **douban（2）**：douban_ratings, douban_chart
+- **offline（2）**：offline_jobs, offline_artifacts
+- **其余（14）**：_migrations, config, tasks, files_meta, ip_rules, webhooks, webhook_deliveries, index_progress, player_sessions, media_catalog, transfer_sessions, file_op_logs, discover_favorites, image_items

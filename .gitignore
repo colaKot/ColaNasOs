@@ -91,3 +91,6 @@ dist_release/
 tool/demo-video/
 # 成片视频与封面的本地归档（体积大，统一放 G:\work\ColaNasOs\video，不入库）
 video/
+
+# Rust 重构工作区构建产物
+/Rust/target/
