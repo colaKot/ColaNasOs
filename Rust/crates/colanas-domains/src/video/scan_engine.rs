@@ -8,19 +8,24 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use serde_json::{Value, json};
 
-use crate::files::fs_root::{files_root, resolve_any_path};
+use crate::files::fs_root::{
+    absolute_input, files_root, is_absolute_input, register_extra_root, resolve_any_path,
+};
 use crate::video::ffmpeg_media::probe_video_meta;
 use crate::video::jp::{JpMeta, jp_meta_of};
+use crate::video::library_crud::open_smb_password;
 use crate::video::naming::parse_episode;
 use crate::video::nfo_ingest::{NfoIngest, find_local_poster, ingest_nfo_file, nfo_json_list};
 use crate::video::pinyin::pinyin_key;
 use crate::video::sidecars::find_nfo_file;
-use crate::video::sources::LibraryRow;
+use crate::video::smb_heartbeat::ensure_smb_session;
+use crate::video::source_probe::{ONLINE_NO, parse_unc_host, probe_smb_with};
+use crate::video::sources::{LibraryRow, SourceRow, normalize_conn_type, sources_of, unc_path_of};
 
 const VIDEO_EXTS: &[&str] = &[
     "mp4", "m4v", "mkv", "avi", "mov", "wmv", "flv", "webm", "ts", "mpg", "mpeg", "rmvb", "rm",
@@ -1678,47 +1683,103 @@ fn merge_scan_summary(acc: &mut ScanSummary, part: ScanSummary) {
     acc.errors.extend(part.errors);
 }
 
+fn fallback_source(lib: &LibraryRow) -> SourceRow {
+    SourceRow {
+        id: String::new(),
+        library_id: lib.id.clone(),
+        root_path: lib.root_path.clone(),
+        conn_type: normalize_conn_type(lib.conn_type.as_deref()),
+        host: lib.host.clone(),
+        share: lib.share.clone(),
+        sub_path: lib.sub_path.clone(),
+        unc_path: lib.unc_path.clone(),
+        smb_user: lib.smb_user.clone(),
+        smb_password_enc: lib.smb_password_enc.clone(),
+        online_state: lib.online_state,
+        online_checked_at: lib.online_checked_at,
+        ..Default::default()
+    }
+}
+
+async fn persist_smb_probe_status(
+    state: &std::sync::Arc<colanas_http::state::KernelState>,
+    src: &SourceRow,
+    lib: &LibraryRow,
+    status: i64,
+    checked_at: i64,
+) {
+    let sid = src.id.clone();
+    let lid = lib.id.clone();
+    let is_primary = src.root_path == lib.root_path;
+    let _ = state
+        .db
+        .write(move |tx| {
+            if !sid.is_empty() {
+                tx.execute(
+                    "update video_library_sources set online_state = ?1, online_checked_at = ?2 \
+                     where id = ?3",
+                    rusqlite::params![status, checked_at, sid],
+                )?;
+            }
+            if is_primary {
+                tx.execute(
+                    "update video_libraries set online_state = ?1, online_checked_at = ?2 \
+                     where id = ?3",
+                    rusqlite::params![status, checked_at, lid],
+                )?;
+            }
+            Ok(())
+        })
+        .await;
+}
+
 pub(crate) async fn scan_library_basic(
     state: &std::sync::Arc<colanas_http::state::KernelState>,
     lib: &LibraryRow,
     limit: i64,
     prune: bool,
 ) -> ScanSummary {
-    let sources: Vec<String> = state
+    let sources: Vec<SourceRow> = state
         .db
         .read({
             let lib_id = lib.id.clone();
-            move |conn| {
-                let mut stmt = conn.prepare(
-                    "select root_path from video_library_sources where library_id = ?1 and coalesce(conn_type, 'local') = 'local' order by sort_order, rowid",
-                )?;
-                let mut rs = stmt.query([&lib_id])?;
-                let mut out = Vec::new();
-                while let Some(r) = rs.next()? {
-                    let root: String = r.get(0)?;
-                    if !root.trim().is_empty() {
-                        out.push(root);
-                    }
-                }
-                Ok(out)
-            }
+            move |conn| Ok(sources_of(conn, &lib_id)?)
         })
         .await
         .unwrap_or_default();
-    let roots = if sources.is_empty() {
-        vec![lib.root_path.clone()]
+    let targets: Vec<SourceRow> = if sources.is_empty() {
+        vec![fallback_source(lib)]
     } else {
         sources
     };
-    if roots.len() == 1 {
-        let mut one = lib.clone();
-        one.root_path = roots[0].clone();
-        return scan_library_one(state, &one, limit, prune).await;
-    }
-    // 多来源（当前只处理 local）：逐个来源扫描；scan_library_one 的 existing/prune 已按本来源
-    // 前缀过滤，可按来源安全 prune 并合并结果。
     let mut acc = empty_scan_summary();
-    for root in roots {
+    for src in targets {
+        let root = src.root_path.clone();
+        if is_absolute_input(Some(&root)) {
+            register_extra_root(&absolute_input(&root));
+        }
+        if let Some(unc) = unc_path_of(&src) {
+            if let Some(host) = parse_unc_host(&unc) {
+                let online = probe_smb_with(&host, Duration::from_millis(1000), 0).await;
+                let checked_at = now_secs();
+                persist_smb_probe_status(state, &src, lib, online, checked_at).await;
+                if online == ONLINE_NO {
+                    continue;
+                }
+            }
+            let pass = open_smb_password(src.smb_password_enc.as_deref());
+            let _ = ensure_smb_session(&root, src.smb_user.as_deref(), &pass).await;
+            let access_ok = resolve_any_path(&files_root(), Some(&root))
+                .ok()
+                .map(|p| fs::metadata(&p).is_ok())
+                .unwrap_or(false);
+            if !access_ok {
+                let checked_at = now_secs();
+                persist_smb_probe_status(state, &src, lib, ONLINE_NO, checked_at).await;
+                acc.errors.push(format!("{root}: path not found"));
+                continue;
+            }
+        }
         let mut one = lib.clone();
         one.root_path = root;
         let part = scan_library_one(state, &one, limit, prune).await;
@@ -2920,5 +2981,29 @@ mod tests {
             count("select count(*) from jp_actor_items where item_id in ('i2','i3')"),
             2
         );
+    }
+
+    #[test]
+    fn fallback_source_from_lib() {
+        let lib = LibraryRow {
+            id: "l1".into(),
+            root_path: "\\\\nas\\share".into(),
+            conn_type: Some("smb".into()),
+            host: Some("nas".into()),
+            share: Some("share".into()),
+            unc_path: Some("\\\\nas\\share".into()),
+            smb_user: Some("u".into()),
+            smb_password_enc: Some("v1:a:b:c".into()),
+            online_state: Some(1),
+            ..Default::default()
+        };
+        let s = fallback_source(&lib);
+        assert_eq!(s.library_id, "l1");
+        assert_eq!(s.root_path, "\\\\nas\\share");
+        assert_eq!(s.conn_type, "smb");
+        assert_eq!(s.host.as_deref(), Some("nas"));
+        assert_eq!(s.smb_user.as_deref(), Some("u"));
+        assert_eq!(s.online_state, Some(1));
+        assert!(s.id.is_empty());
     }
 }

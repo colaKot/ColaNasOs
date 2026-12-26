@@ -53,7 +53,7 @@ async fn run_net(args: &[String]) -> (i32, String) {
     }
 }
 
-async fn ensure_smb_session(unc: &str, username: Option<&str>, password: &str) -> bool {
+pub(crate) async fn ensure_smb_session(unc: &str, username: Option<&str>, password: &str) -> bool {
     if !cfg!(windows) {
         return true;
     }
