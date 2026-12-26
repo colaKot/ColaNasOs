@@ -18,11 +18,13 @@ use colanas_http::{body_json, request_id_of};
 use serde_json::{Value, json};
 use url::Url;
 
+use crate::files::fs_root::{files_root, resolve_any_path};
 use crate::video::actor_avatars::encode_uri_component;
 use crate::video::subtitle_engine::{
-    decode_subtitle_bytes, is_daily_limit_body, is_wrong_password_body, pick_latest_chinese_sub,
-    pick_movie_link, pick_php_session_cookie,
+    decode_subtitle_bytes, find_subtitle_beside, is_daily_limit_body, is_wrong_password_body,
+    pick_latest_chinese_sub, pick_movie_link, pick_php_session_cookie,
 };
+use crate::video::util::now_secs;
 
 const UA: &str = "Mozilla/5.0 (compatible; ColaNasOs/1.0)";
 
@@ -683,8 +685,96 @@ async fn test_sources(State(state): State<Arc<KernelState>>, req: Request) -> Re
     }
 }
 
+async fn mark_sub_state(state: &Arc<KernelState>, item_id: String, sub_state: i64) {
+    let _ = state
+        .db
+        .write(move |tx| {
+            let sql = if sub_state == SUB_OK {
+                "update video_items set sub_fetch_state = ?1, sub_fetch_at = ?2, sub_fetch_tries = 0 where id = ?3"
+            } else {
+                "update video_items set sub_fetch_state = ?1, sub_fetch_at = ?2, sub_fetch_tries = coalesce(sub_fetch_tries, 0) + 1 where id = ?3"
+            };
+            tx.execute(sql, rusqlite::params![sub_state, now_secs(), &item_id])?;
+            Ok(())
+        })
+        .await;
+}
+
+async fn subtitle_fetch(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    let id = js_string(body.get("id"));
+    if id.is_empty() {
+        return error_response(
+            &ApiError::code(colanas_core::error::ErrorCode::BadRequest, "id required"),
+            &rid,
+        );
+    }
+    let row = match state
+        .db
+        .read({
+            let id = id.clone();
+            move |conn| {
+                let mut stmt =
+                    conn.prepare("select id, rel_path, code from video_items where id = ?1")?;
+                let mut rows = stmt.query([&id])?;
+                match rows.next()? {
+                    Some(r) => Ok(Some((
+                        r.get::<_, Option<String>>(0)?.unwrap_or_default(),
+                        r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                        r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                    ))),
+                    None => Ok(None),
+                }
+            }
+        })
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => return internal(&rid, e),
+    };
+    let Some((item_id, rel_path, _code)) = row else {
+        return error_response(
+            &ApiError::code(colanas_core::error::ErrorCode::NotFound, "video not found"),
+            &rid,
+        );
+    };
+    let abs = match resolve_any_path(&files_root(), Some(&rel_path)) {
+        Ok(a) => a,
+        Err(_) => {
+            return error_response(
+                &ApiError::code(colanas_core::error::ErrorCode::NotFound, "file missing"),
+                &rid,
+            );
+        }
+    };
+    if let Some(beside) = find_subtitle_beside(&abs) {
+        mark_sub_state(&state, item_id, SUB_OK).await;
+        let name = std::path::Path::new(&beside)
+            .file_name()
+            .map(|x| x.to_string_lossy().to_string())
+            .unwrap_or_default();
+        return json_ok(json!({
+            "state": SUB_OK,
+            "reason": "exists",
+            "path": beside,
+            "name": name,
+        }));
+    }
+    // 外部抓取链路（avsubtitles 登录/下载写盘、普通多源检索）在下一子片接入；
+    // 这里保留可辨识原因，避免误报成「站点没有字幕」。
+    json_ok(json!({
+        "state": SUB_FAILED,
+        "reason": "fetch_engine_unmigrated",
+        "path": Value::Null,
+        "name": Value::Null,
+    }))
+}
+
 pub fn routes() -> axum::Router<Arc<KernelState>> {
-    axum::Router::new().route("/api/v1/video/subtitle/test-sources", post(test_sources))
+    axum::Router::new()
+        .route("/api/v1/video/subtitle/test-sources", post(test_sources))
+        .route("/api/v1/video/subtitle/fetch", post(subtitle_fetch))
 }
 
 #[cfg(test)]

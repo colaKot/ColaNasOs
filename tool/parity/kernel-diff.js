@@ -2051,6 +2051,14 @@ const requests = [
   { name: 'video subtitle test sources schema assrt too long', method: 'POST', url: '/api/v1/video/subtitle/test-sources', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ assrtToken: 'a'.repeat(201) }) },
   { name: 'video subtitle test sources schema openSub too long', method: 'POST', url: '/api/v1/video/subtitle/test-sources', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ openSubtitlesKey: 'o'.repeat(201) }) },
 
+  // ---- video 域第二十六片（P3-T3z：subtitle/fetch 本地已有字幕与 schema 路径）
+  { name: 'video subtitle fetch schema missing id', method: 'POST', url: '/api/v1/video/subtitle/fetch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}), before: videoSubtitleFetchFixtures },
+  { name: 'video subtitle fetch schema empty id', method: 'POST', url: '/api/v1/video/subtitle/fetch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '' }) },
+  { name: 'video subtitle fetch unknown item', method: 'POST', url: '/api/v1/video/subtitle/fetch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'video subtitle fetch file missing', method: 'POST', url: '/api/v1/video/subtitle/fetch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf_off' }) },
+  { name: 'video subtitle fetch beside exists', method: 'POST', url: '/api/v1/video/subtitle/fetch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf1' }), normKeys: ['path'] },
+  { name: 'video subtitle fetch beside exists again', method: 'POST', url: '/api/v1/video/subtitle/fetch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf1' }), normKeys: ['path'] },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -3370,6 +3378,28 @@ function videoScrapeOpsFixtures() {
         'subs/', 'Original Name', 'Orig', 2020, 8.5, 'overview', 120, '2020-01-02', 'Studio',
         '["剧情"]', '["日本"]', '["A"]', '["D"]', 'p.jpg', 'f.jpg', 't.jpg', 'tt123', '123',
         55, 'nfo', 1, 100);
+    db.close();
+  }
+}
+
+let videoSubtitleFetchFixturesDone = false;
+function videoSubtitleFetchFixtures() {
+  if (videoSubtitleFetchFixturesDone) return;
+  videoSubtitleFetchFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  for (const fsRoot of [tsFilesDir, rsFilesDir]) {
+    putSyncFile(fsRoot, 'sf/movie.mkv', 'x');
+    putSyncFile(fsRoot, 'sf/movie.srt', '1\n00:00:01,000 --> 00:00:02,000\nhi\n');
+  }
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const ins = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,code)
+      values (?,?,?,?,?,?,?,?,?,?)`);
+    ins.run('sf1', 'vlib_subs', 'sf/movie.mkv', 'SF Movie', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null);
+    ins.run('sf_off', 'vlib_smb_off', '//nas/share/offline/sf.mkv', 'SF Offline', 1, SYNC_FIXED_MS, now, 'video', 'mkv', null);
     db.close();
   }
 }

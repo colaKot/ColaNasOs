@@ -467,6 +467,13 @@ fn register_metas(state: &KernelState) {
     );
     m(
         "POST",
+        "/api/v1/video/subtitle/fetch",
+        RouteMeta::new("video:write")
+            .schema("video.id_body")
+            .error_schemas(ERROR_SCHEMAS_404),
+    );
+    m(
+        "POST",
         "/api/v1/video/sources/probe",
         RouteMeta::new("video:write")
             .schema("video.source_probe_body")

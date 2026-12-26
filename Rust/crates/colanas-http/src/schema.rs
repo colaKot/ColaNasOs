@@ -1597,6 +1597,11 @@ const B_VIDEO_LIBRARY_CREATE: Obj = Obj {
     ],
 };
 
+const B_VIDEO_ID_BODY: Obj = Obj {
+    required: &["id"],
+    props: &[("id", Ty::str_len(Some(1), None))],
+};
+
 const B_VIDEO_SUBTITLE_TEST_SOURCES: Obj = Obj {
     required: &[],
     props: &[
@@ -2305,6 +2310,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.art_query" => (Some(&Q_VIDEO_ART), None),
         "video.actor_name_body" => (None, Some(&B_VIDEO_ACTOR_NAME)),
         "video.subtitle_test_sources_body" => (None, Some(&B_VIDEO_SUBTITLE_TEST_SOURCES)),
+        "video.id_body" => (None, Some(&B_VIDEO_ID_BODY)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),
