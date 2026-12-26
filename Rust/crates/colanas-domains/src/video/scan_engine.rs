@@ -1802,7 +1802,6 @@ async fn scan_library_one(
     } else {
         HashMap::new()
     };
-    sum.videos = files.len() as i64;
     let now = now_secs();
     let mut seen: HashSet<String> = HashSet::new();
     let mut writes: Vec<WriteRow> = Vec::new();
@@ -1814,10 +1813,10 @@ async fn scan_library_one(
         } else {
             format!("{}/{}", lib.root_path, rel_inside)
         };
-        seen.insert(full_rel.clone());
         let Ok(meta) = fs::metadata(abs) else {
             continue;
         };
+        seen.insert(full_rel.clone());
         let size = meta.len() as i64;
         let mtime = mtime_ms_of(&meta);
         let same_file = existing
@@ -1873,6 +1872,8 @@ async fn scan_library_one(
             mtime,
         });
     }
+    // TS collect：result.videos = needs.length + videoExisting.size（needs 为新/变化/旧口径重探数）。
+    sum.videos = pending.len() as i64 + existing.len() as i64;
     // 与 TS worker 池口径一致：每批 4 个并发执行 ffprobe（NFO 同步读），再顺序组装写库行。
     for chunk in pending.chunks(4) {
         let futs = chunk.iter().map(|p| {
@@ -2002,16 +2003,7 @@ async fn scan_library_one(
         let lib_id = lib.id.clone();
         let res = state
             .db
-            .write(move |tx| {
-                let mut n = 0i64;
-                for rel in &missing {
-                    n += tx.execute(
-                        "delete from video_items where library_id = ?1 and rel_path = ?2 and media_type = 'video'",
-                        rusqlite::params![&lib_id, rel],
-                    )? as i64;
-                }
-                Ok(n)
-            })
+            .write(move |tx| Ok(prune_video_missing(tx, &lib_id, &missing)?))
             .await;
         match res {
             Ok(n) => sum.pruned = n,
@@ -2045,7 +2037,6 @@ async fn scan_library_one(
             })
             .await
             .unwrap_or_default();
-        sum.images = image_files.len() as i64;
         let mut seen_img: HashSet<String> = HashSet::new();
         let mut img_writes: Vec<ImageWriteRow> = Vec::new();
         for (rel_inside, abs) in &image_files {
@@ -2054,10 +2045,10 @@ async fn scan_library_one(
             } else {
                 format!("{}/{}", lib.root_path, rel_inside)
             };
-            seen_img.insert(full_rel.clone());
             let Ok(meta) = fs::metadata(abs) else {
                 continue;
             };
+            seen_img.insert(full_rel.clone());
             let size = meta.len() as i64;
             let mtime = mtime_ms_of(&meta);
             if let Some((_, esize, emtime)) = image_existing.get(&full_rel)
@@ -2101,6 +2092,8 @@ async fn scan_library_one(
                 now,
             });
         }
+        // TS collect：result.images = needs.length + imageExisting.size。
+        sum.images = img_writes.len() as i64 + image_existing.len() as i64;
         if !img_writes.is_empty() {
             let res = state
                 .db
@@ -2170,6 +2163,31 @@ async fn scan_library_one(
         }
     }
     sum
+}
+
+fn prune_video_missing(
+    conn: &rusqlite::Connection,
+    library_id: &str,
+    rels: &[String],
+) -> rusqlite::Result<i64> {
+    let mut n = 0i64;
+    for rel in rels {
+        conn.execute(
+            "delete from video_progress where item_id in \
+             (select id from video_items where library_id = ?1 and rel_path = ?2)",
+            rusqlite::params![library_id, rel],
+        )?;
+        conn.execute(
+            "delete from jp_actor_items where item_id in \
+             (select id from video_items where library_id = ?1 and rel_path = ?2)",
+            rusqlite::params![library_id, rel],
+        )?;
+        n += conn.execute(
+            "delete from video_items where library_id = ?1 and rel_path = ?2",
+            rusqlite::params![library_id, rel],
+        )? as i64;
+    }
+    Ok(n)
 }
 
 pub(crate) fn scan_totals_json(libraries: i64, sum: &ScanSummary) -> Value {
@@ -2864,5 +2882,43 @@ mod tests {
         assert_eq!(ms, expected);
         assert!(ms > 1_000_000_000_000, "mtime should be milliseconds");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn prune_video_missing_cleans_relations() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "create table video_items (id text, library_id text, rel_path text); \
+             create table video_progress (item_id text); \
+             create table jp_actor_items (actor_id text, item_id text); \
+             insert into video_items values ('i1', 'lib1', 'a.mkv'), ('i2', 'lib1', 'b.mkv'), ('i3', 'lib2', 'a.mkv'); \
+             insert into video_progress values ('i1'), ('i3'); \
+             insert into jp_actor_items values ('a', 'i1'), ('a', 'i2'), ('a', 'i3');",
+        )
+        .unwrap();
+        let n = prune_video_missing(&conn, "lib1", &["a.mkv".to_string()]).unwrap();
+        assert_eq!(n, 1);
+        let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(count("select count(*) from video_items where id = 'i1'"), 0);
+        assert_eq!(
+            count("select count(*) from video_items where id in ('i2','i3')"),
+            2
+        );
+        assert_eq!(
+            count("select count(*) from video_progress where item_id = 'i1'"),
+            0
+        );
+        assert_eq!(
+            count("select count(*) from video_progress where item_id = 'i3'"),
+            1
+        );
+        assert_eq!(
+            count("select count(*) from jp_actor_items where item_id = 'i1'"),
+            0
+        );
+        assert_eq!(
+            count("select count(*) from jp_actor_items where item_id in ('i2','i3')"),
+            2
+        );
     }
 }
