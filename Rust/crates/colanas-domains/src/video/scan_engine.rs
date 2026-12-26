@@ -176,6 +176,38 @@ fn apply_nfo(
             id
         ],
     )?;
+    if !meta.actors.is_empty() {
+        // `jp-links.ts#syncActorLinks`：NFO 带演员时重建该条目的演员关联；无 actorThumbs 时 thumb 传 null。
+        tx.execute(
+            "delete from jp_actor_items where item_id = ?1",
+            rusqlite::params![id],
+        )?;
+        let mut seen: HashSet<String> = HashSet::new();
+        for raw in &meta.actors {
+            let name = raw.trim();
+            if name.is_empty() {
+                continue;
+            }
+            let key = crate::video::actors::actor_key(name);
+            if key.is_empty() || !seen.insert(key.clone()) {
+                continue;
+            }
+            tx.execute(
+                "insert into jp_actors (id, name, thumb_path, updated_at) values (?1, ?2, null, ?3) \
+                 on conflict(id) do update set name = excluded.name, \
+                 thumb_path = coalesce(nullif(excluded.thumb_path, ''), jp_actors.thumb_path), \
+                 updated_at = excluded.updated_at",
+                rusqlite::params![&key, name, now],
+            )?;
+            tx.execute(
+                "insert or ignore into jp_actor_items (actor_id, item_id) values (?1, ?2)",
+                rusqlite::params![&key, id],
+            )?;
+            if seen.len() >= 32 {
+                break;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -432,6 +464,8 @@ mod tests {
              nfo_release_date text, nfo_studio text, nfo_genres text, nfo_regions text, \
              nfo_actors text, nfo_directors text, nfo_poster text, nfo_fanart text, nfo_thumb text, \
              nfo_imdb_id text, nfo_douban_id text, nfo_tmdb_id integer, nfo_source text, nfo_updated_at integer); \
+             create table jp_actors (id text primary key, name text, thumb_path text, updated_at integer); \
+             create table jp_actor_items (actor_id text, item_id text, primary key (actor_id, item_id)); \
              insert into video_items (id) values ('i1');",
         )
         .unwrap();
@@ -456,6 +490,15 @@ mod tests {
         assert_eq!(name.as_deref(), Some("A"));
         assert_eq!(source.as_deref(), Some("nfo"));
         assert_eq!(updated, Some(200));
+        let (actors_n, actor_id): (i64, String) = conn
+            .query_row(
+                "select count(*), max(actor_id) from jp_actor_items where item_id = 'i1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(actors_n, 1);
+        assert_eq!(actor_id, "x");
         {
             let tx = conn.transaction().unwrap();
             let meta = NfoMeta {
@@ -474,6 +517,14 @@ mod tests {
             )
             .unwrap();
         assert_eq!(name.as_deref(), Some("A"));
+        let actors_n: i64 = conn
+            .query_row(
+                "select count(*) from jp_actor_items where item_id = 'i1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(actors_n, 1);
         assert_eq!(year, Some(2021));
         assert_eq!(overview.as_deref(), Some("plot"));
         assert_eq!(updated, Some(300));
