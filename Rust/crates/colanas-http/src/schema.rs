@@ -99,6 +99,11 @@ fn check_value_inner(loc: &str, path: &str, v: &mut Value, ty: &Ty) -> Result<()
             let ok = match v {
                 Value::String(s) => match *pat {
                     "^(auto|delta|full)$" => matches!(s.as_str(), "auto" | "delta" | "full"),
+                    "^[a-zA-Z0-9_.-]{3,64}$" => {
+                        (3..=64).contains(&s.len())
+                            && s.bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || b == 95 || b == 46 || b == 45)
+                    }
                     _ => true,
                 },
                 _ => false,
@@ -640,6 +645,40 @@ const B_AI_ACCESS_INSTALL: Obj = Obj {
     required: &[],
     props: &[("token", Ty::str_plain()), ("baseUrl", Ty::str_plain())],
 };
+const B_AUTH_LOGIN: Obj = Obj {
+    required: &["username", "password"],
+    props: &[
+        ("username", Ty::str_len(Some(1), Some(64))),
+        ("password", Ty::str_len(Some(1), Some(256))),
+        ("totp", Ty::str_len(Some(6), Some(6))),
+    ],
+};
+const B_AUTH_DEVICE_CODE: Obj = Obj {
+    required: &[],
+    props: &[("deviceName", Ty::str_len(None, Some(64)))],
+};
+const Q_AUTH_DEVICE_STATUS: Obj = Obj {
+    required: &["code"],
+    props: &[("code", Ty::str_len(Some(6), Some(128)))],
+};
+const B_AUTH_DEVICE_APPROVE: Obj = Obj {
+    required: &[],
+    props: &[
+        ("code", Ty::str_len(Some(6), Some(128))),
+        ("userCode", Ty::str_len(Some(4), Some(12))),
+    ],
+};
+const B_AUTH_DEVICE_CANCEL: Obj = Obj {
+    required: &["code"],
+    props: &[("code", Ty::str_len(Some(6), Some(128)))],
+};
+const B_AUTH_BOOTSTRAP: Obj = Obj {
+    required: &["username", "password"],
+    props: &[
+        ("username", Ty::Pattern("^[a-zA-Z0-9_.-]{3,64}$")),
+        ("password", Ty::str_len(Some(8), Some(256))),
+    ],
+};
 const B_SYSTEM_KILL: Obj = Obj {
     required: &["pid"],
     props: &[("pid", Ty::int(Some(1), None))],
@@ -681,6 +720,12 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "integration.emit" => (None, Some(&B_INTEGRATION_EMIT)),
         "integration.deliveries" => (Some(&Q_INTEGRATION_DELIVERIES), None),
         "ai_access.install" => (None, Some(&B_AI_ACCESS_INSTALL)),
+        "auth.login" => (None, Some(&B_AUTH_LOGIN)),
+        "auth.device_code" => (None, Some(&B_AUTH_DEVICE_CODE)),
+        "auth.device_status" => (Some(&Q_AUTH_DEVICE_STATUS), None),
+        "auth.device_approve" => (None, Some(&B_AUTH_DEVICE_APPROVE)),
+        "auth.device_cancel" => (None, Some(&B_AUTH_DEVICE_CANCEL)),
+        "auth.bootstrap" => (None, Some(&B_AUTH_BOOTSTRAP)),
         _ => return None,
     };
     Some(Spec { query, body })

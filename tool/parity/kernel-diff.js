@@ -852,6 +852,25 @@ const requests = [
   { name: 'ai-access install non-admin 403', method: 'POST', url: '/api/v1/ai-access/install', headers: { authorization: SW, 'content-type': JSON_CT }, body: '{}' },
   { name: 'ai-access install admin', method: 'POST', url: '/api/v1/ai-access/install', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ token: 'tok-123' }), normKeys: ['node'] },
   { name: 'ai-access status after install', method: 'GET', url: '/api/v1/ai-access/status', headers: { authorization: A }, normKeys: ['node'] },
+
+  // ------------------------------------------------------------------ P2b-T6 S1（auth 登录 / bootstrap / me / device / /device 页）
+  { name: 'auth bootstrap status before', method: 'GET', url: '/api/v1/auth/bootstrap', headers: {} },
+  { name: 'auth me admin', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
+  { name: 'auth me no token', method: 'GET', url: '/api/v1/auth/me', headers: {} },
+  { name: 'auth bootstrap bad username', method: 'POST', url: '/api/v1/auth/bootstrap', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'ab', password: 'password123' }) },
+  { name: 'auth bootstrap create admin', method: 'POST', url: '/api/v1/auth/bootstrap', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'admin1', password: 'password123' }), normKeys: ['id', 'createdAt'] },
+  { name: 'auth bootstrap again conflict', method: 'POST', url: '/api/v1/auth/bootstrap', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'admin2', password: 'password123' }) },
+  { name: 'auth bootstrap status after', method: 'GET', url: '/api/v1/auth/bootstrap', headers: {} },
+  { name: 'auth login missing password', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'admin1' }) },
+  { name: 'auth login unknown user', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'nobody', password: 'whatever123' }) },
+  { name: 'auth login wrong password', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'admin1', password: 'wrongpass1' }) },
+  { name: 'auth login ok', method: 'POST', url: '/api/v1/auth/login', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ username: 'admin1', password: 'password123' }), normKeys: ['token', 'id'] },
+  { name: 'auth device code create', method: 'POST', url: '/api/v1/auth/device/code', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ deviceName: 'TV' }), normKeys: ['code', 'userCode', 'expiresAt', 'verifyUrl'] },
+  { name: 'auth device status unknown', method: 'GET', url: '/api/v1/auth/device/status?code=ABCDEF', headers: {} },
+  { name: 'auth device cancel unknown', method: 'POST', url: '/api/v1/auth/device/cancel', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ code: 'ABCDEF' }) },
+  { name: 'auth device approve unknown', method: 'POST', url: '/api/v1/auth/device/approve', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ code: 'ABCDEF' }) },
+  { name: 'auth device approve no auth', method: 'POST', url: '/api/v1/auth/device/approve', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ code: 'ABCDEF' }) },
+  { name: 'auth device page', method: 'GET', url: '/device', headers: {} },
 ];
 
 function normStr(s, side) {

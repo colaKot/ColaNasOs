@@ -36,6 +36,7 @@ uuid = { workspace = true }
 ed25519-dalek = { version = "2", features = ["pkcs8"] }
 ureq = "2"
 brotli = "7"
+scrypt = "0.11"
 
 [lints]
 workspace = true
