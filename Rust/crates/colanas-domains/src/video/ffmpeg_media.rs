@@ -168,7 +168,7 @@ pub(crate) async fn probe_video_meta(abs: &str) -> VideoProbeMeta {
         "-show_streams".to_string(),
         abs.to_string(),
     ];
-    let out = run_ffprobe(&args, 30_000).await;
+    let out = run_ffprobe(&args, 10_000).await;
     parse_video_meta(&out)
 }
 
