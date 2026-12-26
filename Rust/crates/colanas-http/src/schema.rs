@@ -32,6 +32,8 @@ pub enum Ty {
     Bool,
     /// Type.Union([Type.Literal(a), Type.Literal(b), ...])
     Enum(&'static [&'static str]),
+    /// Type.String({ pattern })，目前只支持少数固定模式
+    Pattern(&'static str),
     Arr {
         min_items: Option<usize>,
         max_items: Option<usize>,
@@ -93,6 +95,19 @@ fn check_value(loc: &str, path: &str, v: &mut Value, ty: &Ty) -> Result<(), Stri
 
 fn check_value_inner(loc: &str, path: &str, v: &mut Value, ty: &Ty) -> Result<(), String> {
     match ty {
+        Ty::Pattern(pat) => {
+            let ok = match v {
+                Value::String(s) => match *pat {
+                    "^(auto|delta|full)$" => matches!(s.as_str(), "auto" | "delta" | "full"),
+                    _ => true,
+                },
+                _ => false,
+            };
+            if !ok {
+                return Err(err_at(loc, path, &format!("must match pattern \"{pat}\"")));
+            }
+            Ok(())
+        }
         Ty::Str { min, max } => {
             if !v.is_string() {
                 match v {
@@ -586,6 +601,13 @@ const B_UPDATE_OFFLINE: Obj = Obj {
     required: &["name"],
     props: &[("name", Ty::str_len(None, Some(200)))],
 };
+const B_UPDATE_INSTALL: Obj = Obj {
+    required: &[],
+    props: &[
+        ("force", Ty::Bool),
+        ("mode", Ty::Pattern("^(auto|delta|full)$")),
+    ],
+};
 const B_SYSTEM_KILL: Obj = Obj {
     required: &["pid"],
     props: &[("pid", Ty::int(Some(1), None))],
@@ -621,6 +643,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "system.update_config" => (None, Some(&B_UPDATE_CONFIG)),
         "system.update_offline" => (None, Some(&B_UPDATE_OFFLINE)),
         "system.update_check" => (Some(&Q_UPDATE_CHECK), None),
+        "system.update_install" => (None, Some(&B_UPDATE_INSTALL)),
         _ => return None,
     };
     Some(Spec { query, body })

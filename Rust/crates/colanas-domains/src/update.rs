@@ -387,6 +387,10 @@ pub async fn update_status(State(_state): State<Arc<KernelState>>) -> Response {
 }
 
 pub async fn update_cancel(State(_state): State<Arc<KernelState>>) -> Response {
+    if std::sync::atomic::AtomicBool::load(&INSTALL_BUSY, std::sync::atomic::Ordering::SeqCst) {
+        INSTALL_CANCEL.store(true, std::sync::atomic::Ordering::SeqCst);
+        job_set(json!({"phase": "cancelled", "message": "已取消", "hint": ""}));
+    }
     json_ok(json!({"job": job_json()}))
 }
 
@@ -1198,13 +1202,38 @@ fn normalize_rel(rel: &str) -> Result<String, String> {
     Ok(p)
 }
 
-fn assemble_version(
+struct AssembleStats {
+    files: usize,
+    linked: usize,
+    copied: usize,
+    bytes_copied: u64,
+    link_fallback: usize,
+}
+
+fn place_file(src: &Path, dest: &Path, hardlink: bool) -> Result<&'static str, String> {
+    if let Some(parent) = dest.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if dest.exists() {
+        let _ = std::fs::remove_file(dest);
+    }
+    if hardlink && std::fs::hard_link(src, dest).is_ok() {
+        return Ok("link");
+    }
+    std::fs::copy(src, dest).map_err(|e| e.to_string())?;
+    Ok(if hardlink { "fallback" } else { "copy" })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn assemble_install<F: FnMut(usize, usize)>(
     target_dir: &Path,
+    baseline_dir: Option<&Path>,
     payload_dir: &Path,
     files: &Map<String, Value>,
     manifest_text: &[u8],
     manifest_sig: &str,
-) -> Result<usize, String> {
+    mut on_progress: F,
+) -> Result<AssembleStats, String> {
     if target_dir.exists()
         && std::fs::read_dir(target_dir)
             .map(|mut it| it.next().is_some())
@@ -1215,24 +1244,48 @@ fn assemble_version(
     std::fs::create_dir_all(target_dir).map_err(|e| e.to_string())?;
     let mut rels: Vec<&String> = files.keys().collect();
     rels.sort();
+    let mut st = AssembleStats {
+        files: 0,
+        linked: 0,
+        copied: 0,
+        bytes_copied: 0,
+        link_fallback: 0,
+    };
     let mut missing: Vec<String> = Vec::new();
+    let total = rels.len();
+    let mut done = 0usize;
     for raw in &rels {
         let rel = normalize_rel(raw)?;
         let dest = target_dir.join(&rel);
         let in_payload = payload_dir.join(&rel);
-        let is_file = std::fs::metadata(&in_payload)
-            .map(|m| m.is_file())
-            .unwrap_or(false);
-        if is_file {
-            if let Some(parent) = dest.parent() {
-                let _ = std::fs::create_dir_all(parent);
+        let payload_md = std::fs::metadata(&in_payload).ok().filter(|m| m.is_file());
+        let mut placed = false;
+        if let Some(md) = payload_md {
+            place_file(&in_payload, &dest, false)?;
+            st.copied += 1;
+            st.bytes_copied += md.len();
+            placed = true;
+        } else if let Some(base) = baseline_dir {
+            let in_base = base.join(&rel);
+            if std::fs::metadata(&in_base)
+                .ok()
+                .map(|m| m.is_file())
+                .unwrap_or(false)
+            {
+                let how = place_file(&in_base, &dest, true)?;
+                if how == "fallback" {
+                    st.link_fallback += 1;
+                }
+                st.linked += 1;
+                placed = true;
             }
-            if dest.exists() {
-                let _ = std::fs::remove_file(&dest);
-            }
-            std::fs::copy(&in_payload, &dest).map_err(|e| e.to_string())?;
-        } else {
+        }
+        if !placed {
             missing.push(rel);
+        }
+        done += 1;
+        if done % 50 == 0 || done == total {
+            on_progress(done, total);
         }
     }
     if !missing.is_empty() {
@@ -1252,9 +1305,28 @@ fn assemble_version(
         std::fs::write(target_dir.join("manifest.json.sig"), manifest_sig)
             .map_err(|e| e.to_string())?;
     }
-    Ok(rels.len())
+    st.files = total;
+    Ok(st)
 }
 
+fn assemble_version(
+    target_dir: &Path,
+    payload_dir: &Path,
+    files: &Map<String, Value>,
+    manifest_text: &[u8],
+    manifest_sig: &str,
+) -> Result<usize, String> {
+    assemble_install(
+        target_dir,
+        None,
+        payload_dir,
+        files,
+        manifest_text,
+        manifest_sig,
+        |_, _| {},
+    )
+    .map(|s| s.files)
+}
 fn verify_tree(dir: &Path, files: &Map<String, Value>) -> Vec<String> {
     let mut errors: Vec<String> = Vec::new();
     for (raw_rel, want) in files {
@@ -2431,4 +2503,1288 @@ pub async fn update_check(State(state): State<Arc<KernelState>>, req: Request) -
     .await
     .unwrap_or_else(|_| json!({}));
     json_ok(out)
+}
+
+// ---------------------------------------------------------------------------
+// /system/update/install（service.install/runInstall/installDelta/installFull +
+// downloader.ts 下载器 + bundle.ts 解包 + sources.ts 记忆/排序；子片 A~D）
+// ---------------------------------------------------------------------------
+
+static INSTALL_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static INSTALL_CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn job_set(patch: Value) {
+    if let Ok(mut j) = job_cell().lock()
+        && let (Some(o), Some(p)) = (j.as_object_mut(), patch.as_object())
+    {
+        for (k, v) in p {
+            o.insert(k.clone(), v.clone());
+        }
+        o.insert("updatedAt".to_string(), json!(now_ms()));
+    }
+}
+
+fn sha256_bytes(data: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(data);
+    hex::encode(h.finalize())
+}
+
+fn file_size_u64(p: &Path) -> u64 {
+    std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)
+}
+
+fn source_label(url: &str) -> String {
+    let rest = url.split_once("://").map(|x| x.1).unwrap_or(url);
+    let host = rest.split('/').next().unwrap_or("").to_lowercase();
+    let bare = host.split(':').next().unwrap_or("").to_string();
+    if bare.starts_with("192.168.") || bare.starts_with("10.") || bare.starts_with("127.") {
+        return "LAN".to_string();
+    }
+    if host.contains("gitcode") {
+        return "GitCode".to_string();
+    }
+    if host.contains("github") {
+        return "GitHub".to_string();
+    }
+    if host.contains("gitee") {
+        return "Gitee".to_string();
+    }
+    if host.is_empty() {
+        url.to_string()
+    } else {
+        host
+    }
+}
+
+fn memo_file(data_dir: &Path) -> PathBuf {
+    update_dir(data_dir).join("source-memo.json")
+}
+
+fn memo_load(data_dir: &Path) -> Map<String, Value> {
+    read_json(&memo_file(data_dir))
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+fn memo_preferred(data_dir: &Path, key: Option<&str>) -> Option<String> {
+    let k = key.filter(|k| !k.is_empty())?;
+    memo_load(data_dir)
+        .get(k)
+        .map(|v| js_to_string(Some(v)))
+        .filter(|s| !s.is_empty())
+}
+
+fn memo_remember(data_dir: &Path, key: Option<&str>, url: &str) {
+    let Some(k) = key.filter(|k| !k.is_empty()) else {
+        return;
+    };
+    if url.is_empty() {
+        return;
+    }
+    let mut map = memo_load(data_dir);
+    if map.get(k).map(|v| js_to_string(Some(v))).as_deref() == Some(url) {
+        return;
+    }
+    map.insert(k.to_string(), Value::String(url.to_string()));
+    if map.len() > 200 {
+        let extra = map.len() - 200;
+        let keys: Vec<String> = map.keys().take(extra).cloned().collect();
+        for kk in keys {
+            map.remove(&kk);
+        }
+    }
+    let f = memo_file(data_dir);
+    if let Some(parent) = f.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(&f, Value::Object(map).to_string());
+}
+
+fn order_sources(urls: &[String], preferred: Option<&str>) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut out: Vec<String> = Vec::new();
+    let mut all: Vec<String> = Vec::new();
+    if let Some(p) = preferred {
+        all.push(p.to_string());
+    }
+    all.extend(urls.iter().cloned());
+    for u in all {
+        let clean = u.trim().to_string();
+        if clean.is_empty() || seen.contains(&clean) {
+            continue;
+        }
+        seen.push(clean.clone());
+        out.push(clean);
+    }
+    out
+}
+
+struct DlErr {
+    code: &'static str,
+    msg: String,
+    errors: Vec<String>,
+}
+
+impl DlErr {
+    fn new(code: &'static str, msg: impl Into<String>) -> Self {
+        DlErr {
+            code,
+            msg: msg.into(),
+            errors: Vec::new(),
+        }
+    }
+    fn plain(msg: impl Into<String>) -> Self {
+        DlErr::new("E_OTHER", msg)
+    }
+    fn is_abort(&self) -> bool {
+        self.code == "E_ABORTED"
+    }
+}
+
+fn dl_aborted() -> DlErr {
+    DlErr::new("E_ABORTED", "已取消")
+}
+
+struct DProgress {
+    loaded: i64,
+    total: i64,
+    speed: i64,
+    source: String,
+}
+
+fn brotli_file_to(part: &Path, out: &Path) -> Result<(), String> {
+    let input = std::fs::File::open(part).map_err(|e| e.to_string())?;
+    let mut dec = brotli::Decompressor::new(input, 4096);
+    let mut output = std::fs::File::create(out).map_err(|e| e.to_string())?;
+    std::io::copy(&mut dec, &mut output).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fetch_to_file<F: FnMut(&DProgress)>(
+    url: &str,
+    dest: &Path,
+    asset: &str,
+    total_opt: Option<i64>,
+    source_index: usize,
+    source_count: usize,
+    on_progress: &mut F,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<i64, DlErr> {
+    let part = PathBuf::from(format!("{}.part", dest.to_string_lossy()));
+    let mut offset = file_size_u64(&part) as i64;
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(8))
+        .timeout_read(std::time::Duration::from_secs(18))
+        .build();
+    let mut req = agent.get(url);
+    if offset > 0 {
+        req = req.set("Range", &format!("bytes={offset}-"));
+    }
+    let resp = match req.call() {
+        Ok(r) => r,
+        Err(ureq::Error::Status(code, _)) => {
+            if code == 416 {
+                let _ = std::fs::remove_file(&part);
+                return Err(DlErr::new("E_RANGE", "续传区间非法，已重置"));
+            }
+            return Err(DlErr::new("E_HTTP", format!("HTTP {code}")));
+        }
+        Err(_) => return Err(DlErr::new("E_NET", "fetch failed")),
+    };
+    let status = resp.status();
+    if status != 200 && status != 206 {
+        return Err(DlErr::new("E_HTTP", format!("HTTP {status}")));
+    }
+    let ctype = resp.header("content-type").unwrap_or("").to_lowercase();
+    if ctype.contains("text/html") {
+        let _ = std::fs::remove_file(&part);
+        return Err(DlErr::new(
+            "E_HTML",
+            format!("{url} 返回的是网页而不是文件（地址配错了）"),
+        ));
+    }
+    let ranged = status == 206;
+    if offset > 0 && !ranged {
+        offset = 0;
+    }
+    let content_length: i64 = resp
+        .header("content-length")
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(0);
+    let total = total_opt.filter(|n| *n != 0).unwrap_or(content_length);
+    let mut reader = resp.into_reader();
+    let mut file = if offset > 0 && ranged {
+        std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(&part)
+            .map_err(|e| DlErr::new("E_IO", e.to_string()))?
+    } else {
+        std::fs::File::create(&part).map_err(|e| DlErr::new("E_IO", e.to_string()))?
+    };
+    let mut samples: std::collections::VecDeque<(std::time::Instant, i64)> =
+        std::collections::VecDeque::new();
+    let speed_avg = |samples: &std::collections::VecDeque<(std::time::Instant, i64)>,
+                     now: std::time::Instant|
+     -> i64 {
+        let cutoff = now - std::time::Duration::from_secs(6);
+        let recent: Vec<&(std::time::Instant, i64)> =
+            samples.iter().filter(|s| s.0 >= cutoff).collect();
+        if recent.is_empty() {
+            return 0;
+        }
+        let bytes: i64 = recent.iter().map(|s| s.1).sum();
+        let span_ms = now.duration_since(recent[0].0).as_millis().max(500) as i64;
+        ((bytes as f64 / span_ms as f64) * 1000.0).round() as i64
+    };
+    let mut loaded = offset;
+    let mut last_emit = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    let mut buf = [0u8; 65536];
+    loop {
+        if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(dl_aborted());
+        }
+        let n = match reader.read(&mut buf) {
+            Ok(n) => n,
+            Err(e) => {
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                ) {
+                    return Err(DlErr::new("E_STALL", "下载停滞（18s 无数据）"));
+                }
+                return Err(DlErr::new("E_NET", e.to_string()));
+            }
+        };
+        if n == 0 {
+            break;
+        }
+        use std::io::Write as _;
+        file.write_all(&buf[..n])
+            .map_err(|e| DlErr::new("E_IO", e.to_string()))?;
+        loaded += n as i64;
+        let now = std::time::Instant::now();
+        samples.push_back((now, n as i64));
+        let cutoff = now - std::time::Duration::from_secs(12);
+        while samples.front().map(|s| s.0 < cutoff).unwrap_or(false) {
+            samples.pop_front();
+        }
+        if now.duration_since(last_emit).as_millis() >= 100 {
+            last_emit = now;
+            let speed = speed_avg(&samples, now);
+            on_progress(&DProgress {
+                loaded,
+                total,
+                speed,
+                source: url.to_string(),
+            });
+        }
+        let speed = speed_avg(&samples, now);
+        if loaded - offset > 512 * 1024 && speed > 0 && speed < 200 * 1024 {
+            return Err(DlErr::new(
+                "E_SLOW",
+                format!("速度过低 {} KB/s", (speed as f64 / 1024.0).round() as i64),
+            ));
+        }
+    }
+    drop(file);
+    let speed = speed_avg(&samples, std::time::Instant::now());
+    on_progress(&DProgress {
+        loaded,
+        total: if total > 0 { total } else { loaded },
+        speed,
+        source: url.to_string(),
+    });
+    let _ = (asset, source_index, source_count);
+    if total > 0 && loaded < total {
+        return Err(DlErr::new(
+            "E_TRUNCATED",
+            format!("传输不完整 {loaded}/{total}"),
+        ));
+    }
+    Ok(loaded)
+}
+
+struct BrOpt {
+    size: Option<i64>,
+    sha256: Option<String>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn download_asset<F: FnMut(&DProgress)>(
+    data_dir: &Path,
+    urls: &[String],
+    dest: &Path,
+    size: Option<i64>,
+    sha256: Option<&str>,
+    br: Option<&BrOpt>,
+    memo_key: Option<&str>,
+    mut on_progress: F,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<(), DlErr> {
+    if let Some(parent) = dest.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Some(sha) = sha256.filter(|s| !s.is_empty())
+        && dest.exists()
+        && sha256_file(dest) == sha
+    {
+        return Ok(());
+    }
+    let preferred = memo_preferred(data_dir, memo_key);
+    let ordered = order_sources(urls, preferred.as_deref());
+    if ordered.is_empty() {
+        return Err(DlErr::new(
+            "E_NO_SOURCE",
+            format!(
+                "没有可用的下载地址: {}",
+                js_basename(&dest.to_string_lossy())
+            ),
+        ));
+    }
+    let asset = js_basename(&dest.to_string_lossy());
+    let mut errors: Vec<String> = Vec::new();
+    let part = PathBuf::from(format!("{}.part", dest.to_string_lossy()));
+    for (i, url) in ordered.iter().enumerate() {
+        for _attempt in 1..=2 {
+            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(dl_aborted());
+            }
+            let total_for_fetch = match br {
+                Some(b) => b.size,
+                None => size,
+            };
+            let fetched = fetch_to_file(
+                url,
+                dest,
+                &asset,
+                total_for_fetch,
+                i + 1,
+                ordered.len(),
+                &mut on_progress,
+                cancel,
+            );
+            match fetched {
+                Ok(_bytes) => {
+                    let mut verify_err: Option<DlErr> = None;
+                    if let Some(b) = br {
+                        if let Some(bsha) = b.sha256.as_deref().filter(|s| !s.is_empty()) {
+                            let got = sha256_file(&part);
+                            if got != bsha {
+                                let _ = std::fs::remove_file(&part);
+                                verify_err =
+                                    Some(DlErr::new("E_HASH", format!("{asset} 压缩包摘要不符")));
+                            }
+                        }
+                        if verify_err.is_none() {
+                            let out = PathBuf::from(format!("{}.out", dest.to_string_lossy()));
+                            if let Err(e) = brotli_file_to(&part, &out) {
+                                let _ = std::fs::remove_file(&part);
+                                verify_err = Some(DlErr::plain(e));
+                            } else {
+                                let dname = js_basename(&dest.to_string_lossy());
+                                if let Some(sha) = sha256.filter(|s| !s.is_empty())
+                                    && sha256_file(&out) != sha
+                                {
+                                    let _ = std::fs::remove_file(&out);
+                                    let _ = std::fs::remove_file(&part);
+                                    verify_err = Some(DlErr::new(
+                                        "E_HASH",
+                                        format!("{dname} 解压后摘要不符"),
+                                    ));
+                                } else if let Some(sz) = size.filter(|n| *n > 0)
+                                    && file_size_u64(&out) as i64 != sz
+                                {
+                                    let _ = std::fs::remove_file(&out);
+                                    let _ = std::fs::remove_file(&part);
+                                    verify_err =
+                                        Some(DlErr::new("E_SIZE", format!("{dname} 大小不符")));
+                                } else {
+                                    let _ = std::fs::remove_file(dest);
+                                    if let Err(e) = std::fs::rename(&out, dest) {
+                                        verify_err = Some(DlErr::plain(e.to_string()));
+                                    } else {
+                                        let _ = std::fs::remove_file(&part);
+                                    }
+                                }
+                            }
+                        }
+                    } else if let Some(sha) = sha256.filter(|s| !s.is_empty()) {
+                        let got = sha256_file(&part);
+                        if got != sha {
+                            let _ = std::fs::remove_file(&part);
+                            verify_err = Some(DlErr::new("E_HASH", format!("{asset} 摘要不符")));
+                        } else if let Err(e) = std::fs::rename(&part, dest) {
+                            verify_err = Some(DlErr::plain(e.to_string()));
+                        }
+                    } else if part.exists()
+                        && let Err(e) = std::fs::rename(&part, dest)
+                    {
+                        verify_err = Some(DlErr::plain(e.to_string()));
+                    }
+                    if let Some(e) = verify_err {
+                        errors.push(format!("{}: {}", source_label(url), e.msg));
+                        if e.code == "E_SLOW" || e.code == "E_STALL" {
+                            break;
+                        }
+                        continue;
+                    }
+                    let key = memo_key
+                        .filter(|k| !k.is_empty())
+                        .or(sha256)
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| asset.clone());
+                    memo_remember(data_dir, Some(&key), url);
+                    return Ok(());
+                }
+                Err(e) => {
+                    if e.is_abort() {
+                        return Err(e);
+                    }
+                    errors.push(format!("{}: {}", source_label(url), e.msg));
+                    if e.code == "E_SLOW" || e.code == "E_STALL" {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    Err(DlErr {
+        code: "E_ALL_SOURCES",
+        msg: format!("全部下载源失败（{asset}）"),
+        errors,
+    })
+}
+
+fn unpack_bundle(file: &Path, dest_dir: &Path) -> Result<(usize, u64), String> {
+    let input = std::fs::File::open(file).map_err(|e| e.to_string())?;
+    let mut dec = brotli::Decompressor::new(input, 4096);
+    let mut raw: Vec<u8> = Vec::new();
+    dec.read_to_end(&mut raw).map_err(|e| e.to_string())?;
+    if raw.len() < 8 || &raw[0..4] != b"CNB1" {
+        return Err(format!(
+            "不是有效的更新小文件包: {}",
+            js_basename(&file.to_string_lossy())
+        ));
+    }
+    let header_len = u32::from_le_bytes([raw[4], raw[5], raw[6], raw[7]]) as usize;
+    if raw.len() < 8 + header_len {
+        return Err("小文件包头部被截断".to_string());
+    }
+    let header: Value =
+        serde_json::from_slice(&raw[8..8 + header_len]).map_err(|e| e.to_string())?;
+    let payload = &raw[8 + header_len..];
+    let entries = header
+        .get("entries")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut bytes: u64 = 0;
+    for e in &entries {
+        let rel = js_to_string(e.get("path"));
+        assert_safe_rel(&rel)?;
+        let offset = view_num(e.get("offset")) as usize;
+        let size = view_num(e.get("size")) as usize;
+        let want_sha = js_to_string(e.get("sha256"));
+        if offset + size > payload.len() {
+            return Err(format!("包内文件被截断: {rel}"));
+        }
+        let slice = &payload[offset..offset + size];
+        if sha256_bytes(slice) != want_sha {
+            return Err(format!("包内文件摘要不符: {rel}"));
+        }
+        let abs = dest_dir.join(&rel);
+        if let Some(parent) = abs.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        std::fs::write(&abs, slice).map_err(|e| e.to_string())?;
+        bytes += size as u64;
+    }
+    Ok((entries.len(), bytes))
+}
+
+fn fetch_text_multi(
+    data_dir: &Path,
+    urls: &[String],
+    memo_key: Option<&str>,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<String, DlErr> {
+    let preferred = memo_preferred(data_dir, memo_key);
+    let ordered = order_sources(urls, preferred.as_deref());
+    let mut errors: Vec<String> = Vec::new();
+    for url in &ordered {
+        if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(dl_aborted());
+        }
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(std::time::Duration::from_secs(8))
+            .timeout(std::time::Duration::from_secs(20))
+            .build();
+        let res = match agent.get(url).call() {
+            Ok(r) => r,
+            Err(ureq::Error::Status(code, _)) => {
+                errors.push(format!("{}: HTTP {code}", source_label(url)));
+                continue;
+            }
+            Err(_) => {
+                errors.push(format!("{}: fetch failed", source_label(url)));
+                continue;
+            }
+        };
+        let mut buf: Vec<u8> = Vec::new();
+        let mut reader = res.into_reader().take(4 * 1024 * 1024 + 1);
+        match reader.read_to_end(&mut buf) {
+            Ok(_) => {
+                if buf.len() > 4 * 1024 * 1024 {
+                    errors.push(format!("{}: 响应过大 {}B", source_label(url), buf.len()));
+                    continue;
+                }
+                let key = memo_key
+                    .filter(|k| !k.is_empty())
+                    .map(|k| k.to_string())
+                    .unwrap_or_else(|| sha256_bytes(&buf)[..16].to_string());
+                memo_remember(data_dir, Some(&key), url);
+                return Ok(String::from_utf8_lossy(&buf).to_string());
+            }
+            Err(_) => {
+                errors.push(format!("{}: 清单响应超时", source_label(url)));
+            }
+        }
+    }
+    Err(DlErr {
+        code: "E_ALL_SOURCES",
+        msg: "全部更新源失败".to_string(),
+        errors,
+    })
+}
+
+struct VersionManifestData {
+    text: Vec<u8>,
+    sig: String,
+    files: Map<String, Value>,
+    version: i64,
+}
+
+fn download_version_manifest(
+    data_dir: &Path,
+    delta: &Value,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<VersionManifestData, DlErr> {
+    let m = delta.get("manifest").cloned().unwrap_or(json!({}));
+    let m_urls: Vec<String> = m
+        .get("urls")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().map(|v| js_to_string(Some(v))).collect())
+        .unwrap_or_default();
+    let url_base: Vec<String> = delta
+        .get("urlBase")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().map(|v| js_to_string(Some(v))).collect())
+        .unwrap_or_default();
+    let urls: Vec<String> = if !m_urls.is_empty() {
+        m_urls
+    } else {
+        url_base
+            .iter()
+            .map(|b| format!("{}/manifest.json", b.trim_end_matches('/')))
+            .collect()
+    };
+    let msha = m
+        .get("sha256")
+        .map(|v| js_to_string(Some(v)))
+        .unwrap_or_default();
+    let text = fetch_text_multi(data_dir, &urls, Some(&msha), cancel)?;
+    let bytes = text.into_bytes();
+    if !msha.is_empty() && sha256_bytes(&bytes) != msha {
+        return Err(DlErr::plain("版本清单摘要不符"));
+    }
+    let first = urls.first().cloned().unwrap_or_default();
+    let sig = fetch_manifest_signature(&first).map_err(DlErr::plain)?;
+    let sig = sig.trim().to_string();
+    let mut last_err = String::new();
+    for key_id in known_key_ids() {
+        match verify_version_manifest(&bytes, &sig, key_id) {
+            Ok((version, files)) => {
+                let vnum = version.as_f64().unwrap_or(0.0) as i64;
+                return Ok(VersionManifestData {
+                    text: bytes,
+                    sig,
+                    files,
+                    version: vnum,
+                });
+            }
+            Err(e) => last_err = e,
+        }
+    }
+    Err(DlErr::plain(format!("版本清单验签失败: {last_err}")))
+}
+
+fn clean_staging(versions_dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(versions_dir) else {
+        return;
+    };
+    for ent in rd.flatten() {
+        let name = ent.file_name().to_string_lossy().to_string();
+        if !name.starts_with(".staging-") {
+            continue;
+        }
+        let Ok(md) = ent.metadata() else { continue };
+        let age = md
+            .modified()
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        if age > 60 * 60 * 1000 {
+            let _ = std::fs::remove_dir_all(ent.path());
+        }
+    }
+}
+
+fn prune_versions(data_dir: &Path, keep: usize) -> Vec<String> {
+    let all = updater_list(data_dir);
+    let cur = updater_current(data_dir);
+    let mut keep_ids: Vec<String> = Vec::new();
+    if let Some(c) = &cur {
+        keep_ids.push(c.id.clone());
+    }
+    for v in all.iter().rev() {
+        if keep_ids.len() >= keep && cur.is_some() && !keep_ids.contains(&v.id) {
+            break;
+        }
+        if !keep_ids.contains(&v.id) {
+            keep_ids.push(v.id.clone());
+        }
+    }
+    let mut removed: Vec<String> = Vec::new();
+    for v in &all {
+        if keep_ids.contains(&v.id) {
+            continue;
+        }
+        if std::fs::remove_dir_all(data_dir.join("versions").join(&v.id)).is_ok() {
+            removed.push(v.id.clone());
+        }
+    }
+    removed
+}
+
+fn free_space_bytes(dir: &Path) -> i64 {
+    let canon = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let s = canon.to_string_lossy().replace('/', "\\").to_lowercase();
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let mut best: Option<(usize, u64)> = None;
+    for d in disks.list() {
+        let mp = d
+            .mount_point()
+            .to_string_lossy()
+            .replace('/', "\\")
+            .to_lowercase();
+        if s.starts_with(&mp) && best.map(|(len, _)| mp.len() > len).unwrap_or(true) {
+            best = Some((mp.len(), d.available_space()));
+        }
+    }
+    best.map(|(_, avail)| avail as i64).unwrap_or(0)
+}
+
+fn on_download_progress(_unused: (), p: &DProgress, asset: &str, base: i64, total_bytes: i64) {
+    let loaded = base + p.loaded;
+    let total = if total_bytes > 0 {
+        total_bytes
+    } else {
+        p.total
+    };
+    let percent = if total_bytes > 0 {
+        let v = ((loaded as f64 / total_bytes as f64) * 100.0).round() as i64;
+        v.min(99)
+    } else {
+        0
+    };
+    job_set(json!({
+        "phase": "downloading",
+        "asset": asset,
+        "source": p.source,
+        "loaded": loaded,
+        "total": total,
+        "percent": percent,
+        "speed": p.speed,
+        "message": format!("正在下载 {asset}"),
+    }));
+}
+
+fn fail_job(err: DlErr, hint: &str) {
+    let detail = if err.errors.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " ({})",
+            err.errors
+                .iter()
+                .take(2)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("; ")
+        )
+    };
+    job_set(json!({
+        "phase": "failed",
+        "message": "更新失败",
+        "error": format!("{}{}", err.msg, detail),
+        "hint": hint,
+    }));
+}
+
+fn urls_for_asset(asset: &Value, fallback_name: &str, url_base: &[String]) -> Vec<String> {
+    let explicit: Vec<String> = asset
+        .get("urls")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().map(|v| js_to_string(Some(v))).collect())
+        .unwrap_or_default();
+    if !explicit.is_empty() {
+        return explicit;
+    }
+    url_base
+        .iter()
+        .map(|b| format!("{}/{}", b.trim_end_matches('/'), fallback_name))
+        .collect()
+}
+
+fn bool_opt(v: Option<&Value>) -> Option<bool> {
+    v.and_then(Value::as_bool)
+}
+
+fn nonempty_str(v: Option<&Value>) -> Option<String> {
+    v.map(|x| js_to_string(Some(x))).filter(|s| !s.is_empty())
+}
+
+fn install_delta(
+    data_dir: &Path,
+    db: &colanas_db::Db,
+    handle: &tokio::runtime::Handle,
+    check: &CheckServerOut,
+    target_id: &str,
+) -> Result<(), DlErr> {
+    let manifest = load_manifest(data_dir, true).map_err(DlErr::plain)?;
+    let server = manifest
+        .get("components")
+        .and_then(|c| c.get("server"))
+        .cloned();
+    let delta = server
+        .as_ref()
+        .and_then(|s| s.get("delta"))
+        .filter(|v| js_truthy(Some(v)))
+        .cloned()
+        .ok_or_else(|| DlErr::plain("清单里没有增量描述"))?;
+
+    job_set(
+        json!({"phase": "downloading", "asset": "manifest.json", "message": "正在获取版本清单"}),
+    );
+    let mf = download_version_manifest(data_dir, &delta, &INSTALL_CANCEL)?;
+
+    let payload_dir = update_dir(data_dir)
+        .join("work")
+        .join(format!("{target_id}-payload"));
+    let _ = std::fs::remove_dir_all(&payload_dir);
+    std::fs::create_dir_all(&payload_dir).map_err(|e| DlErr::plain(e.to_string()))?;
+
+    let files_arr = delta
+        .get("files")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let bundles_arr = delta
+        .get("bundles")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let url_base: Vec<String> = delta
+        .get("urlBase")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().map(|v| js_to_string(Some(v))).collect())
+        .unwrap_or_default();
+    let mut total_bytes: i64 = 0;
+    for f in &files_arr {
+        let sz = match f
+            .get("br")
+            .and_then(|b| b.get("size"))
+            .filter(|v| !v.is_null())
+        {
+            Some(v) => view_num(Some(v)) as i64,
+            None => view_num(f.get("size")) as i64,
+        };
+        total_bytes += sz;
+    }
+    for b in &bundles_arr {
+        total_bytes += view_num(b.get("size")) as i64;
+    }
+    job_set(json!({"total": total_bytes, "loaded": 0, "percent": 0, "message": "正在下载增量包"}));
+
+    let mut done_bytes: i64 = 0;
+    for f in &files_arr {
+        if INSTALL_CANCEL.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(dl_aborted());
+        }
+        let fpath = js_to_string(f.get("path"));
+        let dest = payload_dir.join(&fpath);
+        let name = fpath
+            .split('/')
+            .next_back()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("file")
+            .to_string();
+        let br_val = f.get("br").filter(|v| js_truthy(Some(v)));
+        let br_opt = br_val.map(|b| BrOpt {
+            size: b
+                .get("size")
+                .filter(|v| !v.is_null())
+                .map(|v| view_num(Some(v)) as i64),
+            sha256: b
+                .get("sha256")
+                .map(|v| js_to_string(Some(v)))
+                .filter(|s| !s.is_empty()),
+        });
+        let fallback_name = if br_val.is_some() {
+            format!("{}.br", js_basename(&fpath))
+        } else {
+            js_basename(&fpath)
+        };
+        let urls = urls_for_asset(f, &fallback_name, &url_base);
+        let size = f
+            .get("size")
+            .filter(|v| !v.is_null())
+            .map(|v| view_num(Some(v)) as i64);
+        let sha = nonempty_str(f.get("sha256"));
+        let name_c = name.clone();
+        download_asset(
+            data_dir,
+            &urls,
+            &dest,
+            size,
+            sha.as_deref(),
+            br_opt.as_ref(),
+            sha.as_deref(),
+            |p| on_download_progress((), p, &name_c, done_bytes, total_bytes),
+            &INSTALL_CANCEL,
+        )?;
+        done_bytes += match br_opt.as_ref().and_then(|b| b.size) {
+            Some(n) => n,
+            None => size.unwrap_or(0),
+        };
+    }
+    for b in &bundles_arr {
+        if INSTALL_CANCEL.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(dl_aborted());
+        }
+        let bname = js_to_string(b.get("name"));
+        let bundle_path = payload_dir.join(&bname);
+        let urls = urls_for_asset(b, &bname, &url_base);
+        let size = b
+            .get("size")
+            .filter(|v| !v.is_null())
+            .map(|v| view_num(Some(v)) as i64);
+        let sha = nonempty_str(b.get("sha256"));
+        let bname_c = bname.clone();
+        download_asset(
+            data_dir,
+            &urls,
+            &bundle_path,
+            size,
+            sha.as_deref(),
+            None,
+            sha.as_deref(),
+            |p| on_download_progress((), p, &bname_c, done_bytes, total_bytes),
+            &INSTALL_CANCEL,
+        )?;
+        job_set(json!({"phase": "verifying", "asset": bname, "message": "正在解包小文件"}));
+        unpack_bundle(&bundle_path, &payload_dir).map_err(DlErr::plain)?;
+        let _ = std::fs::remove_file(&bundle_path);
+        done_bytes += size.unwrap_or(0);
+    }
+
+    job_set(json!({"phase": "assembling", "message": "正在组装新版本目录"}));
+    let versions_dir = data_dir.join("versions");
+    clean_staging(&versions_dir);
+    let staging = versions_dir.join(format!(".staging-{target_id}"));
+    let _ = std::fs::remove_dir_all(&staging);
+    let baseline = check.cur.dir.clone();
+    assemble_install(
+        &staging,
+        baseline.as_deref(),
+        &payload_dir,
+        &mf.files,
+        &mf.text,
+        &mf.sig,
+        |d, t| {
+            job_set(json!({
+                "percent": ((d as f64 / t.max(1) as f64) * 100.0).round() as i64,
+                "message": format!("正在组装 {d}/{t}"),
+            }));
+        },
+    )
+    .map_err(DlErr::plain)?;
+
+    job_set(json!({"phase": "verifying", "message": "正在校验新版本文件"}));
+    let errs = verify_tree(&staging, &mf.files);
+    if !errs.is_empty() {
+        return Err(DlErr::plain(format!(
+            "新版本校验失败: {}",
+            errs.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
+        )));
+    }
+    write_version_meta(&staging, &json!(check.latest_semver), &json!(mf.version));
+    let dest = versions_dir.join(target_id);
+    if dest.exists() {
+        let _ = std::fs::remove_dir_all(&dest);
+    }
+    std::fs::rename(&staging, &dest).map_err(|e| DlErr::plain(e.to_string()))?;
+    job_set(json!({"phase": "activating", "message": "正在切换版本"}));
+    handle.block_on(snapshot_db(db, data_dir, target_id));
+    write_pointer(data_dir, target_id).map_err(|e| DlErr::plain(e.to_string()))?;
+    write_boot(data_dir, target_id);
+    let _ = prune_versions(data_dir, 2);
+    job_set(json!({"phase": "ready", "percent": 100, "message": "更新完成，重启后生效"}));
+    let _ = std::fs::remove_dir_all(&payload_dir);
+    Ok(())
+}
+
+fn is_windows_executable(file: &Path) -> bool {
+    let Ok(mut f) = std::fs::File::open(file) else {
+        return false;
+    };
+    let mut head = [0u8; 2];
+    f.read_exact(&mut head).is_ok() && &head == b"MZ"
+}
+
+fn encode_powershell_le(script: &str) -> String {
+    use base64::Engine as _;
+    let mut bytes: Vec<u8> = Vec::new();
+    for u in script.encode_utf16() {
+        bytes.extend_from_slice(&u.to_le_bytes());
+    }
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+fn run_installer(exe: &Path) -> &'static str {
+    if !cfg!(windows) {
+        return "skipped";
+    }
+    if std::env::var("COLANAS_UPDATE_NO_AUTORUN").ok().as_deref() == Some("1") {
+        return "skipped";
+    }
+    if !is_windows_executable(exe) {
+        return "skipped";
+    }
+    let script = [
+        "$ErrorActionPreference = 'Stop'",
+        "try {",
+        "  $p = Start-Process -FilePath $env:COLANAS_SETUP -ArgumentList '/S' -Verb RunAs -PassThru -ErrorAction Stop",
+        "} catch {",
+        "  exit 1223",
+        "}",
+        "$p.WaitForExit()",
+        "exit $p.ExitCode",
+    ]
+    .join("\n");
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    let status = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-EncodedCommand",
+            &encode_powershell_le(&script),
+        ])
+        .env("COLANAS_SETUP", exe)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    match status {
+        Ok(s) => match s.code() {
+            Some(0) => "launched",
+            Some(1223) => "denied",
+            _ => "failed",
+        },
+        Err(_) => "failed",
+    }
+}
+
+fn install_full(data_dir: &Path, _check: &CheckServerOut) -> Result<(), DlErr> {
+    let manifest = load_manifest(data_dir, true).map_err(DlErr::plain)?;
+    let full = manifest
+        .get("components")
+        .and_then(|c| c.get("server"))
+        .and_then(|s| s.get("full"))
+        .filter(|v| js_truthy(Some(v)))
+        .cloned()
+        .ok_or_else(|| DlErr::plain("清单里没有全量包"))?;
+    let urls: Vec<String> = full
+        .get("urls")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().map(|v| js_to_string(Some(v))).collect())
+        .unwrap_or_default();
+    let name = urls
+        .first()
+        .and_then(|u| u.split('/').next_back())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("ColaNasOs-Server-Setup.exe")
+        .to_string();
+    let dest = update_dir(data_dir).join("cache").join(&name);
+    let br_val = full.get("br").filter(|v| js_truthy(Some(v)));
+    let br_opt = br_val.map(|b| BrOpt {
+        size: b
+            .get("size")
+            .filter(|v| !v.is_null())
+            .map(|v| view_num(Some(v)) as i64),
+        sha256: b
+            .get("sha256")
+            .map(|v| js_to_string(Some(v)))
+            .filter(|s| !s.is_empty()),
+    });
+    let total_bytes = match br_opt.as_ref().and_then(|b| b.size) {
+        Some(n) => n,
+        None => view_num(full.get("size")) as i64,
+    };
+    job_set(json!({
+        "phase": "downloading",
+        "total": total_bytes,
+        "asset": name,
+        "message": "正在下载完整安装包",
+    }));
+    let size = full
+        .get("size")
+        .filter(|v| !v.is_null())
+        .map(|v| view_num(Some(v)) as i64);
+    let sha = nonempty_str(full.get("sha256"));
+    let name_c = name.clone();
+    download_asset(
+        data_dir,
+        &urls,
+        &dest,
+        size,
+        sha.as_deref(),
+        br_opt.as_ref(),
+        sha.as_deref(),
+        |p| on_download_progress((), p, &name_c, 0, total_bytes),
+        &INSTALL_CANCEL,
+    )?;
+    job_set(json!({
+        "phase": "installing",
+        "percent": 100,
+        "mode": "full",
+        "message": "正在等待系统授权，请在弹出的窗口点「是」",
+    }));
+    // spawnRescue（装完没回来的兜底陪跑进程）暂未实现，见计划书偏差记录
+    let result = run_installer(&dest);
+    if result == "denied" {
+        fail_job(
+            DlErr::plain("系统授权被取消，安装程序没有运行（服务端仍在运行，可以再点一次）"),
+            "retry",
+        );
+        return Ok(());
+    }
+    if result == "failed" {
+        fail_job(
+            DlErr::plain(format!("安装程序没能启动，请手动运行：{}", dest.display())),
+            "manual",
+        );
+        return Ok(());
+    }
+    let launched = result == "launched";
+    job_set(json!({
+        "phase": "ready",
+        "percent": 100,
+        "message": if launched { "安装程序已启动，装完会自动把服务端启回来" } else { "安装包已就绪" },
+        "hint": if launched { "auto".to_string() } else { dest.display().to_string() },
+        "autoRun": launched,
+        "mode": "full",
+    }));
+    Ok(())
+}
+
+fn install_failed_or_cancelled(e: DlErr) {
+    if e.is_abort() {
+        job_set(json!({"phase": "cancelled", "message": "已取消"}));
+    } else {
+        fail_job(e, "retry");
+    }
+}
+
+fn run_install_blocking(
+    data_dir: &Path,
+    db: &colanas_db::Db,
+    handle: &tokio::runtime::Handle,
+    force: bool,
+    mode: Option<String>,
+) {
+    if INSTALL_CANCEL.load(std::sync::atomic::Ordering::SeqCst) {
+        job_set(json!({"phase": "cancelled", "message": "已取消"}));
+        return;
+    }
+    let check = match check_server(data_dir, force) {
+        Ok(c) => c,
+        Err(e) => {
+            fail_job(DlErr::plain(e), "retry");
+            return;
+        }
+    };
+    if !check.has_update || check.latest_version.is_none() {
+        job_set(json!({"phase": "idle", "message": "已是最新版本"}));
+        return;
+    }
+    let want = mode.unwrap_or_else(|| "auto".to_string());
+    if want == "delta" && !check.delta_available {
+        fail_job(
+            DlErr::plain("这个版本没有可用的增量包（当前版本不在增量基线里），请用完整安装包"),
+            "manual",
+        );
+        return;
+    }
+    let use_delta = want == "delta" || (want == "auto" && check.mode == "delta");
+    let target_id = check.latest_id.clone().unwrap_or_default();
+    job_set(json!({
+        "targetId": target_id,
+        "mode": if use_delta { "delta" } else { "full" },
+    }));
+    if check.needs_reshell {
+        let shell = std::env::var("COLANAS_SHELL_VERSION").unwrap_or_default();
+        let display = if shell.is_empty() {
+            "未知".to_string()
+        } else {
+            shell
+        };
+        let min = if check.min_shell.is_empty() {
+            "更新的外壳".to_string()
+        } else {
+            check.min_shell.clone()
+        };
+        fail_job(
+            DlErr::plain(format!(
+                "需要重装服务端（当前外壳 {display}，该版本要求 ≥ {min}）"
+            )),
+            "manual",
+        );
+        return;
+    }
+    const MB: i64 = 1024 * 1024;
+    let need = if use_delta {
+        (300 * MB).max(check.delta_bytes * 4 + 100 * MB)
+    } else {
+        (1200 * MB).max(check.full_bytes * 2 + 200 * MB)
+    };
+    let free = free_space_bytes(data_dir);
+    if free > 0 && free < need {
+        fail_job(
+            DlErr::plain(format!(
+                "磁盘空间不足（剩余 {} MB，至少需要 {} MB）",
+                (free as f64 / MB as f64).round() as i64,
+                (need as f64 / MB as f64).round() as i64
+            )),
+            "manual",
+        );
+        return;
+    }
+    if use_delta {
+        match install_delta(data_dir, db, handle, &check, &target_id) {
+            Ok(()) => {}
+            Err(e) => {
+                if e.is_abort() {
+                    job_set(json!({"phase": "cancelled", "message": "已取消"}));
+                    return;
+                }
+                let has_full = load_manifest(data_dir, false)
+                    .ok()
+                    .and_then(|m| {
+                        m.get("components")
+                            .and_then(|c| c.get("server"))
+                            .and_then(|s| s.get("full"))
+                            .and_then(|f| f.get("urls"))
+                            .and_then(Value::as_array)
+                            .map(|a| !a.is_empty())
+                    })
+                    .unwrap_or(false);
+                if !has_full {
+                    install_failed_or_cancelled(e);
+                    return;
+                }
+                job_set(json!({
+                    "phase": "preparing",
+                    "percent": 0,
+                    "loaded": 0,
+                    "message": "增量包不可用，改用完整安装包",
+                    "error": "",
+                    "mode": "full",
+                }));
+                if let Err(e2) = install_full(data_dir, &check) {
+                    install_failed_or_cancelled(e2);
+                }
+            }
+        }
+    } else if check.full_bytes > 0 {
+        if let Err(e) = install_full(data_dir, &check) {
+            install_failed_or_cancelled(e);
+        }
+    } else {
+        fail_job(
+            DlErr::plain("这个版本没有可用的增量包，也没有全量包"),
+            "manual",
+        );
+    }
+}
+
+pub async fn update_install(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let can_write = req
+        .extensions()
+        .get::<AuthUser>()
+        .map(|u| has_scope(&u.0, "system:write"))
+        .unwrap_or(false);
+    if !can_write {
+        let err = ApiError::forbidden("需要 system:write")
+            .with_extra("required", json!("system:write"))
+            .with_extra("details", json!({"required": "system:write"}));
+        return error_response(&err, &rid);
+    }
+    if INSTALL_BUSY.load(std::sync::atomic::Ordering::SeqCst) {
+        return error_response(
+            &ApiError::code(ErrorCode::Conflict, "已有更新任务在进行"),
+            &rid,
+        );
+    }
+    let body = body_json(&req);
+    let force = bool_opt(body.get("force")).unwrap_or(false);
+    let mode = body
+        .get("mode")
+        .and_then(Value::as_str)
+        .filter(|m| matches!(*m, "auto" | "delta" | "full"))
+        .map(|s| s.to_string());
+    INSTALL_BUSY.store(true, std::sync::atomic::Ordering::SeqCst);
+    INSTALL_CANCEL.store(false, std::sync::atomic::Ordering::SeqCst);
+    {
+        let mut job = idle_job();
+        if let Some(o) = job.as_object_mut() {
+            o.insert("phase".to_string(), json!("preparing"));
+            o.insert("message".to_string(), json!("正在检查新版本"));
+            let now = now_ms();
+            o.insert("startedAt".to_string(), json!(now));
+            o.insert("updatedAt".to_string(), json!(now));
+        }
+        if let Ok(mut j) = job_cell().lock() {
+            *j = job.clone();
+        }
+        let initial = job;
+        let data_dir = state.data_dir.clone();
+        let db = state.db.clone();
+        tokio::spawn(async move {
+            let handle = tokio::runtime::Handle::current();
+            let dd = data_dir.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                run_install_blocking(&dd, &db, &handle, force, mode);
+            })
+            .await;
+            INSTALL_CANCEL.store(false, std::sync::atomic::Ordering::SeqCst);
+            INSTALL_BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
+        });
+        json_ok(json!({"job": initial}))
+    }
 }

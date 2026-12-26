@@ -35,6 +35,7 @@ portable-pty = "0.9"
 uuid = { workspace = true }
 ed25519-dalek = { version = "2", features = ["pkcs8"] }
 ureq = "2"
+brotli = "7"
 
 [lints]
 workspace = true

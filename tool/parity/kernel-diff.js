@@ -172,6 +172,7 @@ function breakVersions() {
 const UPDATE_TEST_PUB_PEM = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA2ALBTNv8HGNnCh5J3ZN4ZIdkbtKzBqOd6AbtJLuWHBs=\n-----END PUBLIC KEY-----\n';
 const UPDATE_TEST_PRIV_PEM = '-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIHfnSQ7HgLLMZ0/i0NWpPvdlIrbRmD+1FQlPfQPRYB1+\n-----END PRIVATE KEY-----\n';
 process.env.COLANAS_UPDATE_PUBKEY = UPDATE_TEST_PUB_PEM;
+process.env.COLANAS_UPDATE_NO_AUTORUN = '1';
 
 function offlineSignB64(buf) {
   return require('crypto').sign(null, buf, UPDATE_TEST_PRIV_PEM).toString('base64');
@@ -244,6 +245,10 @@ function writeOfflineFixtures() {
 // /update/check 用的本地 HTTP mock（固定端口 45917）：提供 update.json 及其签名/contents API/badsig/legacy/404
 // ---------------------------------------------------------------------------
 const MOCK_PORT = 45917;
+const mockFiles = new Map();
+function mockFile(pathname, body, ct) {
+  mockFiles.set(pathname, { body, ct: ct || 'application/octet-stream' });
+}
 const MOCK_ORIGIN = 'http://127.0.0.1:' + MOCK_PORT;
 let mockManifestText = '';
 let mockServerStarted = null;
@@ -327,6 +332,80 @@ function mockManifest2() {
     },
   });
 }
+let installManifestText = '';
+const installFiles = new Map();
+function installHash(buf) {
+  return require('crypto').createHash('sha256').update(buf).digest('hex');
+}
+function installUseManifest(obj) {
+  installManifestText = JSON.stringify(obj);
+}
+function installPhaseSame() {
+  installUseManifest({
+    schema: 1, channel: 'stable', releasedAt: '2026-01-05T00:00:00.000Z', keyId: 'k2026a',
+    components: { server: { semver: '0.0.9', version: 9 } },
+  });
+}
+function installPhaseFull() {
+  const exe = Buffer.from([0x4d, 0x5a, 0x00, 0x00]);
+  mockFile('/install/ColaNasOs-Setup.exe', exe);
+  installUseManifest({
+    schema: 1, channel: 'stable', releasedAt: '2026-01-06T00:00:00.000Z', keyId: 'k2026a',
+    components: { server: { semver: '0.0.12', version: 12, full: { size: exe.length, sha256: installHash(exe), urls: [MOCK_ORIGIN + '/install/ColaNasOs-Setup.exe'] } } },
+  });
+}
+function installPhaseDelta() {
+  const newApp = Buffer.from('console.log("new app v13");\n');
+  const brPlain = Buffer.from('export const brValue = 42;\n');
+  const brBuf = require('zlib').brotliCompressSync(brPlain);
+  const bundleData = Buffer.from('module.exports = "bundle-file";\n');
+  const header = Buffer.from(JSON.stringify({ version: 1, entries: [{ path: 'lib/bundle.js', offset: 0, size: bundleData.length, sha256: installHash(bundleData) }] }));
+  const len = Buffer.alloc(4); len.writeUInt32LE(header.length, 0);
+  const brb = require('zlib').brotliCompressSync(Buffer.concat([Buffer.from('CNB1'), len, header, bundleData]));
+  const baseContent = Buffer.from('BASE-OLD');
+  const filesObj = {};
+  const entries = { 'app.js': installHash(newApp), 'web/br.js': installHash(brPlain), 'lib/bundle.js': installHash(bundleData), 'base.js': installHash(baseContent) };
+  for (const k of Object.keys(entries).sort()) filesObj[k] = entries[k];
+  const vmText = JSON.stringify({ version: 13, files: filesObj });
+  mockFile('/install/vm/manifest.json', vmText, 'text/plain; charset=utf-8');
+  mockFile('/install/vm/manifest.json.sig.json', JSON.stringify({ keyId: 'k2026a', sig: offlineSignB64(Buffer.from(vmText, 'utf8')) }), 'application/json');
+  mockFile('/install/dl/app.js', newApp);
+  mockFile('/install/dl/br.js.br', brBuf);
+  mockFile('/install/dl/small.brb', brb);
+  installUseManifest({
+    schema: 1, channel: 'stable', releasedAt: '2026-01-07T00:00:00.000Z', keyId: 'k2026a',
+    components: {
+      server: {
+        semver: '0.0.13', version: 13,
+        delta: {
+          from: ['0.0.9'],
+          files: [
+            { path: 'app.js', size: newApp.length, sha256: installHash(newApp), urls: [MOCK_ORIGIN + '/install/dl/app.js'] },
+            { path: 'web/br.js', size: brPlain.length, sha256: installHash(brPlain), br: { size: brBuf.length, sha256: installHash(brBuf) }, urls: [MOCK_ORIGIN + '/install/dl/br.js.br'] },
+          ],
+          bundles: [{ name: 'small.brb', size: brb.length, sha256: installHash(brb), urls: [MOCK_ORIGIN + '/install/dl/small.brb'] }],
+          urlBase: [],
+          manifest: { size: vmText.length, sha256: installHash(Buffer.from(vmText, 'utf8')), urls: [MOCK_ORIGIN + '/install/vm/manifest.json'] },
+        },
+      },
+    },
+  });
+}
+function installFixtures() {
+  for (const dir of [tsDataDir, rsDataDir]) {
+    const v = path.join(dir, 'versions');
+    fs.rmSync(v, { recursive: true, force: true });
+    fs.mkdirSync(path.join(v, 'D007'), { recursive: true });
+    fs.mkdirSync(path.join(v, 'D009'), { recursive: true });
+    fs.writeFileSync(path.join(v, 'D007', 'version.json'), JSON.stringify({ semver: '0.0.7', version: 7 }));
+    fs.writeFileSync(path.join(v, 'D009', 'version.json'), JSON.stringify({ semver: '0.0.9', version: 9 }));
+    fs.writeFileSync(path.join(v, 'D009', 'base.js'), 'BASE-OLD');
+    fs.writeFileSync(path.join(v, 'current.json'), JSON.stringify({ id: 'D009', at: 1700000000000 }));
+    const cache = path.join(dir, 'update', 'cache');
+    fs.rmSync(cache, { recursive: true, force: true });
+  }
+  installPhaseSame();
+}
 function mockPhase1Init() {
   mockManifest1();
 }
@@ -361,6 +440,9 @@ function ensureMockServer() {
           if (p.endsWith('update.json')) return send(200, mockManifestText, 'text/plain');
           return send(404, 'nope');
         }
+        if (p === '/install/update.json') return send(200, installManifestText, 'text/plain; charset=utf-8');
+        if (p === '/install/update.json.sig.json') return send(200, JSON.stringify({ keyId: 'k2026a', sig: offlineSignB64(Buffer.from(installManifestText, 'utf8')) }), 'application/json');
+        if (mockFiles.has(p)) { const f = mockFiles.get(p); return send(200, f.body, f.ct); }
         if (p === '/update.json') return send(200, mockManifestText, 'text/plain; charset=utf-8');
         if (p === '/update.json.sig.json') return send(200, JSON.stringify({ keyId: 'k2026a', sig: mockSignature() }), 'application/json');
         return send(404, 'nope');
@@ -740,6 +822,17 @@ const requests = [
   { name: 'update check server contents api', method: 'GET', url: '/api/v1/system/update/check?force=1', headers: { authorization: A }, normKeys: ['checkedAt'] },
   { name: 'update check config legacy sig', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ manifestUrls: ['http://127.0.0.1:45917/legacy/update.json'] }), normKeys: ['mtime'] },
   { name: 'update check server legacy sig', method: 'GET', url: '/api/v1/system/update/check?force=1', headers: { authorization: A }, normKeys: ['checkedAt'] },
+
+  // ------------------------------------------------------------------ P2a-T4 第六片（/update/install：下载器 + 组装 + 全量交接）
+  { name: 'update install restricted 403', method: 'POST', url: '/api/v1/system/update/install', headers: { authorization: FR, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'update install bad mode', method: 'POST', url: '/api/v1/system/update/install', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ mode: 'bogus' }) },
+  { name: 'update install set config + fixtures', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ channel: 'stable', manifestUrls: ['http://127.0.0.1:45917/install/update.json'] }), before: installFixtures, normKeys: ['mtime'] },
+  { name: 'update install no update idle', method: 'POST', url: '/api/v1/system/update/install', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ force: true }), waitJob: true, normKeys: ['startedAt', 'updatedAt', 'speed'] },
+  { name: 'update install delta unavailable manual fail', method: 'POST', url: '/api/v1/system/update/install', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ force: true, mode: 'delta' }), before: installPhaseFull, waitJob: true, normKeys: ['startedAt', 'updatedAt', 'speed'] },
+  { name: 'update install full skipped ready', method: 'POST', url: '/api/v1/system/update/install', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ force: true, mode: 'full' }), waitJob: true, normKeys: ['startedAt', 'updatedAt', 'speed'] },
+  { name: 'update install delta success', method: 'POST', url: '/api/v1/system/update/install', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ force: true, mode: 'auto' }), before: installPhaseDelta, waitJob: true, normKeys: ['startedAt', 'updatedAt', 'speed'] },
+  { name: 'update after install status', method: 'GET', url: '/api/v1/system/update/status', headers: { authorization: A }, normKeys: ['startedAt', 'updatedAt', 'speed'] },
+  { name: 'update after install config', method: 'GET', url: '/api/v1/system/update/config', headers: { authorization: A }, normKeys: ['mtime'] },
 ];
 
 function normStr(s, side) {
@@ -797,6 +890,17 @@ function interestingHeaders(headers) {
   return out;
 }
 
+async function waitJobTerminal(side, spec) {
+  const deadline = Date.now() + 20000;
+  for (;;) {
+    const r = await side.request({ method: 'GET', url: '/api/v1/system/update/status', headers: spec.headers || {} });
+    let phase = '';
+    try { phase = JSON.parse(r.body).job.phase; } catch {}
+    if (['idle', 'ready', 'failed', 'cancelled'].includes(phase)) return r;
+    if (Date.now() > deadline) throw new Error('waitJob timeout, phase=' + phase + ' body=' + String(r.body).slice(0, 200));
+    await new Promise((res) => setTimeout(res, 50));
+  }
+}
 async function startTs(dataDir, filesRoot) {
   process.env.COLANAS_LOG_FILE = '0';
   process.env.LOG_LEVEL = 'silent';
@@ -1012,7 +1116,9 @@ function setupFiles(dir) {
     let a, b;
     try {
       a = await ts.request(spec);
+      if (spec.waitJob) a = await waitJobTerminal(ts, spec);
       b = await rs.request(spec);
+      if (spec.waitJob) b = await waitJobTerminal(rs, spec);
     } catch (e) {
       failed++;
       console.log(`[ERR ] ${spec.name}: ${e.message}`);

@@ -164,6 +164,13 @@ fn register_metas(state: &KernelState) {
             .error_schemas(ERROR_SCHEMAS_400),
     );
     m(
+        "POST",
+        "/api/v1/system/update/install",
+        RouteMeta::new("system:write")
+            .schema("system.update_install")
+            .error_schemas(ERROR_SCHEMAS_409),
+    );
+    m(
         "GET",
         "/api/v1/system/update/config",
         RouteMeta::new("system:read"),
@@ -240,6 +247,10 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .route(
             "/api/v1/system/update/offline",
             post(super::update::update_offline),
+        )
+        .route(
+            "/api/v1/system/update/install",
+            post(super::update::update_install),
         )
         .route(
             "/api/v1/system/update/config",
