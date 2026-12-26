@@ -2810,4 +2810,36 @@ mod tests {
         assert!(!ignored_by(&patterns, "x/tmp/sub/a.mkv", false));
         assert!(!ignored_by(&patterns, "", false));
     }
+
+    #[test]
+    fn load_ignore_patterns_from_disk() {
+        let dir = std::env::temp_dir().join(format!(
+            "colanas-walk-{}-{}",
+            std::process::id(),
+            now_secs()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("keep")).unwrap();
+        fs::create_dir_all(dir.join("skip")).unwrap();
+        fs::write(dir.join("keep/a.mkv"), b"x").unwrap();
+        fs::write(dir.join("skip/b.mkv"), b"x").unwrap();
+        let bom_text = "\u{feff}# comment\r\nskip/\r\n";
+        fs::write(dir.join(".colanasignore"), bom_text.as_bytes()).unwrap();
+        let pats = load_ignore_patterns(&dir);
+        let mut out = Vec::new();
+        walk_video_files(&dir, "", &mut out, 100, 0, &pats);
+        let rels: Vec<String> = out.into_iter().map(|(r, _)| r).collect();
+        assert!(rels.iter().any(|r| r == "keep/a.mkv"));
+        assert!(!rels.iter().any(|r| r.starts_with("skip")));
+
+        fs::remove_file(dir.join(".colanasignore")).unwrap();
+        fs::write(dir.join(".libignore"), b"keep/\n").unwrap();
+        let pats = load_ignore_patterns(&dir);
+        let mut out = Vec::new();
+        walk_video_files(&dir, "", &mut out, 100, 0, &pats);
+        let rels: Vec<String> = out.into_iter().map(|(r, _)| r).collect();
+        assert!(rels.iter().any(|r| r == "skip/b.mkv"));
+        assert!(!rels.iter().any(|r| r.starts_with("keep")));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
