@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v20（2026-12-26 第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v21（2026-12-26 第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -127,6 +127,8 @@ Node 24（Electron 44 `utilityProcess`）+ Fastify 5 + TypeBox + Kysely + better
 | music | 36 | files | 18 | integration | 6 |
 | system | 32 | tasks（内核） | 5 | player / auth / events | 2 / 1 / 1 |
 | pt | 29 | | | **合计** | **517** |
+
+> 标签归属：`player`（2 个操作：`POST/GET /api/v1/player/sessions`）属于 **videoPlayer 域**（`src/modules/videoPlayer/index.ts`，`const TAG = ['player']`）；`tasks`（5）、`events`（1）、`auth`（1，dev-token）才是内核路由。
 
 ### 3.3 数据库结构（实库只读统计）
 
@@ -412,7 +414,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 
 **索引 / 扫描（colanas-indexer）**：合并 indexer sidecar 与 `IndexerBridge` 单事务落库；并行 stat/哈希；同批次大小；`sinceSeq` 断点续传；`index_progress` 语义不变。
 
-**Watch / Poll**：`notify` + 同 debounce/cooldown env；PollService 同 interval 快照比对；`/ready` 里 `watch`/`poll` 字段一致。
+**Watch / Poll**：`notify` + 同 debounce/cooldown env（`DEFAULT_DEBOUNCE_MS = 500` ms）；PollService 同 interval 快照比对（`DEFAULT_POLL_INTERVAL_MS = 5 * 60 * 1000`）；`/ready` 里 `watch`/`poll` 字段一致。
 
 **静态 Web / TLS / 代理**：tower-http ServeDir（precompressed br/gz、`vary`）+ 同 `static-web.ts` 的 cache-control / SPA fallback / 开发 CORS；rustls 同证书；`https-proxy` 同语义；reqwest 全局代理对齐 `configureProxy`。
 
@@ -562,7 +564,7 @@ pub struct Operation {
 - **P3-T1 `colanas-media`**：`sidecars/media/*` 全量平移（thumb / trickplay / transcode / hls / subtitle / encode / cancel / available）；并发 Semaphore(4)、探测顺序、产物命名与缓存 key 对账。
 - **P3-T2 `colanas-indexer`**：并行 walk + 批事务 + `sinceSeq` 续传（替代 indexer sidecar + IndexerBridge）。
 - **P3-T3 video(83)**：`scan`/`scrape`/`subtitles`/`embedded-subs`/`subtitle-fetch`/`subtitle-normal`/`trickplay`/`series*`/`tmdb`/`nfo`/`jp-*`/`actor-avatars*`/`sources`/`smb`/`routes/*`（items 89KB）+ 12 种 `video.*` 任务（§3.4：scan / scrape.auto / scrape.progress / subtitle.fetch / trickplay / trickplay.relocate / actor 5 种 / items.delete）。
-- **P3-T4 videoPlayer(2) + music(36)**：HLS 会话/转码选择/字幕烧录（`videoPlayer/index.ts` 71KB）；music 的 `lastfm`/`lyrics`/`scan`/`scrape`/`search`/`state`/`transcode`/`routes/*` + `music.scan`。
+- **P3-T4 videoPlayer(2) + music(36)**：HLS 会话/转码选择/字幕烧录（`videoPlayer/index.ts` 73KB）；music 的 `lastfm`/`lyrics`/`scan`/`scrape`/`search`/`state`/`transcode`/`routes/*` + `music.scan`。
 - **P3-T5 pt(29)**：`pt/index.ts` 142KB 平移、`daemon`/`transmission`/`mteam`/`selection`/`search`/`webui`、`/transmission` 反代票据、3 种 `pt.*` 任务。
 - **P3-T6 blog(40) + offline(11) + `colanas-llm`**：`news`/`local`/`script`/`generate`/`translate`/`settings`/`schedule`/`web-fill`；`offline.encode`；`llama-server` 客户端与 `llama-tts` 编排。
 - **判据**：smoke:media（500 张基准）、thumb、video（111 项）、video-duplicates / video-image / video-progress / video-series / video-trickplay、subtitles、player、music / music-compat / music-detail / lyrics、pt、blog、download、offline、indexer、watch；behavior video/music；媒体产物对账（尺寸/时长/命名/缓存键）；缩略图指标达标。
@@ -605,7 +607,8 @@ pub struct Operation {
 | transfer | 10 | `index.ts`、`migrations.ts`、`schemas.ts`（+ `kernel/transfer-store.ts`） | — | `transfer_sessions` 断点续传 |
 | integration | 6 | `index.ts` | — | Webhook 签名投递与重试（`webhook_deliveries`） |
 | ai-access | 2 | `index.ts` 9KB | — | CLI 接入状态/安装 |
-| 内核 | 5/2/1/1 | `kernel/index.ts`（tasks / events / player? / auth dev-token） | — | `tasks`、`player`、`events`、`auth` 标签的核内路由 |
+| videoPlayer | 2 | `index.ts` 73KB（HLS 会话/转码选择/字幕烧录，`const TAG = ['player']`）、`playlist.ts` 3.9KB、`schemas.ts` 6.2KB、`play-quality.generated.ts` 2.8KB | — | OpenAPI 标签 `player`；P3-T4 与 music 同批平移 |
+| 内核 | 5/1/1 | `kernel/index.ts`（tasks 5 / events 1 / auth dev-token 1） | — | `tasks`、`events`、`auth` 标签的核内路由（`player` 2 个操作归 videoPlayer 域） |
 
 > 目录名 ≠ 域名：`accounts` 在 `src/modules/auth/`、`integration` 在 `src/modules/integrations/`、`offline` 在 `src/modules/offline-download/`，其余同名；`src/modules/media/` 是共享工具（非域模块），`library-watch.ts`、`pinyin.ts` 为共享文件。
 
@@ -723,6 +726,7 @@ pub struct Operation {
 | 2026-12-26 | 第十五轮依赖版本与日志/编解码细节核对（v18，§13.20）：tower-http 0.6→0.7.1（已发布最新 stable，http ^1.0 与 axum 0.8.9 同栈）；补 `?token=` 脱敏实现、编解码探测顺序、npm gen 脚本核对 |
 | 2026-12-26 | 第十六轮基线与数据来源核对（v19，§13.21）：安装包体积按 dist_installer 实测改为十进制 MB（v1.13.0 606.6 / v1.13.4 619.3 / v1.15.0 619.4 MB，原值系 MiB 且无 1.12.1）；§3.6 标注 bench json 覆盖范围与未落盘项；内存 247 MB 复测 248.1 MB 吻合；backup/logs/tmp 目录出处 |
 | 2026-12-26 | 第十七轮 crates 预发布依赖与实现细节核对（v20，§13.22）：`ort` 无 stable（最高 2.0.0-rc.15）标注为唯一非 stable 例外；secret-box 函数名与 salt 语义；canonicalPayload 精确形状；下载器 Range/.part；trickplay 默认 10 上限 16 |
+| 2026-12-26 | 第十八轮域清单与标签归属核对（v21，§13.23）：§8 域级迁移手册补 videoPlayer 行（`player` 2 操作属 videoPlayer 域，原表只有 15 域 + 内核）；内核行改 5/1/1；§3.2 加标签归属注；videoPlayer/index.ts 71→73KB；watch/poll 默认值补 500ms / 5min |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -995,3 +999,16 @@ pub struct Operation {
 | trickplay 默认参数 | `sidecars/media/main.js`：`cols` / `rows` 默认 10、上限 16 ✓ | §5.8 媒体表补「默认 10、上限 16」 |
 | AI 预处理常量 | `sidecars/photo-ai/main.js`：106 点、224²、EdgeFace 112² RGB `(x-127.5)/127.5` → 512 维、places365 224 中心裁剪 → 365 类、CLIP pixel_values 1×3×224×224 → 512 维 ✓ | 无 |
 | JWT payload | `kernel/auth.ts` `TokenPayload`：`sub` / `scopes` / `iat` / `exp` ✓ | 无 |
+
+### 13.23 第十八轮域清单与标签归属核对（v21，2026-12-26）
+
+逐行点算 §8「域级迁移手册（16 域）」与 OpenAPI 标签归属，并补 watch/poll 默认值（40+ 项）：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| **§8 少一个域（videoPlayer）** | 表格实际只有 15 个域名 + 内核行：`videoPlayer` 模块（`src/modules/videoPlayer/`，4 个文件：`index.ts` 72.6KB、`playlist.ts` 3.9KB、`schemas.ts` 6.2KB、`play-quality.generated.ts` 2.8KB）整行缺失；OpenAPI 标签 `player` 的 2 个操作（`POST/GET /api/v1/player/sessions`）就在 `videoPlayer/index.ts`（`const TAG = ['player']`），却被 §8 内核行错算成 `5/2/1/1` | §8 补 `videoPlayer` 行；内核行改为 `5/1/1`（tasks 5 / events 1 / auth dev-token 1）并注明 `player` 归 videoPlayer 域；§3.2 表后加标签归属注 |
+| §7 P3-T4 文件大小 | `videoPlayer/index.ts` 实测 72.6 KB（原文 71KB） | 改为 73KB（与十进制口径一致） |
+| Watch / Poll 默认值 | `kernel/fs-watch.ts`：`DEFAULT_DEBOUNCE_MS = 500`；`kernel/poll.ts`：`DEFAULT_POLL_INTERVAL_MS = 5 * 60 * 1000` | §5.8 Watch/Poll 一段补默认值 |
+| 内核 3 标签核对 | `tasks` 5（GET /tasks、/tasks/{id}、cancel/pause/resume）、`events` 1（/events/recent）、`auth` 1（POST /auth/dev-token）✓ | 无（随内核行改写） |
+| player 标签核对 | 2 个操作：`playerSessionCreate`、`playerSessionGet`，路径均为 `/api/v1/player/sessions` ✓ | 无 |
+| §8 其余 15 域 | 与 §3.2 操作数表、模块目录（auth→accounts、integrations→integration、offline-download→offline）一致 ✓ | 无 |
