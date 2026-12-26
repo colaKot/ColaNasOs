@@ -597,6 +597,7 @@ pub struct Operation {
   - **T4 update**：`colanas-update` 平移 `kernel/update/*`（版本目录、manifest/ed25519、下载/续传、本地 APK/更新源、boot/rollback）+ `system/update` 29KB 路由（10 个操作：`check` / `install` / `status` / `cancel` / `rollback` / `restart` / `config`（GET+POST 同路径 2）/ `cache/clear` / `offline`）。
   - **T5 integrations(6) + ai-access(2)**：Webhook 签名投递/重试；CLI 接入状态与安装。
 - **P2b**
+  > 进度（2026-12-26）：T6 accounts/auth 域已调研并拆 S1~S5 子片（§13.82），下一轮从 S1（登录/me/bootstrap/device 流程）开始落 Rust。
   - **T6 accounts(25)**：`auth/index.ts` 58KB（bootstrap/login/设备码/账号管理/切换/权限）+ `api-token`（`cnt_`）+ `live-auth` + `device-authorize-page` + `kernel/auth.ts`。
   - **T7 sync(23)**：`plan`/`versions`/`util`/`routes/*`；三向 merge（ADR-0007）、冲突 resolve、`sync_versions`。
   - **T8 rss(16)**：`rss/index.ts` 54KB（抓取/解析/规则/下载去重）。
@@ -1738,3 +1739,19 @@ P2a-T4 起步：`kernel/update/service.ts`（74 KB）体积很大，按片推进
 | 门禁 | `node tool/verify-rust.js` **6/6 通过，24.4 s** | 通过 |
 | 已知偏差（诚实记录） | ① integrations：`k.events.on('task.done'|'task.failed'|'file.changed'|'security.alert')` 四条内核事件总线订阅未接线（Rust 侧暂无对应事件总线调用点），目前仅 `/emit` 手动触发可投递；② webhook 列表/投递每次直接查 DB（TS 为启动时加载 + 变更 reload 的内存数组），对通过 API 增删的结果等价；③ 投递网络错误文案统一 `fetch failed`（TS Node fetch 常见文案），ureq 3xx 行为与 fetch 不追 POST 重定向的差异未测；④ `deliver_one` 在 async handler 内同步执行 ureq（单 hook ≤5s 阻塞）；⑤ ai-access：Rust 用 `node`（可由 `COLANAS_NODE_EXE` 指定）+ `tool/cli/ai_install.js`，而 TS 用 `process.execPath`（Electron 以 `ELECTRON_RUN_AS_NODE=1` 运行），`node` 版本字段可能不同（对照已归一，运行时用 `node --version` 回填）；⑥ 脚本非零退出/超时的错误文案简化为 `Command failed: ai_install.js <stderr>` / `ai_install.js 执行超时`，未逐字对齐 Node `execFile` 错误；⑦ ai-access 安装正路径仅在临时隔离 HOME 下验证，未做非法 body 类型校验对照；⑧ 打包态 CLI 资源目录约定为 `COLANAS_RESOURCES_PATH/cli`（TS 用 Electron `process.resourcesPath`） | 记录在案 |
 | P2a 结项 | P2a 计划内 6 域（files/transfer/system/update/integrations/ai-access）共 77 条左右路由全部迁移到 Rust；kernel-diff 351/351；verify 6/6 | 已完成 |
+
+### 13.82 第七十七轮 P2b-T6 accounts/auth 域调研与子片拆分（v80，2026-12-26）
+
+P2a 六域收尾后进入 P2b-T6 `accounts(25)`。已盘点 TS 侧：`src/modules/auth/index.ts`（59KB，25 条路由）、`api-token.ts`（`cnt_` 令牌）、`live-auth.ts`（实时授权快照）、`device-authorize-page.ts`（设备码授权页），以及 `kernel/auth.ts`（JWT 签发/校验、`hasScope`、`resolveSecret`）。Rust 已有基础：`colanas-core/src/auth.rs`（`sign_token`/`verify_token`/`has_scope`/`resolve_secret`）、`colanas-core/src/live_auth.rs`（`load_live_auth`/`invalidate_live_auth`/`hash_api_token`/`resolve_api_token`）、`colanas-http/src/lib.rs` 的 `/api/v1/auth/dev-token` 与 `meta.rs` 匿名放行表（`auth/login`、`auth/device/*`、`auth/bootstrap` 等）。该域为 P2b 体量最大模块（单体 59KB），继续按可验证子片推进：
+
+| 子片 | 路由（TS `src/modules/auth/index.ts` 行号） | 预计要点 |
+| --- | --- | --- |
+| S1 登录与设备码（8+1 隐藏页） | `POST /auth/login`(637)、`POST /auth/device/code`(724)、`GET /auth/device/status`(762)、`POST /auth/device/approve`(792)、`POST /auth/device/cancel`(869)、`GET /device`(892 隐藏 HTML 页 → `renderDeviceAuthorizePage()`)、`GET /auth/me`(899)、`POST /auth/bootstrap`(934、950 两处同路径注册) | 登录：`auth_users` 表（`username/salt/hash/scopes/totp_secret/totp_enabled/disabled/last_login_at`）、PBKDF2 或 scrypt 等 `hashPassword` 口径、禁用/密码错误事件写 `auth_events`；`/me` 返回用户与 scopes；bootstrap（是否初始化/建首个管理员 `not exists`）；设备码：内存/表存储、code→用户确认轮询、approve/cancel、JWT 换取；`/device` 返回内嵌 HTML 页面 |
+| S2 账号用户管理（8） | `POST /accounts/users/create`(991)、`GET /accounts/users`(1044)、`GET/POST /accounts/users/policy`(1071/1093)、`POST /accounts/users/disable`(1135)、`POST /accounts/users/update`(1283)、`POST /accounts/users/delete`(1379)、`GET /accounts/users/login-records`(1419)、`GET /accounts/users/audit-logs`(1446) | 管理员 scope 校验、用户列表不泄露 hash/salt、策略（可分配 scopes 白名单，同步更新用户与 API 令牌的 `scopes_json` 交集）、禁用/删除时踢出 live-auth、`auth_events` 记录分页/过滤、`newUserCode()` 用户编号 |
+| S3 API 令牌（4） | `GET /accounts/tokens`(1166)、`POST /accounts/tokens`(1192)、`POST /accounts/tokens/revoke`(1255)、以及 `api-token.ts` 的 `cnt_` 解析接入认证中间件 | `auth_api_tokens` 表（id/uid/name/scopes_json/hash/过期/撤销）、`newApiToken()` 明文仅创建时返回、`hashApiToken` 校验、`resolveApiToken` 与 live-auth 失效联动、按用户策略裁剪 scopes |
+| S4 2FA（3） | `POST /accounts/users/2fa/setup`(1474)、`POST /accounts/users/2fa/enable`(1497)、`POST /accounts/users/2fa/disable`(1526) | TOTP 密钥生成 + `sealTotp`/`openTotp`（secret-box 加密落 `totp_secret`）、otpauth URI/二维码信息、启用需校验验证码、禁用需密码/验证码（以 TS 为准） |
+| S5 安全 IP 规则（3） | `POST /security/ip/add`(1545)、`GET /security/ip/list`(1567)、`POST /security/ip/remove`(1585) | `ip_rules` 表、`ipToInt` IPv4/IPv6 解析与 CIDR 匹配、登录中间件按规则拦截/写 `auth_events`；与 `auth_events` 的联动在 S1/S2 先落表结构 |
+| 依赖与建表 | `auth_users` / `ip_rules` / `auth_api_tokens` / `auth_events` 已检查到 `create table if not exists`（`kernel-diff` 新库基线 schema_v143 已包含同名表，落 Rust 无需新增迁移） | 下轮先核对 `schema_v143.sql` 中这四张表列定义与 `kernel/auth.ts` 细节 |
+| 对照测试策略 | kernel-diff 追加 auth/accounts 请求：先在全新数据目录走 `bootstrap` → 创建普通用户/管理员（固定密码/盐可控性待确认，若随机盐则只比对状态码+结构并归一化 token/时间/id）→ 登录拿 JWT → `/me` → 用户列表/策略/禁用/删除 → API 令牌创建（`cnt_` + 归一化明文）→ 2FA setup/enable（固定时间窗口/归一化 secret）→ IP 规则增删查 → 登录记录/审计日志（归一化时间/id）；设备码 code 用归一化与状态机流转（code→pending→approve→consumed） | 需先确认随机源（盐、token、设备码）在 TS 与 Rust 的归一化字段 |
+
+本轮未改代码，仅完成调研与拆片（auth 域未开始实现）。
