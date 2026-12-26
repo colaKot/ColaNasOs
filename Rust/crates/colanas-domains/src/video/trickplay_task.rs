@@ -243,7 +243,8 @@ fn migrate_legacy_cache(lib_root: &Path, row: &Row, new_key: &str) -> bool {
                 })
                 .unwrap_or(false)
         });
-        if !cell_w_ok || !shape_ok || fs::rename(&old_dir, &new_dir).is_err() {
+        let v_ok = idx.get("v").and_then(|v| v.as_f64()) == Some(1.0);
+        if !v_ok || !cell_w_ok || !shape_ok || fs::rename(&old_dir, &new_dir).is_err() {
             continue;
         }
         let cur_name = idx.get("name").and_then(|v| v.as_str()).unwrap_or("");
@@ -726,6 +727,27 @@ mod tests {
         let raw = fs::read_to_string(base.join(&new_key).join("index.json")).unwrap();
         let v: Value = serde_json::from_str(&raw).unwrap();
         assert_eq!(v["name"], "b.mkv");
+        // v 不是 1 的旧目录不迁移（对齐 TS readTrickplayIndex 的 v 校验）
+        let row2 = Row {
+            id: "i1b".into(),
+            rel_path: "lib/a/c.mkv".into(),
+            duration: 120_000,
+            size: 999,
+            mtime: 12345,
+            width: 1920,
+            height: 1080,
+        };
+        let new_key2 = trickplay_key(&row2.rel_path, Some(row2.duration));
+        let old2 = base.join(&legacy_trickplay_keys(&row2.rel_path, row2.size, row2.mtime)[1]);
+        fs::create_dir_all(&old2).unwrap();
+        fs::write(
+            old2.join("index.json"),
+            r#"{"v":2,"name":"old.mkv","sprites":3,"count":5,"cellW":320,"cellH":180}"#,
+        )
+        .unwrap();
+        assert!(!migrate_legacy_cache(&base, &row2, &new_key2));
+        assert!(old2.exists());
+        assert!(!base.join(&new_key2).exists());
         let _ = fs::remove_dir_all(&base);
     }
 
