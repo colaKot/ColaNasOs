@@ -263,6 +263,41 @@ const requests = [
   { name: 'transfer prune after', method: 'POST', url: '/api/v1/transfer/prune', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ days: 0 }) },
   { name: 'transfer list two after prune', method: 'GET', url: '/api/v1/transfer/sessions?q=tf-test/two.bin', headers: { authorization: A } },
   { name: 'transfer get pruned', method: 'GET', url: '/api/v1/transfer/sessions/tr-test-1', headers: { authorization: A } },
+
+  // ------------------------------------------------------------------ system 域第一片（P2a-T3a）
+  { name: 'system speed wrong scope', method: 'GET', url: '/api/v1/system/speed', headers: { authorization: 'Bearer ' + tokTasksRead } },
+  { name: 'system speed 256k', method: 'GET', url: '/api/v1/system/speed?bytes=262144', headers: { authorization: A }, checkHeaders: ['content-length', 'cache-control'] },
+  { name: 'system speed small clamps', method: 'GET', url: '/api/v1/system/speed?bytes=1', headers: { authorization: A }, checkHeaders: ['content-length'] },
+  { name: 'system speed big clamps', method: 'GET', url: '/api/v1/system/speed?bytes=999999999', headers: { authorization: A }, checkHeaders: ['content-length', 'cache-control'], statusOnly: true },
+  { name: 'system speed non-numeric', method: 'GET', url: '/api/v1/system/speed?bytes=abc', headers: { authorization: A }, checkHeaders: ['content-length'], statusOnly: true },
+  { name: 'system lan', method: 'GET', url: '/api/v1/system/lan', headers: { authorization: A }, statusOnly: true },
+  { name: 'system lan wrong scope', method: 'GET', url: '/api/v1/system/lan', headers: { authorization: FR } },
+  { name: 'system cache stats', method: 'GET', url: '/api/v1/system/cache/stats', headers: { authorization: A } },
+  { name: 'system processes no match', method: 'GET', url: '/api/v1/system/processes?filter=zzzz-no-such-process', headers: { authorization: A } },
+  { name: 'system processes limit=0', method: 'GET', url: '/api/v1/system/processes?limit=0', headers: { authorization: A } },
+  { name: 'system processes filter too long', method: 'GET', url: '/api/v1/system/processes?filter=' + 'a'.repeat(65), headers: { authorization: A } },
+  { name: 'system processes list', method: 'GET', url: '/api/v1/system/processes?limit=3', headers: { authorization: A }, statusOnly: true },
+  { name: 'system exec not allowed', method: 'POST', url: '/api/v1/system/exec', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ command: 'rm' }) },
+  { name: 'system exec args dotdot', method: 'POST', url: '/api/v1/system/exec', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ command: 'whoami', args: ['..'] }) },
+  { name: 'system exec missing command', method: 'POST', url: '/api/v1/system/exec', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'system exec command too long', method: 'POST', url: '/api/v1/system/exec', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ command: 'x'.repeat(65) }) },
+  { name: 'system exec args too many', method: 'POST', url: '/api/v1/system/exec', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ command: 'whoami', args: Array.from({ length: 17 }, () => 'a') }) },
+  { name: 'system exec cwd escape', method: 'POST', url: '/api/v1/system/exec', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ command: 'whoami', cwd: '../..' }) },
+  { name: 'system exec whoami', method: 'POST', url: '/api/v1/system/exec', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ command: 'whoami' }), normKeys: ['ms'] },
+  { name: 'system exec whoami cwd sub', method: 'POST', url: '/api/v1/system/exec', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ command: 'whoami', cwd: 'sub' }), normKeys: ['ms'] },
+  { name: 'system exec wrong scope', method: 'POST', url: '/api/v1/system/exec', headers: { authorization: FR, 'content-type': JSON_CT }, body: JSON.stringify({ command: 'whoami' }) },
+  { name: 'system kill pid 0', method: 'POST', url: '/api/v1/system/processes/kill', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ pid: 0 }) },
+  { name: 'system kill pid 3', method: 'POST', url: '/api/v1/system/processes/kill', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ pid: 3 }) },
+  { name: 'system kill missing', method: 'POST', url: '/api/v1/system/processes/kill', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ pid: 2147480000 }) },
+  { name: 'system kill no body', method: 'POST', url: '/api/v1/system/processes/kill', headers: { authorization: A } },
+  { name: 'system dev-log unauthorized', method: 'POST', url: '/api/v1/system/dev-log', headers: { 'content-type': JSON_CT }, body: '{}' },
+  { name: 'system dev-log empty', method: 'POST', url: '/api/v1/system/dev-log', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'system dev-log entries', method: 'POST', url: '/api/v1/system/dev-log', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ entries: [{ level: 'warn', message: 'hello', app: 'smoke', platform: 'win', route: '/x', detail: 'd' }, { level: 'error', message: '  ' }, { message: 'second', ts: 1700000000 }] }) },
+  { name: 'system perf-report post', method: 'POST', url: '/api/v1/system/perf-report', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ device: { app: 'colanas_os', platform: 'windows' }, window: { fps: 59.5, frames: 120, rasterP95: 3.2 } }) },
+  { name: 'system perf-report get', method: 'GET', url: '/api/v1/system/perf-report', headers: { authorization: A } },
+  { name: 'system perf-report post null window', method: 'POST', url: '/api/v1/system/perf-report', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ window: null }) },
+  { name: 'system perf-report post no body', method: 'POST', url: '/api/v1/system/perf-report', headers: { authorization: A } },
+  { name: 'system perf-report get 2', method: 'GET', url: '/api/v1/system/perf-report', headers: { authorization: A } },
 ];
 
 function normStr(s, side) {
@@ -512,8 +547,8 @@ function setupFiles(dir) {
   setupFiles(tsFilesDir);
   setupFiles(rsFilesDir);
   const sides = {
-    ts: { repl: [tsFilesDir, tsFilesDir.replace(/\\/g, '/')] },
-    rs: { repl: [rsFilesDir, rsFilesDir.replace(/\\/g, '/')] },
+    ts: { repl: [tsFilesDir, tsFilesDir.replace(/\\/g, '/'), tsDir, tsDir.replace(/\\/g, '/')] },
+    rs: { repl: [rsFilesDir, rsFilesDir.replace(/\\/g, '/'), rsDir, rsDir.replace(/\\/g, '/')] },
   };
   const ts = await startTs(tsDir, tsFilesDir);
   let rs;

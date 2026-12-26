@@ -458,6 +458,32 @@ const B_TRANSFER_RETENTION: Obj = Obj {
     props: &[("days", Ty::int(Some(0), Some(3650)))],
 };
 
+// system 域（`src/modules/system/index.ts` 内联 schema）
+const Q_SYSTEM_PROCESSES: Obj = Obj {
+    required: &[],
+    props: &[
+        ("limit", Ty::int(Some(1), Some(1000))),
+        ("filter", Ty::str_len(None, Some(64))),
+    ],
+};
+const EXEC_ARGS: Ty = Ty::Arr {
+    min_items: None,
+    max_items: Some(16),
+    items: &Ty::str_len(None, Some(256)),
+};
+const B_SYSTEM_EXEC: Obj = Obj {
+    required: &["command"],
+    props: &[
+        ("command", Ty::str_len(Some(1), Some(64))),
+        ("args", EXEC_ARGS),
+        ("cwd", Ty::str_len(None, Some(512))),
+    ],
+};
+const B_SYSTEM_KILL: Obj = Obj {
+    required: &["pid"],
+    props: &[("pid", Ty::int(Some(1), None))],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "files.list" => (Some(&Q_LIST), None),
@@ -478,6 +504,9 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "transfer.id" => (None, Some(&B_TRANSFER_ID)),
         "transfer.prune" => (None, Some(&B_TRANSFER_PRUNE)),
         "transfer.retention" => (None, Some(&B_TRANSFER_RETENTION)),
+        "system.processes" => (Some(&Q_SYSTEM_PROCESSES), None),
+        "system.exec" => (None, Some(&B_SYSTEM_EXEC)),
+        "system.kill" => (None, Some(&B_SYSTEM_KILL)),
         _ => return None,
     };
     Some(Spec { query, body })

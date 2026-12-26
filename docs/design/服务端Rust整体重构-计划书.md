@@ -590,7 +590,7 @@ pub struct Operation {
 
 ### P2 基础域
 - **P2a**
-  > 进度（2026-12-26）：T1 files、T2 transfer 已迁移到 Rust（18+10 条路由 + 校验/体积前置 + transfer_store 全量 + 164 项对照全绿，见 §13.66/§13.67）；T3..T5 待做。
+  > 进度（2026-12-26）：T1 files、T2 transfer、T3 system（第一片 9 路由：speed/lan/cache-stats/processes/exec/kill/dev-log/perf-report）已迁移到 Rust（27+ 条路由 + 校验/体积前置 + transfer_store 全量 + 197 项对照全绿，见 §13.66~§13.68）；T3 余下（settings.ts / monitor / pty）与 T4..T5 待做。
   - **T1 files(18)**：`fs-root`/`list`/`ops`/`upload`/`download`/`thumb`/`thumbs-cache`/`fts`/`ignore`/`oplog`/`visibility`/`walk` + `files.index` 任务；路径 ACL 基准、Range/ETag、缩略图 key/并发合并、FTS5。
   - **T2 transfer(10)**：`transfer_sessions` 断点续传 + `kernel/transfer-store.ts`。
   - **T3 system(27)**（OpenAPI tag `system` 32 = system 27 + 内核 `/openapi.json`、`/health`、`/ready` 3 + ai-access 2）：`settings`/`index`/`perf-report`/`dev-log` + PTY 终端 WS（portable-pty / ConPTY）。
@@ -1549,3 +1549,17 @@ P2a-T2（transfer 域，10 条路由）落地，实测结果：
 | TS↔Rust 对照 | `kernel-diff.js` 由 125 → **164 个请求**（新增 39 条 transfer：清场 prune → begin/get/finish/cancel/pause/resume/复用已有活跃会话/非法 direction/校验错误/按 q·state 过滤列表（含 stats）/保留策略读写与上下界/清场后 404），会话时间戳按 `normKeys` 归一化（createdAt/updatedAt/finishedAt → `<ts>`），**164/164 一致** | 通过 |
 | 门禁 | `node tool/verify-rust.js` **6/6 通过，19.1 s**（fmt / clippy -D warnings / cargo test / debug build / kernel-diff） | 通过 |
 | 待续/边角 | ① 启动时的那次自动清理（TS `void maybeAutoPrune()`）未在 Rust 启动阶段触发，目前仅由列表接口首次调用触发；② transfer 的 smoke 尚未切 Rust 后端（同 §13.66 待办⑤⑥）；③ 下一个任务 P2a-T3 system(27) | 记入待办 |
+
+### 13.68 第六十三轮 P2a-T3（第一片）system 监控/进程/命令/dev-log/perf-report 实测（v66，2026-12-26）
+
+P2a-T3 拆两片推进：本片落地 `system/index.ts` 监控与进程部分 + `dev-log.ts` + `perf-report.ts`（共 9 条路由），实测结果：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 已迁移路由（9） | `GET /system/speed`（files:read，hide；`?bytes` 默认 8 MiB，钳制 256 KiB..32 MiB，64KB 分块 0x61，`application/octet-stream` + `content-length` + `cache-control: no-store`）、`GET /system/lan`（system:read；私网 IPv4：10./192.168./172.16-31.）、`GET /system/cache/stats`（system:read；`CacheStats::snapshot`）、`GET /system/processes`（system:read；Windows 解析 `tasklist /FO CSV /NH`、POSIX 解析 `ps -eo pid=,comm=,rss=`；filter 小写包含；按 memKB 降序；limit 默认 100 钳 1..1000；total=过滤后总数）、`POST /system/exec`（system:write；白名单 9 命令、无 shell、`..` 参数拒绝、cwd 限定 files 根、5s 超时、输出截断 64 KiB；timeout 返回 code=1/stderr "Command timed out"）、`POST /system/processes/kill`（system:write；pid<=4 拒绝、拒绝自身；Windows 用 `OpenProcess(PROCESS_TERMINATE|PROCESS_QUERY_INFORMATION)+TerminateProcess`，`ERROR_INVALID_PARAMETER(87)`→404 no such process、其它→400 forbidden）、`POST /system/dev-log`（仅 devTokenEnabled 注册；无 scope；50 条/批、300 条/分、message 2000 / detail 4000、单日 20 MB；cost=行 UTF-8 字节 + meta JSON 字节，与 TS `Buffer.byteLength` 口径一致）、`POST/GET /system/perf-report`（无 scope；40 条/分、单条 256 KiB、单日 256 MB，UTF-16 长度口径；落 `<dataDir>/logs/perf/client-perf-<UTC日期>.jsonl`；summary `fps=… frames=… rasterP95=…ms`（null/缺失→`?`）；GET 列目录 name/size） | 通过 |
+| 新增依赖 | `if-addrs 0.13`（网卡枚举）；仅 Windows 的 `windows-sys 0.61`（`Win32_Foundation` + `Win32_System_Threading`，用于 kill 的 OpenProcess/TerminateProcess） | cargo 解析/编译通过 |
+| 新增校验 schema | `system.processes`（limit 1..1000、filter maxLength 64）、`system.exec`（command 1..64 必填、args 数组 maxItems 16 元素 maxLength 256、cwd maxLength 512）、`system.kill`（pid 整数 ≥1 必填） | 通过 |
+| TS 怪癖 | ① `/system/exec` 的 `dir`/`ls`/`pwd` 在 Windows 无 `.exe`（cmd 内建）→ `execFile` 直接 ENOENT（code=1），对照改用 `whoami` 做确定性断言；② exec 路由声明了 `400` 响应 schema → 400 响应无 `statusCode`；kill 声明了 400/404 → 两者均无 `statusCode`（`RouteMeta.error_schemas`）；③ 403 cwd 越界未声明 schema → 保留 `statusCode:403` | 写入实现 |
+| TS↔Rust 对照 | `kernel-diff.js` 164 → **197 个请求**（+33：speed 5 种边界含 content-length 头、lan + 错 scope、cache/stats、processes 过滤/校验/仅状态比对列表、exec 10 项含校验/403/`whoami` 默认与 cwd=sub（ms 归一化）、kill 4 项、dev-log 401/空/混合条目（dailyBytes 逐字节一致）、perf-report POST/GET/边界），dataDir 归一化为 `<DATA_DIR>`、files 根仍 `<FILES_ROOT>` → **197/197 一致** | 通过 |
+| 门禁 | `node tool/verify-rust.js` **6/6 通过，18.5 s** | 通过 |
+| T3 余下（诚实记录） | ① `settings.ts` 11 条路由（settings GET/POST、tls GET/POST/clear、cache/info、cache/clear、db/compact、restart、logs、client-log）；② `/system/monitor` + `kernel/gpu-probe.ts`（Windows 注册表 GPU 静态信息 + 性能计数器 3s 后台采样；CPU 3s 快照采样；磁盘 statfs 列表）；③ `pty.ts` 交互式终端 WebSocket（需 axum `ws` 特性 + ConPTY/portable-pty；单用户 2 会话、30 分钟空闲回收、512KB/s 输出限流） | 下一片继续 |

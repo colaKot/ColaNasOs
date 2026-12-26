@@ -17,11 +17,16 @@ use colanas_http::state::KernelState;
 pub use colanas_core::module::ModuleFuture;
 
 pub mod files;
+pub mod system;
 pub mod transfer;
 
 /// 已迁移到 Rust 的域路由（P2a-T1：files）。未迁移的域暂由 TS 内核占位（无路由）。
 pub fn routers(state: &Arc<KernelState>) -> Vec<Router<Arc<KernelState>>> {
-    vec![files::router(state), transfer::router(state)]
+    vec![
+        files::router(state),
+        transfer::router(state),
+        system::router(state),
+    ]
 }
 
 pub struct PlaceholderModule {
