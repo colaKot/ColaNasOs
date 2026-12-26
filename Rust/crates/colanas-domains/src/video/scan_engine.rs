@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use crate::files::fs_root::{files_root, resolve_any_path};
 use crate::video::ffmpeg_media::probe_video_meta;
+use crate::video::jp::{JpMeta, jp_meta_of};
 use crate::video::naming::parse_episode;
 use crate::video::nfo_ingest::{NfoIngest, find_local_poster, ingest_nfo_file, nfo_json_list};
 use crate::video::pinyin::pinyin_key;
@@ -135,6 +136,9 @@ struct WriteRow {
     series: Option<String>,
     season: Option<i32>,
     episode: Option<i32>,
+    code: Option<String>,
+    uncensored: i32,
+    chinese_sub: i32,
 }
 
 /// `scan.ts#applyNfo` 的 NFO 字段落库：强来源 nfo 时 source/updated_at 固定写；
@@ -1120,10 +1124,27 @@ pub(crate) async fn scan_library_basic(
         let nfo = ingest_nfo_file(&abs.to_string_lossy());
         let title = title_of(rel_inside);
         let ep = parse_episode(rel_inside);
+        let jp_meta = if lib_type == "jp_movie" {
+            jp_meta_of(
+                rel_inside,
+                &[
+                    nfo.as_ref().and_then(|i| i.meta.title.as_deref()),
+                    nfo.as_ref().and_then(|i| i.meta.original_title.as_deref()),
+                ],
+            )
+        } else {
+            JpMeta {
+                code: None,
+                uncensored: 0,
+                chinese_sub: 0,
+            }
+        };
         let search_pinyin = pinyin_key(&[
             nfo.as_ref().and_then(|i| i.meta.title.as_deref()),
             nfo.as_ref().and_then(|i| i.meta.original_title.as_deref()),
             Some(title.as_str()),
+            ep.series.as_deref(),
+            jp_meta.code.as_deref(),
         ]);
         if probe.duration_ms.is_some() {
             sum.probed += 1;
@@ -1147,6 +1168,9 @@ pub(crate) async fn scan_library_basic(
             series: ep.series,
             season: ep.season,
             episode: ep.episode,
+            code: jp_meta.code,
+            uncensored: jp_meta.uncensored,
+            chinese_sub: jp_meta.chinese_sub,
         });
     }
     if !writes.is_empty() {
@@ -1155,18 +1179,18 @@ pub(crate) async fn scan_library_basic(
             .write(move |tx| {
                 for w in &writes {
                     tx.execute(
-                        "insert into video_items (id, library_id, rel_path, dir_path, title, container, size, mtime, created_at, media_type, duration, width, height, video_codec, audio_codec, has_subtitle, is_4k, search_pinyin, series, season, episode) \
-                         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'video', ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20) \
+                        "insert into video_items (id, library_id, rel_path, dir_path, title, container, size, mtime, created_at, media_type, duration, width, height, video_codec, audio_codec, has_subtitle, is_4k, search_pinyin, series, season, episode, code, uncensored, chinese_sub) \
+                         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'video', ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23) \
                          on conflict(library_id, rel_path) do update set \
                           dir_path = excluded.dir_path, title = excluded.title, container = excluded.container, \
                           size = excluded.size, mtime = excluded.mtime, duration = excluded.duration, width = excluded.width, \
                           height = excluded.height, video_codec = excluded.video_codec, audio_codec = excluded.audio_codec, \
-                          has_subtitle = excluded.has_subtitle, is_4k = excluded.is_4k, search_pinyin = excluded.search_pinyin, series = excluded.series, season = excluded.season, episode = excluded.episode",
+                          has_subtitle = excluded.has_subtitle, is_4k = excluded.is_4k, search_pinyin = excluded.search_pinyin, series = excluded.series, season = excluded.season, episode = excluded.episode, code = excluded.code, uncensored = excluded.uncensored, chinese_sub = excluded.chinese_sub",
                         rusqlite::params![
                             w.id, w.library_id, w.full_rel, w.dir_path, w.title, w.container, w.size, w.mtime, w.now,
                             w.probe.duration_ms, w.probe.width, w.probe.height, w.probe.video_codec, w.probe.audio_codec,
                             if w.probe.has_subtitle { 1 } else { 0 }, if w.probe.is_4k { 1 } else { 0 },
-                            w.search_pinyin, w.series, w.season, w.episode
+                            w.search_pinyin, w.series, w.season, w.episode, w.code, w.uncensored, w.chinese_sub
                         ],
                     )?;
                     if let Some(ing) = &w.nfo {

@@ -28,6 +28,7 @@ pub mod ffmpeg_media;
 pub mod home;
 pub mod image_folders;
 pub mod image_scope;
+pub mod jp;
 pub mod jp_actor_ops;
 pub mod jp_actor_routes;
 pub mod jp_filter;
