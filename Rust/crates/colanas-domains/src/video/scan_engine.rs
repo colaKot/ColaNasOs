@@ -227,6 +227,7 @@ fn apply_nfo(
 
 pub(crate) struct ScanSummary {
     pub videos: i64,
+    pub images: i64,
     pub added: i64,
     pub updated: i64,
     pub skipped: i64,
@@ -237,6 +238,155 @@ pub(crate) struct ScanSummary {
     pub errors: Vec<String>,
 }
 
+struct ImageWriteRow {
+    id: String,
+    library_id: String,
+    full_rel: String,
+    dir_path: String,
+    title: String,
+    natural_name: String,
+    filename_fl: String,
+    size: i64,
+    mtime: i64,
+    width: Option<i64>,
+    height: Option<i64>,
+    mime: String,
+    now: i64,
+}
+
+fn image_mime_of(name: &str) -> Option<&'static str> {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase())?;
+    Some(match ext.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "tif" | "tiff" => "image/tiff",
+        "heic" => "image/heic",
+        "heif" => "image/heif",
+        "avif" => "image/avif",
+        _ => return None,
+    })
+}
+
+fn walk_image_files(root: &Path, rel_base: &str, out: &mut Vec<(String, PathBuf)>, limit: usize) {
+    if out.len() >= limit {
+        return;
+    }
+    let Ok(rd) = fs::read_dir(root) else {
+        return;
+    };
+    let mut ents: Vec<_> = rd.flatten().collect();
+    ents.sort_by_key(|e| e.file_name());
+    for ent in ents {
+        if out.len() >= limit {
+            break;
+        }
+        let name = ent.file_name().to_string_lossy().to_string();
+        let p = ent.path();
+        let rel = if rel_base.is_empty() {
+            name.clone()
+        } else {
+            format!("{rel_base}/{name}")
+        };
+        let Ok(ft) = ent.file_type() else {
+            continue;
+        };
+        if ft.is_dir() {
+            walk_image_files(&p, &rel, out, limit);
+        } else if ft.is_file() && image_mime_of(&name).is_some() {
+            out.push((rel, p));
+        }
+    }
+}
+
+fn natural_key_of(title: &str) -> String {
+    let lower = title.to_lowercase();
+    let mut out = String::new();
+    let mut digits = String::new();
+    for ch in lower.chars() {
+        if ch.is_ascii_digit() {
+            digits.push(ch);
+        } else {
+            if !digits.is_empty() {
+                out.push_str(&format!("{digits:0>6}"));
+                digits.clear();
+            }
+            out.push(ch);
+        }
+    }
+    if !digits.is_empty() {
+        out.push_str(&format!("{digits:0>6}"));
+    }
+    out
+}
+
+fn first_letter_of(title: &str) -> String {
+    match title.trim().chars().next() {
+        Some(ch) if ch.is_ascii_alphabetic() => ch.to_ascii_uppercase().to_string(),
+        _ => "#".to_string(),
+    }
+}
+
+fn jpeg_sof_dims(data: &[u8]) -> (Option<i64>, Option<i64>) {
+    let mut i = 2usize;
+    while i + 3 < data.len() {
+        if data[i] != 0xFF {
+            i += 1;
+            continue;
+        }
+        while i < data.len() && data[i] == 0xFF {
+            i += 1;
+        }
+        if i >= data.len() {
+            break;
+        }
+        let marker = data[i];
+        i += 1;
+        if marker == 0xD8 || marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+            continue;
+        }
+        if marker == 0xD9 || marker == 0xDA {
+            break;
+        }
+        if i + 1 >= data.len() {
+            break;
+        }
+        let len = u16::from_be_bytes([data[i], data[i + 1]]) as usize;
+        if len < 2 || i + len > data.len() {
+            break;
+        }
+        if matches!(marker, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF) && len >= 7 {
+            let h = u16::from_be_bytes([data[i + 3], data[i + 4]]) as i64;
+            let w = u16::from_be_bytes([data[i + 5], data[i + 6]]) as i64;
+            return (Some(w), Some(h));
+        }
+        i += len;
+    }
+    (None, None)
+}
+
+fn image_dimensions(abs: &str) -> (Option<i64>, Option<i64>) {
+    let Ok(data) = fs::read(abs) else {
+        return (None, None);
+    };
+    if data.len() >= 24 && data[..8] == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] {
+        let w = u32::from_be_bytes([data[16], data[17], data[18], data[19]]) as i64;
+        let h = u32::from_be_bytes([data[20], data[21], data[22], data[23]]) as i64;
+        return (Some(w), Some(h));
+    }
+    if data.len() >= 10 && (&data[..6] == b"GIF87a" || &data[..6] == b"GIF89a") {
+        let w = u16::from_le_bytes([data[6], data[7]]) as i64;
+        let h = u16::from_le_bytes([data[8], data[9]]) as i64;
+        return (Some(w), Some(h));
+    }
+    if data.len() >= 4 && data[0] == 0xFF && data[1] == 0xD8 {
+        return jpeg_sof_dims(&data);
+    }
+    (None, None)
+}
+
 pub(crate) async fn scan_library_basic(
     state: &std::sync::Arc<colanas_http::state::KernelState>,
     lib: &LibraryRow,
@@ -245,6 +395,7 @@ pub(crate) async fn scan_library_basic(
 ) -> ScanSummary {
     let mut sum = ScanSummary {
         videos: 0,
+        images: 0,
         added: 0,
         updated: 0,
         skipped: 0,
@@ -448,6 +599,153 @@ pub(crate) async fn scan_library_basic(
                 .push(format!("{}: prune failed: {e}", lib.root_path)),
         }
     }
+    if matches!(
+        crate::video::image_scope::lib_type_of(lib).as_str(),
+        "image" | "mixed"
+    ) {
+        let mut image_files: Vec<(String, PathBuf)> = Vec::new();
+        walk_image_files(&root, "", &mut image_files, max_files);
+        let image_existing: HashMap<String, (String, Option<i64>, Option<i64>)> = state
+            .db
+            .read({
+                let lib_id = lib.id.clone();
+                move |conn| {
+                    let mut stmt = conn.prepare(
+                        "select id, rel_path, size, mtime from image_items where library_id = ?1",
+                    )?;
+                    let mut rs = stmt.query([&lib_id])?;
+                    let mut out = HashMap::new();
+                    while let Some(r) = rs.next()? {
+                        let id: String = r.get(0)?;
+                        let rel: String = r.get(1)?;
+                        out.insert(rel, (id, r.get(2)?, r.get(3)?));
+                    }
+                    Ok(out)
+                }
+            })
+            .await
+            .unwrap_or_default();
+        sum.images = image_files.len() as i64;
+        let mut seen_img: HashSet<String> = HashSet::new();
+        let mut img_writes: Vec<ImageWriteRow> = Vec::new();
+        for (rel_inside, abs) in &image_files {
+            let full_rel = if lib.root_path.ends_with('/') {
+                format!("{}{}", lib.root_path, rel_inside)
+            } else {
+                format!("{}/{}", lib.root_path, rel_inside)
+            };
+            seen_img.insert(full_rel.clone());
+            let Ok(meta) = fs::metadata(abs) else {
+                continue;
+            };
+            let size = meta.len() as i64;
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            if let Some((_, esize, emtime)) = image_existing.get(&full_rel)
+                && *esize == Some(size)
+                && *emtime == Some(mtime)
+            {
+                continue;
+            }
+            let title = title_of(rel_inside);
+            let (width, height) = image_dimensions(&abs.to_string_lossy());
+            let id = image_existing
+                .get(&full_rel)
+                .map(|(id, _, _)| id.clone())
+                .unwrap_or_else(|| {
+                    let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                        .encode(full_rel.as_bytes());
+                    format!("{}_img_{}", lib.id, b64)
+                });
+            img_writes.push(ImageWriteRow {
+                id,
+                library_id: lib.id.clone(),
+                full_rel: full_rel.clone(),
+                dir_path: dir_path_of(&full_rel),
+                natural_name: natural_key_of(&title),
+                filename_fl: first_letter_of(&title),
+                title,
+                size,
+                mtime,
+                width,
+                height,
+                mime: image_mime_of(rel_inside)
+                    .unwrap_or("application/octet-stream")
+                    .to_string(),
+                now,
+            });
+        }
+        if !img_writes.is_empty() {
+            let res = state
+                .db
+                .write(move |tx| {
+                    for w in &img_writes {
+                        tx.execute(
+                            "insert into image_items (id, library_id, rel_path, dir_path, title, natural_name, filename_fl, \
+                             taken_at, size, mtime, width, height, mime, created_at) \
+                             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, null, ?8, ?9, ?10, ?11, ?12, ?13) \
+                             on conflict(library_id, rel_path) do update set \
+                              dir_path = excluded.dir_path, title = excluded.title, natural_name = excluded.natural_name, \
+                              filename_fl = excluded.filename_fl, taken_at = excluded.taken_at, size = excluded.size, \
+                              mtime = excluded.mtime, width = excluded.width, height = excluded.height, mime = excluded.mime",
+                            rusqlite::params![
+                                w.id,
+                                w.library_id,
+                                w.full_rel,
+                                w.dir_path,
+                                w.title,
+                                w.natural_name,
+                                w.filename_fl,
+                                w.size,
+                                w.mtime,
+                                w.width,
+                                w.height,
+                                w.mime,
+                                w.now
+                            ],
+                        )?;
+                    }
+                    Ok(())
+                })
+                .await;
+            if let Err(e) = res {
+                sum.errors
+                    .push(format!("{}: image write failed: {e}", lib.root_path));
+            }
+        }
+        let missing_img: Vec<String> = image_existing
+            .keys()
+            .filter(|rel| !seen_img.contains(*rel))
+            .cloned()
+            .collect();
+        sum.missing += missing_img.len() as i64;
+        if prune && !missing_img.is_empty() {
+            let lib_id = lib.id.clone();
+            let res = state
+                .db
+                .write(move |tx| {
+                    let mut n = 0i64;
+                    for rel in &missing_img {
+                        n += tx.execute(
+                            "delete from image_items where library_id = ?1 and rel_path = ?2",
+                            rusqlite::params![&lib_id, rel],
+                        )? as i64;
+                    }
+                    Ok(n)
+                })
+                .await;
+            match res {
+                Ok(n) => sum.pruned += n,
+                Err(e) => sum
+                    .errors
+                    .push(format!("{}: image prune failed: {e}", lib.root_path)),
+            }
+        }
+    }
     sum
 }
 
@@ -455,7 +753,7 @@ pub(crate) fn scan_totals_json(libraries: i64, sum: &ScanSummary) -> Value {
     json!({
         "libraries": libraries,
         "videos": sum.videos,
-        "images": 0,
+        "images": sum.images,
         "added": sum.added,
         "updated": sum.updated,
         "skipped": sum.skipped,
@@ -597,5 +895,39 @@ mod tests {
         assert_eq!(poster.as_deref(), Some("local.jpg"));
         assert_eq!(source.as_deref(), Some("nfo"));
         assert_eq!(updated, Some(500));
+    }
+
+    #[test]
+    fn image_helpers_and_dimensions() {
+        assert_eq!(image_mime_of("a.JPG"), Some("image/jpeg"));
+        assert_eq!(image_mime_of("a.webp"), Some("image/webp"));
+        assert_eq!(image_mime_of("a.mkv"), None);
+        assert_eq!(natural_key_of("IMG_12"), "img_000012");
+        assert_eq!(first_letter_of(" photo"), "P");
+        assert_eq!(first_letter_of("照片"), "#");
+        let dir = std::env::temp_dir().join(format!("colanas_img_dim_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let mut png = vec![0u8; 24];
+        png[..8].copy_from_slice(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        png[16..20].copy_from_slice(&640u32.to_be_bytes());
+        png[20..24].copy_from_slice(&480u32.to_be_bytes());
+        let png_p = dir.join("a.png");
+        fs::write(&png_p, &png).unwrap();
+        assert_eq!(
+            image_dimensions(&png_p.to_string_lossy()),
+            (Some(640), Some(480))
+        );
+        let mut jpg = vec![
+            0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x1E, 0x00, 0x28,
+        ];
+        jpg.resize(21, 0);
+        let jpg_p = dir.join("b.jpg");
+        fs::write(&jpg_p, &jpg).unwrap();
+        assert_eq!(
+            image_dimensions(&jpg_p.to_string_lossy()),
+            (Some(40), Some(30))
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -74,6 +74,7 @@ async fn scan(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     }
     let mut total = ScanSummary {
         videos: 0,
+        images: 0,
         added: 0,
         updated: 0,
         skipped: 0,
@@ -98,6 +99,7 @@ async fn scan(State(state): State<Arc<KernelState>>, req: Request) -> Response {
         };
         let r = scan_library_basic(&state, &lib, limit, prune).await;
         total.videos += r.videos;
+        total.images += r.images;
         total.added += r.added;
         total.updated += r.updated;
         total.skipped += r.skipped;
