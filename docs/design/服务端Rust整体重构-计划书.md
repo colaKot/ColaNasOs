@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v21（2026-12-26 第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v22（2026-12-26 第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -44,7 +44,7 @@
 
 1. **目录**：Rust 工作区在仓库内 `G:\work\ColaNasOs\Rust\`（Cargo workspace；主仓库 `.gitignore` 忽略 `/Rust/target/`）；TS 旧代码原地保留只读作对照 oracle；仓库根、旧代码、旧数据一律保持在 `G:\work\ColaNasOs`，不建仓库外目录。
 2. **数据目录**：Rust 版开发/试用期用 `colanas_os_server_rust`，**绝不写旧版真实库**（旧版服务正在跑，同一 SQLite 两个进程会互相踩）；实库验证一律用副本。
-3. **端口**：Rust 版默认 7789；旧版 7788 不动。
+3. **端口**：Rust 版默认 7789；旧版 7788 不动。⚠ 现有 `initDataDir`（`kernel/updater.ts:293-303`）给新数据目录写的默认 `config.json` 是 `{version:1, port:7788, updatedAt}`，而监听优先级是 `opts.port===0` > `PORT` > `config.httpPort` > 默认（`kernel/index.ts:905-910`）；过渡期 Rust 的 `initDataDir` 必须写 `port: 7789`（或外壳强制 `PORT=7789`），照抄会在 7788 与旧版撞端口。
 4. **exe / 安装器 / 安装目录**：同机可并存安装，不覆盖旧版文件；卸载旧版不影响新版。
 5. **互斥量 / 自启项**：带 `_Rust` 后缀，避免单实例互斥把旧版挤掉。
 6. **稳定后**：删除旧 TS 服务端代码 → 新 exe/安装器/安装目录去 `_Rust` 后缀（仍在 `dist_installer\`）→ 数据目录指回 `colanas_os_server`（schema 完全一致，直接改路径/改名即可）→ 端口回 7788 → 自启项改回原名（§12 切换日清单）。
@@ -663,7 +663,7 @@ pub struct Operation {
 | SQLite 写争用 | 单写者 actor + 事务合并（progress 节流）；保持原 WAL/pragma；`busy_timeout` |
 | 30 个相册 AI 调参 env 逻辑遗漏 | 同名同义；逐条从源码转写；golden 对比兜底；133 个 env 全表勾选 |
 | JS 数值/日期语义差异（Date ms、f64） | 统一 i64 毫秒时间戳；接口 snapshot 对比 |
-| 双内核同库冲突 | 过渡期 Rust 用独立数据目录 `colanas_os_server_rust` + 端口 7789；实库只用副本；单实例互斥带 `_Rust`；Rust 启动时校验 dataDir：若指向旧 `colanas_os_server` 且旧版 `kernel.pid` 存活 → 拒绝启动 |
+| 双内核同库冲突 | 过渡期 Rust 用独立数据目录 `colanas_os_server_rust` + 端口 7789；实库只用副本；单实例互斥带 `_Rust`；Rust 启动时校验 dataDir：若指向旧 `colanas_os_server` 且旧版 `kernel.pid` 存活 → 拒绝启动；新建 `config.json` 的 `port` 写 7789（勿照抄 `initDataDir` 的 7788） |
 | Windows 路径/UNC/长路径/文件锁 | 专门用例覆盖 smoke:files-op / upload / transfer / download |
 | 功能遗漏 | 五张销账清单：517 操作 / 20 任务类型 / 131 表 / 133 env / 13 语言清单（2 启用） |
 | 编译时间膨胀 | workspace 分层、单 domains crate 增量、可选 sccache |
@@ -727,6 +727,7 @@ pub struct Operation {
 | 2026-12-26 | 第十六轮基线与数据来源核对（v19，§13.21）：安装包体积按 dist_installer 实测改为十进制 MB（v1.13.0 606.6 / v1.13.4 619.3 / v1.15.0 619.4 MB，原值系 MiB 且无 1.12.1）；§3.6 标注 bench json 覆盖范围与未落盘项；内存 247 MB 复测 248.1 MB 吻合；backup/logs/tmp 目录出处 |
 | 2026-12-26 | 第十七轮 crates 预发布依赖与实现细节核对（v20，§13.22）：`ort` 无 stable（最高 2.0.0-rc.15）标注为唯一非 stable 例外；secret-box 函数名与 salt 语义；canonicalPayload 精确形状；下载器 Range/.part；trickplay 默认 10 上限 16 |
 | 2026-12-26 | 第十八轮域清单与标签归属核对（v21，§13.23）：§8 域级迁移手册补 videoPlayer 行（`player` 2 操作属 videoPlayer 域，原表只有 15 域 + 内核）；内核行改 5/1/1；§3.2 加标签归属注；videoPlayer/index.ts 71→73KB；watch/poll 默认值补 500ms / 5min |
+| 2026-12-26 | 第十九轮 initDataDir 端口与任务注册点核对（v22，§13.24）：`initDataDir` 默认写 `config.json` port 7788 且有高于 opts.port 的优先级 → 过渡期必须写 7789（§1.2 / §11 补警示）；20 个任务注册点逐一归属；工具链实测版本一致 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -1012,3 +1013,14 @@ pub struct Operation {
 | 内核 3 标签核对 | `tasks` 5（GET /tasks、/tasks/{id}、cancel/pause/resume）、`events` 1（/events/recent）、`auth` 1（POST /auth/dev-token）✓ | 无（随内核行改写） |
 | player 标签核对 | 2 个操作：`playerSessionCreate`、`playerSessionGet`，路径均为 `/api/v1/player/sessions` ✓ | 无 |
 | §8 其余 15 域 | 与 §3.2 操作数表、模块目录（auth→accounts、integrations→integration、offline-download→offline）一致 ✓ | 无 |
+
+### 13.24 第十九轮 initDataDir 端口与任务注册点核对（v22，2026-12-26）
+
+对照 `kernel/updater.ts` 的 `initDataDir`、`kernel/index.ts` 监听逻辑、任务注册点与已安装工具链再核一轮（40+ 项）：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| **`initDataDir` 默认端口与过渡期冲突** | `kernel/updater.ts:293-303` 新建 `config.json` 写死 `{version:1, port:7788, updatedAt}`；监听优先级 `opts.port===0` > `PORT` > `config.httpPort` > 默认（`kernel/index.ts:905-910`）——若 Rust 过渡期照抄 `initDataDir`，新数据目录 `colanas_os_server_rust` 会默认监听 7788 与旧版撞端口 | §1.2 端口隔离规则加警示：过渡期 `initDataDir` 写 `port: 7789`（或外壳强制 `PORT=7789`）；§11 风险表同步补一句 |
+| 20 个任务注册点 | 全部逐一核对：`files.index`→`files/index.ts`；`music.scan`→`music/index.ts` + `music/routes/library.ts`；`offline.encode`→`offline-download/index.ts`；`photo.ai.scan`→`photo/ai/vision.ts`；`photo.scan`→`photo/routes/library.ts`；`pt.{subscription,favorite-scan,download-sync}`→`pt/index.ts`；`video.*` 12 个全部在 `video/index.ts` ✓ | 无（§8 任务列正确） |
+| 工具链实测版本 | `rustc 1.101.0 (4fe83d837 2026-12-22)`、`cargo 1.101.0 (6b5fa4792 2026-12-16)`、`rustfmt 1.12.0-stable (4fe83d837d 2026-12-22)`、`clippy 0.1.101 (4fe83d837d 2026-12-22)` —— 版本号与 §13.7 一致（注意 cargo 的 commit hash 与 rustc 不同，§13.6 记录里把两者写成同一 hash 属简写） | 无（§13.7 不含 hash，无需改） |
+| §8 16 域点算 | 表格 16 行域（photo、video、blog、music、system、pt、accounts、discover、sync、files、rss、offline、transfer、integration、ai-access、videoPlayer）+ 内核对照行，与 `kernel/modules.ts` 的 `moduleList()` 16 项一一对应 ✓ | 无 |
