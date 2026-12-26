@@ -132,13 +132,40 @@ fn list_subtitles(abs_video: &Path) -> Vec<SubFile> {
         });
     }
     found.sort_by(|a, b| {
-        a.lang
-            .clone()
-            .unwrap_or_default()
-            .cmp(&b.lang.clone().unwrap_or_default())
-            .then_with(|| a.name.cmp(&b.name))
+        locale_compare(
+            a.lang.as_deref().unwrap_or(""),
+            b.lang.as_deref().unwrap_or(""),
+        )
+        .then_with(|| locale_compare(&a.name, &b.name))
     });
     found
+}
+
+/// Node `localeCompare`（en-US ICU）的轻量近似：先按大小写折叠后的主权重比较，
+/// 主权重相同再让同一字母的小写排在大写前；其余不同字符按码点序。
+fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
+    let al = a.to_lowercase();
+    let bl = b.to_lowercase();
+    match al.cmp(&bl) {
+        std::cmp::Ordering::Equal => {
+            for (ca, cb) in a.chars().zip(b.chars()) {
+                if ca != cb {
+                    let ca_l = ca.is_lowercase();
+                    let cb_l = cb.is_lowercase();
+                    if ca_l != cb_l {
+                        return if ca_l {
+                            std::cmp::Ordering::Less
+                        } else {
+                            std::cmp::Ordering::Greater
+                        };
+                    }
+                    return ca.cmp(&cb);
+                }
+            }
+            a.cmp(b)
+        }
+        ord => ord,
+    }
 }
 
 fn read_digits(b: &[u8], i: &mut usize, min: usize, max: usize) -> Option<i64> {
@@ -912,5 +939,17 @@ mod tests {
         assert_eq!(embedded_index("#embedded:x"), None);
         assert_eq!(embedded_index("#embedded:-1"), None);
         assert_eq!(embedded_index("movie.srt"), None);
+    }
+
+    #[test]
+    fn locale_sort_matches_node_case_order() {
+        let mut names = vec!["file.ZH.srt", "file.zh.srt", "file.en.srt", "file.EN.srt"];
+        names.sort_by(|a, b| locale_compare(a, b));
+        assert_eq!(
+            names,
+            vec!["file.en.srt", "file.EN.srt", "file.zh.srt", "file.ZH.srt"]
+        );
+        assert_eq!(locale_compare("a", "B"), std::cmp::Ordering::Less);
+        assert_eq!(locale_compare("zh", "ZH"), std::cmp::Ordering::Less);
     }
 }
