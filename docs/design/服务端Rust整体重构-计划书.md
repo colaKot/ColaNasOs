@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v12（2026-12-26 第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v13（2026-12-26 第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -78,7 +78,7 @@ G:\work\ColaNasOs\                 # 服务端主仓库（根目录不变）
 | 鉴权与授权 | JWT HS256（`jwt.secret` / `COLANAS_JWT_SECRET`）、`cnt_` 访问令牌哈希、scope、设备码登录、账号实时授权、app 白名单、路径 ACL（相对 `filesRoot()` 折算）、13 条 query-token 白名单路径、HLS `?t=` 短期签名、匿名 `PUBLIC_PATHS` 13 条 | 每条 401/403/200 的表驱动测试 |
 | 数据库 | 实库主文件 2.66 GB（+WAL 16 MB，随清理浮动）：131 张业务表（不含 `sqlite_sequence` / `sqlite_stat1` / `sqlite_stat4` 三张 SQLite 内部表）/ 143 迁移 / 243 索引 / 12 触发器 / 1 视图 / 4 组 FTS5（`video_items_fts`、`photo_ocr_fts`、`files_meta_fts`、`photo_captions_fts`）；`_migrations`；WAL + `synchronous=NORMAL` + `busy_timeout=5000` + `foreign_keys=ON` + `temp_store=MEMORY` + `cache_size=-64000` + `mmap_size=256MB` | 实库副本跑全部读接口 + 迁移幂等 + `quick_check` |
 | 数据目录与缓存 | `%APPDATA%\colanas_os_server`：`colanas.sqlite`、`logs/`、`thumbs/`（key = `sha1(rel|size|fileSize|mtimeMs)`）、`tmp/`、`backup/`、`jwt.secret`、`kernel.pid`、`update/` 等；转码/HLS/trickplay 产物目录与命名 | 文件路径对账 + 媒体产物对账 |
-| 后台行为 | 20 类任务类型、6 状态队列（pending/running/paused/done/failed/canceled）、priority/exclusive/重试 15 s 起/progress(done,total)/cancel/recover/enqueueIfIdle；EventBus 序号与 `events/recent`；Watch/Poll；dev 重叠守卫；日志 10 MB×3 轮转 | smoke:task/state/watch + 行为用例 |
+| 后台行为 | 20 类任务类型、6 状态队列（pending/running/paused/done/failed/canceled）、priority/exclusive/重试 15 s 起（上限 5 min）/progress(done,total)/cancel/recover/enqueueIfIdle；EventBus 序号与 `events/recent`；Watch/Poll；dev 重叠守卫；日志 10 MB×3 轮转 | smoke:task/state/watch + 行为用例 |
 | 更新器 | `versions/D<NNN>`、先临时目录再原子 rename、`current.json` 唯一指针、`manifest.json` sha256 + ed25519 验签（键排序 canonicalPayload）、默认禁降级、`rollback()`、本地 APK/更新源 | smoke:update / updater + 真机切换/回滚演练 |
 | 静态 Web 托管 | `apps/colanas_os/build/web` 预压 `.br`/`.gz`、`Accept-Encoding` 选件、`immutable` 缓存、SPA 回退、开发期 CORS | smoke:web + 缓存头断言 |
 | 外部二进制 / 模型 | jellyfin-ffmpeg、transmission、`llama-server` / `llama-tts`、`vendor/models/`（安装态 `resources/models/`；`onnx_models/` 只有冒烟 `mnist-8`）、`vendor/voices`——**不换、不改调用语义** | 同机同参数产物对比 |
@@ -210,6 +210,7 @@ Electron 薄壳 / Rust 托盘壳（P5，先薄壳后可选替换）
         ▼
 colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
  ├─ colanas-http      axum 0.8 + hyper 1 + tower-http 0.6
+ ├─ colanas-contract  typify 生成 DTO · per-route JSON Schema 校验器 · OpenAPI 导出/路由清点
  │      中间件链（对齐 Fastify 生命周期）：trace/log → body 解析/上限 → schema 校验 → auth(preHandler) → scope → app ACL → path ACL → handler → 错误信封(onSend) → (dev) CORS
  ├─ colanas-core      config · i18n · EventBus · TaskQueue · auth · access-policy · secret-box · watchdog/metrics
  ├─ colanas-db        rusqlite(bundled-full, FTS5) · 1 写者 actor · N 读连接 · 迁移器（v143 基线快照）
@@ -349,7 +350,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 ### 5.8 关键子系统设计
 
 **数据库层（colanas-db）**
-- pragma 与现库完全一致（§2.1）；启动 `quick_check`；迁移后 `ANALYZE`；每读连接 `prepare_cached`。
+- pragma 与现库完全一致（§2.1）；启动 `quick_check`；**仅当本次启动确实执行过迁移（建表/建索引）才** `ANALYZE` 刷新 `sqlite_stat1`（`kernel/db.ts:40` 的 `analyzeTables`，`kernel/index.ts:842-845`，大库上要几百 ms）；每读连接 `prepare_cached`。
 - 对外接口：`db.read(|conn| ...)`（读池 + `spawn_blocking`）、`db.write(|tx| ...)`（写者 actor 串行，支持合批事务）。写者 actor 提供 `progress(task_id, pct, done, total)` 合并写（200 ms 窗口）。
 - 迁移：冻结 v143 基线快照（`0000_baseline_v143.sql` + 143 行 `_migrations`）供新库一次建成；老库只读 `_migrations` 最大编号、只追加 SQL；确需变更时编号接现行最大 206 之后（下一条 `207_...`）并同步登记到 TS `MIGRATION_ORDER`（双内核期约定）。
 - 行类型：build.rs 从基线库 `PRAGMA table_info` 生成 131 张表的行结构体（`colanas-db::rows`），避免手抄。
@@ -382,7 +383,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 - 全部写成表驱动测试（每条第 401/403/200 断言）。
 
 **任务队列与事件（colanas-core）**
-- 20 个任务类型原名注册；6 状态机；`priority` / `exclusive` / `attempts+max_attempts` / `next_run_at`（`RETRY_BASE_MS=15000` 起）/ `progress(done,total)` / `isCanceled()` / `recover()` / `enqueueIfIdle` / dev 重叠模式合成 canceled 记录。
+- 20 个任务类型原名注册；6 状态机；`priority` / `exclusive` / `attempts+max_attempts` / `next_run_at`（`RETRY_BASE_MS = 15_000` 起、上限 `RETRY_MAX_MS = 5 * 60_000`，`COLANAS_TASK_RETRY_BASE_MS` 可覆盖）/ `progress(done,total)` / `isCanceled()` / `recover()` / `enqueueIfIdle` / dev 重叠模式合成 canceled 记录。
 - 调度：事件驱动（`Notify`）+ 500 ms 兜底轮询；`exclusive` 用按 type 信号量；`COLANAS_TASK_*` 同名生效。
 - EventBus：同序号语义；`/tasks`、`/tasks/:id`、`/events/recent` 返回形态逐字段一致。
 
@@ -712,6 +713,7 @@ pub struct Operation {
 | 2026-12-26 | 第七轮复核（v10，§13.12）：hidden 路由修正为 71 处/68 条（compat 43 + transmission 4 + 字面量 24）、路由总数闭合 517+68≈583、kernel.pid 写入方 |
 | 2026-12-26 | 第八轮复核（v11，§13.13）：Fastify 生命周期改「校验 → auth → scope → ACL」、未匹配路由 404 行为更正（去掉 401/405）、`cnt_` 令牌与 scope 通配细节、`PUBLIC_PATHS` 13 条、dev-token 细节 |
 | 2026-12-26 | 第九轮全面核对（v12，§13.14）：约 100 项自动核对；**运行时契约文件口径更正（内核只读 locales.json；errors / play-quality / messages 是构建期代码生成输入，messages 仅 2 启用语言）**、调参 env 30 个、域目录名差异（offline-download / integrations / auth）、sidecar 实际拉起 3 个、行列与体积口径、§13.7 提交记录更新 |
+| 2026-12-26 | 第十轮深核对（v13，§13.15）：37 项映射/生命周期/常量格式核对；§5.1 补 colanas-contract；`ANALYZE` 改为「仅本次启动跑过迁移才执行」；重试退避补上限 5 min 与 env；kernel 56 / sidecars 13 文件映射无遗漏 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -863,8 +865,21 @@ pub struct Operation {
 | §3.6 数据来源 | 9420/5025 ms 不在 latest bench json（该文件 watchdog blocked=0），出自 `docs/优化执行记录-2026-12-21.md` | §3.6 表后加来源注 |
 | 核对通过（未改） | OpenAPI 483/517/604 与 tag 分布（accounts 25、auth 1、blog 40、discover 23、events 1、files 18、integration 6、music 36、offline 11、photo 156、player 2、pt 29、rss 16、sync 23、system 32、tasks 5、transfer 10、video 83）；131 业务表与附录 13.4 完全一致；143 迁移 / 最大 206；20 任务名与 §3.4 一致；133 env；13 locales；16 错误码；60 个 smoke 名与 §9.1 五类逐一一致；8 个 behavior 用例文件齐；`bodyLimit` 5 处行号、`response: {` 492、WS 1；`main.js:90` / `kernel-host.ts:245` / `updater.ts:308` / `settings.ts:276` / `static-web.ts:140` / `index.ts:453,659-676` / `auth.ts:77` 行号；模型与 40+ 源文件体积（decimal）；Rust Cargo.toml / rust-toolchain / .gitignore ✓ | 无 |
 
+### 13.15 第十轮深核对（v13，2026-12-26）
 
+对「映射完整性 / 生命周期 / 常量与格式」再跑一轮自动核对（37 项检查 + 逐项追查）：
 
-
-
-
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| kernel 56 文件映射完整性 | 56 个 `kernel/**/*.ts` 逐一在 §5.5 映射表中出现，无遗漏（含 `llm/`、`tts/`、`update/` 10 文件、`sidecar/` 5 文件）✓ | 无 |
+| sidecars 13 文件映射完整性 | 13 个文件全部在 §5.6 出现 ✓ | 无 |
+| 架构图 crate 完整性 | §5.4 列 12 个 crate，§5.1 架构图只画了 11 个（漏 `colanas-contract`） | §5.1 图补 `colanas-contract` 行 |
+| `ANALYZE` 时机 | 不是「迁移后无条件」：`kernel/index.ts:842-845` 仅在本次启动真跑过迁移（`baseApplied` / 新迁移）时调 `analyzeTables()`（`kernel/db.ts:40`），注释说明大库要几百 ms | §5.8 数据库条改写为「仅当本次启动确实执行过迁移才 `ANALYZE`」 |
+| 任务重试退避 | `kernel/queue.ts:55` `RETRY_BASE_MS = 15_000`、`RETRY_MAX_MS = 5 * 60_000`、env `COLANAS_TASK_RETRY_BASE_MS` 可覆盖 | §5.8 队列条与 §2.1 补上限 5 min 与 env |
+| 缩略图缓存 key | `src/modules/files/thumb.ts:24,267`：`sha1(rel\|size\|fileSize\|mtimeMs)` ✓ | 无 |
+| update/* 文件名 | 10 个文件 = assemble、boot、bundle、downloader、paths、protocol、pubkey、service、sources、verify ✓ | 无 |
+| 60 个 smoke 目标脚本 | `package.json` 每条 `smoke:*` 指向的脚本文件全部存在 ✓；P1-T9 列出的 12 个内核 smoke 名（api/auth/auth-secret/state/task/db/bootstrap/cache/https/web/terminal/i18n）也都在 `smoke:*` 中 ✓ | 无 |
+| 7 条 pragma 实值 | `kernel/db.ts`：WAL、NORMAL、busy_timeout=5000、foreign_keys=ON、temp_store=MEMORY、cache_size=-64000、mmap_size=268435456（=256 MiB）✓ | 无 |
+| 生命周期常量 | dev-instance 探活 800 ms ✓；`migrateDeprecatedLlmModel` 存在 ✓；queue 6 状态 ✓；`watchdog.log` / `kernel.log` 文件名 ✓；`rotateLog(…, 10*1024*1024, 3)` ✓ | 无 |
+| 更新器/加密格式 | `D${String(n).padStart(3,'0')}`、`versions/current.json`、`manifest.json` ✓；JWT header `{alg:'HS256',typ:'JWT'}` ✓；secret-box `v1:<nonce>:<tag>:<cipher>` + `scryptSync(secret, salt, 32)` ✓ | 无 |
+| 其他 | `tts/engine.ts` 30.0 KB ✓；`photo/journey`(6)、`photo/geo`(5)、`photo/routes`(13)、`music/routes`(8)、`sync/routes`(3) 目录与 `video/series*`(3)/`actor-avatars*`(2)/`jp-*`(6)/`discover/douban*`(2) 文件齐 ✓；`QUERY_TOKEN_PATHS` 13、`PUBLIC_PATHS` 13 ✓；ADR 0001–0009 齐 ✓ | 无 |
