@@ -160,6 +160,7 @@
     "verify:contract": "node tool/check/openapi-diff.js --strict",
     "verify:fast": "node tool/verify.js --fast",
     "verify:full": "node tool/verify.js --full",
+    "verify:rust": "node tool/verify-rust.js",
     "version:check": "node tool/version.js --check",
     "version:sync": "node tool/version.js",
     "web:stamp": "node tool/stamp-web.js"

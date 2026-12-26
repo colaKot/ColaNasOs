@@ -1,19 +1,420 @@
-//! ColaNasOs 服务端（Rust 重构版）入口。
+//! ColaNasOs 服务端（Rust 重构版）入口 `colanas-server_Rust`。
 //!
-//! 过渡期二进制名带 `_Rust` 后缀（`colanas-server_Rust.exe`），
-//! 完全稳定后删旧服务端并改回 `colanas-server.exe`。
-//! 目标架构见 `docs/design/服务端Rust整体重构-计划书.md`。
+//! 过渡期二进制名带 `_Rust` 后缀；默认数据目录 `%APPDATA%\colanas_os_server_rust`、默认端口 7789
+//! （与旧版 7788 隔离，见计划书 §1）。
+//!
+//! 子命令：
+//!   colanas-server_Rust [serve]                     启动内核（默认）
+//!   colanas-server_Rust migrate verify              校验迁移清单（不需要数据库）
+//!   colanas-server_Rust migrate status              列出已应用 / 待应用
+//!   colanas-server_Rust migrate up [--dry-run]      执行待应用迁移
+//!   colanas-server_Rust --version | --help
+
+mod logging;
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use colanas_core::cache_stats::CacheStats;
+use colanas_core::config::{ConfigStore, now_ms};
+use colanas_core::events::EventBus;
+use colanas_core::i18n::{I18nRegistry, resolve_contract_file};
+use colanas_core::module::DomainCtx;
+use colanas_core::queue::TaskQueue;
+use colanas_core::system_settings::{migrate_deprecated_llm_model, read_system_settings};
+use colanas_db::Db;
+use colanas_db::migrator::{self, run_baseline};
+use colanas_http::build_router;
+use colanas_http::state::{KernelState, ReadyState};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+const DEFAULT_PORT: u16 = 7789;
 
-fn main() {
-    println!("colanas-server_Rust {VERSION}");
+fn print_help() {
+    println!(
+        "colanas-server_Rust {VERSION}\n\
+         用法:\n\
+         \x20 colanas-server_Rust [serve] [--port=N] [--data-dir=PATH]\n\
+         \x20 colanas-server_Rust migrate <verify|status|up [--dry-run]> [--data-dir=PATH] [--db=FILE]\n\
+         环境变量: PORT / COLANAS_DATA_DIR / COLANAS_JWT_SECRET / COLANAS_CONTRACTS_DIR / LOG_LEVEL / COLANAS_LOG_FILE"
+    );
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn version_is_non_empty() {
-        assert!(!super::VERSION.is_empty());
+fn arg_value(args: &[String], name: &str) -> Option<String> {
+    let prefix = format!("--{name}=");
+    args.iter()
+        .find_map(|a| a.strip_prefix(&prefix).map(|s| s.to_string()))
+}
+
+fn default_data_dir() -> PathBuf {
+    if let Ok(d) = std::env::var("COLANAS_DATA_DIR")
+        && !d.trim().is_empty()
+    {
+        return PathBuf::from(d);
+    }
+    if let Ok(appdata) = std::env::var("APPDATA")
+        && !appdata.trim().is_empty()
+    {
+        return PathBuf::from(appdata).join("colanas_os_server_rust");
+    }
+    std::env::current_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join(".colanas_os_server_rust")
+}
+
+/// `initDataDir(dataDir)` 等价：幂等建 `logs/`、`tmp/`、`backup/`；无 `config.json` 时写默认；
+/// 删遗留 `kernel.pid`。**过渡期默认端口写 7789**（计划书 §1.2：照抄 7788 会与旧版撞端口）。
+fn init_data_dir(data_dir: &Path) -> std::io::Result<()> {
+    for sub in ["logs", "tmp", "backup"] {
+        std::fs::create_dir_all(data_dir.join(sub))?;
+    }
+    let cfg = data_dir.join("config.json");
+    if !cfg.exists() {
+        let v = serde_json::json!({
+            "version": 1,
+            "port": DEFAULT_PORT,
+            "updatedAt": now_ms(),
+        });
+        std::fs::write(&cfg, serde_json::to_string_pretty(&v).unwrap_or_default())?;
+    }
+    let pid = data_dir.join("kernel.pid");
+    if pid.exists() {
+        let _ = std::fs::remove_file(pid);
+    }
+    Ok(())
+}
+
+/// 双内核护栏（计划书 §11）：Rust 启动时若 dataDir 指向旧版 `colanas_os_server` 且旧版 `kernel.pid` 存在 → 拒绝启动。
+fn legacy_data_dir_guard(data_dir: &Path) -> Result<(), String> {
+    let name = data_dir
+        .file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if name == "colanas_os_server" && data_dir.join("kernel.pid").exists() {
+        return Err(format!(
+            "refusing to start: dataDir {} looks like the legacy TS data directory with a live kernel.pid; \
+             Rust dev instance must use colanas_os_server_rust (see plan §1.2)",
+            data_dir.display()
+        ));
+    }
+    Ok(())
+}
+
+fn print_migration_plan(p: &migrator::MigrationPlan) {
+    println!("applied: {}", p.applied.len());
+    println!("pending: {}", p.pending.len());
+    if !p.pending.is_empty() {
+        for id in &p.pending {
+            println!("  pending {id}");
+        }
+    }
+    println!("unregistered: {}", p.unregistered.len());
+    for id in &p.unregistered {
+        println!("  unregistered {id}");
+    }
+    println!("missing: {}", p.missing.len());
+}
+
+async fn cmd_migrate(args: &[String]) -> Result<(), String> {
+    let sub = args.first().map(String::as_str).unwrap_or("");
+    match sub {
+        "verify" => {
+            migrator::verify_manifest().map_err(|e| e.to_string())?;
+            let ids = colanas_db::schema::baseline_migration_ids();
+            println!(
+                "migration manifest OK: {} baseline migrations (unique, ordered)",
+                ids.len()
+            );
+            Ok(())
+        }
+        "status" | "up" => {
+            let db_path = if let Some(db) = arg_value(args, "db") {
+                PathBuf::from(db)
+            } else {
+                let data_dir = arg_value(args, "data-dir")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(default_data_dir);
+                std::fs::create_dir_all(&data_dir).map_err(|e| format!("create data dir: {e}"))?;
+                data_dir.join("colanas.sqlite")
+            };
+            let db =
+                Db::open(&db_path).map_err(|e| format!("open db {}: {e}", db_path.display()))?;
+            if sub == "status" {
+                let plan = migrator::plan(&db).await.map_err(|e| e.to_string())?;
+                print_migration_plan(&plan);
+                return Ok(());
+            }
+            let dry_run = args.iter().any(|a| a == "--dry-run");
+            if dry_run {
+                let plan = migrator::plan(&db).await.map_err(|e| e.to_string())?;
+                println!("dry-run: {} pending migration(s)", plan.pending.len());
+                print_migration_plan(&plan);
+                return Ok(());
+            }
+            let outcome = run_baseline(&db).await.map_err(|e| e.to_string())?;
+            if outcome.fresh {
+                println!(
+                    "applied baseline: {} migrations (new database)",
+                    outcome.applied.len()
+                );
+            } else {
+                println!(
+                    "database already at baseline: {} applied migrations, nothing to do",
+                    outcome.already
+                );
+            }
+            let integrity = db.quick_check().await.map_err(|e| e.to_string())?;
+            if !integrity.ok {
+                return Err(format!("quick_check failed: {:?}", integrity.messages));
+            }
+            println!("quick_check: ok");
+            Ok(())
+        }
+        other => Err(format!(
+            "unknown migrate subcommand: {other} (expected verify|status|up)"
+        )),
+    }
+}
+
+fn resolve_bind_port(args: &[String], data_dir: &Path) -> u16 {
+    if let Some(p) = arg_value(args, "port").and_then(|s| s.parse::<u16>().ok()) {
+        return p;
+    }
+    if let Ok(p) = std::env::var("PORT")
+        && let Ok(n) = p.trim().parse::<u16>()
+    {
+        return n;
+    }
+    // config.json 里的 port（initDataDir 写 7789）
+    if let Ok(raw) = std::fs::read_to_string(data_dir.join("config.json"))
+        && let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw)
+        && let Some(n) = v.get("port").and_then(|p| p.as_u64())
+        && (1..=65535).contains(&n)
+    {
+        return n as u16;
+    }
+    DEFAULT_PORT
+}
+
+async fn cmd_serve(args: &[String]) -> Result<(), String> {
+    let t0 = std::time::Instant::now();
+    let el = |t0: std::time::Instant| t0.elapsed().as_millis() as u64;
+    let data_dir = arg_value(args, "data-dir")
+        .map(PathBuf::from)
+        .unwrap_or_else(default_data_dir);
+    legacy_data_dir_guard(&data_dir)?;
+    init_data_dir(&data_dir).map_err(|e| format!("init data dir {}: {e}", data_dir.display()))?;
+    let _log_guard = logging::init_logging(&data_dir);
+
+    let db_file = data_dir.join("colanas.sqlite");
+    // 测试提速：COLANAS_KERNEL_TEMPLATE 指向「已跑完迁移」的空库目录时直接复制
+    if !db_file.exists()
+        && let Ok(tpl_dir) = std::env::var("COLANAS_KERNEL_TEMPLATE")
+    {
+        let tpl = Path::new(&tpl_dir).join("colanas.sqlite");
+        if tpl.is_file() {
+            let _ = std::fs::create_dir_all(&data_dir);
+            std::fs::copy(&tpl, &db_file).map_err(|e| format!("copy kernel template: {e}"))?;
+        }
+    }
+
+    let db =
+        Arc::new(Db::open(&db_file).map_err(|e| format!("open db {}: {e}", db_file.display()))?);
+    let integrity = db
+        .quick_check()
+        .await
+        .map_err(|e| format!("quick_check: {e}"))?;
+    tracing::info!(ms = el(t0), "stage: db opened + quick_check");
+    if !integrity.ok {
+        return Err(format!(
+            "database integrity check failed: {}",
+            integrity.messages.join("; ")
+        ));
+    }
+
+    let baseline = run_baseline(&db).await.map_err(|e| e.to_string())?;
+    tracing::info!(
+        ms = el(t0),
+        fresh = baseline.fresh,
+        "stage: baseline migrations checked"
+    );
+    if baseline.fresh {
+        tracing::info!(
+            applied = baseline.applied.len(),
+            "database baseline created (schema_v143)"
+        );
+    }
+
+    let config = Arc::new(
+        ConfigStore::load(db.clone())
+            .await
+            .map_err(|e| format!("config: {e}"))?,
+    );
+    if migrate_deprecated_llm_model(&config)
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        tracing::info!("[settings] 已把下线的 DeepSeek 模型名迁移到当前默认模型");
+    }
+    let settings = read_system_settings(&config);
+
+    // i18n：只读 contracts/locales.json（4 级查找顺序对齐 kernel/contracts.ts）
+    let locales_path = resolve_contract_file("locales.json").ok_or_else(|| {
+        "契约文件 locales.json 不存在（已查找 COLANAS_CONTRACTS_DIR / <cwd>/contracts / exe 上级 contracts）；\
+         请确认 resources/contracts 随包分发或用 COLANAS_CONTRACTS_DIR 指定目录"
+            .to_string()
+    })?;
+    let locales_raw =
+        std::fs::read_to_string(&locales_path).map_err(|e| format!("read locales.json: {e}"))?;
+    let locales_json: serde_json::Value =
+        serde_json::from_str(&locales_raw).map_err(|e| format!("parse locales.json: {e}"))?;
+    let i18n = Arc::new(I18nRegistry::from_json(&locales_json)?);
+    i18n.register("kernel", &["health.ok", "ready.ok"]);
+
+    let queue = TaskQueue::create(db.clone())
+        .await
+        .map_err(|e| format!("task queue: {e}"))?;
+    let tasks_recovered = queue
+        .recover()
+        .await
+        .map_err(|e| format!("queue recover: {e}"))?;
+    tracing::info!(ms = el(t0), "stage: config + i18n + queue ready");
+    if tasks_recovered > 0 {
+        tracing::warn!(
+            recovered = tasks_recovered,
+            "recovered running tasks back to pending"
+        );
+    }
+
+    let secret = colanas_core::auth::resolve_secret(Some(&data_dir));
+    let dev_token_enabled = std::env::var("COLANAS_DEV_TOKEN")
+        .map(|v| v == "1")
+        .unwrap_or(false)
+        && std::env::var("NODE_ENV")
+            .map(|v| v != "production")
+            .unwrap_or(true);
+
+    let events = Arc::new(EventBus::new());
+    let cache = Arc::new(CacheStats::new());
+    let handle = colanas_core::KernelHandle {
+        data_dir: Arc::new(data_dir.clone()),
+        config: config.clone(),
+        i18n: i18n.clone(),
+        events: events.clone(),
+        tasks: queue.clone(),
+        cache: cache.clone(),
+        jwt_secret: Arc::new(secret.clone()),
+    };
+
+    // 16 个域模块（P1 占位）按依赖拓扑挂载
+    let domain_ctx = DomainCtx::new(handle);
+    let mounted = colanas_domains::mount_all(&domain_ctx).await?;
+    tracing::info!(mounted = ?mounted.mounted, "modules mounted");
+
+    // 仅本次启动确实执行过迁移才 ANALYZE
+    if !baseline.applied.is_empty() {
+        let _ = db.analyze().await;
+        tracing::info!("sqlite statistics refreshed (ANALYZE)");
+    }
+
+    let state = Arc::new(KernelState::new(
+        db.clone(),
+        config.clone(),
+        i18n.clone(),
+        events.clone(),
+        queue.clone(),
+        cache.clone(),
+        secret,
+        data_dir.clone(),
+        dev_token_enabled,
+        integrity.ok,
+        tasks_recovered,
+    ));
+    {
+        let mut ready = state.ready.write().unwrap_or_else(|e| e.into_inner());
+        *ready = ReadyState {
+            db: true,
+            modules: mounted.degraded.is_empty(),
+            degraded: mounted.degraded.clone(),
+            skipped: mounted.skipped.clone(),
+        };
+    }
+    tracing::info!(
+        data_dir = %data_dir.display(),
+        http_port = settings.http_port,
+        "kernel ready"
+    );
+
+    let router = build_router(state.clone());
+    let port = resolve_bind_port(args, &data_dir);
+    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .map_err(|e| format!("bind {addr}: {e}"))?;
+    let local_port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
+    tracing::info!(ms = el(t0), port = local_port, "kernel listening");
+    // stdout 一行机器可读，供脚本/测试拿端口（PORT=0 时）
+    println!("LISTENING {local_port}");
+
+    // 任务 worker（模块注册后再启动）；并发 = min(COLANAS_TASK_CONCURRENCY || apiConcurrency || 1, 8)
+    let task_concurrency = std::env::var("COLANAS_TASK_CONCURRENCY")
+        .ok()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v != 0.0)
+        .map(|v| v as i64)
+        .unwrap_or(settings.api_concurrency)
+        .clamp(1, 8) as usize;
+    let poll_ms = std::env::var("COLANAS_TASK_POLL_MS")
+        .ok()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v != 0.0)
+        .map(|v| v as usize)
+        .unwrap_or(500)
+        .max(50);
+    queue.start(task_concurrency, poll_ms);
+
+    let shutdown_state = state.clone();
+    axum::serve(listener, router)
+        .with_graceful_shutdown(async move {
+            let _ = tokio::signal::ctrl_c().await;
+            tracing::info!("shutdown signal received");
+            shutdown_state.queue.stop().await;
+        })
+        .await
+        .map_err(|e| format!("serve: {e}"))?;
+    queue.stop().await;
+    Ok(())
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        println!("colanas-server_Rust {VERSION}");
+        return;
+    }
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print_help();
+        return;
+    }
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let result: Result<(), String> = rt.block_on(async {
+        if args.first().map(String::as_str) == Some("migrate") {
+            cmd_migrate(&args[1..]).await
+        } else {
+            let rest: Vec<String> = args
+                .iter()
+                .filter(|a| a.as_str() != "serve")
+                .cloned()
+                .collect();
+            cmd_serve(&rest).await
+        }
+    });
+    if let Err(e) = result {
+        eprintln!("[colanas-server_Rust] FATAL: {e}");
+        std::process::exit(1);
     }
 }

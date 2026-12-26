@@ -11,5 +11,20 @@ authors.workspace = true
 name = "colanas-server_Rust"
 path = "src/main.rs"
 
+[dependencies]
+colanas-core = { workspace = true }
+colanas-db = { workspace = true }
+colanas-contract = { workspace = true }
+colanas-http = { workspace = true }
+colanas-domains = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tracing-appender = { workspace = true }
+thiserror = { workspace = true }
+
 [lints]
 workspace = true

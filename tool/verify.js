@@ -150,6 +150,7 @@ const STEPS = [
   { script: 'migrate:verify', label: '迁移顺序清单（未登记即失败）', est: 950 },
   { script: 'sdk.check', label: 'SDK（TypeScript / Python）与契约一致', est: 520 },
   { script: 'cli:smoke', label: 'colanas CLI（连接 / 内容 / 相册 / dev / test 测试台 / 技能自愈）', est: 60000 },
+  { script: 'verify:rust', label: 'Rust 服务端门禁（fmt / clippy / test / parity / kernel-diff）', est: 180000 },
   { script: 'behavior', label: '行为用例（DSL：四角色 / 越权 / 业务链路）', est: 148000 },
   { script: 'behavior:matrix.check', label: '行为用例覆盖矩阵（域 × 四角色）未过期', est: 760 },
 ];
@@ -298,6 +299,11 @@ function selectSteps(files) {
       CONTRACT_STEPS.forEach((s) => pick.add(s));
       ['smoke:player', 'smoke:media', 'smoke:db', 'behavior'].forEach((s) => pick.add(s));
       domains.add('video');
+      continue;
+    }
+    // Rust 重构工作区（Rust/**）与 parity 冻结脚本：只跑 Rust 门禁，不把整条 TS 门禁推成全量
+    if (/^Rust\//.test(p) || /^tool\/parity\//.test(p) || /^tool\/verify-rust\.js$/.test(p)) {
+      pick.add('verify:rust');
       continue;
     }
     // 改「门禁 / 冒烟脚本本身」不该把整条门禁推成全量：用 package.json 的命令

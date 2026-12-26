@@ -1,0 +1,27 @@
+[package]
+name = "colanas-http"
+description = "ColaNasOs HTTP 层：axum 装配、中间件链（校验→鉴权→scope→ACL）、错误信封、静态托管、TLS/HTTPS 代理"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[dependencies]
+colanas-core = { workspace = true }
+colanas-db = { workspace = true }
+colanas-contract = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+percent-encoding = { workspace = true }
+futures-util = "0.3"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+
+[lints]
+workspace = true

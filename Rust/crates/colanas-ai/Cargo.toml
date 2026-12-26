@@ -1,0 +1,13 @@
+[package]
+name = "colanas-ai"
+description = "ColaNasOs AI 引擎（P4-T3 落地：ort 会话 + photo-ai 人脸/场景/CLIP/OCR/活动语义）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

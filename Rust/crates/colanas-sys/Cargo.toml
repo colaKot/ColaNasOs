@@ -1,0 +1,13 @@
+[package]
+name = "colanas-sys"
+description = "ColaNasOs 系统能力：sysinfo、gpu-probe、PTY（P2a-T3 起落地）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

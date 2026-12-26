@@ -1,0 +1,20 @@
+[package]
+name = "colanas-domains"
+description = "ColaNasOs 16 个域模块 + 拓扑挂载（P1-T8 先放占位模块；P2 起逐域落地）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[dependencies]
+colanas-core = { workspace = true }
+colanas-db = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true }
+
+[lints]
+workspace = true

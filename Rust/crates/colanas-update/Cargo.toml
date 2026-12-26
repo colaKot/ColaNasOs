@@ -1,0 +1,13 @@
+[package]
+name = "colanas-update"
+description = "ColaNasOs 更新器：versions/D<NNN>、manifest sha256+ed25519、断点续传、本地 APK 源（P2a-T4 落地）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

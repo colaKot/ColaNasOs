@@ -1,0 +1,28 @@
+[package]
+name = "colanas-core"
+description = "ColaNasOs 内核基础件：config/system-settings/i18n/secret-box/auth/events/cache/queue/access-policy/module"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[dependencies]
+colanas-db = { workspace = true }
+rusqlite = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+sha2 = { workspace = true }
+hmac = { workspace = true }
+base64 = { workspace = true }
+getrandom = { workspace = true }
+scrypt = { workspace = true }
+aes-gcm = { workspace = true }
+uuid = { workspace = true }
+hex = { workspace = true }
+
+[lints]
+workspace = true

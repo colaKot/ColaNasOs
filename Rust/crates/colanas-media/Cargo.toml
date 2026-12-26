@@ -1,0 +1,13 @@
+[package]
+name = "colanas-media"
+description = "ColaNasOs 媒体引擎（P3-T1 落地：ffmpeg 编排 thumb/trickplay/transcode/hls/subtitle/encode）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

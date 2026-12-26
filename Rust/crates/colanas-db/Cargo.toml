@@ -1,0 +1,20 @@
+[package]
+name = "colanas-db"
+description = "ColaNasOs SQLite 层：pragma、quick_check、读池、单写者 actor、迁移器、v143 基线快照"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[dependencies]
+rusqlite = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json = { workspace = true }
