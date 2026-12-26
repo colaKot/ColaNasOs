@@ -42,6 +42,7 @@ pub mod list_cache;
 pub mod misc_tasks;
 pub mod nfo_ingest;
 pub mod pending_video_tasks;
+mod pinyin;
 pub mod playback;
 pub mod progress;
 pub mod scan_engine;

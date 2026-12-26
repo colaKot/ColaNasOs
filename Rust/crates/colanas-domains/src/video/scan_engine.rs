@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use crate::files::fs_root::{files_root, resolve_any_path};
 use crate::video::ffmpeg_media::probe_video_meta;
 use crate::video::nfo_ingest::{NfoIngest, find_local_poster, ingest_nfo_file, nfo_json_list};
+use crate::video::pinyin::pinyin_key;
 use crate::video::sidecars::find_nfo_file;
 use crate::video::sources::LibraryRow;
 
@@ -129,6 +130,7 @@ struct WriteRow {
     now: i64,
     probe: crate::video::ffmpeg_media::VideoProbeMeta,
     nfo: Option<NfoIngest>,
+    search_pinyin: String,
 }
 
 /// `scan.ts#applyNfo` 的 NFO 字段落库：强来源 nfo 时 source/updated_at 固定写；
@@ -198,6 +200,37 @@ fn apply_nfo(
             source
         ],
     )?;
+    if meta.title.is_some() || meta.original_title.is_some() {
+        // `nfo-ingest.ts#refreshSearchPinyin`：NFO 标题变化后按 DB 现值的名称/标题/剧集/番号重算搜索拼音。
+        let row = tx
+            .query_row(
+                "select nfo_name, nfo_original_name, title, series, code from video_items where id = ?1",
+                [id],
+                |r| {
+                    Ok((
+                        r.get::<_, Option<String>>(0)?,
+                        r.get::<_, Option<String>>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                        r.get::<_, Option<String>>(3)?,
+                        r.get::<_, Option<String>>(4)?,
+                    ))
+                },
+            )
+            .ok();
+        if let Some((n, o, t, s, c)) = row {
+            let key = pinyin_key(&[
+                n.as_deref(),
+                o.as_deref(),
+                t.as_deref(),
+                s.as_deref(),
+                c.as_deref(),
+            ]);
+            tx.execute(
+                "update video_items set search_pinyin = ?1 where id = ?2",
+                rusqlite::params![key, id],
+            )?;
+        }
+    }
     if !meta.actors.is_empty() {
         // `jp-links.ts#syncActorLinks`：NFO 带演员时重建该条目的演员关联；无 actorThumbs 时 thumb 传 null。
         tx.execute(
@@ -1081,6 +1114,12 @@ pub(crate) async fn scan_library_basic(
         let container = video_container(rel_inside).unwrap_or_default();
         let probe = probe_video_meta(&abs.to_string_lossy()).await;
         let nfo = ingest_nfo_file(&abs.to_string_lossy());
+        let title = title_of(rel_inside);
+        let search_pinyin = pinyin_key(&[
+            nfo.as_ref().and_then(|i| i.meta.title.as_deref()),
+            nfo.as_ref().and_then(|i| i.meta.original_title.as_deref()),
+            Some(title.as_str()),
+        ]);
         if probe.duration_ms.is_some() {
             sum.probed += 1;
         }
@@ -1092,13 +1131,14 @@ pub(crate) async fn scan_library_basic(
             library_id: lib.id.clone(),
             full_rel: full_rel.clone(),
             dir_path: dir_path_of(&full_rel),
-            title: title_of(rel_inside),
+            title,
             container,
             size,
             mtime,
             now,
             probe,
             nfo,
+            search_pinyin,
         });
     }
     if !writes.is_empty() {
@@ -1107,17 +1147,18 @@ pub(crate) async fn scan_library_basic(
             .write(move |tx| {
                 for w in &writes {
                     tx.execute(
-                        "insert into video_items (id, library_id, rel_path, dir_path, title, container, size, mtime, created_at, media_type, duration, width, height, video_codec, audio_codec, has_subtitle, is_4k) \
-                         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'video', ?10, ?11, ?12, ?13, ?14, ?15, ?16) \
+                        "insert into video_items (id, library_id, rel_path, dir_path, title, container, size, mtime, created_at, media_type, duration, width, height, video_codec, audio_codec, has_subtitle, is_4k, search_pinyin) \
+                         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'video', ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) \
                          on conflict(library_id, rel_path) do update set \
                           dir_path = excluded.dir_path, title = excluded.title, container = excluded.container, \
                           size = excluded.size, mtime = excluded.mtime, duration = excluded.duration, width = excluded.width, \
                           height = excluded.height, video_codec = excluded.video_codec, audio_codec = excluded.audio_codec, \
-                          has_subtitle = excluded.has_subtitle, is_4k = excluded.is_4k",
+                          has_subtitle = excluded.has_subtitle, is_4k = excluded.is_4k, search_pinyin = excluded.search_pinyin",
                         rusqlite::params![
                             w.id, w.library_id, w.full_rel, w.dir_path, w.title, w.container, w.size, w.mtime, w.now,
                             w.probe.duration_ms, w.probe.width, w.probe.height, w.probe.video_codec, w.probe.audio_codec,
-                            if w.probe.has_subtitle { 1 } else { 0 }, if w.probe.is_4k { 1 } else { 0 }
+                            if w.probe.has_subtitle { 1 } else { 0 }, if w.probe.is_4k { 1 } else { 0 },
+                            w.search_pinyin
                         ],
                     )?;
                     if let Some(ing) = &w.nfo {
@@ -1368,7 +1409,8 @@ mod tests {
              nfo_year integer, nfo_score real, nfo_overview text, nfo_runtime integer, \
              nfo_release_date text, nfo_studio text, nfo_genres text, nfo_regions text, \
              nfo_actors text, nfo_directors text, nfo_poster text, nfo_fanart text, nfo_thumb text, \
-             nfo_imdb_id text, nfo_douban_id text, nfo_tmdb_id integer, nfo_source text, nfo_updated_at integer); \
+             nfo_imdb_id text, nfo_douban_id text, nfo_tmdb_id integer, nfo_source text, nfo_updated_at integer, \
+             search_pinyin text, title text, series text, code text); \
              create table jp_actors (id text primary key, name text, thumb_path text, updated_at integer); \
              create table jp_actor_items (actor_id text, item_id text, primary key (actor_id, item_id)); \
              insert into video_items (id) values ('i1');",
@@ -1396,6 +1438,14 @@ mod tests {
         assert_eq!(name.as_deref(), Some("A"));
         assert_eq!(source.as_deref(), Some("nfo"));
         assert_eq!(updated, Some(200));
+        let py: Option<String> = conn
+            .query_row(
+                "select search_pinyin from video_items where id = 'i1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(py.as_deref(), Some("a"));
         let (actors_n, actor_id): (i64, String) = conn
             .query_row(
                 "select count(*), max(actor_id) from jp_actor_items where item_id = 'i1'",
