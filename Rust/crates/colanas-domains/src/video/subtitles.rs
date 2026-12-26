@@ -143,7 +143,7 @@ fn list_subtitles(abs_video: &Path) -> Vec<SubFile> {
 
 /// Node `localeCompare`（en-US ICU）的轻量近似：先按大小写折叠后的主权重比较，
 /// 主权重相同再让同一字母的小写排在大写前；其余不同字符按码点序。
-fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
+pub(crate) fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
     let al = a.to_lowercase();
     let bl = b.to_lowercase();
     match al.cmp(&bl) {

@@ -183,8 +183,11 @@ async fn facets(State(state): State<Arc<KernelState>>, req: Request) -> Response
                     }
                 }
                 let mut list: Vec<(String, i64)> = counter.into_iter().collect();
-                // localeCompare 近似为码点序（与 Node ICU 排序在中文 / 大小写上可能不同）
-                list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                // localeCompare 近似：先按大小写折叠主权重，同字母小写排大写前（中文 ICU 排序仍可能不同）
+                list.sort_by(|a, b| {
+                    b.1.cmp(&a.1)
+                        .then_with(|| super::subtitles::locale_compare(&a.0, &b.0))
+                });
                 list.truncate(GENRE_FACET_LIMIT);
                 list
             };
