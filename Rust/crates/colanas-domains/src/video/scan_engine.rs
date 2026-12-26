@@ -512,14 +512,18 @@ pub(crate) async fn scan_library_basic(
             sum.skipped += 1;
             let abs_s = abs.to_string_lossy();
             let nfo_mtime = nfo_mtime_secs(&abs_s);
-            let had_no_nfo = matches!(prev.nfo_source.as_deref(), None | Some("") | Some("none"));
+            let never_checked = prev.nfo_source.is_none();
+            let had_no_nfo = prev.nfo_source.as_deref() == Some("none");
             let edited = nfo_mtime
                 .map(|m| m > prev.nfo_updated_at.unwrap_or(0))
                 .unwrap_or(false);
             let local_meta = nfo_mtime.is_some() || find_local_poster(&abs_s).is_some();
-            if (edited || (had_no_nfo && local_meta))
-                && let Some(ing) = ingest_nfo_file(&abs_s)
-            {
+            if never_checked || (had_no_nfo && local_meta) || edited {
+                let ing = ingest_nfo_file(&abs_s).unwrap_or_else(|| NfoIngest {
+                    meta: crate::video::nfo_ingest::NfoMeta::default(),
+                    mtime_sec: 0,
+                    source_nfo: false,
+                });
                 backfills.push((prev.id.clone(), ing, now));
                 sum.nfo_filled += 1;
             }
@@ -684,6 +688,11 @@ pub(crate) async fn scan_library_basic(
             {
                 sum.skipped += 1;
                 continue;
+            }
+            if image_existing.contains_key(&full_rel) {
+                sum.updated += 1;
+            } else {
+                sum.added += 1;
             }
             let title = title_of(rel_inside);
             let (width, height) = image_dimensions(&abs.to_string_lossy());
