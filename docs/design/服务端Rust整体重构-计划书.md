@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v17（2026-12-26 第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v18（2026-12-26 第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -209,7 +209,7 @@ Electron 薄壳 / Rust 托盘壳（P5，先薄壳后可选替换）
         │ spawn + 健康心跳
         ▼
 colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
- ├─ colanas-http      axum 0.8 + hyper 1 + tower-http 0.6
+ ├─ colanas-http      axum 0.8 + hyper 1 + tower-http 0.7
  ├─ colanas-contract  typify 生成 DTO · per-route JSON Schema 校验器 · OpenAPI 导出/路由清点
  │      中间件链（对齐 Fastify 生命周期）：trace/log → body 解析/上限 → schema 校验 → auth(preHandler) → scope → app ACL → path ACL → handler → 错误信封(onSend) → (dev) CORS
  ├─ colanas-core      config · i18n · EventBus · TaskQueue · auth · access-policy · secret-box · watchdog/metrics
@@ -233,7 +233,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | --- | --- | --- | --- |
 | 语言 | Rust | **1.101.0**（2026-12-24），edition 2024 | 用户要求最新版；`rust-toolchain.toml` 钉死，6 周节奏评审升级 |
 | 运行时 | tokio | 1.55 | 多线程 work-stealing；`spawn_blocking` 隔离阻塞 |
-| HTTP | axum + hyper 1 + tower-http 0.6 | axum 0.8.9（0.9 开发中不追） | tower 中间件一对一映射 Fastify hooks；tower-http 自带 precompressed 静态文件与 range |
+| HTTP | axum + hyper 1 + tower-http 0.7 | axum 0.8.9（0.9 开发中不追）+ tower-http **0.7.1**（2026-08-31 最新 stable，依赖 http ^1.0，与 axum 0.8.9 同栈；原写 0.6 已过期） | tower 中间件一对一映射 Fastify hooks；tower-http 自带 precompressed 静态文件与 range |
 | 序列化 | serde / serde_json | 最新 | 与 OpenAPI 生成类型天然对齐 |
 | 契约 | `typify`（OpenAPI→Rust 类型）+ `jsonschema`（按路由编译校验器） | 最新 | 契约文件即源码，不手抄 604 schema |
 | 数据库 | `rusqlite` 0.44.0（`bundled-full`，含 FTS5）+ 自建薄池 | 0.44.0（2026-12-26 最新）；内置 SQLite ≥ 3.53 | 不用 sqlx：SQLite 单写者要显式 actor；rusqlite 可控 pragma / `prepare_cached`，无隐藏线程 |
@@ -401,7 +401,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | `available()`（**媒体桥方法**，`kernel/sidecar/media-bridge.ts:165`，不是 sidecar handler） | ffmpeg + 脚本探测 | 缺依赖 → `E_MEDIA_UNAVAILABLE`（`media-bridge.ts:30`）→ 503 |
 
 - TS 媒体 sidecar 实际 `handlers` 键（`sidecars/media/main.js`）：`thumb / trickplay / transcode / hls / encode / cancel / subtitleTracks / extractSubtitle / bench / stats`（`bench`、`stats` 一并保留）。
-- 硬解/编码器探测顺序 nvenc→qsv→amf→cpu；Windows BelowNormal 进程优先级；取消用按 `dir` 的 `CancellationToken` → kill 进程树。
+- 硬件编解码探测：**编码器** nvenc / qsv / amf（vaapi 不自动启用）；**解码** `HW_PREF = ['d3d11va','cuda','qsv','d3d12va']`（`sidecars/media/gpu-pipeline.js`），软解 cpu 兜底；Windows BelowNormal 进程优先级（常驻 PowerShell 助手设 `PriorityClass=BelowNormal`，POSIX renice）；取消用按 `dir` 的 `CancellationToken` → kill 进程树。
 - 搬运源：`sidecars/media/main.js`（88.5KB）+ `gpu-pipeline.js` + `source-probe.js` + `kernel/sidecar/media-bridge.ts`。
 
 **AI 引擎（colanas-ai）**
@@ -418,7 +418,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 
 **更新器（colanas-update）**：平移 `kernel/update/*`：版本目录 `versions/D<NNN>`、临时目录→原子 rename、`current.json` 指针、`manifest.json` sha256 + ed25519（键排序 `canonicalPayload`，`crypto.verify(null, …)` 验签）、**默认禁降级**（`kernel/updater.ts:196-207` 的 `activate()`：目标版本低于当前且未传 `forceDowngrade` 即抛「拒绝降级」，只有 `rollback()` 传 `forceDowngrade: true`）、`rollback()`、boot 健康标记（`<dataDir>/boot.json` 崩溃自愈记账：`attempts` / `firstBootAt`，健康后清零）、断点续传、本地 APK/更新源、`COLANAS_UPDATE_*` 同义；解压只接受 manifest 列出的文件、防 zip-slip / 路径穿越，路径规范化与 `kernel/update/assemble.ts` 逐条对齐。
 
-**日志 / 看门狗**：tracing JSON → `logs/kernel.log`（10MB×3）+ stdout、`COLANAS_LOG_FILE=0`、`LOG_LEVEL`、`?token=` 脱敏；**日志行必须 pino 兼容**——JSON 字段 `level`（数值 10=trace / 20=debug / 30=info / 40=warn / 50=error / 60=fatal）、`time`（epoch ms 数值）、`msg`（字符串），因为 `/api/v1/system/logs` 的 `parseLogLine`（`src/modules/system/settings.ts:276`）只读这三个字段（非 JSON 行按 info 原样展示）；tracing-subscriber 默认 JSON 输出是 `timestamp` / `level` 字符串 / `fields.message`，**必须自定义 formatter 输出 pino 形状**；watchdog 在 tokio 下无「事件循环阻塞」同构物，改为「调度延迟采样 + 慢请求/慢查询耗时」写同文件 `logs/watchdog.log`，接口字段逐项对照兼容。
+**日志 / 看门狗**：tracing JSON → `logs/kernel.log`（10MB×3）+ stdout、`COLANAS_LOG_FILE=0`、`LOG_LEVEL`、`?token=` 脱敏（原实现 `redactUrl = url.replace(/([?&]token=)[^&]*/gi, '$1***')`，`kernel/index.ts:147`，请求日志 `:170` 与响应日志 `:185` 两处应用）；**日志行必须 pino 兼容**——JSON 字段 `level`（数值 10=trace / 20=debug / 30=info / 40=warn / 50=error / 60=fatal）、`time`（epoch ms 数值）、`msg`（字符串），因为 `/api/v1/system/logs` 的 `parseLogLine`（`src/modules/system/settings.ts:276`）只读这三个字段（非 JSON 行按 info 原样展示）；tracing-subscriber 默认 JSON 输出是 `timestamp` / `level` 字符串 / `fields.message`，**必须自定义 formatter 输出 pino 形状**；watchdog 在 tokio 下无「事件循环阻塞」同构物，改为「调度延迟采样 + 慢请求/慢查询耗时」写同文件 `logs/watchdog.log`，接口字段逐项对照兼容。
 
 **LLM / TTS**：仍外呼 `llama-server`（OpenAI 兼容、空闲 5 分钟退出、串行队列、GPU 失败退 `-ngl 0`）与 `llama-tts`（300 字块、wav 拼接、ffmpeg `atempo` 语速校准）；`COLANAS_LLM_*` / `COLANAS_TTS_*` 同义。 TTS 模型为 **Qwen3-TTS**（`vendor/models/qwen3-tts`，约 1.48 GB，**不进安装包**——`electron-builder.js` 的 models filter 排除 `qwen3-tts/**`、`mt/**`、`kokoro/**`、`_*/**`；由随包脚本 `tool/tts-model.js` / `tool/mt-model.js` 按需下载，这两个脚本在 `extraResources` 的 `tool` 条目里随包）。
 
@@ -720,6 +720,7 @@ pub struct Operation {
 | 2026-12-26 | 第十二轮随包清单与运行时参数核对（v15，§13.17）：补 P5 随包清单（extraResources）、`/ready` 字段、Qwen3-TTS 不进安装包、vendor 当前实测体积、version.js 写入目标；crates.io 版本与 LLM/TTS/GPU/端口常量复核通过 |
 | 2026-12-26 | 第十三轮模块依赖图与任务分属核对（v16，§13.18）：`video.*` 任务数 9→12（§7 P3-T3、§8 video 行）；补 TS `dependsOn` 实测两条（`video→photo`、`offline-download→files,video`）与拓扑/降级语义；更新器补默认禁降级与 boot.json 细节 |
 | 2026-12-26 | 第十四轮导出符号/媒体能力/AI 模型清单核对（v17，§13.19）：媒体能力 `trickplayTile`→`trickplay`、`available()` 归媒体桥、补 handlers 全表；dev 重叠模式 13 项跳过清单与 `dev-overlap.marker`；`SESSION_BASE_SCOPES` 出处；clip 配套文件与 ppocrv6 字典；dist_installer 现状 |
+| 2026-12-26 | 第十五轮依赖版本与日志/编解码细节核对（v18，§13.20）：tower-http 0.6→0.7.1（已发布最新 stable，http ^1.0 与 axum 0.8.9 同栈）；补 `?token=` 脱敏实现、编解码探测顺序、npm gen 脚本核对 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -948,3 +949,18 @@ pub struct Operation {
 | 预压静态资源 | `apps/colanas_os/build/web`：23 个文件，其中 4 个 `.br` + 4 个 `.gz` + `build-stamp.json` ✓ | 无 |
 | 产物目录现状 | `dist_installer\` 共 94 个文件，Server 安装器最新 `ColaNasOs-Server-1.15.0-Setup.exe`（+ `.blockmap`），另有 Client 各版本产物；旧服务端 `C:\Program Files\ColaNasOsServer\ColaNasOs.exe` 仍在 | §10 构建条注明现状与「不清理旧文件」 |
 | 其他 | `kernel/types.ts` 含 `E_MEDIA_UNAVAILABLE` ✓；`vendor/models/activity/siglip2_vision_q4f16.onnx` 54.6 MB ✓ | 无 |
+
+### 13.20 第十五轮依赖版本与日志/编解码细节核对（v18，2026-12-26）
+
+对照 crates.io、`kernel/index.ts` 日志实现、`sidecars/media/gpu-pipeline.js`、`package.json` 脚本再核一轮（40+ 项）：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| **tower-http 版本（过期）** | crates.io 最新 stable 为 **0.7.1**（2026-08-31 发布，依赖 `http ^1.0`，与 axum 0.8.9 同栈；`0.6` 停在 0.6.11/2026-05-18）；原文 §5.1 图与 §5.2 表写 `tower-http 0.6`，不符合「2026-12-26 最新 stable」口径 | §5.1 图改 `tower-http 0.7`；§5.2 写 `tower-http 0.7.1（2026-08-31 最新 stable）` |
+| `?token=` 脱敏实现 | `kernel/index.ts:146-147`：`redactUrl = url.replace(/([?&]token=)[^&]*/gi, '$1***')`；请求日志 `:170` 与响应日志 `:185` 两处调用 | §5.8 日志节补实现细节与行号 |
+| 硬件编解码探测 | `gpu-pipeline.js`：`HW_PREF = ['d3d11va','cuda','qsv','d3d12va']`（解码）；编码器探测 `nvenc/qsv/amf`，vaapi 不自动启用；`main.js`：抽帧子进程用常驻 PowerShell 助手设 `PriorityClass=BelowNormal`（POSIX renice） | §5.8 媒体节改写为编/解码分列 |
+| npm 生成脚本 | `package.json` 存在 `gen:errors`（`tool/gen-errors.js`）、`gen:play-quality`（`tool/gen-play-quality.js`）、`gen:i18n`（`tool/gen-i18n.js`）、`gen:locales`（`tool/gen-locales.js`）、`tts:model`（`tool/tts-model.js`）；`build` = `tsc -p tsconfig.json`；`tool/check/ai-smoke.js`、`tool/stamp-web.js` 存在 ✓ | 无 |
+| AI EP 白名单 | `sidecars/ai-infer/main.js` / `photo-ai/main.js`：`EP_ALLOW = ['dml','cuda','cpu']`，注释明确「显式排除 webgpu」；`ort.InferenceSession.create(...)` ✓ | 无 |
+| LLM 串行 | `kernel/llm/engine.ts` 文件头「请求串行」说明 + 串行化实现 ✓ | 无 |
+| 日志环境变量 | `COLANAS_LOG_FILE !== '0'` 才落盘（`kernel/index.ts`）、`LOG_LEVEL` 默认 info ✓ | 无 |
+| Node 24 | `docs/00-索引.md`、`docs/07-附录.md`、`docs/bench/sp2-baseline.md` 均记 Node 24 ✓ | 无 |
