@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v13（2026-12-26 第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v14（2026-12-26 第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -77,7 +77,7 @@ G:\work\ColaNasOs\                 # 服务端主仓库（根目录不变）
 | HTTP 契约 | 483 路径 / 517 操作 / 604 schema / operationId / tags / 字段名 / 必填 / nullable / 枚举；错误体 `{statusCode, error, code, traceId, message, details}`；`GET /openapi.json` | 路由清点测试 + OpenAPI 语义 diff = 0 + 差异回放 |
 | 鉴权与授权 | JWT HS256（`jwt.secret` / `COLANAS_JWT_SECRET`）、`cnt_` 访问令牌哈希、scope、设备码登录、账号实时授权、app 白名单、路径 ACL（相对 `filesRoot()` 折算）、13 条 query-token 白名单路径、HLS `?t=` 短期签名、匿名 `PUBLIC_PATHS` 13 条 | 每条 401/403/200 的表驱动测试 |
 | 数据库 | 实库主文件 2.66 GB（+WAL 16 MB，随清理浮动）：131 张业务表（不含 `sqlite_sequence` / `sqlite_stat1` / `sqlite_stat4` 三张 SQLite 内部表）/ 143 迁移 / 243 索引 / 12 触发器 / 1 视图 / 4 组 FTS5（`video_items_fts`、`photo_ocr_fts`、`files_meta_fts`、`photo_captions_fts`）；`_migrations`；WAL + `synchronous=NORMAL` + `busy_timeout=5000` + `foreign_keys=ON` + `temp_store=MEMORY` + `cache_size=-64000` + `mmap_size=256MB` | 实库副本跑全部读接口 + 迁移幂等 + `quick_check` |
-| 数据目录与缓存 | `%APPDATA%\colanas_os_server`：`colanas.sqlite`、`logs/`、`thumbs/`（key = `sha1(rel|size|fileSize|mtimeMs)`）、`tmp/`、`backup/`、`jwt.secret`、`kernel.pid`、`update/` 等；转码/HLS/trickplay 产物目录与命名 | 文件路径对账 + 媒体产物对账 |
+| 数据目录与缓存 | `%APPDATA%\colanas_os_server`：`colanas.sqlite`、`logs/`、`thumbs/`（key = `sha1(rel\|size\|fileSize\|mtimeMs)`）、`tmp/`、`backup/`、`jwt.secret`、`kernel.pid`、`update/` 等；转码/HLS/trickplay 产物目录与命名 | 文件路径对账 + 媒体产物对账 |
 | 后台行为 | 20 类任务类型、6 状态队列（pending/running/paused/done/failed/canceled）、priority/exclusive/重试 15 s 起（上限 5 min）/progress(done,total)/cancel/recover/enqueueIfIdle；EventBus 序号与 `events/recent`；Watch/Poll；dev 重叠守卫；日志 10 MB×3 轮转 | smoke:task/state/watch + 行为用例 |
 | 更新器 | `versions/D<NNN>`、先临时目录再原子 rename、`current.json` 唯一指针、`manifest.json` sha256 + ed25519 验签（键排序 canonicalPayload）、默认禁降级、`rollback()`、本地 APK/更新源 | smoke:update / updater + 真机切换/回滚演练 |
 | 静态 Web 托管 | `apps/colanas_os/build/web` 预压 `.br`/`.gz`、`Accept-Encoding` 选件、`immutable` 缓存、SPA 回退、开发期 CORS | smoke:web + 缓存头断言 |
@@ -360,6 +360,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 - 请求：per-route 已编译 JSON Schema 校验器（`jsonschema`）→ 强类型 handler；400 形态（`statusCode/error/code/message`）与 Fastify/TypeBox 逐字段对齐（用回放抓真响应）。
 - 响应：handler 返回生成类型，字段名保持 OpenAPI 原样（snake_case 不转）；`null`/缺省按 schema `required` 控制 `skip_serializing_if`。
 - 门禁：Router 注册表清点 = 517 op / 483 path / 604 schema；`GET /openapi.json` 语义 diff = 0。
+- `contracts/openapi.json` 的顶层结构只有 `openapi` / `info` / `components` / `paths`（**没有** `servers`、`tags` 顶层块、`security`）；`info = {title: 'ColaNasOs API', version: 'v1'}`——`v1` 是 API 主版本号，不是应用版本 1.15.0（`parity/openapi.v1.15.0.json` 的命名只是冻结时的应用版本）；Rust 侧 `/openapi.json` 必须原样输出同一份文档（info.version 保持 `v1`）。
 - 数值/时间：JS `number` → JSON 整型 i64 毫秒时间戳；浮点字段用 f64 按 serde_json 规则输出（不加 `.0` 差异，回放对比兜底）。
 - **运行时契约文件（v12 修正）**：TS 内核启动时**只读 `contracts/locales.json`**（`kernel/index.ts:272` 是全仓唯一一处 `resolveContractFile`；`tool/release/release.js` 的 `shippedContracts = new Set(['locales.json'])`，安装包 `extraResources` 也只带它）；查找顺序 `COLANAS_CONTRACTS_DIR` → `<cwd>/contracts` → `<__dirname>/../../contracts` → `<__dirname>/../contracts`（`kernel/contracts.ts`）。其余 JSON 都是**构建期代码生成输入、运行时并不读**：`contracts/errors.json` → `gen:errors` → `kernel/errors.ts`（16 个错误码）；`contracts/play-quality.json` → `gen:play-quality` → `sidecars/media/play-quality.generated.json` + `src/modules/videoPlayer/play-quality.generated.ts`；`contracts/messages/{zh-CN,en-US}.json` 仅 **2 个已启用语言**（`locales.json` 列 13 种、enabled 2）→ `gen:i18n` 生成客户端文案。Rust 侧：`locales.json` 运行时读取（同 4 级查找顺序）；errors / play-quality 在 build.rs 从 JSON 生成或 embed 静态表以保持同源；`apps.json`、`cli-commands.json`、`i18n.json`、`glossary.json`、`changelog.json` 仍由 TS 工具链消费（`openapi.json` 冻结进 `parity/`）。
 - **Fastify 语义对齐要点（易踩坑，回放必须覆盖）**：
@@ -714,6 +715,7 @@ pub struct Operation {
 | 2026-12-26 | 第八轮复核（v11，§13.13）：Fastify 生命周期改「校验 → auth → scope → ACL」、未匹配路由 404 行为更正（去掉 401/405）、`cnt_` 令牌与 scope 通配细节、`PUBLIC_PATHS` 13 条、dev-token 细节 |
 | 2026-12-26 | 第九轮全面核对（v12，§13.14）：约 100 项自动核对；**运行时契约文件口径更正（内核只读 locales.json；errors / play-quality / messages 是构建期代码生成输入，messages 仅 2 启用语言）**、调参 env 30 个、域目录名差异（offline-download / integrations / auth）、sidecar 实际拉起 3 个、行列与体积口径、§13.7 提交记录更新 |
 | 2026-12-26 | 第十轮深核对（v13，§13.15）：37 项映射/生命周期/常量格式核对；§5.1 补 colanas-contract；`ANALYZE` 改为「仅本次启动跑过迁移才执行」；重试退避补上限 5 min 与 env；kernel 56 / sidecars 13 文件映射无遗漏 |
+| 2026-12-26 | 第十一轮结构与契约核对（v14，§13.16）：修 2 处表格竖线未转义（§2.1、§13.13 行被撑裂）、§5.8 补 OpenAPI 顶层结构与 `info.version='v1'`（非应用版本）、结构 lint 全过 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -845,7 +847,7 @@ pub struct Operation {
 | scope 通配 | `kernel/auth.ts:77-83` `hasScope`：`*` / 精确 / `<group>:*` | §5.8 新增一条 |
 | `PUBLIC_PATHS` 条数 | `kernel/index.ts:69-90` 共 **13 条**（含遗留 `/api/v1/share/info`、`/api/v1/share/download`） | §2.1、§5.8 写明 13 条 |
 | `dev-token` 细节 | `kernel/index.ts:659-676`：`authDevToken`，默认 scopes `['*']`、`ttlSec: 3600` | §5.8 补注 |
-| 进程退出顺序 / 任务 worker / 监听端口 | `onClose`：watchdog → watch → poll → gpuProbe → queue → indexer → mediaBridge → closeDb → logDest.flushSync；worker 并发 `min(COLANAS_TASK_CONCURRENCY||apiConcurrency||1, 8)`、`pollMs>=50`、仅 `background.enabled` 启动；`listenPort` 优先级 `opts.port===0` > `PORT` > `httpPort` > 默认 | §5.7 已覆盖，一致 ✓ |
+| 进程退出顺序 / 任务 worker / 监听端口 | `onClose`：watchdog → watch → poll → gpuProbe → queue → indexer → mediaBridge → closeDb → logDest.flushSync；worker 并发 `min(COLANAS_TASK_CONCURRENCY\|\|apiConcurrency\|\|1, 8)`、`pollMs>=50`、仅 `background.enabled` 启动；`listenPort` 优先级 `opts.port===0` > `PORT` > `httpPort` > 默认 | §5.7 已覆盖，一致 ✓ |
 
 ### 13.14 第九轮全面核对（v12，2026-12-26）
 
@@ -883,3 +885,19 @@ pub struct Operation {
 | 生命周期常量 | dev-instance 探活 800 ms ✓；`migrateDeprecatedLlmModel` 存在 ✓；queue 6 状态 ✓；`watchdog.log` / `kernel.log` 文件名 ✓；`rotateLog(…, 10*1024*1024, 3)` ✓ | 无 |
 | 更新器/加密格式 | `D${String(n).padStart(3,'0')}`、`versions/current.json`、`manifest.json` ✓；JWT header `{alg:'HS256',typ:'JWT'}` ✓；secret-box `v1:<nonce>:<tag>:<cipher>` + `scryptSync(secret, salt, 32)` ✓ | 无 |
 | 其他 | `tts/engine.ts` 30.0 KB ✓；`photo/journey`(6)、`photo/geo`(5)、`photo/routes`(13)、`music/routes`(8)、`sync/routes`(3) 目录与 `video/series*`(3)/`actor-avatars*`(2)/`jp-*`(6)/`discover/douban*`(2) 文件齐 ✓；`QUERY_TOKEN_PATHS` 13、`PUBLIC_PATHS` 13 ✓；ADR 0001–0009 齐 ✓ | 无 |
+
+### 13.16 第十一轮结构与契约核对（v14，2026-12-26）
+
+本轮做「文档结构 lint + 契约元信息 + 残留一致性」核对（42 项检查）：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| Markdown 表格列数一致性（全篇 40+ 张表） | §2.1「数据目录与缓存」行（`sha1(rel\|size\|fileSize\|mtimeMs)`）与 §13.13「进程退出顺序」行（`min(COLANAS_TASK_CONCURRENCY\|\|apiConcurrency\|\|1, 8)`）的代码片段里原含未转义 `|`，把表格行撑成 6 列 / 7 列（表头 3 列）→ 渲染错位 | 两处代码内竖线改为 `\|` 转义；复跑 lint：全篇表格列数一致 ✓ |
+| OpenAPI 顶层结构 | `contracts/openapi.json` 顶层键只有 `openapi`/`info`/`components`/`paths`（无 `servers`/`tags`/`security`）；`info = {title:'ColaNasOs API', version:'v1'}`——`v1` 是 API 主版本，**不是**应用版本 1.15.0 | §5.8 契约层补注 `info` 结构与 `/openapi.json` 须原样保持 `v1` |
+| §13.4 表清单逐组计数 | photo 41、FTS5 4 组×5=20、video 13、jp 2、music 10、blog 8、sync 6、rss 5、pt 5、auth 3、douban 2、offline 2、其余 14，合计 131 ✓；与 §3.3 分组表（41/20/15/10/8/6/13/4/14）一致 ✓ | 无 |
+| §3.5 环境变量示例 | 表格里出现的每个 `COLANAS_*` / `WATCHDOG_*` / `LOG_LEVEL` / `PORT` 等（含前缀通配）都能在 133 个真实 env 中找到 ✓ | 无 |
+| 路由路径引用 | 正文所有 `/api/...`、`/health`、`/ready`、`/device`、`/transmission*`、`/openapi.json` 路径都能在 OpenAPI 或源码路由中找到对应 ✓ | 无 |
+| 版本一致性 | `package.json` 1.15.0 = `Rust/Cargo.toml` workspace version 1.15.0 ✓ | 无 |
+| 章节结构 | §13.1–§13.16 连续无重复；P0–P6 七个阶段章节齐全；全篇 `§x.y` 交叉引用目标全部存在 ✓ | 无 |
+| 正文残留扫描 | §1–§13.4 正文无「4 个 sidecar / 60+ 调参 / 58 个 / 约 22 个 / 13 种语言文案 / 2.83 GB：」等旧口径（仅复核记录里作历史引用保留）✓ | 无 |
+| 其他事实 | `electron/kernel-host.ts` 用 `utilityProcess` ✓；日志目录 `logs/`、`logs/kernel.log`、`logs/watchdog.log` ✓；`/api/v1/events/recent`、`/api/v1/tasks` 在 `kernel/index.ts` ✓ | 无 |
