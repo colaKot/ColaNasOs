@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use colanas_core::json_util::js_string;
+use colanas_core::json_util::{js_number, js_string};
 use colanas_core::queue::{FnHandler, TaskContext};
 use colanas_http::state::KernelState;
 use colanas_media::{MediaBridge, TrickplayTileOpts};
@@ -124,10 +124,7 @@ fn build_reuse_index(root: &Path) -> HashMap<i64, Vec<ReuseEntry>> {
         let Some(obj) = read_index_obj(&dir) else {
             continue;
         };
-        let duration_ms = obj
-            .get("durationMs")
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.0);
+        let duration_ms = js_number(obj.get("durationMs"));
         if !duration_ms.is_finite() || duration_ms <= 0.0 {
             continue;
         }
@@ -844,6 +841,29 @@ mod tests {
         .unwrap();
         assert!(valid_trickplay_index(&base.join("index.json")).is_none());
         assert!(read_index_obj(&base).is_none());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn build_reuse_accepts_string_duration() {
+        let base =
+            std::env::temp_dir().join(format!("colanas_tp_build_idx_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let d = base.join("d1");
+        fs::create_dir_all(&d).unwrap();
+        fs::write(
+            d.join("index.json"),
+            r#"{"v":1,"sprites":3,"count":5,"cellW":320,"cellH":180,"name":"Movie.mkv","durationMs":"123456"}"#,
+        )
+        .unwrap();
+        let index = build_reuse_index(&base);
+        let list = index
+            .get(&123)
+            .expect("string durationMs should be coerced");
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].name, "Movie.mkv");
+        assert_eq!(list[0].cell_w, 320);
+        assert_eq!(list[0].cell_h, 180);
         let _ = fs::remove_dir_all(&base);
     }
 }
