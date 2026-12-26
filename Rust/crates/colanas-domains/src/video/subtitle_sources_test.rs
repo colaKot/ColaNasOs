@@ -315,7 +315,12 @@ const SUB_OK: i64 = 1;
 const SUB_NOT_FOUND: i64 = 3;
 const SUB_FAILED: i64 = 5;
 
-fn fetch_subtitle(code: &str, auth_cookie: &str, wait_ms: u64) -> SubResult {
+fn fetch_subtitle(
+    code: &str,
+    auth_cookie: &str,
+    wait_ms: u64,
+    out_text: &mut Option<String>,
+) -> SubResult {
     let clean = code.trim().to_uppercase();
     if clean.is_empty() {
         return SubResult {
@@ -468,6 +473,7 @@ fn fetch_subtitle(code: &str, auth_cookie: &str, wait_ms: u64) -> SubResult {
             limit_reached: false,
         };
     }
+    *out_text = Some(text);
     SubResult {
         state: SUB_OK,
         reason: "ok",
@@ -576,7 +582,9 @@ async fn test_sources(State(state): State<Arc<KernelState>>, req: Request) -> Re
                     };
                     sources.push(json!({"id":"jav","ok":false,"status":0,"latencyMs":t0.elapsed().as_millis() as u64,"message":msg}));
                 } else {
-                    let probe = fetch_subtitle("ABF-017", &login.cookie, 0);
+                    let mut probe_text = None;
+                    let probe = fetch_subtitle("ABF-017", &login.cookie, 0, &mut probe_text);
+                    let _ = probe_text;
                     let usable = probe.state == SUB_OK || probe.reason == "movie_not_found";
                     let msg = if usable {
                         "登录成功，可用（已解除每天 5 条限制）".to_string()
@@ -733,7 +741,7 @@ async fn subtitle_fetch(State(state): State<Arc<KernelState>>, req: Request) -> 
         Ok(r) => r,
         Err(e) => return internal(&rid, e),
     };
-    let Some((item_id, rel_path, _code)) = row else {
+    let Some((item_id, rel_path, code)) = row else {
         return error_response(
             &ApiError::code(colanas_core::error::ErrorCode::NotFound, "video not found"),
             &rid,
@@ -761,14 +769,87 @@ async fn subtitle_fetch(State(state): State<Arc<KernelState>>, req: Request) -> 
             "name": name,
         }));
     }
-    // 外部抓取链路（avsubtitles 登录/下载写盘、普通多源检索）在下一子片接入；
-    // 这里保留可辨识原因，避免误报成「站点没有字幕」。
+    let saved = match state.config.get("video.subtitle") {
+        Some(Value::Object(m)) => m,
+        _ => serde_json::Map::new(),
+    };
+    let jav_user = js_string(saved.get("javUser")).trim().to_string();
+    let jav_pass = js_string(saved.get("javPass")).trim().to_string();
+    let mut jp_reason = String::new();
+    let clean_code = code.trim().to_string();
+    if !clean_code.is_empty() {
+        let mut auth_cookie = String::new();
+        if !jav_user.is_empty() && !jav_pass.is_empty() {
+            let login = login_subtitle_site(&jav_user, &jav_pass);
+            if login.ok {
+                auth_cookie = login.cookie;
+            }
+        }
+        let mut text_out: Option<String> = None;
+        let result = fetch_subtitle(&clean_code, &auth_cookie, 6500, &mut text_out);
+        if result.state == SUB_OK
+            && let Some(text) = text_out
+        {
+            match write_subtitle_beside(&abs, &text, ".srt") {
+                Ok(path) => {
+                    mark_sub_state(&state, item_id.clone(), SUB_OK).await;
+                    let name = std::path::Path::new(&path)
+                        .file_name()
+                        .map(|x| x.to_string_lossy().to_string())
+                        .unwrap_or_default();
+                    return json_ok(json!({
+                        "state": SUB_OK,
+                        "reason": "ok",
+                        "path": path,
+                        "name": name,
+                    }));
+                }
+                Err(err) => {
+                    mark_sub_state(&state, item_id.clone(), SUB_FAILED).await;
+                    return json_ok(json!({
+                        "state": SUB_FAILED,
+                        "reason": format!("write_failed: {err}"),
+                        "path": Value::Null,
+                        "name": Value::Null,
+                    }));
+                }
+            }
+        }
+        if result.limit_reached {
+            mark_sub_state(&state, item_id.clone(), result.state).await;
+            return json_ok(json!({
+                "state": result.state,
+                "reason": result.reason,
+                "path": Value::Null,
+                "limitReached": true,
+            }));
+        }
+        jp_reason = result.reason.to_string();
+    }
+    // 普通多源（迅雷 / Assrt / OpenSubtitles）检索尚未迁移，明确返回占位原因。
+    let reason = if jp_reason.is_empty() {
+        "normal_engine_unmigrated".to_string()
+    } else {
+        format!("{jp_reason} → normal_engine_unmigrated")
+    };
     json_ok(json!({
         "state": SUB_FAILED,
-        "reason": "fetch_engine_unmigrated",
+        "reason": reason,
         "path": Value::Null,
         "name": Value::Null,
     }))
+}
+
+fn write_subtitle_beside(video_abs: &str, text: &str, ext: &str) -> Result<String, String> {
+    let p = std::path::Path::new(video_abs);
+    let dir = p.parent().unwrap_or_else(|| std::path::Path::new("."));
+    let stem = p
+        .file_stem()
+        .map(|x| x.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let target = dir.join(format!("{stem}{ext}"));
+    std::fs::write(&target, text).map_err(|e| e.to_string())?;
+    Ok(target.to_string_lossy().to_string())
 }
 
 pub fn routes() -> axum::Router<Arc<KernelState>> {
