@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + 4 个 sidecar 工作负载 + Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v10（2026-12-26 第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v11（2026-12-26 第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -75,7 +75,7 @@ G:\work\ColaNasOs\                 # 服务端主仓库（根目录不变）
 | 维度 | 现状事实（已核对） | 验收手段 |
 | --- | --- | --- |
 | HTTP 契约 | 483 路径 / 517 操作 / 604 schema / operationId / tags / 字段名 / 必填 / nullable / 枚举；错误体 `{statusCode, error, code, traceId, message, details}`；`GET /openapi.json` | 路由清点测试 + OpenAPI 语义 diff = 0 + 差异回放 |
-| 鉴权与授权 | JWT HS256（`jwt.secret` / `COLANAS_JWT_SECRET`）、`cnt_` 访问令牌哈希、scope、设备码登录、账号实时授权、app 白名单、路径 ACL（相对 `filesRoot()` 折算）、13 条 query-token 白名单路径、HLS `?t=` 短期签名、匿名 `PUBLIC_PATHS` | 每条 401/403/200 的表驱动测试 |
+| 鉴权与授权 | JWT HS256（`jwt.secret` / `COLANAS_JWT_SECRET`）、`cnt_` 访问令牌哈希、scope、设备码登录、账号实时授权、app 白名单、路径 ACL（相对 `filesRoot()` 折算）、13 条 query-token 白名单路径、HLS `?t=` 短期签名、匿名 `PUBLIC_PATHS` 13 条 | 每条 401/403/200 的表驱动测试 |
 | 数据库 | 实库 2.83 GB：131 表 / 143 迁移 / 243 索引 / 12 触发器 / 1 视图 / 4 组 FTS5（`video_items_fts`、`photo_ocr_fts`、`files_meta_fts`、`photo_captions_fts`）；`_migrations`；WAL + `synchronous=NORMAL` + `busy_timeout=5000` + `foreign_keys=ON` + `temp_store=MEMORY` + `cache_size=-64000` + `mmap_size=256MB` | 实库副本跑全部读接口 + 迁移幂等 + `quick_check` |
 | 数据目录与缓存 | `%APPDATA%\colanas_os_server`：`colanas.sqlite`、`logs/`、`thumbs/`（key = `sha1(rel|size|fileSize|mtimeMs)`）、`tmp/`、`backup/`、`jwt.secret`、`kernel.pid`、`update/` 等；转码/HLS/trickplay 产物目录与命名 | 文件路径对账 + 媒体产物对账 |
 | 后台行为 | 20 类任务类型、6 状态队列（pending/running/paused/done/failed/canceled）、priority/exclusive/重试 15 s 起/progress(done,total)/cancel/recover/enqueueIfIdle；EventBus 序号与 `events/recent`；Watch/Poll；dev 重叠守卫；日志 10 MB×3 轮转 | smoke:task/state/watch + 行为用例 |
@@ -206,7 +206,7 @@ Electron 薄壳 / Rust 托盘壳（P5，先薄壳后可选替换）
         ▼
 colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
  ├─ colanas-http      axum 0.8 + hyper 1 + tower-http 0.6
- │      中间件链：trace/log → body limit → auth → scope → app ACL → path ACL → schema 校验 → handler → 错误信封 → (dev) CORS
+ │      中间件链（对齐 Fastify 生命周期）：trace/log → body 解析/上限 → schema 校验 → auth(preHandler) → scope → app ACL → path ACL → handler → 错误信封(onSend) → (dev) CORS
  ├─ colanas-core      config · i18n · EventBus · TaskQueue · auth · access-policy · secret-box · watchdog/metrics
  ├─ colanas-db        rusqlite(bundled-full, FTS5) · 1 写者 actor · N 读连接 · 迁移器（v143 基线快照）
  ├─ colanas-domains   16 域模块（Module trait：id / dependsOn / migrations / register）
@@ -359,19 +359,22 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 - Rust 运行时读取的契约文件：`contracts/locales.json` + `contracts/messages/*.json`（13 语言）、`contracts/errors.json`、`contracts/play-quality.json`；路径可由 `COLANAS_CONTRACTS_DIR` 覆盖；其余（`apps.json`、`cli-commands.json`、`i18n.json`、`glossary.json`、`changelog.json`）仍由 TS 工具链消费。
 - **Fastify 语义对齐要点（易踩坑，回放必须覆盖）**：
   - 请求校验：Fastify 默认 Ajv 配置 `coerceTypes: 'array'`、`useDefaults: true`、`removeAdditional: true`——query/path 字符串到数字/布尔/数组的强转、默认值注入、未知字段剥离都属现有行为，Rust 校验器照做并经回放证实；
+  - **生命周期顺序**：Fastify 是 body 解析 → schema 校验（validation）→ preHandler（认证/授权在这里，`kernel/index.ts:453` 的 `app.addHook('preHandler', …)`）→ handler；所以「非法 body/query + 无 token」返回 400 而不是 401。Rust 中间件必须同序（校验在前、鉴权在后），回放覆盖 400/401 交叉用例；
   - 响应序列化：Fastify 按 response schema 用 fast-json-stringify 输出（未声明字段被裁剪、类型被强制）——Rust 只输出 schema 声明字段，键集/类型/`null` 与旧响应逐字段一致（键序不要求）；
   - 请求体上限（Fastify 默认 1 MiB，上传/媒体路由按旧参数放宽）与 content-type 解析（JSON / 表单 / multipart）一致；
   - 响应头：`content-type: application/json; charset=utf-8`、静态资源的 `cache-control`/`vary`/预压 br/gz 选件逐一对照；
-  - 404/405 与未匹配 `/api/**` 的 401 行为保持；
+  - 未匹配路由（`kernel/static-web.ts:140` 的 `setNotFoundHandler`，仅在内核无任何路由匹配时触发）：`/api/**` 未匹配 → JSON 404 `{message:"Route <METHOD>:<path> not found", error:"Not Found", statusCode:404}`（onSend 再补 code/traceId/details）；非 GET/HEAD 的未知路径 → 404 JSON；GET/HEAD 未知路径 → 静态资源 / SPA fallback（`index.html`，`no-store`）；**没有 405，也没有 401**（`kernel/index.ts:455-456` 的注释是旧说法，以 `static-web.ts` 实际代码为准）；
   - 现状 `response: {` 声明有 492 处（fast-json-stringify 裁剪/强转是高频真实行为），必须按 schema 输出；`bodyLimit` 覆写点只有 5 处（`src/modules/files/index.ts:210`、`src/modules/pt/webui.ts:115`、`src/modules/sync/routes/tasks.ts` ×3），按这些参数照搬；
-  - 非 `/api` 路由单列：`/openapi.json`、`/health`、`/ready`、`/device`（设备授权页）、`/transmission*`（WebUI 反代）、静态 Web（`/` 与 SPA fallback，预压 br/gz）；`/api/v1/auth/dev-token` 仅 `COLANAS_DEV_TOKEN=1 && NODE_ENV!==production` 时存在；
+  - 非 `/api` 路由单列：`/openapi.json`、`/health`、`/ready`、`/device`（设备授权页）、`/transmission*`（WebUI 反代）、静态 Web（`/` 与 SPA fallback，预压 br/gz）；`/api/v1/auth/dev-token` 仅 `COLANAS_DEV_TOKEN=1 && NODE_ENV!==production` 时存在（`authDevToken`，默认 scopes `['*']`、TTL 3600s，`kernel/index.ts:659-676`）；
   - 唯一 WebSocket 路由：`/api/v1/system/terminal/ws`（`schema.hide` 不进 OpenAPI，scope `system:write`，在 query token 白名单内）。
   - **隐藏路由（`hide: true`，不在 OpenAPI 517 里但都是功能接口，必须实现并单列清点）**：静态扫描共 **71 处路由定义 / 去重约 68 条路径**，分三批：① `src/modules/music/routes/compat.ts` 的 `hidden()` 帮助函数封装的 **music compat 43 条**（`/api/v1/music/compat/*`：list/detail/album/artist/playlist/collection/source/lyric/stream/cover/lastfm/scrobble 等兼容播放器 API）；② `src/modules/pt/webui.ts` 的 `hidden` 常量封装的 **`/transmission*` 4 条**（含通配 `/transmission/web/*` 反代）；③ 其余字面量 `hide: true` 声明约 24 处：`/device`（授权页 HTML）、`/api/v1/auth/me`、`/api/v1/photo/captions/{export,import,inbox}`、`/api/v1/photo/labels/{backups,restore,unlock}`、`photo/ai-info`、`photo/memories/save-many`、`pt/{connection,torrents/peers,torrents/net}`、`system/{speed,perf-report,dev-log}`、`system/update/{asset,local-apk}/:sha/:name`、`video/series/display`、`player/hls/:session/:file`、终端 WS 等。`client-log` 有 operationId 属 517 可见操作。**闭合校验**：517 可见 + 68 隐藏 ≈ 585，与静态扫描到的 583 处路由定义（正则误差）基本闭合。P0-T2 的 `routes_inventory.json` 要拆成三部分：OpenAPI 517 / 隐藏路由 68 / 非 `/api` 与 WS；验收清点 = 517 + 隐藏路由全量。
 
 **鉴权与授权（colanas-core）**
 - secret 来源：`COLANAS_JWT_SECRET` > `<dataDir>/jwt.secret` > 新生成落盘；HS256 用 `hmac`+`sha2` 手写（`kernel/auth.ts` 字节级同格式：b64url 无填充、header `{alg:'HS256',typ:'JWT'}`、payload `{sub,scopes,iat,exp}`、`timingSafeEqual` 比对）。
 - `secret-box`：`scrypt`（Node `scryptSync(secret, salt, 32)` 默认参数 N=16384,r=8,p=1，按用途 salt 缓存）+ `aes-256-gcm`；密文 `v1:<nonce>:<tag>:<cipher>`（base64url，nonce 12 B、tag 16 B）——**必须能解开旧库既有密文**。
-- `cnt_` 令牌同哈希同表（`auth_api_tokens`）；`loadLiveAuth` 账号实时授权（disabled→403，scopes 并入 `SESSION_BASE_SCOPES`）；`checkAppAccess`；`checkPathAccess` / `effectivePathRules` / `isFullAccess` / `requestPathsOf`；`QUERY_TOKEN_PATHS` 13 条；HLS `?t=` 签名（`sub = hls:<session>`，兼容 `player:read` 旧值）；`PUBLIC_PATHS` 与 `/api/v1/system/update/*`、`/transmission*` 放行。
+- `cnt_` 访问令牌（`src/modules/auth/api-token.ts`）：前缀 `cnt_` + `randomBytes(24).toString('base64url')`；库内存 `sha256(raw)` hex（`auth_api_tokens.token_hash`）；每次解析校验 revoked / expires / 账号 disabled 并刷新 `last_used_at`，返回 `ownerAdmin`（账号 scopes 含 `*`）供路径 ACL 默认拒绝规则（`effectivePathRules`）使用。
+- scope 匹配（`kernel/auth.ts:77` 的 `hasScope`）：`*` 全通配、精确匹配、或 `<group>:*` 组通配（如 `files:*`）。
+- `loadLiveAuth` 账号实时授权（disabled→403，scopes 并入 `SESSION_BASE_SCOPES`）；`checkAppAccess`；`checkPathAccess` / `effectivePathRules` / `isFullAccess` / `requestPathsOf`；`QUERY_TOKEN_PATHS` 13 条；HLS `?t=` 签名（`sub = hls:<session>`，兼容 `player:read` 旧值）；`PUBLIC_PATHS` 13 条（`kernel/index.ts:69-90`，含已下线模块遗留的 `/api/v1/share/info`、`/api/v1/share/download` 2 条，照抄）+ 放行前缀 `/api/v1/system/update/{asset,local-apk,local}/`、`/transmission*`。
 - 全部写成表驱动测试（每条第 401/403/200 断言）。
 
 **任务队列与事件（colanas-core）**
@@ -527,7 +530,7 @@ pub struct Operation {
 - **P1-T2** `colanas-core` 基础：tracing 日志（10MB×3 轮转、`?token=` 脱敏、`COLANAS_LOG_FILE=0`、`LOG_LEVEL`）、config（`config` 表 + system-settings）、error（16 ErrCode + 默认状态码/文案）、i18n（`locales.json` + messages）、secret-box。
 - **P1-T3** `colanas-db`：open + 7 条 pragma + `quick_check` + 读池（`query_only`）+ 写者 actor + migrator（v143 基线快照 / 追加 SQL / `_migrations`）+ build.rs 行类型生成。
 - **P1-T4** `colanas-contract`：载入 `parity/openapi.v1.15.0.json`、typify 生成 DTO、per-route 校验器、路由清点测试、`/openapi.json` 输出。
-- **P1-T5** `colanas-http`：axum 装配、中间件链（auth → scope → app ACL → path ACL → 校验）、onSend 信封（`code`/`traceId`/`details`）、`PUBLIC_PATHS`/`QUERY_TOKEN_PATHS`/HLS token/update 资源放行、开发 CORS、`/health` `/ready`。
+- **P1-T5** `colanas-http`：axum 装配、中间件链（校验 → auth → scope → app ACL → path ACL，见 §5.8 顺序）、onSend 信封（`code`/`traceId`/`details`）、`PUBLIC_PATHS`/`QUERY_TOKEN_PATHS`/HLS token/update 资源放行、开发 CORS、`/health` `/ready`。
 - **P1-T6** `colanas-core::{queue,events}`：20 类型注册接口、6 状态机、`priority`/`exclusive`/退避/`enqueueIfIdle`/`recover`、`/api/v1/tasks`、`/tasks/:id`、`/events/recent`。
 - **P1-T7** 内核周边：watchdog（调度延迟 + 慢操作 → `logs/watchdog.log`）、watch/poll（notify/interval）、dev-instance 重叠守卫、static-web（precompressed br/gz + 缓存 + SPA fallback）、TLS、https-proxy、`configureProxy`。
 - **P1-T8** `colanas-domains::mount` 模块注册器（拓扑排序、缺依赖报错、单模块失败降级）+ 16 个域空白模块占位。
@@ -701,6 +704,7 @@ pub struct Operation {
 | 2026-12-26 | 第五轮复核（v8，§13.10）：附录 131 表与实库集合比对一致、§3.2 合计 517、媒体并发 4/上限 16、rusqlite 0.44.0、更新器解压安全、env_vars/golden 口径、§13.7 提交记录更新 |
 | 2026-12-26 | 第六轮复核（v9，§13.11）：发现 33 处 hidden 路由纳入清点、日志行 pino 字段兼容（level/time/msg）、新增 §5.10 Rust 工程约定 |
 | 2026-12-26 | 第七轮复核（v10，§13.12）：hidden 路由修正为 71 处/68 条（compat 43 + transmission 4 + 字面量 24）、路由总数闭合 517+68≈583、kernel.pid 写入方 |
+| 2026-12-26 | 第八轮复核（v11，§13.13）：Fastify 生命周期改「校验 → auth → scope → ACL」、未匹配路由 404 行为更正（去掉 401/405）、`cnt_` 令牌与 scope 通配细节、`PUBLIC_PATHS` 13 条、dev-token 细节 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -821,6 +825,18 @@ pub struct Operation {
 | kernel.pid 写入方 | 由外壳 `electron/kernel-host.ts:245` 写；`kernel/updater.ts:308` 的 `initDataDir` 清旧 pid | §5.7 步骤 1 补注（Rust 独立运行需自写自清） |
 | `catalog-store.ts` / `transfer-store.ts` 映射 | `catalog-store` = tmdb/jp_rank 快照读写；`transfer-store` = TransferStore（transfer_sessions 续传） | §5.5 去向正确（colanas-core）✓ |
 | `client-log` 归属 | 有 `operationId: systemClientLog`，无 hide → 属 517 ✓ | 无 |
+
+### 13.13 第八轮复核（v11，2026-12-26）
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| Fastify 生命周期顺序 | 认证挂在 `preHandler`（`kernel/index.ts:453`）；Fastify 生命周期为 body 解析 → schema 校验 → preHandler → handler，校验在认证之前 → 「非法 body/query + 无 token」应返回 400 不是 401 | §5.1 图 / §5.8 新增生命周期条 / P1-T5 中间件链改为「校验 → auth → scope → app ACL → path ACL」 |
+| 未匹配路由行为 | `kernel/static-web.ts:140` `setNotFoundHandler`：`/api/**` 未匹配 → JSON 404 `Route <METHOD>:<path> not found`（onSend 补 code/traceId）；非 GET/HEAD → 404 JSON；GET/HEAD → 静态/SPA fallback（no-store）；没有 405、没有 401（`kernel/index.ts:455-456` 注释已过时） | §5.8 替换原「404/405 与未匹配 /api/** 的 401」条目 |
+| `cnt_` 令牌细节 | `api-token.ts`：`cnt_` + `randomBytes(24).toString('base64url')`；`sha256(raw)` hex；每次解析检查 revoked/expires/disabled、刷新 `last_used_at`；`ownerAdmin` = 账号 scopes 含 `*` | §5.8 鉴权 bullet 拆条补全 |
+| scope 通配 | `kernel/auth.ts:77-83` `hasScope`：`*` / 精确 / `<group>:*` | §5.8 新增一条 |
+| `PUBLIC_PATHS` 条数 | `kernel/index.ts:69-90` 共 **13 条**（含遗留 `/api/v1/share/info`、`/api/v1/share/download`） | §2.1、§5.8 写明 13 条 |
+| `dev-token` 细节 | `kernel/index.ts:659-676`：`authDevToken`，默认 scopes `['*']`、`ttlSec: 3600` | §5.8 补注 |
+| 进程退出顺序 / 任务 worker / 监听端口 | `onClose`：watchdog → watch → poll → gpuProbe → queue → indexer → mediaBridge → closeDb → logDest.flushSync；worker 并发 `min(COLANAS_TASK_CONCURRENCY||apiConcurrency||1, 8)`、`pollMs>=50`、仅 `background.enabled` 启动；`listenPort` 优先级 `opts.port===0` > `PORT` > `httpPort` > 默认 | §5.7 已覆盖，一致 ✓ |
 
 
 
