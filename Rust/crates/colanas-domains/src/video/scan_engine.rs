@@ -585,10 +585,15 @@ fn jpeg_exif_taken_at(data: &[u8]) -> Option<i64> {
 }
 
 fn image_taken_at(abs: &str, rel: &str) -> Option<i64> {
-    if let Ok(data) = fs::read(abs)
-        && let Some(ts) = jpeg_exif_taken_at(&data)
-    {
-        return Some(ts);
+    if let Ok(data) = fs::read(abs) {
+        if image_mime_of(rel) == Some("image/tiff")
+            && let Some(ts) = parse_tiff_exif_datetime(&data, 0)
+        {
+            return Some(ts);
+        }
+        if let Some(ts) = jpeg_exif_taken_at(&data) {
+            return Some(ts);
+        }
     }
     parse_file_name_date(rel)
 }
@@ -1536,21 +1541,21 @@ mod tests {
             image_taken_at(&p.to_string_lossy(), "IMG_20240102_123456.jpg"),
             Some(expected)
         );
-        let mut tiff = vec![0u8; 38];
-        tiff[..2].copy_from_slice(b"II");
-        tiff[2..4].copy_from_slice(&42u16.to_le_bytes());
-        tiff[4..8].copy_from_slice(&8u32.to_le_bytes());
-        tiff[8..10].copy_from_slice(&2u16.to_le_bytes());
-        tiff[10..12].copy_from_slice(&0x0100u16.to_le_bytes());
-        tiff[12..14].copy_from_slice(&3u16.to_le_bytes());
-        tiff[14..18].copy_from_slice(&1u32.to_le_bytes());
-        tiff[18..20].copy_from_slice(&800u16.to_le_bytes());
-        tiff[22..24].copy_from_slice(&0x0101u16.to_le_bytes());
-        tiff[24..26].copy_from_slice(&3u16.to_le_bytes());
-        tiff[26..30].copy_from_slice(&1u32.to_le_bytes());
-        tiff[30..32].copy_from_slice(&600u16.to_le_bytes());
+        let mut tiff_img = [0u8; 38];
+        tiff_img[..2].copy_from_slice(b"II");
+        tiff_img[2..4].copy_from_slice(&42u16.to_le_bytes());
+        tiff_img[4..8].copy_from_slice(&8u32.to_le_bytes());
+        tiff_img[8..10].copy_from_slice(&2u16.to_le_bytes());
+        tiff_img[10..12].copy_from_slice(&0x0100u16.to_le_bytes());
+        tiff_img[12..14].copy_from_slice(&3u16.to_le_bytes());
+        tiff_img[14..18].copy_from_slice(&1u32.to_le_bytes());
+        tiff_img[18..20].copy_from_slice(&800u16.to_le_bytes());
+        tiff_img[22..24].copy_from_slice(&0x0101u16.to_le_bytes());
+        tiff_img[24..26].copy_from_slice(&3u16.to_le_bytes());
+        tiff_img[26..30].copy_from_slice(&1u32.to_le_bytes());
+        tiff_img[30..32].copy_from_slice(&600u16.to_le_bytes());
         let tif_p = dir.join("e.tif");
-        fs::write(&tif_p, &tiff).unwrap();
+        fs::write(&tif_p, tiff_img).unwrap();
         assert_eq!(
             image_dimensions(&tif_p.to_string_lossy()),
             (Some(800), Some(600))
@@ -1565,6 +1570,12 @@ mod tests {
         assert_eq!(
             image_dimensions(&heif_p.to_string_lossy()),
             (Some(1920), Some(1080))
+        );
+        let exif_tif = dir.join("x.tif");
+        fs::write(&exif_tif, &tiff).unwrap();
+        assert_eq!(
+            image_taken_at(&exif_tif.to_string_lossy(), "x.tif"),
+            Some(expected)
         );
         let _ = fs::remove_dir_all(&dir);
     }
