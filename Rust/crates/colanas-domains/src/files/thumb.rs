@@ -305,6 +305,100 @@ fn existing_thumb_path(t: &ThumbTarget) -> Option<PathBuf> {
     None
 }
 
+fn collect_thumb_files(dir: &Path, out: &mut Vec<(PathBuf, u64, i64)>) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for ent in rd.flatten() {
+        let Ok(ft) = ent.file_type() else {
+            continue;
+        };
+        if ft.is_dir() {
+            collect_thumb_files(&ent.path(), out);
+        } else if ft.is_file()
+            && let Ok(st) = ent.metadata()
+        {
+            let mtime = st
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            out.push((ent.path(), st.len(), mtime));
+        }
+    }
+}
+
+/// `thumbs-cache.ts#scheduleEvict` 的同步执行体：超配额时按 mtime 从旧到新删到配额 90%。
+/// 返回 None 表示总大小未超配额（无需记录淘汰日志）。
+fn evict_thumbs_dir(dir: &Path, max_bytes: i64) -> Option<(u64, usize)> {
+    let mut entries: Vec<(PathBuf, u64, i64)> = Vec::new();
+    collect_thumb_files(dir, &mut entries);
+    let bytes: u64 = entries.iter().map(|e| e.1).sum();
+    let mut total = bytes;
+    if max_bytes <= 0 || total <= max_bytes as u64 {
+        return None;
+    }
+    let target = ((max_bytes as f64) * 0.9).floor().max(0.0) as u64;
+    entries.sort_by_key(|e| e.2);
+    let mut removed = 0usize;
+    for (abs, size, _) in entries {
+        if total <= target {
+            break;
+        }
+        if std::fs::remove_file(&abs).is_ok() {
+            total = total.saturating_sub(size);
+            removed += 1;
+        }
+    }
+    Some((bytes.saturating_sub(total), removed))
+}
+
+static EVICT_STATE: std::sync::OnceLock<std::sync::Mutex<(bool, i64)>> = std::sync::OnceLock::new();
+
+fn schedule_evict(settings: &ThumbsSettings) {
+    if settings.max_bytes <= 0 {
+        return;
+    }
+    let now = now_millis();
+    let state = EVICT_STATE.get_or_init(|| std::sync::Mutex::new((false, 0)));
+    {
+        let mut g = state.lock().unwrap_or_else(|e| e.into_inner());
+        if g.0 || now - g.1 < 5 * 60_000 {
+            return;
+        }
+        g.0 = true;
+        g.1 = now;
+    }
+    let dir = settings.dir.clone();
+    let max_bytes = settings.max_bytes;
+    let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        if let Ok(mut g) = state.lock() {
+            g.0 = false;
+        }
+        return;
+    };
+    handle.spawn(async move {
+        let dir_log = dir.to_string_lossy().to_string();
+        let res = tokio::task::spawn_blocking(move || evict_thumbs_dir(&dir, max_bytes)).await;
+        match res {
+            Ok(Some((freed, removed))) => {
+                tracing::info!(
+                    dir = %dir_log,
+                    freed_mb = (freed as f64 / 1_048_576.0).round() as i64,
+                    removed,
+                    "thumbs cache evicted"
+                );
+            }
+            Ok(None) => {}
+            Err(e) => tracing::warn!(err = %e, "thumbs cache evict failed"),
+        }
+        let state = EVICT_STATE.get_or_init(|| std::sync::Mutex::new((false, 0)));
+        let mut g = state.lock().unwrap_or_else(|e| e.into_inner());
+        g.0 = false;
+    });
+}
+
 fn placeholder_response(state: &'static str, bytes: Bytes) -> Response {
     let mut res = Response::new(Body::from(bytes.clone()));
     res.headers_mut()
@@ -414,6 +508,7 @@ pub async fn thumb_response(
                 let _ = e;
                 return Ok(placeholder_response("placeholder", placeholder_jpeg()));
             }
+            schedule_evict(&target.settings);
             match serve_jpeg(&target.out).await {
                 Some(file_body) => {
                     *res.status_mut() = StatusCode::OK;
@@ -655,5 +750,35 @@ mod tests {
         assert_eq!(parse_max_bytes(Some(&json!(-5))), 0);
         assert_eq!(parse_max_bytes(Some(&json!("100"))), 100);
         assert_eq!(parse_max_bytes(Some(&json!("abc"))), 0);
+    }
+
+    #[test]
+    fn evict_removes_oldest_until_ninety_percent() {
+        let base = std::env::temp_dir().join(format!(
+            "colanas-thumb-evict-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let sub = base.join("a");
+        std::fs::create_dir_all(&sub).unwrap();
+        for (name, age_secs) in [("old.jpg", 300u64), ("mid.jpg", 200), ("new.jpg", 100)] {
+            let p = sub.join(name);
+            std::fs::write(&p, vec![b'x'; 100]).unwrap();
+            let t = std::time::SystemTime::UNIX_EPOCH
+                + std::time::Duration::from_secs(1_700_000_000 - age_secs);
+            let f = std::fs::OpenOptions::new().write(true).open(&p).unwrap();
+            f.set_modified(t).unwrap();
+        }
+        assert!(evict_thumbs_dir(&base, 1000).is_none());
+        let (freed, removed) = evict_thumbs_dir(&base, 200).unwrap();
+        assert_eq!(removed, 2);
+        assert_eq!(freed, 200);
+        assert!(!sub.join("old.jpg").exists());
+        assert!(!sub.join("mid.jpg").exists());
+        assert!(sub.join("new.jpg").exists());
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
