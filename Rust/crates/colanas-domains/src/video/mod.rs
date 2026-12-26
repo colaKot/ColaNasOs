@@ -20,6 +20,7 @@ pub mod avatar_cache_task;
 pub mod browse;
 pub mod cards;
 pub mod collections;
+pub mod daily_scheduler;
 pub mod delete_ops;
 pub mod duplicates;
 pub mod facets;
@@ -595,6 +596,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     misc_tasks::register_tasks(state);
     subtitle_library_task::register_tasks(state);
     subtitle_library_task::enqueue_startup(state);
+    daily_scheduler::start(state);
     avatar_cache_task::register_tasks(state);
     actor_thumbs_task::register_tasks(state);
     trickplay_relocate_task::register_tasks(state);

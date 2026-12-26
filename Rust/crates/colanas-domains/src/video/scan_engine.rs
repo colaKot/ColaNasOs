@@ -318,7 +318,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 }
 
 #[cfg(windows)]
-fn local_offset_seconds() -> i64 {
+pub(crate) fn local_offset_seconds() -> i64 {
     #[repr(C)]
     struct SystemTime {
         w_year: u16,
@@ -354,7 +354,7 @@ fn local_offset_seconds() -> i64 {
 }
 
 #[cfg(not(windows))]
-fn local_offset_seconds() -> i64 {
+pub(crate) fn local_offset_seconds() -> i64 {
     0
 }
 

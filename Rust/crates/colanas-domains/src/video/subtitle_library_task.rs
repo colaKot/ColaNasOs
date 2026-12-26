@@ -124,7 +124,9 @@ struct Stats {
     failed: i64,
 }
 
-fn select_auto_subtitle_ids(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<String>> {
+pub(crate) fn select_auto_subtitle_ids(
+    conn: &rusqlite::Connection,
+) -> rusqlite::Result<Vec<String>> {
     let mut stmt = conn.prepare("select id from video_libraries where auto_subtitle = 1")?;
     let mut rs = stmt.query([])?;
     let mut out = Vec::new();

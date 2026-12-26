@@ -76,6 +76,10 @@ struct SubtitleConf {
     daily_hour: i64,
 }
 
+pub(crate) fn daily_schedule_of(state: &KernelState) -> (bool, i64) {
+    let s = subtitle_conf(state);
+    (s.daily_enable, s.daily_hour)
+}
 fn subtitle_conf(state: &KernelState) -> SubtitleConf {
     let raw = config_map(state, SUB_CFG);
     SubtitleConf {
