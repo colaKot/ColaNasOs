@@ -89,9 +89,16 @@ fn valid_trickplay_index(path: &std::path::Path) -> Option<Value> {
 #[derive(Clone)]
 struct ReuseEntry {
     dir: PathBuf,
-    cell_w: i64,
-    cell_h: i64,
+    cell_w: Option<f64>,
+    cell_h: Option<f64>,
     name: String,
+}
+
+fn json_number_of(v: Option<&Value>) -> Option<f64> {
+    match v {
+        Some(Value::Number(n)) => n.as_f64(),
+        _ => None,
+    }
 }
 
 fn js_round_i(n: f64) -> i64 {
@@ -129,13 +136,13 @@ fn build_reuse_index(root: &Path) -> HashMap<i64, Vec<ReuseEntry>> {
             continue;
         }
         let sec = js_round_i(duration_ms / 1000.0);
-        let cell_w = js_round_i(obj.get("cellW").and_then(|v| v.as_f64()).unwrap_or(0.0));
-        let cell_h = js_round_i(obj.get("cellH").and_then(|v| v.as_f64()).unwrap_or(0.0));
-        let name = obj
-            .get("name")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
+        let cell_w = json_number_of(obj.get("cellW"));
+        let cell_h = json_number_of(obj.get("cellH"));
+        // TS `idx.name || ''`：只有非空字符串能匹配行文件名，其它类型不会被 strict !== 放过
+        let name = match obj.get("name") {
+            Some(Value::String(s)) if !s.is_empty() => s.clone(),
+            _ => String::new(),
+        };
         index.entry(sec).or_default().push(ReuseEntry {
             dir,
             cell_w,
@@ -162,16 +169,16 @@ fn pick_reusable_dir(
     let sec = js_round_i(row.duration as f64 / 1000.0);
     let cands = index.get(&sec)?;
     let my_cell_h = if row.width > 0 && row.height > 0 {
-        js_round_i((320.0 * row.height as f64 / row.width as f64) / 2.0) * 2
+        (js_round_i((320.0 * row.height as f64 / row.width as f64) / 2.0) * 2) as f64
     } else {
-        0
+        0.0
     };
     let mut first: Option<PathBuf> = None;
     for c in cands {
-        if c.dir == self_dir || c.name != name || c.cell_w != 320 {
+        if c.dir == self_dir || c.name != name || c.cell_w != Some(CELL_W) {
             continue;
         }
-        if my_cell_h > 0 && c.cell_h == my_cell_h {
+        if my_cell_h > 0.0 && c.cell_h == Some(my_cell_h) {
             return Some(c.dir.clone());
         }
         if first.is_none() {
@@ -862,8 +869,34 @@ mod tests {
             .expect("string durationMs should be coerced");
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].name, "Movie.mkv");
-        assert_eq!(list[0].cell_w, 320);
-        assert_eq!(list[0].cell_h, 180);
+        assert_eq!(list[0].cell_w, Some(320.0));
+        assert_eq!(list[0].cell_h, Some(180.0));
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn reuse_pick_requires_strict_numeric_cell_w() {
+        let base =
+            std::env::temp_dir().join(format!("colanas_tp_strict_cw_{}", std::process::id()));
+        let row = Row {
+            id: "i3".into(),
+            rel_path: "lib/Movie.mkv".into(),
+            duration: 123_456,
+            size: 1,
+            mtime: 2,
+            width: 1920,
+            height: 1080,
+        };
+        let mut index = std::collections::HashMap::new();
+        index.insert(
+            123,
+            vec![ReuseEntry {
+                dir: base.join("d2"),
+                cell_w: Some(320.4),
+                cell_h: Some(180.0),
+                name: "Movie.mkv".into(),
+            }],
+        );
+        assert!(pick_reusable_dir(&index, &row, &base.join("self")).is_none());
     }
 }
