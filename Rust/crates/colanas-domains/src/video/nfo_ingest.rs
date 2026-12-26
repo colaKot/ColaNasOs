@@ -603,22 +603,24 @@ pub(crate) fn ingest_nfo_file(abs: &str) -> Option<NfoIngest> {
     let found = find_nfo_file(abs);
     let mut mtime = 0i64;
     let mut has_nfo = false;
+    let mut read_ok = false;
     let mut parsed: Option<NfoMeta> = None;
     let mut nfo_dir: Option<std::path::PathBuf> = None;
     if let Some(nfo) = found {
         let p = Path::new(&nfo);
         nfo_dir = p.parent().map(|d| d.to_path_buf());
-        mtime = std::fs::metadata(p)
-            .ok()
-            .and_then(|m| m.modified().ok())
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
-        if let Some(raw) = read_nfo_text(p)
-            && let Some(meta) = parse_nfo(&raw)
-        {
-            parsed = Some(meta);
-            has_nfo = true;
+        if let Some(raw) = read_nfo_text(p) {
+            read_ok = true;
+            mtime = std::fs::metadata(p)
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            if let Some(meta) = parse_nfo(&raw) {
+                parsed = Some(meta);
+                has_nfo = true;
+            }
         }
     }
     let mut meta = parsed.unwrap_or_default();
@@ -643,7 +645,7 @@ pub(crate) fn ingest_nfo_file(abs: &str) -> Option<NfoIngest> {
         .as_deref()
         .and_then(|v| usable_art(v, &dir))
         .or_else(|| meta.poster.clone());
-    if !has_nfo && meta.poster.is_none() && meta.fanart.is_none() && meta.thumb.is_none() {
+    if !read_ok && meta.poster.is_none() && meta.fanart.is_none() && meta.thumb.is_none() {
         return None;
     }
     Some(NfoIngest {
@@ -852,6 +854,23 @@ mod tests {
         assert_eq!(meta.title.as_deref(), Some("Okay"));
         assert_eq!(meta.year, Some(2024));
         assert_eq!(read_nfo_text(&dir.join("missing.nfo")), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn malformed_nfo_without_art_returns_ingest() {
+        let dir = std::env::temp_dir().join(format!("colanas_nfo_bad_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let video = dir.join("clip.mkv");
+        std::fs::write(&video, b"x").unwrap();
+        assert!(ingest_nfo_file(&video.to_string_lossy()).is_none());
+        std::fs::write(dir.join("clip.nfo"), "<movie></movie>").unwrap();
+        let ing = ingest_nfo_file(&video.to_string_lossy()).unwrap();
+        assert!(!ing.source_nfo);
+        assert!(ing.mtime_sec > 0);
+        assert!(ing.meta.title.is_none());
+        assert!(ing.meta.poster.is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
