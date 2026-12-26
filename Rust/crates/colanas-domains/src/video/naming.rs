@@ -156,7 +156,7 @@ fn find_ep_n(s: &[char]) -> Option<i32> {
     let n = s.len();
     let mut i = 0;
     while i < n {
-        let boundary = i == 0 || (!s[i - 1].is_ascii_digit() && !s[i - 1].is_ascii_lowercase());
+        let boundary = i == 0 || (!s[i - 1].is_ascii_digit() && !s[i - 1].is_ascii_alphabetic());
         if boundary && s[i].eq_ignore_ascii_case(&'e') {
             let mut j = i + 1;
             if j < n && s[j].eq_ignore_ascii_case(&'p') {
@@ -290,6 +290,8 @@ mod tests {
         assert_eq!((e.season, e.episode), (Some(1), Some(5)));
         let e = parse_episode("Show/Season 1/Show.S01E02E03.mkv");
         assert_eq!((e.season, e.episode), (Some(1), Some(2)));
+        let e = parse_episode("Show/SERIESE02.mkv");
+        assert_eq!((e.series, e.season, e.episode), (None, None, None));
         assert_eq!(season_from_dir("S03"), Some(3));
         assert_eq!(season_from_dir("Season_2"), Some(2));
         assert_eq!(season_from_dir("第十二季"), Some(12));
