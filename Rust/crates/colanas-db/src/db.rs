@@ -149,6 +149,21 @@ impl Db {
         rx.await.map_err(|_| DbError::Closed)?
     }
 
+    /// 在线备份到单文件（`VACUUM INTO ?1`，SQLite 官方在线备份；update 切指针前做尽力快照）
+    pub async fn vacuum_into(&self, dest: &str) -> Result<(), DbError> {
+        let dest = dest.to_string();
+        let (tx, rx) = oneshot::channel::<Result<(), DbError>>();
+        let job: WriteJob = Box::new(move |conn: &mut Connection| {
+            let outcome = (|| -> Result<(), DbError> {
+                conn.execute("VACUUM INTO ?1", rusqlite::params![&dest])?;
+                Ok(())
+            })();
+            let _ = tx.send(outcome);
+        });
+        self.inner.writer.send(job).map_err(|_| DbError::Closed)?;
+        rx.await.map_err(|_| DbError::Closed)?
+    }
+
     pub async fn quick_check(&self) -> Result<IntegrityResult, DbError> {
         let messages = self
             .read(|conn| {

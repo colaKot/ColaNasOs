@@ -1257,7 +1257,23 @@ fn write_version_meta(dir: &Path, semver: &Value, version: &Value) {
     write_json_atomic(&vj, &Value::Object(obj));
 }
 
-fn import_offline(data_dir: &Path, name: &str) -> Result<String, String> {
+async fn snapshot_db(db: &colanas_db::Db, data_dir: &Path, target_id: &str) {
+    let dir = data_dir.join("backup").join("db-snapshots");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let file = dir.join(format!("{target_id}-{}.db", now_ms()));
+    let path_s = file.to_string_lossy().to_string();
+    if db.vacuum_into(&path_s).await.is_err() {
+        tracing::warn!("update: db snapshot failed");
+    }
+}
+
+async fn import_offline(
+    data_dir: &Path,
+    name: &str,
+    db: &colanas_db::Db,
+) -> Result<String, String> {
     let base = js_basename(name);
     let dir = update_dir(data_dir).join("inbox").join(&base);
     let update_path = dir.join("update.json");
@@ -1334,6 +1350,8 @@ fn import_offline(data_dir: &Path, name: &str) -> Result<String, String> {
     let dest = versions.join(&target_id);
     let _ = std::fs::remove_dir_all(&dest);
     std::fs::rename(&staging, &dest).map_err(|e| e.to_string())?;
+    // beforeActivate：切指针前做一次 DB 快照（失败不拦更新，对齐 TS 的尽力快照）
+    snapshot_db(db, data_dir, &target_id).await;
     write_pointer(data_dir, &target_id).map_err(|e| e.to_string())?;
     write_boot(data_dir, &target_id);
     Ok(target_id)
@@ -1360,7 +1378,7 @@ pub async fn update_offline(State(state): State<Arc<KernelState>>, req: Request)
             &rid,
         );
     }
-    match import_offline(&state.data_dir, &name) {
+    match import_offline(&state.data_dir, &name, &state.db).await {
         Ok(id) => json_ok(json!({"ok": true, "id": id})),
         Err(msg) => error_response(&ApiError::code(ErrorCode::BadRequest, msg), &rid),
     }
