@@ -723,6 +723,104 @@ fn jpeg_sof_dims(data: &[u8]) -> (Option<i64>, Option<i64>) {
     (None, None)
 }
 
+fn tiff_dimensions(data: &[u8]) -> Option<(i64, i64)> {
+    if data.len() < 8 {
+        return None;
+    }
+    let little = match &data[..2] {
+        b"II" => true,
+        b"MM" => false,
+        _ => return None,
+    };
+    let magic = if little {
+        u16::from_le_bytes([data[2], data[3]]) as u32
+    } else {
+        u16::from_be_bytes([data[2], data[3]]) as u32
+    };
+    if magic != 42 {
+        return None;
+    }
+    let ifd = if little {
+        u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as usize
+    } else {
+        u32::from_be_bytes([data[4], data[5], data[6], data[7]]) as usize
+    };
+    if ifd + 2 > data.len() {
+        return None;
+    }
+    let count = if little {
+        u16::from_le_bytes([data[ifd], data[ifd + 1]]) as usize
+    } else {
+        u16::from_be_bytes([data[ifd], data[ifd + 1]]) as usize
+    };
+    let base = ifd + 2;
+    if base + count * 12 > data.len() {
+        return None;
+    }
+    let mut w: Option<i64> = None;
+    let mut h: Option<i64> = None;
+    for i in 0..count {
+        let e = base + i * 12;
+        let tag = if little {
+            u16::from_le_bytes([data[e], data[e + 1]])
+        } else {
+            u16::from_be_bytes([data[e], data[e + 1]])
+        };
+        let typ = if little {
+            u16::from_le_bytes([data[e + 2], data[e + 3]])
+        } else {
+            u16::from_be_bytes([data[e + 2], data[e + 3]])
+        };
+        if tag != 0x0100 && tag != 0x0101 {
+            continue;
+        }
+        let v = if typ == 3 {
+            if little {
+                u16::from_le_bytes([data[e + 8], data[e + 9]]) as i64
+            } else {
+                u16::from_be_bytes([data[e + 8], data[e + 9]]) as i64
+            }
+        } else if typ == 4 {
+            if little {
+                u32::from_le_bytes([data[e + 8], data[e + 9], data[e + 10], data[e + 11]]) as i64
+            } else {
+                u32::from_be_bytes([data[e + 8], data[e + 9], data[e + 10], data[e + 11]]) as i64
+            }
+        } else {
+            continue;
+        };
+        if tag == 0x0100 {
+            w = Some(v);
+        } else {
+            h = Some(v);
+        }
+    }
+    match (w, h) {
+        (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
+        _ => None,
+    }
+}
+
+fn heif_dimensions(data: &[u8]) -> Option<(i64, i64)> {
+    if data.len() < 16 || &data[4..8] != b"ftyp" {
+        return None;
+    }
+    let mut i = 8usize;
+    while i + 16 <= data.len() {
+        if &data[i..i + 4] == b"ispe" {
+            let w =
+                u32::from_be_bytes([data[i + 8], data[i + 9], data[i + 10], data[i + 11]]) as i64;
+            let h =
+                u32::from_be_bytes([data[i + 12], data[i + 13], data[i + 14], data[i + 15]]) as i64;
+            if w > 0 && h > 0 {
+                return Some((w, h));
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
 fn webp_dimensions(data: &[u8]) -> Option<(i64, i64)> {
     if data.len() < 30 || &data[..4] != b"RIFF" || &data[8..12] != b"WEBP" {
         return None;
@@ -771,6 +869,12 @@ fn image_dimensions(abs: &str) -> (Option<i64>, Option<i64>) {
     if data.len() >= 26 && &data[..2] == b"BM" {
         let w = i32::from_le_bytes([data[18], data[19], data[20], data[21]]).unsigned_abs() as i64;
         let h = i32::from_le_bytes([data[22], data[23], data[24], data[25]]).unsigned_abs() as i64;
+        return (Some(w), Some(h));
+    }
+    if let Some((w, h)) = tiff_dimensions(&data) {
+        return (Some(w), Some(h));
+    }
+    if let Some((w, h)) = heif_dimensions(&data) {
         return (Some(w), Some(h));
     }
     (None, None)
@@ -1431,6 +1535,36 @@ mod tests {
         assert_eq!(
             image_taken_at(&p.to_string_lossy(), "IMG_20240102_123456.jpg"),
             Some(expected)
+        );
+        let mut tiff = vec![0u8; 38];
+        tiff[..2].copy_from_slice(b"II");
+        tiff[2..4].copy_from_slice(&42u16.to_le_bytes());
+        tiff[4..8].copy_from_slice(&8u32.to_le_bytes());
+        tiff[8..10].copy_from_slice(&2u16.to_le_bytes());
+        tiff[10..12].copy_from_slice(&0x0100u16.to_le_bytes());
+        tiff[12..14].copy_from_slice(&3u16.to_le_bytes());
+        tiff[14..18].copy_from_slice(&1u32.to_le_bytes());
+        tiff[18..20].copy_from_slice(&800u16.to_le_bytes());
+        tiff[22..24].copy_from_slice(&0x0101u16.to_le_bytes());
+        tiff[24..26].copy_from_slice(&3u16.to_le_bytes());
+        tiff[26..30].copy_from_slice(&1u32.to_le_bytes());
+        tiff[30..32].copy_from_slice(&600u16.to_le_bytes());
+        let tif_p = dir.join("e.tif");
+        fs::write(&tif_p, &tiff).unwrap();
+        assert_eq!(
+            image_dimensions(&tif_p.to_string_lossy()),
+            (Some(800), Some(600))
+        );
+        let mut heif = vec![0u8; 28];
+        heif[4..8].copy_from_slice(b"ftyp");
+        heif[16..20].copy_from_slice(b"ispe");
+        heif[24..28].copy_from_slice(&1920u32.to_be_bytes());
+        heif.extend_from_slice(&1080u32.to_be_bytes());
+        let heif_p = dir.join("f.heic");
+        fs::write(&heif_p, &heif).unwrap();
+        assert_eq!(
+            image_dimensions(&heif_p.to_string_lossy()),
+            (Some(1920), Some(1080))
         );
         let _ = fs::remove_dir_all(&dir);
     }
