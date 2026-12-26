@@ -164,7 +164,12 @@ pub(crate) async fn probe_video_meta(abs: &str) -> VideoProbeMeta {
         abs.to_string(),
     ];
     let out = run_ffprobe(&args, 30_000).await;
-    let Ok(v) = serde_json::from_str::<Value>(&out) else {
+    parse_video_meta(&out)
+}
+
+/// 解析 ffprobe JSON 为 `VideoProbeMeta`（纯函数，便于单测）。
+pub(crate) fn parse_video_meta(out: &str) -> VideoProbeMeta {
+    let Ok(v) = serde_json::from_str::<Value>(out) else {
         return VideoProbeMeta::default();
     };
     let mut meta = VideoProbeMeta::default();
@@ -370,5 +375,31 @@ mod tests {
         assert_eq!(out[1]["isDefault"], false);
         assert_eq!(out[2]["index"], 2);
         assert_eq!(out[2]["codec"], Value::Null);
+    }
+    #[test]
+    fn parse_video_meta_cases() {
+        let empty = parse_video_meta("not json");
+        assert_eq!(empty.duration_ms, None);
+        assert!(!empty.is_4k);
+        let s = r#"{"format":{"duration":"123.456"},"streams":[
+          {"codec_type":"audio","codec_name":"aac"},
+          {"codec_type":"video","codec_name":"hevc","width":3840,"height":2160},
+          {"codec_type":"subtitle","codec_name":"subrip"},
+          {"codec_type":"video","codec_name":"mjpeg","width":640,"height":360}
+        ]}"#;
+        let m = parse_video_meta(s);
+        assert_eq!(m.duration_ms, Some(123456));
+        assert_eq!(m.video_codec.as_deref(), Some("hevc"));
+        assert_eq!(m.audio_codec.as_deref(), Some("aac"));
+        assert_eq!(m.width, Some(3840));
+        assert_eq!(m.height, Some(2160));
+        assert!(m.is_4k);
+        assert!(m.has_subtitle);
+        let s2 = r#"{"format":{"duration":"bad"},"streams":[{"codec_type":"video","codec_name":"h264","width":1920,"height":1080}]}"#;
+        let m2 = parse_video_meta(s2);
+        assert_eq!(m2.duration_ms, None);
+        assert!(!m2.is_4k);
+        assert!(!m2.has_subtitle);
+        assert_eq!(m2.audio_codec, None);
     }
 }
