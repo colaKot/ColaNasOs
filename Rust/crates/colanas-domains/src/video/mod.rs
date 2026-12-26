@@ -46,6 +46,7 @@ pub mod source_probe;
 pub mod sources;
 pub mod stale_cleanup;
 pub mod subtitles;
+pub mod tmdb_routes;
 pub mod trickplay;
 pub mod util;
 
@@ -341,6 +342,16 @@ fn register_metas(state: &KernelState) {
         "/api/v1/video/tmdb/settings",
         RouteMeta::new("video:write").schema("video.tmdb_settings_body"),
     );
+    m(
+        "POST",
+        "/api/v1/video/tmdb/search",
+        RouteMeta::new("video:read").schema("video.tmdb_search_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/tmdb/test",
+        RouteMeta::new("video:read").schema("video.tmdb_test_body"),
+    );
     // jp actor ops / rank clear
     m(
         "POST",
@@ -540,6 +551,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(subtitles::routes())
         .merge(actor_avatar_route::routes())
         .merge(scrape_ops::routes())
+        .merge(tmdb_routes::routes())
         .merge(jp_rank_routes::routes())
         .merge(library_crud::routes())
 }

@@ -13,6 +13,8 @@ use colanas_http::state::KernelState;
 use colanas_http::{body_json, request_id_of};
 use serde_json::{Map, Value, json};
 
+use crate::discover_remote::{TmdbConfig, normalize_config};
+
 const OWN_CFG: &str = "video.tmdb";
 const SHARED_CFG: &str = "discover.tmdb";
 
@@ -45,6 +47,8 @@ fn pick(own: &Map<String, Value>, shared: &Map<String, Value>, key: &str) -> Str
 struct ScrapeSettings {
     api_key: String,
     language: String,
+    image_base: String,
+    base_url: String,
     write_sidecar: bool,
     min_score: f64,
 }
@@ -57,6 +61,8 @@ fn read_settings(state: &KernelState) -> ScrapeSettings {
     if language.is_empty() {
         language = "zh-CN".to_string();
     }
+    let image_base = pick(&own, &shared, "imageBase");
+    let base_url = pick(&own, &shared, "baseUrl");
     let ws = own.get("writeSidecar");
     let write_sidecar = matches!(ws, Some(Value::Bool(true)))
         || matches!(ws, Some(Value::Number(n)) if n.as_f64() == Some(1.0));
@@ -65,9 +71,29 @@ fn read_settings(state: &KernelState) -> ScrapeSettings {
     ScrapeSettings {
         api_key,
         language,
+        image_base,
+        base_url,
         write_sidecar,
         min_score,
     }
+}
+
+pub(crate) fn tmdb_config_of(state: &KernelState) -> TmdbConfig {
+    let s = read_settings(state);
+    let mut m = Map::new();
+    m.insert("apiKey".into(), Value::String(s.api_key));
+    m.insert("language".into(), Value::String(s.language));
+    if !s.image_base.is_empty() {
+        m.insert("imageBase".into(), Value::String(s.image_base));
+    }
+    if !s.base_url.is_empty() {
+        m.insert("baseUrl".into(), Value::String(s.base_url));
+    }
+    normalize_config(Some(&Value::Object(m)))
+}
+
+pub(crate) fn tmdb_api_key_of(state: &KernelState) -> String {
+    read_settings(state).api_key
 }
 
 fn settings_json(s: &ScrapeSettings) -> Value {

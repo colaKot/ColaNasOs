@@ -1997,6 +1997,26 @@ const requests = [
   { name: 'video audio tracks wav', method: 'GET', url: '/api/v1/video/audio-tracks?id=vp_vid_wav', headers: { authorization: A } },
   { name: 'video audio tracks image item', method: 'GET', url: '/api/v1/video/audio-tracks?id=vp_img1', headers: { authorization: A } },
 
+  // ---- video 域第二十二片（P3-T3v：tmdb/search、tmdb/test 2 路由；沿用 discover 的 mock Key 走确定路径）
+  { name: 'video tmdb search schema missing q', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'video tmdb search schema empty q', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: '' }) },
+  { name: 'video tmdb search schema long q', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: 'x'.repeat(201) }) },
+  { name: 'video tmdb search schema bad mediaType', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: 'Dune', mediaType: 'book' }) },
+  { name: 'video tmdb search schema year low', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: 'Dune', year: 1700 }) },
+  { name: 'video tmdb search schema year high', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: 'Dune', year: 2300 }) },
+  { name: 'video tmdb search blank q', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: '   ' }) },
+  { name: 'video tmdb search mock movie', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: 'Dune' }) },
+  { name: 'video tmdb search mock tv year', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: 'tt0137523', mediaType: 'tv', year: 2020 }) },
+  { name: 'video tmdb search mock tv keywords', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: '剧', mediaType: 'tv', year: 2020 }) },
+  { name: 'video tmdb search mock prefix movie id', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: 'movie:550' }) },
+  { name: 'video tmdb search mock link tv id', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: 'https://www.themoviedb.org/tv/1396-breaking' }) },
+  { name: 'video tmdb search mock id 404 fallback', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: '999' }) },
+  { name: 'video tmdb search mock imdb empty find', method: 'POST', url: '/api/v1/video/tmdb/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: 'tt0137523' }) },
+  { name: 'video tmdb test schema key too long', method: 'POST', url: '/api/v1/video/tmdb/test', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: 'k'.repeat(201) }) },
+  { name: 'video tmdb test mock shared key', method: 'POST', url: '/api/v1/video/tmdb/test', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}), normKeys: ['latencyMs'] },
+  { name: 'video tmdb test mock blank key', method: 'POST', url: '/api/v1/video/tmdb/test', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: '   ' }), normKeys: ['latencyMs'] },
+  { name: 'video tmdb test mock explicit key', method: 'POST', url: '/api/v1/video/tmdb/test', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: 'other-key' }), normKeys: ['latencyMs'] },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];

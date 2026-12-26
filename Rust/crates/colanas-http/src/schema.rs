@@ -1597,6 +1597,20 @@ const B_VIDEO_LIBRARY_CREATE: Obj = Obj {
     ],
 };
 
+const B_VIDEO_TMDB_SEARCH: Obj = Obj {
+    required: &["q"],
+    props: &[
+        ("q", Ty::str_len(Some(1), Some(200))),
+        ("mediaType", Ty::Enum(&["movie", "tv"])),
+        ("year", Ty::int(Some(1800), Some(2200))),
+    ],
+};
+
+const B_VIDEO_TMDB_TEST: Obj = Obj {
+    required: &[],
+    props: &[("apiKey", Ty::str_len(None, Some(200)))],
+};
+
 const B_VIDEO_JP_RANK: Obj = Obj {
     required: &[],
     props: &[("period", Ty::Enum(&["daily", "weekly", "monthly"]))],
@@ -2262,6 +2276,8 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.scrape_cleanup_body" => (None, Some(&B_VIDEO_SCRAPE_CLEANUP)),
         "video.match_nfo_body" => (None, Some(&B_VIDEO_MATCH_NFO)),
         "video.jp_rank_body" => (None, Some(&B_VIDEO_JP_RANK)),
+        "video.tmdb_search_body" => (None, Some(&B_VIDEO_TMDB_SEARCH)),
+        "video.tmdb_test_body" => (None, Some(&B_VIDEO_TMDB_TEST)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),
