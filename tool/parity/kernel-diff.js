@@ -1875,6 +1875,37 @@ const requests = [
   { name: 'video stream url hdr plus truehd', method: 'GET', url: '/api/v1/video/stream-url?id=su_hdr', headers: { authorization: A }, normKeys: ['url'] },
   { name: 'video stream url ignores token', method: 'GET', url: '/api/v1/video/stream-url?id=su_direct&token=x', headers: { authorization: A }, normKeys: ['url'] },
 
+  // ---- video 域第十七片（P3-T3q：trickplay index/sprite/relocate 3 路由）
+  { name: 'video trickplay settings disable', method: 'PUT', url: '/api/v1/video/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ trickplay: { enabled: false } }), before: videoTrickplayFixtures },
+  { name: 'video trickplay index disabled', method: 'GET', url: '/api/v1/video/trickplay/index?id=tp1', headers: { authorization: A }, checkHeaders: ['cache-control'] },
+  { name: 'video trickplay sprite disabled', method: 'GET', url: '/api/v1/video/trickplay/sprite?id=tp1&n=0', headers: { authorization: A } },
+  { name: 'video trickplay settings enable', method: 'PUT', url: '/api/v1/video/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ trickplay: { enabled: true } }) },
+  { name: 'video trickplay settings get capture root', method: 'GET', url: '/api/v1/video/settings', headers: { authorization: A }, capture: { tpRoot: 'trickplay.effectiveDir' } },
+  { name: 'video trickplay index schema missing id', method: 'GET', url: '/api/v1/video/trickplay/index', headers: { authorization: A } },
+  { name: 'video trickplay index schema empty id', method: 'GET', url: '/api/v1/video/trickplay/index?id=', headers: { authorization: A } },
+  { name: 'video trickplay index missing item', method: 'GET', url: '/api/v1/video/trickplay/index?id=nope', headers: { authorization: A }, checkHeaders: ['cache-control'] },
+  { name: 'video trickplay index ready webp', method: 'GET', url: '/api/v1/video/trickplay/index?id=tp1', headers: { authorization: A }, checkHeaders: ['cache-control'] },
+  { name: 'video trickplay index short duration', method: 'GET', url: '/api/v1/video/trickplay/index?id=tp_short', headers: { authorization: A }, checkHeaders: ['cache-control'] },
+  { name: 'video trickplay index bad version', method: 'GET', url: '/api/v1/video/trickplay/index?id=tp_bad', headers: { authorization: A }, checkHeaders: ['cache-control'] },
+  { name: 'video trickplay index no index file', method: 'GET', url: '/api/v1/video/trickplay/index?id=tp_noidx', headers: { authorization: A }, checkHeaders: ['cache-control'] },
+  { name: 'video trickplay sprite schema missing id', method: 'GET', url: '/api/v1/video/trickplay/sprite?n=0', headers: { authorization: A } },
+  { name: 'video trickplay sprite schema missing n', method: 'GET', url: '/api/v1/video/trickplay/sprite?id=tp1', headers: { authorization: A } },
+  { name: 'video trickplay sprite schema n negative', method: 'GET', url: '/api/v1/video/trickplay/sprite?id=tp1&n=-1', headers: { authorization: A } },
+  { name: 'video trickplay sprite schema n too large', method: 'GET', url: '/api/v1/video/trickplay/sprite?id=tp1&n=10000', headers: { authorization: A } },
+  { name: 'video trickplay sprite schema n abc', method: 'GET', url: '/api/v1/video/trickplay/sprite?id=tp1&n=abc', headers: { authorization: A } },
+  { name: 'video trickplay sprite missing item', method: 'GET', url: '/api/v1/video/trickplay/sprite?id=nope&n=0', headers: { authorization: A } },
+  { name: 'video trickplay sprite n beyond sprites', method: 'GET', url: '/api/v1/video/trickplay/sprite?id=tp1&n=2', headers: { authorization: A } },
+  { name: 'video trickplay sprite file missing', method: 'GET', url: '/api/v1/video/trickplay/sprite?id=tp1&n=1', headers: { authorization: A } },
+  { name: 'video trickplay sprite webp ok', method: 'GET', url: '/api/v1/video/trickplay/sprite?id=tp1&n=0', headers: { authorization: A }, headersOnly: true, checkHeaders: ['etag', 'cache-control', 'content-length'] },
+  { name: 'video trickplay sprite jpg ok', method: 'GET', url: '/api/v1/video/trickplay/sprite?id=tp_jpg&n=0', headers: { authorization: A }, headersOnly: true, checkHeaders: ['etag', 'cache-control', 'content-length'] },
+  { name: 'video trickplay relocate schema missing to', method: 'POST', url: '/api/v1/video/trickplay/relocate', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'video trickplay relocate schema empty to', method: 'POST', url: '/api/v1/video/trickplay/relocate', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ to: '' }) },
+  { name: 'video trickplay relocate schema too long', method: 'POST', url: '/api/v1/video/trickplay/relocate', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ to: 'C:\\' + 'a'.repeat(399) }) },
+  { name: 'video trickplay relocate spaces to', method: 'POST', url: '/api/v1/video/trickplay/relocate', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ to: '   ' }) },
+  { name: 'video trickplay relocate relative to', method: 'POST', url: '/api/v1/video/trickplay/relocate', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ to: 'rel/tp' }) },
+  { name: 'video trickplay relocate overlaps', method: 'POST', url: '/api/v1/video/trickplay/relocate', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ to: '{{cap:tpRoot}}' }) },
+  { name: 'video trickplay relocate ok', method: 'POST', url: '/api/v1/video/trickplay/relocate', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ to: 'C:\\colanas-tp-relocate-test' }) },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -3050,6 +3081,53 @@ function videoStreamFixtures() {
     add('su_mod', 'vlib_stream', 'stream/nodot', 'AV1', 'aac', 1920, 1080, {});
     add('su_hdr', 'vlib_stream', 'stream/hdr.mkv', 'h264', 'truehd', 3840, 2160, { hdr10plus: 1, hlg: 1, atmos: 1 });
     db.close();
+  }
+}
+
+let videoTrickplayFixturesDone = false;
+function videoTrickplayFixtures() {
+  if (videoTrickplayFixturesDone) return;
+  videoTrickplayFixturesDone = true;
+  const crypto = require('crypto');
+  const now = Math.floor(Date.now() / 1000);
+  const tpKey = (rel, durMs) => {
+    const name = path.posix.basename(String(rel).replace(/\\/g, '/'));
+    const durSec = Math.round((Number(durMs) || 0) / 1000);
+    return crypto.createHash('sha1').update(`${name}|${durSec}|10|320|10x10|v1`).digest('hex').slice(0, 32);
+  };
+  const writeTp = (dataDir, libId, rel, durMs, index, sprites) => {
+    const key = tpKey(rel, durMs);
+    const dir = path.join(dataDir, 'trickplay', libId, key);
+    fs.mkdirSync(dir, { recursive: true });
+    if (index !== undefined) fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index));
+    for (const [fname, content] of Object.entries(sprites || {})) {
+      fs.writeFileSync(path.join(dir, fname), content);
+    }
+  };
+  const indexWebp = { v: 1, libraryId: 'vlib_tp', intervalMs: 10000, cellW: 320, cellH: 180, cols: 10, rows: 10, count: 12, sprites: 2, ext: 'webp', durationMs: 120000 };
+  const indexJpg = { v: 1, libraryId: 'vlib_tp', intervalMs: 10000, cellW: 320, cellH: 180, cols: 10, rows: 10, count: 9, sprites: 1, ext: 'jpg', durationMs: 90000 };
+  const indexBad = { v: 2, libraryId: 'vlib_tp', intervalMs: 10000, cellW: 320, cellH: 180, cols: 10, rows: 10, count: 12, sprites: 2, ext: 'webp', durationMs: 120000 };
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(`insert or replace into video_libraries
+      (id,name,root_path,created_at,items,lib_type,jp_movie,conn_type,online_state,show_in_home,scrape_enabled)
+      values (?,?,?,?,?,?,?,?,?,?,?)`)
+      .run('vlib_tp', '缩略图库', 'tp', now, 5, 'movie', 0, 'local', 1, 0, 0);
+    const insV = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,dir_path,duration)
+      values (?,?,?,?,?,?,?,?,?,?,?)`);
+    const add = (id, rel, dur) => insV.run(id, 'vlib_tp', rel, rel.split('/').pop(), 100, now - 10, now - 500, 'video', 'mkv', 'tp/', dur);
+    add('tp1', 'tp/movie.mkv', 120000);
+    add('tp_short', 'tp/short.mkv', 59999);
+    add('tp_bad', 'tp/bad.mkv', 120000);
+    add('tp_noidx', 'tp/noidx.mkv', 120000);
+    add('tp_jpg', 'tp/jpg.mkv', 90000);
+    db.close();
+    writeTp(dd, 'vlib_tp', 'tp/movie.mkv', 120000, indexWebp, { 's000.webp': 'webp-zero-data' });
+    writeTp(dd, 'vlib_tp', 'tp/jpg.mkv', 90000, indexJpg, { 's000.jpg': 'jpg-zero' });
+    writeTp(dd, 'vlib_tp', 'tp/bad.mkv', 120000, indexBad, { 's000.webp': 'webp-zero-data' });
   }
 }
 

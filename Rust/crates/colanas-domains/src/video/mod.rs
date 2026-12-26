@@ -41,6 +41,7 @@ pub mod smart_albums;
 pub mod source_probe;
 pub mod sources;
 pub mod stale_cleanup;
+pub mod trickplay;
 pub mod util;
 
 use std::sync::Arc;
@@ -423,6 +424,21 @@ fn register_metas(state: &KernelState) {
             .schema("video.source_probe_body")
             .error_schemas(ERROR_SCHEMAS_400_404),
     );
+    m(
+        "GET",
+        "/api/v1/video/trickplay/index",
+        RouteMeta::new("video:read").schema("video.trickplay_query"),
+    );
+    m(
+        "GET",
+        "/api/v1/video/trickplay/sprite",
+        RouteMeta::new("video:read").schema("video.trickplay_sprite_query"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/trickplay/relocate",
+        RouteMeta::new("video:write").schema("video.trickplay_relocate_body"),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -453,6 +469,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(actor_misc::routes())
         .merge(source_probe::routes())
         .merge(playback::routes())
+        .merge(trickplay::routes())
         .merge(library_crud::routes())
 }
 

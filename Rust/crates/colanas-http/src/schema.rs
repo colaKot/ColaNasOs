@@ -1597,6 +1597,31 @@ const B_VIDEO_LIBRARY_CREATE: Obj = Obj {
     ],
 };
 
+const Q_VIDEO_TRICKPLAY_QUERY: Obj = Obj {
+    required: &["id"],
+    props: &[("id", Ty::str_len(Some(1), None)), ("token", TY_STR)],
+};
+
+const Q_VIDEO_TRICKPLAY_SPRITE_QUERY: Obj = Obj {
+    required: &["id", "n"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        (
+            "n",
+            Ty::Int {
+                min: Some(0),
+                max: Some(9999),
+            },
+        ),
+        ("token", TY_STR),
+    ],
+};
+
+const B_VIDEO_TRICKPLAY_RELOCATE: Obj = Obj {
+    required: &["to"],
+    props: &[("to", Ty::str_len(Some(1), Some(400)))],
+};
+
 const B_VIDEO_SOURCE_PROBE: Obj = Obj {
     required: &[],
     props: &[
@@ -2195,6 +2220,9 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.actor_rebuild_body" => (None, Some(&B_VIDEO_ACTOR_REBUILD)),
         "video.actor_avatars_body" => (None, Some(&B_VIDEO_ACTOR_AVATARS)),
         "video.source_probe_body" => (None, Some(&B_VIDEO_SOURCE_PROBE)),
+        "video.trickplay_query" => (Some(&Q_VIDEO_TRICKPLAY_QUERY), None),
+        "video.trickplay_sprite_query" => (Some(&Q_VIDEO_TRICKPLAY_SPRITE_QUERY), None),
+        "video.trickplay_relocate_body" => (None, Some(&B_VIDEO_TRICKPLAY_RELOCATE)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),
