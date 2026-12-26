@@ -1325,6 +1325,17 @@ fn image_dimensions(abs: &str) -> (Option<i64>, Option<i64>) {
     (None, None)
 }
 
+struct VideoProbePending {
+    rel_inside: String,
+    abs: PathBuf,
+    id: String,
+    full_rel: String,
+    title: String,
+    container: String,
+    size: i64,
+    mtime: i64,
+}
+
 pub(crate) async fn scan_library_basic(
     state: &std::sync::Arc<colanas_http::state::KernelState>,
     lib: &LibraryRow,
@@ -1401,6 +1412,7 @@ pub(crate) async fn scan_library_basic(
     let now = now_secs();
     let mut seen: HashSet<String> = HashSet::new();
     let mut writes: Vec<WriteRow> = Vec::new();
+    let mut pending: Vec<VideoProbePending> = Vec::new();
     let mut backfills: Vec<(String, NfoIngest, i64)> = Vec::new();
     for (rel_inside, abs) in &files {
         let full_rel = if lib.root_path.ends_with('/') {
@@ -1461,58 +1473,80 @@ pub(crate) async fn scan_library_basic(
             .map(|v| v.id.clone())
             .unwrap_or_else(|| item_id_of(&lib.id, &full_rel));
         let container = video_container(rel_inside).unwrap_or_default();
-        let probe = probe_video_meta(&abs.to_string_lossy()).await;
-        let nfo = ingest_nfo_file(&abs.to_string_lossy());
-        let title = title_of(rel_inside);
-        let ep = parse_episode(rel_inside);
-        let jp_meta = if lib_type == "jp_movie" {
-            jp_meta_of(
-                rel_inside,
-                &[
-                    nfo.as_ref().and_then(|i| i.meta.title.as_deref()),
-                    nfo.as_ref().and_then(|i| i.meta.original_title.as_deref()),
-                ],
-            )
-        } else {
-            JpMeta {
-                code: None,
-                uncensored: 0,
-                chinese_sub: 0,
-            }
-        };
-        let search_pinyin = pinyin_key(&[
-            nfo.as_ref().and_then(|i| i.meta.title.as_deref()),
-            nfo.as_ref().and_then(|i| i.meta.original_title.as_deref()),
-            Some(title.as_str()),
-            ep.series.as_deref(),
-            jp_meta.code.as_deref(),
-        ]);
-        if probe.duration_ms.is_some() {
-            sum.probed += 1;
-        }
-        if nfo.is_some() {
-            sum.nfo_filled += 1;
-        }
-        writes.push(WriteRow {
+        pending.push(VideoProbePending {
+            rel_inside: rel_inside.clone(),
+            abs: abs.clone(),
             id,
-            library_id: lib.id.clone(),
             full_rel: full_rel.clone(),
-            dir_path: dir_path_of(&full_rel),
-            title,
+            title: title_of(rel_inside),
             container,
             size,
             mtime,
-            now,
-            probe,
-            nfo,
-            search_pinyin,
-            series: ep.series,
-            season: ep.season,
-            episode: ep.episode,
-            code: jp_meta.code,
-            uncensored: jp_meta.uncensored,
-            chinese_sub: jp_meta.chinese_sub,
         });
+    }
+    // 与 TS worker 池口径一致：每批 4 个并发执行 ffprobe（NFO 同步读），再顺序组装写库行。
+    for chunk in pending.chunks(4) {
+        let futs = chunk.iter().map(|p| {
+            let abs = p.abs.clone();
+            async move {
+                let abs_s = abs.to_string_lossy().to_string();
+                let probe = probe_video_meta(&abs_s).await;
+                let nfo = ingest_nfo_file(&abs_s);
+                (probe, nfo)
+            }
+        });
+        let results = futures_util::future::join_all(futs).await;
+        for (p, (probe, nfo)) in chunk.iter().zip(results) {
+            let ep = parse_episode(&p.rel_inside);
+            let jp_meta = if lib_type == "jp_movie" {
+                jp_meta_of(
+                    &p.rel_inside,
+                    &[
+                        nfo.as_ref().and_then(|i| i.meta.title.as_deref()),
+                        nfo.as_ref().and_then(|i| i.meta.original_title.as_deref()),
+                    ],
+                )
+            } else {
+                JpMeta {
+                    code: None,
+                    uncensored: 0,
+                    chinese_sub: 0,
+                }
+            };
+            let search_pinyin = pinyin_key(&[
+                nfo.as_ref().and_then(|i| i.meta.title.as_deref()),
+                nfo.as_ref().and_then(|i| i.meta.original_title.as_deref()),
+                Some(p.title.as_str()),
+                ep.series.as_deref(),
+                jp_meta.code.as_deref(),
+            ]);
+            if probe.duration_ms.is_some() {
+                sum.probed += 1;
+            }
+            if nfo.is_some() {
+                sum.nfo_filled += 1;
+            }
+            writes.push(WriteRow {
+                id: p.id.clone(),
+                library_id: lib.id.clone(),
+                full_rel: p.full_rel.clone(),
+                dir_path: dir_path_of(&p.full_rel),
+                title: p.title.clone(),
+                container: p.container.clone(),
+                size: p.size,
+                mtime: p.mtime,
+                now,
+                probe,
+                nfo,
+                search_pinyin,
+                series: ep.series,
+                season: ep.season,
+                episode: ep.episode,
+                code: jp_meta.code,
+                uncensored: jp_meta.uncensored,
+                chinese_sub: jp_meta.chinese_sub,
+            });
+        }
     }
     if !writes.is_empty() {
         let res = state
