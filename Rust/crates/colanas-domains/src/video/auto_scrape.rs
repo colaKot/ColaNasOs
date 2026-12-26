@@ -50,6 +50,24 @@ pub(crate) fn select_candidates(
     Ok(out)
 }
 
+pub(crate) fn has_pending_scrape(
+    conn: &rusqlite::Connection,
+    library_id: &str,
+    cutoff: i64,
+) -> rusqlite::Result<bool> {
+    let mut stmt = conn.prepare(
+        "select 1 from video_items \
+          where library_id = ?1 \
+            and media_type = 'video' \
+            and coalesce(match_nfo, 1) <> 0 \
+            and (nfo_updated_at is null \
+                 or (coalesce(nfo_source, 'none') = 'none' and nfo_updated_at < ?2)) \
+          limit 1",
+    )?;
+    let mut rows = stmt.query(rusqlite::params![library_id, cutoff])?;
+    Ok(rows.next()?.is_some())
+}
+
 pub(crate) fn register_tasks(state: &Arc<KernelState>) {
     let st = state.clone();
     let st_task = st.clone();
@@ -166,16 +184,17 @@ mod tests {
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         conn.execute_batch(
             "create table video_libraries (id text primary key, auto_scrape integer, scrape_enabled integer);
-             create table video_items (id text primary key, library_id text, match_nfo integer, nfo_updated_at integer, nfo_source text, created_at integer);
+             create table video_items (id text primary key, library_id text, match_nfo integer, nfo_updated_at integer, nfo_source text, created_at integer, media_type text default 'video');
              insert into video_libraries values ('lib1',1,1),('lib2',0,1),('lib3',1,0);
-             insert into video_items values
+             insert into video_items (id,library_id,match_nfo,nfo_updated_at,nfo_source,created_at) values
                ('a','lib1',1,null,'none',100),
                ('b','lib1',1,50,'none',200),
                ('c','lib1',1,99,'none',300),
                ('d','lib1',1,50,'nfo',400),
                ('e','lib1',0,null,'none',500),
                ('f','lib1',null,60,'none',200),
-               ('g','lib1',1,null,'nfo',100);",
+               ('g','lib1',1,null,'nfo',100);
+             insert into video_items values ('h','lib2',1,null,'none',1,'image');",
         )
         .unwrap();
         conn
@@ -196,5 +215,8 @@ mod tests {
         let limited = select_candidates(&conn, "lib1", 2, 80).unwrap();
         assert_eq!(limited, vec!["f", "b"]);
         assert!(select_candidates(&conn, "nope", 30, 80).unwrap().is_empty());
+        assert!(has_pending_scrape(&conn, "lib1", 80).unwrap());
+        assert!(!has_pending_scrape(&conn, "lib2", 80).unwrap());
+        assert!(!has_pending_scrape(&conn, "nope", 80).unwrap());
     }
 }

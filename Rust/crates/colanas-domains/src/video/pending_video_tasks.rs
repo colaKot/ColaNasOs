@@ -9,7 +9,7 @@ use colanas_core::queue::{FnHandler, TaskContext};
 use colanas_http::state::KernelState;
 use serde_json::{Value, json};
 
-use crate::video::auto_scrape::select_candidates;
+use crate::video::auto_scrape::has_pending_scrape;
 use crate::video::scan_engine::scan_library_basic;
 use crate::video::settings::trickplay_enabled;
 use crate::video::sources::load_library;
@@ -101,9 +101,7 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                         let id2 = library_id.clone();
                         st.db
                             .read(move |conn| {
-                                select_candidates(conn, &id2, 1, cutoff)
-                                    .map(|v| !v.is_empty())
-                                    .map_err(colanas_db::DbError::from)
+                                has_pending_scrape(conn, &id2, cutoff).map_err(colanas_db::DbError::from)
                             })
                             .await
                             .unwrap_or(false)
