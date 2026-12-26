@@ -604,7 +604,7 @@ async fn files_merge(State(state): State<Arc<KernelState>>, req: Request) -> Res
     let store = TransferStore::new(state.db.clone());
     let data_dir = state.data_dir.to_string_lossy().to_string();
     let body_path = b_str(&body, "path").unwrap_or_default();
-    match upload::merge(&data_dir, &body, &owner).await {
+    match upload::merge(&state, &data_dir, &body, &owner).await {
         Ok(res) => {
             let res_path = res
                 .get("path")

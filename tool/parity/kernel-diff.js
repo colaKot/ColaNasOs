@@ -41,6 +41,7 @@ const WEB_DIR = path.join(root, 'apps', 'colanas_os', 'build', 'web');
 
 // files 域夹具：固定 mtime（整秒，避免 ETag 十六进制取整差异）
 const FIXED_MTIME = new Date('2026-01-02T03:04:05.000Z');
+const SYNC_FIXED_MS = FIXED_MTIME.getTime();
 const PNG_1X1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64',
@@ -944,6 +945,83 @@ const requests = [
   { name: 'ip remove exact', method: 'POST', url: '/api/v1/security/ip/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '10.0.0.1' }) },
   { name: 'ip remove cidr', method: 'POST', url: '/api/v1/security/ip/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '10.0.0.0/8' }) },
   { name: 'ip list empty again', method: 'GET', url: '/api/v1/security/ip/list', headers: { authorization: A } },
+  // ------------------------------------------------------------------ P2b-T7 sync（jobs / tasks / versions）
+  { name: 'sync diff ok', method: 'GET', url: '/api/v1/sync/diff?source=syncsrc&target=syncdst', headers: { authorization: A }, before: syncFixtures },
+  { name: 'sync diff escape', method: 'GET', url: '/api/v1/sync/diff?source=..%2Fescape&target=syncsrc', headers: { authorization: A } },
+  { name: 'sync run target missing', method: 'POST', url: '/api/v1/sync/run', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ source: 'syncsrc', target: 'syncrun1' }), normKeys: ['id'], capture: { syncJobId1: 'id' } },
+  { name: 'sync jobs list one', method: 'GET', url: '/api/v1/sync/jobs', headers: { authorization: A }, normKeys: ['id', 'createdAt'] },
+  { name: 'sync run same skipped', method: 'POST', url: '/api/v1/sync/run', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ source: 'syncsrc', target: 'syncrun1' }), normKeys: ['id'] },
+  { name: 'sync run rename conflict', method: 'POST', url: '/api/v1/sync/run', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ source: 'syncsrc', target: 'syncdst', policy: 'rename' }), normKeys: ['id'] },
+  { name: 'sync run skip conflict', method: 'POST', url: '/api/v1/sync/run', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ source: 'syncsrc', target: 'syncdst', policy: 'skip' }), before: resetSyncConflictFile, normKeys: ['id'], capture: { conflictJob1: 'id' } },
+  { name: 'sync conflicts by job', method: 'GET', url: '/api/v1/sync/conflicts?jobId={{cap:conflictJob1}}', headers: { authorization: A }, normKeys: ['id', 'jobId', 'createdAt'], capture: { conflictId1: 'items.0.id' } },
+  { name: 'sync resolve unknown', method: 'POST', url: '/api/v1/sync/conflicts/resolve', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'no-such-conflict', action: 'source' }) },
+  { name: 'sync resolve source', method: 'POST', url: '/api/v1/sync/conflicts/resolve', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:conflictId1}}', action: 'source' }) },
+  { name: 'sync conflicts after resolve', method: 'GET', url: '/api/v1/sync/conflicts?jobId={{cap:conflictJob1}}', headers: { authorization: A }, normKeys: ['id', 'jobId', 'createdAt'] },
+  { name: 'sync conflict job2', method: 'POST', url: '/api/v1/sync/run', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ source: 'syncsrc', target: 'syncdst', policy: 'skip' }), before: resetSyncConflictFile, normKeys: ['id'], capture: { conflictJob2: 'id' } },
+  { name: 'sync conflicts job2', method: 'GET', url: '/api/v1/sync/conflicts?jobId={{cap:conflictJob2}}', headers: { authorization: A }, normKeys: ['id', 'jobId', 'createdAt'], capture: { conflictId2: 'items.0.id' } },
+  { name: 'sync resolve target', method: 'POST', url: '/api/v1/sync/conflicts/resolve', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:conflictId2}}', action: 'target' }) },
+  { name: 'sync conflicts job2 resolved', method: 'GET', url: '/api/v1/sync/conflicts?jobId={{cap:conflictJob2}}', headers: { authorization: A }, normKeys: ['id', 'jobId', 'createdAt'] },
+
+  // ---- sync tasks
+  { name: 'sync tasks list empty', method: 'GET', url: '/api/v1/sync/tasks', headers: { authorization: A } },
+  { name: 'sync task upsert missing fields', method: 'POST', url: '/api/v1/sync/tasks/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ localDir: 'syncsrc', remoteDir: 'syncver' }) },
+  { name: 'sync task upsert escape', method: 'POST', url: '/api/v1/sync/tasks/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ deviceId: 'd1', localDir: 'syncsrc', remoteDir: '../escape' }) },
+  { name: 'sync task upsert create task1', method: 'POST', url: '/api/v1/sync/tasks/upsert', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ name: ' 测试任务 ', deviceId: 'dev1', deviceName: '设备一', mode: 'bidirectional', localDir: 'syncsrc', remoteDir: 'syncver', include: ['*.txt'], exclude: ['secret/**'], includeRemote: ['**/*.txt', '!keep.log'], excludeRemote: ['skip.tmp'], filterConfig: { excludeHidden: true, excludeExtensions: ['.bak', 'TMP'] }, syncConfig: { realtime: true, intervalMinutes: 5, conflictStrategy: 'prefer_newer', deleteExtra: false, versioning: { enabled: true, keepCount: 2, keepDays: 30, maxTotalMB: 10 } } }), normKeys: ['id', 'createdAt', 'updatedAt'], capture: { syncTaskId: 'id' } },
+  { name: 'sync task list clientA', method: 'GET', url: '/api/v1/sync/tasks', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['id', 'createdAt', 'updatedAt'] },
+  { name: 'sync task list clientB', method: 'GET', url: '/api/v1/sync/tasks', headers: { authorization: A, 'x-colanas-client': 'client-B' } },
+  { name: 'sync task update preserve', method: 'POST', url: '/api/v1/sync/tasks/upsert', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ id: '{{cap:syncTaskId}}', name: '改名', deviceId: 'dev1', deviceName: '设备一改', mode: 'download_only', localDir: 'syncsrc', remoteDir: 'syncver', include: ['*.txt'], exclude: [] }), normKeys: ['id', 'createdAt', 'updatedAt'] },
+  { name: 'sync task update unknown', method: 'POST', url: '/api/v1/sync/tasks/upsert', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ id: 'no-such-task', deviceId: 'dev1', localDir: 'syncsrc', remoteDir: 'syncver' }) },
+  { name: 'sync task create planTask', method: 'POST', url: '/api/v1/sync/tasks/upsert', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ name: 'plan', deviceId: 'dev2', mode: 'bidirectional', localDir: 'syncsrc', remoteDir: 'syncver', includeRemote: ['**/*.txt', '!keep.log'], excludeRemote: ['tmp/**'], syncConfig: { conflictStrategy: 'manual', deleteExtra: true, versioning: { enabled: true, keepCount: 2, keepDays: 30, maxTotalMB: 10 } } }), normKeys: ['id', 'createdAt', 'updatedAt'], capture: { planTaskId: 'id' } },
+  { name: 'sync task create repTask', method: 'POST', url: '/api/v1/sync/tasks/upsert', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ name: 'report', deviceId: 'dev3', deviceName: '报表机', mode: 'bidirectional', localDir: 'syncsrc', remoteDir: 'syncrep' }), normKeys: ['id', 'createdAt', 'updatedAt'], capture: { repTaskId: 'id' } },
+  { name: 'sync status unknown', method: 'POST', url: '/api/v1/sync/status', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ id: 'no-such-task', status: 'paused' }) },
+  { name: 'sync status pause task1', method: 'POST', url: '/api/v1/sync/status', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ id: '{{cap:syncTaskId}}', status: 'paused' }) },
+  { name: 'sync probe ok', method: 'POST', url: '/api/v1/sync/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ remoteDir: 'syncver' }) },
+  { name: 'sync probe missing', method: 'POST', url: '/api/v1/sync/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ remoteDir: 'nonexistent_dir_xyz' }) },
+  { name: 'sync probe escape', method: 'POST', url: '/api/v1/sync/probe', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ remoteDir: '../escape' }) },
+  { name: 'sync mkdir ok', method: 'POST', url: '/api/v1/sync/mkdir', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ taskId: '{{cap:planTaskId}}', path: 'sub/newdir' }) },
+  { name: 'sync mkdir escape', method: 'POST', url: '/api/v1/sync/mkdir', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ taskId: '{{cap:planTaskId}}', path: '../evil' }) },
+  { name: 'sync preview ok', method: 'POST', url: '/api/v1/sync/preview', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ remoteDir: 'syncver', include: ['**/*.txt'], exclude: ['**/deep.txt'], filterConfig: { excludeHidden: true } }) },
+  { name: 'sync preview escape', method: 'POST', url: '/api/v1/sync/preview', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ remoteDir: '../escape' }) },
+  { name: 'sync claim legacy none', method: 'POST', url: '/api/v1/sync/device/claimLegacy', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ deviceId: 'unknown-device' }) },  { name: 'sync plan basic', method: 'POST', url: '/api/v1/sync/plan', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ taskId: '{{cap:planTaskId}}', local: [{ path: 'doc.txt', size: 2, mtimeMs: SYNC_FIXED_MS }, { path: 'sub/deep.txt', size: 9, mtimeMs: SYNC_FIXED_MS }, { path: 'localonly.txt', size: 1, mtimeMs: SYNC_FIXED_MS }, { path: 'localonly2.log', size: 1, mtimeMs: SYNC_FIXED_MS }] }), normKeys: ['taskId', 'mtimeMs', 'remoteMtimeMs'] },
+  { name: 'sync plan baseline', method: 'POST', url: '/api/v1/sync/plan', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ taskId: '{{cap:planTaskId}}', local: [{ path: 'doc.txt', size: 2, mtimeMs: SYNC_FIXED_MS }, { path: 'sub/deep.txt', size: 9, mtimeMs: SYNC_FIXED_MS }], baseline: [{ path: 'doc.txt', size: 2, mtimeMs: SYNC_FIXED_MS }, { path: 'sub/deep.txt', size: 5, mtimeMs: SYNC_FIXED_MS }, { path: 'newremote.txt', size: 3, mtimeMs: SYNC_FIXED_MS }, { path: 'onlybase.txt', size: 1, mtimeMs: SYNC_FIXED_MS }] }), normKeys: ['taskId', 'mtimeMs', 'remoteMtimeMs'] },
+  { name: 'sync plan unknown task', method: 'POST', url: '/api/v1/sync/plan', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ taskId: 'no-such-task', local: [] }) },
+
+  // ---- sync report / runs
+  { name: 'sync report failed', method: 'POST', url: '/api/v1/sync/report', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ taskId: '{{cap:repTaskId}}', applied: [{ path: 'r1.txt', kind: 'upload', ok: true }, { path: 'r2.txt', kind: 'upload', ok: false }, { path: 'r1.txt', kind: 'conflict', ok: true }, { path: 'rr', kind: 'deleteRemote', ok: true }], bytes: 7, error: 'boom' }), normKeys: ['runId'] },
+  { name: 'sync runs by repTask', method: 'GET', url: '/api/v1/sync/runs?taskId={{cap:repTaskId}}&limit=5', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['id', 'taskId', 'finishedAt'] },
+  { name: 'sync report partial task1', method: 'POST', url: '/api/v1/sync/report', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ taskId: '{{cap:syncTaskId}}', applied: [{ path: 'c', kind: 'conflict', ok: true }] }), normKeys: ['runId'] },
+  { name: 'sync runs by task1', method: 'GET', url: '/api/v1/sync/runs?taskId={{cap:syncTaskId}}&limit=5', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['id', 'taskId', 'finishedAt'] },
+  { name: 'sync report unknown task', method: 'POST', url: '/api/v1/sync/report', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ taskId: 'no-such-task' }) },
+
+  // ---- sync versions
+  { name: 'sync versions list empty', method: 'GET', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions', headers: { authorization: A, 'x-colanas-client': 'client-A' } },
+  { name: 'sync version restore unknown', method: 'POST', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions/restore', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ id: 'no-such-version' }) },
+  { name: 'sync version restore unknown task', method: 'POST', url: '/api/v1/sync/tasks/no-such-task/versions/restore', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ id: 'x' }) },
+  { name: 'sync deleteRemote keep.log', method: 'POST', url: '/api/v1/sync/deleteRemote', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ taskId: '{{cap:planTaskId}}', paths: ['keep.log'] }) },
+  { name: 'sync versions list after delete', method: 'GET', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['id', 'createdAt', 'mtimeMs'], capture: { ver1: 'items.0.id' } },
+  { name: 'sync version restore v1', method: 'POST', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions/restore', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ id: '{{cap:ver1}}' }) },
+  { name: 'sync version restore overwrite snapshot', method: 'POST', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions/restore', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ id: '{{cap:ver1}}' }), normKeys: ['snapshotId'] },
+  { name: 'sync versions list two', method: 'GET', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['id', 'createdAt', 'mtimeMs'], capture: { ver2New: 'items.0.id', ver1Old: 'items.1.id' } },
+  { name: 'sync versions page1', method: 'GET', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions?limit=1', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['id', 'createdAt', 'mtimeMs', 'next'], capture: { verCursor: 'next' } },
+  { name: 'sync versions page2', method: 'GET', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions?limit=1&cursor={{cap:verCursor}}', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['id', 'createdAt', 'mtimeMs'] },
+  { name: 'sync version delete one', method: 'POST', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions/delete', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ ids: ['{{cap:ver1Old}}'] }) },
+  { name: 'sync version delete empty ids', method: 'POST', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions/delete', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ ids: [] }) },
+  { name: 'sync version clear', method: 'POST', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions/clear', headers: { authorization: A, 'x-colanas-client': 'client-A' } },
+  { name: 'sync versions list cleared', method: 'GET', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions', headers: { authorization: A, 'x-colanas-client': 'client-A' } },
+  { name: 'sync prune cycle A delete', method: 'POST', url: '/api/v1/sync/deleteRemote', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ taskId: '{{cap:planTaskId}}', paths: ['keep.log'] }) },
+  { name: 'sync prune cycle A list', method: 'GET', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['id', 'createdAt', 'mtimeMs'], capture: { verA: 'items.0.id' } },
+  { name: 'sync prune cycle A restore', method: 'POST', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions/restore', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ id: '{{cap:verA}}' }) },
+  { name: 'sync prune cycle B delete', method: 'POST', url: '/api/v1/sync/deleteRemote', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ taskId: '{{cap:planTaskId}}', paths: ['keep.log'] }) },
+  { name: 'sync prune cycle B list', method: 'GET', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['id', 'createdAt', 'mtimeMs'], capture: { verB: 'items.0.id' } },
+  { name: 'sync prune cycle B restore', method: 'POST', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions/restore', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ id: '{{cap:verB}}' }) },
+  { name: 'sync prune cycle C delete', method: 'POST', url: '/api/v1/sync/deleteRemote', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ taskId: '{{cap:planTaskId}}', paths: ['keep.log'] }) },
+  { name: 'sync version prune', method: 'POST', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions/prune', headers: { authorization: A, 'x-colanas-client': 'client-A' } },
+  { name: 'sync versions list after prune', method: 'GET', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['id', 'createdAt', 'mtimeMs'], capture: { verC: 'items.0.id' } },
+  { name: 'sync version restore escape toPath', method: 'POST', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions/restore', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ id: '{{cap:verC}}', toPath: '../evil' }) },
+  { name: 'sync version restore toPath custom', method: 'POST', url: '/api/v1/sync/tasks/{{cap:planTaskId}}/versions/restore', headers: { authorization: A, 'content-type': JSON_CT, 'x-colanas-client': 'client-A' }, body: JSON.stringify({ id: '{{cap:verC}}', toPath: 'restored/keep2.log' }) },
+  { name: 'sync overwrite hook chunk', method: 'POST', url: '/api/v1/files/chunk?path=syncver%2Fdoc.txt&index=0&total=1', headers: { authorization: A, 'content-type': 'application/octet-stream' }, body: Buffer.from('X') },
+  { name: 'sync overwrite hook merge', method: 'POST', url: '/api/v1/files/merge', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'syncver/doc.txt', total: 1, size: 1, hash: require('crypto').createHash('sha256').update('X').digest('hex') }) },  { name: 'sync overwrite hook versions', method: 'GET', url: '/api/v1/sync/tasks/{{cap:syncTaskId}}/versions', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['id', 'createdAt', 'mtimeMs'] },
+  { name: 'sync summary', method: 'POST', url: '/api/v1/sync/summary', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['lastRunAt'] },
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -1261,6 +1339,42 @@ function setupFiles(dir) {
   }
 }
 
+let syncFixturesDone = false;
+function putSyncFile(root, rel, content) {
+  const p = path.join(root, ...rel.split('/'));
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, content);
+  fs.utimesSync(p, FIXED_MTIME, FIXED_MTIME);
+}
+function syncFixtures() {
+  if (syncFixturesDone) return;
+  syncFixturesDone = true;
+  const files = {
+    'syncsrc/a.txt': 'same',
+    'syncsrc/b.txt': 'bbbb',
+    'syncsrc/c.txt': 'ab',
+    'syncdst/a.txt': 'same',
+    'syncdst/c.txt': 'xy',
+    'syncdst/d.txt': 'dd',
+    'syncver/doc.txt': 'v1',
+    'syncver/newremote.txt': 'new',
+    'syncver/sub/deep.txt': 'deep',
+    'syncver/keep.log': 'k',
+    'syncver/skip.tmp': 'tmp',
+    'syncrep/r1.txt': 'r1',
+    'syncrep/r2.txt': 'r2',
+  };
+  for (const root of [tsFilesDir, rsFilesDir]) {
+    for (const [rel, content] of Object.entries(files)) putSyncFile(root, rel, content);
+  }
+}
+function resetSyncConflictFile() {
+  for (const root of [tsFilesDir, rsFilesDir]) {
+    const p = path.join(root, 'syncdst', 'c.txt');
+    fs.writeFileSync(p, 'xy');
+    fs.utimesSync(p, FIXED_MTIME, FIXED_MTIME);
+  }
+}
 (async () => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-ts-'));
   const rsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-rs-'));

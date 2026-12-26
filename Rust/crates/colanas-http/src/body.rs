@@ -162,7 +162,12 @@ pub async fn parse_body(
         let bytes = collect_limited(body, CHUNK_BODY_LIMIT).await?;
         return Ok(BodyValue::Raw(Bytes::from(bytes)));
     }
-    Ok(match read_body(headers, body, DEFAULT_BODY_LIMIT).await? {
+    let limit = if mode == BodyMode::JsonLarge {
+        CHUNK_BODY_LIMIT
+    } else {
+        DEFAULT_BODY_LIMIT
+    };
+    Ok(match read_body(headers, body, limit).await? {
         Some(v) => BodyValue::Json(v),
         None => BodyValue::None,
     })

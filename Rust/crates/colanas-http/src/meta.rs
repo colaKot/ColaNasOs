@@ -58,6 +58,8 @@ pub enum BodyMode {
     #[default]
     Default,
     ChunkOctet,
+    /// JSON / text 上限 64 MiB（sync 的 plan / report / deleteRemote）
+    JsonLarge,
 }
 
 /// 单条路由的鉴权/授权/校验元数据（对应 Fastify 路由的 `config.scope` / `config.pathAction` /

@@ -778,6 +778,226 @@ const B_SYSTEM_KILL: Obj = Obj {
     props: &[("pid", Ty::int(Some(1), None))],
 };
 
+// ==== sync 域（src/modules/sync/util.ts 内联 schema）====
+const SYNC_MODE_VALUES: &[&str] = &["bidirectional", "download_only", "upload_only"];
+const SYNC_POLICY_VALUES: &[&str] = &["overwrite", "skip", "rename"];
+const SYNC_RESOLVE_VALUES: &[&str] = &["source", "target"];
+const SYNC_UNIT_VALUES: &[&str] = &["KB", "MB", "GB"];
+const SYNC_CONFLICT_VALUES: &[&str] = &["prefer_newer", "prefer_local", "prefer_remote", "manual"];
+const SYNC_REPORT_STATUS_VALUES: &[&str] = &["done", "failed", "partial"];
+const SYNC_TASK_STATUS_VALUES: &[&str] = &["idle", "running", "paused", "error"];
+const SYNC_RULES_ARR: Ty = Ty::Arr {
+    min_items: None,
+    max_items: Some(100),
+    items: &Ty::str_len(None, Some(256)),
+};
+const SYNC_FILTER_CONFIG: Obj = Obj {
+    required: &[],
+    props: &[
+        ("excludeSmallEnabled", Ty::Bool),
+        ("excludeSmallSize", Ty::num(Some(0.0), Some(1048576.0))),
+        ("excludeSmallUnit", Ty::Enum(SYNC_UNIT_VALUES)),
+        ("excludeLargeEnabled", Ty::Bool),
+        ("excludeLargeSize", Ty::num(Some(0.0), Some(1048576.0))),
+        ("excludeLargeUnit", Ty::Enum(SYNC_UNIT_VALUES)),
+        ("excludeHidden", Ty::Bool),
+        ("excludeExtensionEnabled", Ty::Bool),
+        (
+            "excludeExtensions",
+            Ty::Arr {
+                min_items: None,
+                max_items: Some(200),
+                items: &Ty::str_len(None, Some(32)),
+            },
+        ),
+    ],
+};
+const SYNC_VERSION_CONFIG: Obj = Obj {
+    required: &[],
+    props: &[
+        ("enabled", Ty::Bool),
+        ("keepCount", Ty::int(Some(1), Some(100))),
+        ("keepDays", Ty::int(Some(0), Some(3650))),
+        ("maxTotalMB", Ty::int(Some(0), Some(102400))),
+    ],
+};
+const SYNC_TASK_CONFIG: Obj = Obj {
+    required: &[],
+    props: &[
+        ("realtime", Ty::Bool),
+        ("intervalMinutes", Ty::int(Some(0), Some(1440))),
+        ("conflictStrategy", Ty::Enum(SYNC_CONFLICT_VALUES)),
+        ("deleteExtra", Ty::Bool),
+        ("versioning", Ty::Obj(&SYNC_VERSION_CONFIG)),
+    ],
+};
+const B_SYNC_TASK_UPSERT: Obj = Obj {
+    required: &["deviceId", "localDir", "remoteDir"],
+    props: &[
+        ("id", Ty::str_len(None, Some(64))),
+        ("name", Ty::str_len(None, Some(32))),
+        ("deviceId", Ty::str_len(Some(1), Some(128))),
+        ("deviceName", Ty::str_len(None, Some(128))),
+        ("mode", Ty::Enum(SYNC_MODE_VALUES)),
+        ("localDir", Ty::str_len(Some(1), Some(1024))),
+        ("remoteDir", Ty::str_len(Some(1), Some(1024))),
+        ("include", SYNC_RULES_ARR),
+        ("exclude", SYNC_RULES_ARR),
+        ("includeRemote", SYNC_RULES_ARR),
+        ("excludeRemote", SYNC_RULES_ARR),
+        ("filterConfig", Ty::Obj(&SYNC_FILTER_CONFIG)),
+        ("syncConfig", Ty::Obj(&SYNC_TASK_CONFIG)),
+    ],
+};
+const SYNC_ENTRY_OBJ: Obj = Obj {
+    required: &["path", "size", "mtimeMs"],
+    props: &[
+        ("path", Ty::str_len(Some(1), Some(1024))),
+        ("size", Ty::int(Some(0), None)),
+        ("mtimeMs", Ty::num(Some(0.0), None)),
+    ],
+};
+const SYNC_ENTRY_ARR: Ty = Ty::Arr {
+    min_items: None,
+    max_items: Some(500000),
+    items: &Ty::Obj(&SYNC_ENTRY_OBJ),
+};
+const B_SYNC_PLAN: Obj = Obj {
+    required: &["taskId", "local"],
+    props: &[
+        ("taskId", Ty::str_len(Some(1), None)),
+        ("local", SYNC_ENTRY_ARR),
+        ("baseline", SYNC_ENTRY_ARR),
+    ],
+};
+const Q_SYNC_DIFF: Obj = Obj {
+    required: &["source", "target"],
+    props: &[("source", Ty::str_plain()), ("target", Ty::str_plain())],
+};
+const B_SYNC_RUN: Obj = Obj {
+    required: &["source", "target"],
+    props: &[
+        ("source", Ty::str_len(Some(1), None)),
+        ("target", Ty::str_len(Some(1), None)),
+        ("policy", Ty::Enum(SYNC_POLICY_VALUES)),
+    ],
+};
+const Q_SYNC_CONFLICTS: Obj = Obj {
+    required: &[],
+    props: &[("jobId", Ty::str_plain())],
+};
+const B_SYNC_RESOLVE: Obj = Obj {
+    required: &["id", "action"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("action", Ty::Enum(SYNC_RESOLVE_VALUES)),
+    ],
+};
+const B_SYNC_TASK_ID: Obj = Obj {
+    required: &["id"],
+    props: &[("id", Ty::str_len(Some(1), None))],
+};
+const B_SYNC_PREVIEW: Obj = Obj {
+    required: &["remoteDir"],
+    props: &[
+        ("remoteDir", Ty::str_len(Some(1), Some(1024))),
+        ("include", SYNC_RULES_ARR),
+        ("exclude", SYNC_RULES_ARR),
+        ("filterConfig", Ty::Obj(&SYNC_FILTER_CONFIG)),
+    ],
+};
+const SYNC_APPLIED_OBJ: Obj = Obj {
+    required: &["path", "kind", "ok"],
+    props: &[
+        ("path", Ty::str_len(None, Some(1024))),
+        ("kind", Ty::str_len(None, Some(32))),
+        ("ok", Ty::Bool),
+    ],
+};
+const B_SYNC_REPORT: Obj = Obj {
+    required: &["taskId"],
+    props: &[
+        ("taskId", Ty::str_len(Some(1), None)),
+        (
+            "applied",
+            Ty::Arr {
+                min_items: None,
+                max_items: Some(500000),
+                items: &Ty::Obj(&SYNC_APPLIED_OBJ),
+            },
+        ),
+        ("bytes", Ty::int(Some(0), None)),
+        ("status", Ty::Enum(SYNC_REPORT_STATUS_VALUES)),
+        ("error", Ty::str_len(None, Some(2000))),
+    ],
+};
+const Q_SYNC_RUNS: Obj = Obj {
+    required: &[],
+    props: &[("taskId", Ty::str_plain()), ("limit", Ty::str_plain())],
+};
+const B_SYNC_DELETE_REMOTE: Obj = Obj {
+    required: &["taskId", "paths"],
+    props: &[
+        ("taskId", Ty::str_len(Some(1), None)),
+        (
+            "paths",
+            Ty::Arr {
+                min_items: None,
+                max_items: Some(10000),
+                items: &Ty::str_len(Some(1), Some(1024)),
+            },
+        ),
+    ],
+};
+const B_SYNC_MKDIR: Obj = Obj {
+    required: &["taskId", "path"],
+    props: &[
+        ("taskId", Ty::str_len(Some(1), None)),
+        ("path", Ty::str_len(Some(1), Some(1024))),
+    ],
+};
+const B_SYNC_PROBE: Obj = Obj {
+    required: &["remoteDir"],
+    props: &[("remoteDir", Ty::str_len(Some(1), Some(1024)))],
+};
+const B_SYNC_STATUS: Obj = Obj {
+    required: &["id", "status"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("status", Ty::Enum(SYNC_TASK_STATUS_VALUES)),
+    ],
+};
+const B_SYNC_CLAIM_LEGACY: Obj = Obj {
+    required: &["deviceId"],
+    props: &[("deviceId", Ty::str_len(Some(1), Some(128)))],
+};
+const Q_SYNC_VERSIONS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("path", Ty::str_plain()),
+        ("q", Ty::str_plain()),
+        ("limit", Ty::str_plain()),
+        ("cursor", Ty::str_plain()),
+    ],
+};
+const B_SYNC_VERSION_RESTORE: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("toPath", Ty::str_len(None, Some(1024))),
+    ],
+};
+const B_SYNC_VERSION_DELETE: Obj = Obj {
+    required: &["ids"],
+    props: &[(
+        "ids",
+        Ty::Arr {
+            min_items: None,
+            max_items: Some(500),
+            items: &Ty::str_len(Some(1), None),
+        },
+    )],
+};
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "files.list" => (Some(&Q_LIST), None),
@@ -831,6 +1051,24 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "account.tokens_revoke" => (None, Some(&B_TOKEN_REVOKE)),
         "account.totp_enable" => (None, Some(&B_ACCOUNT_TOTP_ENABLE)),
         "security.ip_rule" => (None, Some(&B_SECURITY_IP_RULE)),
+        "sync.diff" => (Some(&Q_SYNC_DIFF), None),
+        "sync.run" => (None, Some(&B_SYNC_RUN)),
+        "sync.conflicts_query" => (Some(&Q_SYNC_CONFLICTS), None),
+        "sync.resolve" => (None, Some(&B_SYNC_RESOLVE)),
+        "sync.task_upsert" => (None, Some(&B_SYNC_TASK_UPSERT)),
+        "sync.task_id" => (None, Some(&B_SYNC_TASK_ID)),
+        "sync.plan" => (None, Some(&B_SYNC_PLAN)),
+        "sync.preview" => (None, Some(&B_SYNC_PREVIEW)),
+        "sync.report" => (None, Some(&B_SYNC_REPORT)),
+        "sync.runs_query" => (Some(&Q_SYNC_RUNS), None),
+        "sync.delete_remote" => (None, Some(&B_SYNC_DELETE_REMOTE)),
+        "sync.mkdir" => (None, Some(&B_SYNC_MKDIR)),
+        "sync.probe" => (None, Some(&B_SYNC_PROBE)),
+        "sync.status" => (None, Some(&B_SYNC_STATUS)),
+        "sync.claim_legacy" => (None, Some(&B_SYNC_CLAIM_LEGACY)),
+        "sync.versions_query" => (Some(&Q_SYNC_VERSIONS), None),
+        "sync.version_restore" => (None, Some(&B_SYNC_VERSION_RESTORE)),
+        "sync.version_delete" => (None, Some(&B_SYNC_VERSION_DELETE)),
         _ => return None,
     };
     Some(Spec { query, body })

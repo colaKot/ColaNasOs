@@ -1,11 +1,13 @@
 //! 分片上传：check（秒传预检 + 已收分片）/ chunk（落单分片）/ merge（合并·校验·原子落盘）（对齐 `upload.ts`）。
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use axum::body::Bytes;
 use colanas_core::error::ApiError;
 use colanas_core::json_util::js_number;
+use colanas_http::state::KernelState;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -192,11 +194,18 @@ async fn is_file(target: &str) -> bool {
     matches!(tokio::fs::metadata(target).await, Ok(st) if st.is_file())
 }
 
-/// 覆盖前留底钩子（同步的 NAS 端版本库在 P5 挂上实现；未挂时为空操作）
-async fn run_overwrite_hook(_abs: &str, _uid: &str) {}
+/// 覆盖前留底钩子（同步的 NAS 端版本库）
+async fn run_overwrite_hook(state: &Arc<KernelState>, abs: &str, uid: &str) {
+    crate::sync_versions::run_file_overwrite_hook(state, abs, uid).await;
+}
 
 /// POST /files/merge：按序拼接 → 校验 → 原子落盘（幂等）
-pub async fn merge(data_dir: &str, body: &Value, uid: &str) -> Result<Value, ApiError> {
+pub async fn merge(
+    state: &Arc<KernelState>,
+    data_dir: &str,
+    body: &Value,
+    uid: &str,
+) -> Result<Value, ApiError> {
     let path_in = body_path(body);
     let (abs, rel) = resolve_write_target(path_in.as_deref())?;
 
@@ -223,7 +232,7 @@ pub async fn merge(data_dir: &str, body: &Value, uid: &str) -> Result<Value, Api
                 .map_err(|e| ApiError::internal(e.to_string()))?;
         }
         if is_file(&abs).await {
-            run_overwrite_hook(&abs, uid).await;
+            run_overwrite_hook(state, &abs, uid).await;
         }
         tokio::fs::write(&abs, b"")
             .await
@@ -318,7 +327,7 @@ pub async fn merge(data_dir: &str, body: &Value, uid: &str) -> Result<Value, Api
             .map_err(|e| ApiError::internal(e.to_string()))?;
     }
     if is_file(&abs).await {
-        run_overwrite_hook(&abs, uid).await;
+        run_overwrite_hook(state, &abs, uid).await;
     }
     if let Err(e) = tokio::fs::rename(&merged, &abs).await {
         if e.raw_os_error() == Some(17) || e.kind() == std::io::ErrorKind::CrossesDevices {
