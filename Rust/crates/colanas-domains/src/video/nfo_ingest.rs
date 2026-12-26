@@ -1,0 +1,350 @@
+//! NFO 元数据解析基础（迁移自 `src/modules/video/nfo.ts#parseNfo` 的字段抽取规则）。
+//! 当前仅提供纯解析与文件读取；待扫描引擎接线（applyNfo/封面与演员关联）后再启用。
+#![allow(dead_code)]
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+
+use crate::video::sidecars::find_nfo_file;
+
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(crate) struct NfoMeta {
+    pub title: Option<String>,
+    pub original_title: Option<String>,
+    pub year: Option<i64>,
+    pub score: Option<f64>,
+    pub overview: Option<String>,
+    pub runtime: Option<i64>,
+    pub release_date: Option<String>,
+    pub studio: Option<String>,
+    pub genres: Vec<String>,
+    pub regions: Vec<String>,
+    pub actors: Vec<String>,
+    pub directors: Vec<String>,
+    pub poster: Option<String>,
+    pub fanart: Option<String>,
+    pub thumb: Option<String>,
+    pub imdb_id: Option<String>,
+    pub douban_id: Option<String>,
+    pub tmdb_id: Option<i64>,
+}
+
+fn decode_entities(s: &str) -> String {
+    s.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+}
+
+fn strip_tags(s: &str) -> String {
+    let raw = s.trim();
+    if raw.starts_with("<![CDATA[") && raw.ends_with("]]>") && raw.len() >= 12 {
+        return raw[9..raw.len() - 3].trim().to_string();
+    }
+    let decoded = decode_entities(s);
+    let mut out = String::new();
+    let mut in_tag = false;
+    for ch in decoded.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => {
+                in_tag = false;
+                out.push(' ');
+            }
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn find_tag_block<'a>(xml: &'a str, tag: &str) -> Option<&'a str> {
+    let lower = xml.to_ascii_lowercase();
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let mut from = 0usize;
+    while let Some(pos) = lower[from..].find(&open) {
+        let start = from + pos;
+        let after = start + open.len();
+        let first = lower[after..].chars().next();
+        if matches!(
+            first,
+            Some('>') | Some(' ') | Some('\t') | Some('\n') | Some('\r') | Some('/')
+        ) {
+            let gt = lower[after..].find('>')? + after;
+            let end = lower[gt + 1..].find(&close)? + gt + 1;
+            return Some(&xml[gt + 1..end]);
+        }
+        from = after;
+    }
+    None
+}
+
+fn tag_text(xml: &str, tag: &str) -> Option<String> {
+    let block = find_tag_block(xml, tag)?;
+    let text = strip_tags(block);
+    if text.is_empty() { None } else { Some(text) }
+}
+
+fn tag_all(xml: &str, tag: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let lower = xml.to_ascii_lowercase();
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let mut from = 0usize;
+    while let Some(pos) = lower[from..].find(&open) {
+        let start = from + pos;
+        let after = start + open.len();
+        let Some(gt_rel) = lower[after..].find('>') else {
+            break;
+        };
+        let gt = after + gt_rel;
+        let Some(end_rel) = lower[gt + 1..].find(&close) else {
+            break;
+        };
+        let end = gt + 1 + end_rel;
+        let text = strip_tags(&xml[gt + 1..end]);
+        if !text.is_empty() && !out.contains(&text) {
+            out.push(text);
+        }
+        from = end + close.len();
+    }
+    out
+}
+
+fn unique_id(xml: &str, kind: &str) -> Option<String> {
+    // <uniqueid type="imdb" ...>tt123</uniqueid>
+    let lower = xml.to_ascii_lowercase();
+    let needle = format!("type=\"{kind}\"");
+    let needle2 = format!("type='{kind}'");
+    let mut from = 0usize;
+    while let Some(pos) = lower[from..].find("<uniqueid") {
+        let start = from + pos;
+        let gt = lower[start..].find('>').map(|x| start + x + 1)?;
+        let end = lower[gt..].find("</uniqueid>").map(|x| gt + x)?;
+        let attrs = &lower[start..gt];
+        if attrs.contains(&needle) || attrs.contains(&needle2) {
+            let v = strip_tags(&xml[gt..end]);
+            if !v.is_empty() {
+                return Some(v);
+            }
+        }
+        from = end + 1;
+    }
+    tag_text(xml, &format!("{kind}id"))
+}
+
+fn to_number(s: Option<String>) -> Option<i64> {
+    s.and_then(|v| v.trim().parse::<i64>().ok())
+}
+
+fn to_score(s: Option<String>) -> Option<f64> {
+    s.and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite())
+}
+
+fn pick_art(xml: &str) -> (Option<String>, Option<String>, Option<String>) {
+    let mut poster = tag_text(xml, "poster");
+    let mut fanart = tag_text(xml, "fanart");
+    let mut thumb = tag_text(xml, "thumb");
+    if poster.is_none() || fanart.is_none() {
+        let lower = xml.to_ascii_lowercase();
+        let mut from = 0usize;
+        while let Some(pos) = lower[from..].find("<thumb") {
+            let start = from + pos;
+            let Some(gt_rel) = lower[start..].find('>') else {
+                break;
+            };
+            let gt = start + gt_rel + 1;
+            let Some(close_rel) = lower[gt..].find("</thumb>") else {
+                break;
+            };
+            let attrs = &lower[start..gt];
+            let val = strip_tags(&xml[gt..gt + close_rel]);
+            if !val.is_empty() {
+                if attrs.contains("aspect=\"poster\"") || attrs.contains("aspect='poster'") {
+                    if poster.is_none() {
+                        poster = Some(val);
+                    }
+                } else if attrs.contains("aspect=\"fanart\"") || attrs.contains("aspect='fanart'") {
+                    if fanart.is_none() {
+                        fanart = Some(val);
+                    }
+                } else if thumb.is_none() {
+                    thumb = Some(val);
+                }
+            }
+            from = gt + close_rel + 8;
+        }
+    }
+    (poster, fanart, thumb)
+}
+
+fn parse_actor_names(xml: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let lower = xml.to_ascii_lowercase();
+    let mut from = 0usize;
+    while let Some(pos) = lower[from..].find("<actor") {
+        let start = from + pos;
+        let after = start + 6;
+        let boundary = lower[after..].chars().next();
+        if !matches!(
+            boundary,
+            Some('>') | Some(' ') | Some('\t') | Some('\n') | Some('\r')
+        ) {
+            from = after;
+            continue;
+        }
+        let Some(gt_rel) = lower[after..].find('>') else {
+            break;
+        };
+        let gt = after + gt_rel + 1;
+        let Some(end_rel) = lower[gt..].find("</actor>") else {
+            break;
+        };
+        let end = gt + end_rel;
+        if let Some(name) = tag_text(&xml[gt..end], "name")
+            && !out.contains(&name)
+        {
+            out.push(name);
+        }
+        from = end + 8;
+    }
+    out
+}
+
+pub(crate) fn parse_nfo(xml: &str) -> Option<NfoMeta> {
+    if xml.trim().is_empty() {
+        return None;
+    }
+    let title = tag_text(xml, "title");
+    let original_title = tag_text(xml, "originaltitle").or_else(|| tag_text(xml, "original_title"));
+    let year = to_number(tag_text(xml, "year"));
+    let imdb_id = unique_id(xml, "imdb");
+    let douban_id = unique_id(xml, "douban");
+    let tmdb_id = to_number(unique_id(xml, "tmdb"));
+    if title.is_none()
+        && year.is_none()
+        && imdb_id.is_none()
+        && tmdb_id.is_none()
+        && douban_id.is_none()
+    {
+        return None;
+    }
+    let (poster, fanart, thumb) = pick_art(xml);
+    let mut regions = tag_all(xml, "country");
+    for r in tag_all(xml, "region") {
+        if !regions.contains(&r) {
+            regions.push(r);
+        }
+    }
+    Some(NfoMeta {
+        title,
+        original_title,
+        year,
+        score: to_score(tag_text(xml, "rating")),
+        overview: tag_text(xml, "plot")
+            .or_else(|| tag_text(xml, "outline"))
+            .or_else(|| tag_text(xml, "overview")),
+        runtime: to_number(tag_text(xml, "runtime")),
+        release_date: tag_text(xml, "premiered")
+            .or_else(|| tag_text(xml, "releasedate"))
+            .or_else(|| tag_text(xml, "release_date")),
+        studio: tag_text(xml, "studio"),
+        genres: tag_all(xml, "genre"),
+        regions,
+        actors: parse_actor_names(xml),
+        directors: tag_all(xml, "director"),
+        poster,
+        fanart,
+        thumb,
+        imdb_id,
+        douban_id,
+        tmdb_id,
+    })
+}
+
+#[allow(dead_code)]
+pub(crate) fn nfo_json_list(items: &[String]) -> Option<String> {
+    if items.is_empty() {
+        None
+    } else {
+        Some(Value::Array(items.iter().map(|s| json!(s)).collect()).to_string())
+    }
+}
+
+/// 读取视频旁路 NFO 并解析；无文件/解析失败返回 None。
+pub(crate) fn ingest_nfo_file(abs: &str) -> Option<(NfoMeta, i64)> {
+    let nfo = find_nfo_file(abs)?;
+    let raw = std::fs::read_to_string(&nfo).ok()?;
+    let meta = parse_nfo(&raw)?;
+    let mtime = std::fs::metadata(Path::new(&nfo))
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    Some((meta, mtime))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_basic_fields_and_entities() {
+        let xml = r#"<movie>
+          <title><![CDATA[ 测试 &amp; 片  ]]></title>
+          <originaltitle>Original</originaltitle>
+          <year>2024</year>
+          <rating>7.5</rating>
+          <plot>Line1 &lt;b&gt;x&lt;/b&gt;</plot>
+          <runtime>95</runtime>
+          <premiered>2024-01-02</premiered>
+          <studio>Studio A</studio>
+          <genre>动作</genre><genre> 剧情 </genre><genre>动作</genre>
+          <country>日本</country><region>东京</region>
+          <director>Dir One</director>
+          <actor><name>Actor A</name><thumb>http://x/a.jpg</thumb></actor>
+          <actor><name>Actor B</name></actor>
+          <uniqueid type="imdb">tt1234567</uniqueid>
+          <uniqueid type="tmdb">880</uniqueid>
+          <doubanid>12345</doubanid>
+          <poster>http://x/poster.jpg</poster>
+        </movie>"#;
+        let m = parse_nfo(xml).unwrap();
+        assert_eq!(m.title.as_deref(), Some("测试 &amp; 片"));
+        assert_eq!(m.original_title.as_deref(), Some("Original"));
+        assert_eq!(m.year, Some(2024));
+        assert_eq!(m.score, Some(7.5));
+        assert_eq!(m.overview.as_deref(), Some("Line1 x"));
+        assert_eq!(m.runtime, Some(95));
+        assert_eq!(m.release_date.as_deref(), Some("2024-01-02"));
+        assert_eq!(m.studio.as_deref(), Some("Studio A"));
+        assert_eq!(m.genres, vec!["动作", "剧情"]);
+        assert_eq!(m.regions, vec!["日本", "东京"]);
+        assert_eq!(m.actors, vec!["Actor A", "Actor B"]);
+        assert_eq!(m.directors, vec!["Dir One"]);
+        assert_eq!(m.imdb_id.as_deref(), Some("tt1234567"));
+        assert_eq!(m.douban_id.as_deref(), Some("12345"));
+        assert_eq!(m.tmdb_id, Some(880));
+        assert_eq!(m.poster.as_deref(), Some("http://x/poster.jpg"));
+        assert_eq!(
+            nfo_json_list(&m.actors).as_deref(),
+            Some(r#"["Actor A","Actor B"]"#)
+        );
+    }
+
+    #[test]
+    fn parse_none_and_art_aspects() {
+        assert!(parse_nfo("").is_none());
+        assert!(parse_nfo("<movie><plot>x</plot></movie>").is_none());
+        let xml = "<movie><title>T</title><thumb aspect=\"poster\">p.jpg</thumb><thumb aspect=\"fanart\">f.jpg</thumb></movie>";
+        let m = parse_nfo(xml).unwrap();
+        assert_eq!(m.poster.as_deref(), Some("p.jpg"));
+        assert_eq!(m.fanart.as_deref(), Some("f.jpg"));
+    }
+}
