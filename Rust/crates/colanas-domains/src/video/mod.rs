@@ -8,6 +8,7 @@
 
 pub mod actor_avatar_route;
 pub mod actor_avatars;
+pub mod actor_gfriends_task;
 pub mod actor_misc;
 pub mod actor_profile;
 pub mod actor_thumbs_task;
@@ -589,6 +590,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     actor_thumbs_task::register_tasks(state);
     trickplay_relocate_task::register_tasks(state);
     actor_tmdb_task::register_tasks(state);
+    actor_gfriends_task::register_tasks(state);
     Router::new()
         .merge(collections::routes())
         .merge(smart_albums::routes())
