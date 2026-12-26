@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + 4 个 sidecar 工作负载 + Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v4（2026-12-26 复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v5（2026-12-26 第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -303,7 +303,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | `sidecar/indexer-{bridge,service}.ts` | `colanas-indexer` | 扫描流水线 |
 | `llm/{engine,download,paths}.ts` | `colanas-llm::server` | llama-server 客户端/下载 |
 | `tts/{engine,download,paths,voices}.ts` | `colanas-llm::tts` | llama-tts 编排（30KB engine） |
-| `update/*`（10 个文件 113KB，`service.ts` 74.6KB） | `colanas-update` | 版本目录更新器 |
+| `update/*`（10 个文件 ~117KB，`service.ts` 74.6KB） | `colanas-update` | 版本目录更新器 |
 
 ### 5.6 sidecar 去向映射（sidecars/ 11 个文件）
 
@@ -360,7 +360,9 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
   - 响应序列化：Fastify 按 response schema 用 fast-json-stringify 输出（未声明字段被裁剪、类型被强制）——Rust 只输出 schema 声明字段，键集/类型/`null` 与旧响应逐字段一致（键序不要求）；
   - 请求体上限（Fastify 默认 1 MiB，上传/媒体路由按旧参数放宽）与 content-type 解析（JSON / 表单 / multipart）一致；
   - 响应头：`content-type: application/json; charset=utf-8`、静态资源的 `cache-control`/`vary`/预压 br/gz 选件逐一对照；
-  - 404/405 与未匹配 `/api/**` 的 401 行为保持。
+  - 404/405 与未匹配 `/api/**` 的 401 行为保持；
+  - 现状 `response: {` 声明有 492 处（fast-json-stringify 裁剪/强转是高频真实行为），必须按 schema 输出；`bodyLimit` 覆写点只有 5 处（`src/modules/files/index.ts:210`、`src/modules/pt/webui.ts:115`、`src/modules/sync/routes/tasks.ts` ×3），按这些参数照搬；
+  - 非 `/api` 路由单列：`/openapi.json`、`/health`、`/ready`、`/device`（设备授权页）、`/transmission*`（WebUI 反代）、静态 Web（`/` 与 SPA fallback，预压 br/gz）；`/api/v1/auth/dev-token` 仅 `COLANAS_DEV_TOKEN=1 && NODE_ENV!==production` 时存在。
 
 **鉴权与授权（colanas-core）**
 - secret 来源：`COLANAS_JWT_SECRET` > `<dataDir>/jwt.secret` > 新生成落盘；HS256 用 `hmac`+`sha2` 手写（`kernel/auth.ts` 字节级同格式：b64url 无填充、header `{alg:'HS256',typ:'JWT'}`、payload `{sub,scopes,iat,exp}`、`timingSafeEqual` 比对）。
@@ -465,6 +467,13 @@ pub struct Operation {
 }
 ```
 
+```js
+// tool/check/_backend.js —— smoke 双后端适配器（P0-T3；58 个 inject 脚本只换取内核入口，不改断言）
+//   ts 后端 ：startKernel({ dataDir, port: 0, listen: false }) → app.inject({ method, url, headers, payload })
+//   rust 后端：spawn(colanas-server_Rust.exe, env { PORT, COLANAS_DATA_DIR, ... }) → fetch(baseURL + url) 真 HTTP
+//   统一接口：createBackend() -> { request(req) -> { status, headers, body }, close() }
+```
+
 ---
 
 ## 6. 性能目标与验收线
@@ -483,7 +492,7 @@ pub struct Operation {
 | 解包体积（`win-unpacked` 全量，含模型 291.5 / ffmpeg 176 / llama 101.1 / geo 65.4 / web 95.9 等固定项） | ~1.39 GB | ≤ 820 MB（约 −550 MB） | 去 Electron 运行时(~350 MB) + node_modules(274 MB) + asar(26 MB)，加回 Rust exe 与 ORT 动态库 |
 | 72h soak | — | RSS 漂移 ≤ 10%，无 panic / 无 5xx | 有界队列与泄漏验收 |
 
-> 测量方法沿用 `tool/qa/bench-server.js` 流程（2000 张种子库 → 扫描 → 首页/时间轴读 50 次 → 缩略图 24 次 6 并发 → watchdog），新增 Rust 指标：`/ready` 耗时、进程 RSS、二进制体积、soak 采样。SQLite 读与 ffmpeg 启动这类外部下限目标定为「持平不劣化」，不吹翻倍。
+> 测量方法沿用 `tool/qa/bench-server.js` 流程（2000 张种子库 → 扫描 → 首页/时间轴读 50 次 → 缩略图 24 次 6 并发 → watchdog），新增 Rust 指标：`/ready` 耗时、进程 RSS、二进制体积、soak 采样。SQLite 读与 ffmpeg 启动这类外部下限目标定为「持平不劣化」，不吹翻倍。测量前置条件：同机（Ryzen 7 7840HS 8C16T / 24 GB）、同实库副本、无其他 AI/转码任务；每项跑 3 次取中位数，分别记冷启动（首次读盘）与热启动（二次）。
 
 ---
 
@@ -493,7 +502,7 @@ pub struct Operation {
 
 ### P0 基线与对照设施（进行中）
 - **P0-T1（已完成）**：`G:\work\ColaNasOs\Rust\` 工作区骨架（`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`crates/colanas-server`，bin `colanas-server_Rust.exe`）；Rust 1.101.0 + rustfmt + clippy；`cargo build/test` 通过（MSVC 18.10.3）；`.gitignore` 忽略 `/Rust/target/`；主仓库提交 `5e53cfb`。工具链装在 `%USERPROFILE%\.cargo\bin`（rustup 用了 `--no-modify-path`，**不在 PATH**，脚本需走全路径或自行加入 PATH）。早先建在仓库外的 `G:\work\_Rust` 已按用户要求删除。
-- **P0-T2 冻结基线**：`parity/openapi.v1.15.0.json`（483/517/604 清点）、`parity/schema_v143.sql` + `parity/migrations_v143.txt`（从干净 v1.15.0 库导出）、`parity/env_vars.txt`（133）、`parity/task_types.txt`（20）、`parity/routes_inventory.json`、`parity/golden/`（AI/媒体样本清单）。
+- **P0-T2 冻结基线**：`parity/openapi.v1.15.0.json`（483/517/604 清点）、`parity/schema_v143.sql` + `parity/migrations_v143.txt`（从干净 v1.15.0 库导出）、`parity/env_vars.txt`（133）、`parity/task_types.txt`（20）、`parity/routes_inventory.json`、`parity/golden/`（AI/媒体样本清单）。全部冻结文件写 sha256 进 `parity/SHA256SUMS`；过渡期旧仓若升级（如 1.15.1）须重跑 freeze 脚本生成差异单，再决定是否重新冻结（防止实现照着旧版走、快照停在 v1.15.0）。
 - **P0-T3 对照设施**：`tool/check/_backend.js`（ts=`startKernel+inject` / rust=HTTP 同一接口面），60 个 `smoke:*` 脚本（tool/check 下 58 个 `*smoke*.js` + `packaged-runtime.js` / `packaged-terminal.js`）只改取内核入口不改断言；`tool/qa/bench-server.js --backend=ts|rust`；`tool/parity/replay.js`（录制/回放/易变字段归一化白名单：时间戳、id、traceId）。
 - **P0-T4 工具链**：`Rust/` 与旧仓同根，`node_modules` / `vendor` / `contracts` / `tool` 直接可用（无需 junction）；`npm run build` 可跑 TS oracle；`tool/verify-rust.js`（cargo fmt --check、clippy -D、nextest、parity）；构建产物统一复制到 `dist_installer\`。
 - **判据**：同一套 smoke + 8 个 behavior 用例在 ts 后端全绿；replay ts-vs-ts diff = 0。
@@ -612,7 +621,7 @@ pub struct Operation {
 | SQLite 写争用 | 单写者 actor + 事务合并（progress 节流）；保持原 WAL/pragma；`busy_timeout` |
 | 60+ 相册 AI 调参 env 逻辑遗漏 | 同名同义；逐条从源码转写；golden 对比兜底；133 个 env 全表勾选 |
 | JS 数值/日期语义差异（Date ms、f64） | 统一 i64 毫秒时间戳；接口 snapshot 对比 |
-| 双内核同库冲突 | 过渡期 Rust 用独立数据目录 `colanas_os_server_rust` + 端口 7789；实库只用副本；单实例互斥带 `_Rust` |
+| 双内核同库冲突 | 过渡期 Rust 用独立数据目录 `colanas_os_server_rust` + 端口 7789；实库只用副本；单实例互斥带 `_Rust`；Rust 启动时校验 dataDir：若指向旧 `colanas_os_server` 且旧版 `kernel.pid` 存活 → 拒绝启动 |
 | Windows 路径/UNC/长路径/文件锁 | 专门用例覆盖 smoke:files-op / upload / transfer / download |
 | 功能遗漏 | 五张销账清单：517 操作 / 20 任务类型 / 131 表 / 133 env / 13 语言文案 |
 | 编译时间膨胀 | workspace 分层、单 domains crate 增量、可选 sccache |
@@ -659,6 +668,7 @@ pub struct Operation {
 | --- | --- |
 | 2026-12-26 | 计划批准（方案 A）；Rust 1.101.0 工具链安装；`G:\work\ColaNasOs\Rust` workspace 骨架 + `colanas-server_Rust` bin 编译/测试通过（P0-T1）；按用户要求撤销仓库外 `_Rust` 目录，所有 Rust 代码归入 `G:\work\ColaNasOs\Rust`，产物仍落 `dist_installer`（计划书 v3） |
 | 2026-12-26 | 计划书 v4 复核校正（§13.5）：smoke 计数 60、表分组补齐 131、安装目录 `ColaNasOsServer_Rust`、HS256/scrypt/AES-GCM 落点、迁移下一条编号 207、Fastify 校验/序列化语义对齐、工具链 PATH 说明、切换清单去重 |
+| 2026-12-26 | 第二轮复核（v5，§13.6）：rusqlite 0.44.0 `bundled-full` 确认、Fastify 默认 Ajv 与 5 处 bodyLimit 覆写确认、非 /api 路由清单、冻结基线 SHA256SUMS 与重冻结规则、`_backend.js` 接口草图、测量前置条件、双内核启动护栏、`Rust/README.md` |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -694,3 +704,32 @@ pub struct Operation {
 | 工具链 PATH | rustup 用 `--no-modify-path` 安装，`%USERPROFILE%\.cargo\bin` 目前不在 PATH | P0-T1 / §10 补说明：脚本走全路径或加入 PATH |
 | 切换清单 | §12 原第 4/5/6/10 条重复且矛盾（先删 TS 又「清 TS 遗留」） | §12 重写为 8 步有序清单 |
 | Fastify 语义 | 默认 Ajv（`coerceTypes:'array'` / `useDefaults` / `removeAdditional`）、响应 fast-json-stringify 裁剪、1 MiB bodyLimit | §5.8 契约层补「Fastify 语义对齐要点」 |
+
+### 13.6 第二轮复核（v5，2026-12-26）
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| rusqlite 版本 / feature | crates.io 最新 `0.44.0`，`bundled-full` feature 确实存在（bundled / bundled-full / bundled-sqlcipher…） | 选型表「最新」口径成立 ✓ |
+| Fastify 默认 Ajv | `kernel/index.ts` 的 `Fastify({...})` 未传 `ajv` 自定义选项 → 默认 `coerceTypes:'array'` / `useDefaults` / `removeAdditional` 成立 | 保留「Fastify 语义对齐要点」 ✓ |
+| response schema 密度 | `response: {` 声明 492 处 → fast-json-stringify 裁剪/强转是高频行为 | 写入契约层要点 |
+| bodyLimit 覆写点 | 仅 5 处：`files/index.ts:210`、`pt/webui.ts:115`、`sync/routes/tasks.ts` ×3 | 写入契约层要点（照这些路由的参数） |
+| 非 `/api` 路由 | `/openapi.json`、`/health`、`/ready`、`/device`、`/transmission*`、静态 Web；dev-token 仅显式开启时存在 | 补入契约层要点 |
+| kernel/update 体积 | 10 个文件 117 KB（`service.ts` 74.6 KB） | 原文 113 KB → 117 KB |
+| 冻结基线漂移 | 旧仓升级可能让 `contracts/openapi.json` 与快照不一致 | P0-T2 补 `parity/SHA256SUMS` + 重冻结流程 |
+| 测量口径 | — | §6 补前置条件（同机/同实库副本/3 次中位数/冷热启动） |
+| 双内核误连旧库 | — | §11 补启动护栏：dataDir 指向旧库且旧 `kernel.pid` 存活 → 拒绝启动 |
+| 适配器接口 | — | §5.9 补 `_backend.js` 接口草图 |
+| 工具链版本 | rustc/cargo 1.101.0（4fe83d837 2026-12-22）、rustfmt 1.12.0-stable、clippy 0.1.101、VS 18.10.3 | 写入 §13.7 |
+| 前轮数字复核 | 517 ops / 20 任务 / 133 env / 131 表 / 8 behavior / 4 组 FTS5 与源码/实库仍一致 | 无需改 |
+
+### 13.7 本机环境现状（2026-12-26 实测）
+
+| 项 | 值 |
+| --- | --- |
+| 工具链 | rustc 1.101.0 / cargo 1.101.0 / rustfmt 1.12.0-stable / clippy 0.1.101（`%USERPROFILE%\.cargo\bin`，未入 PATH） |
+| 链接器 | Visual Studio 18.10.3（MSVC） |
+| 工作区 | `G:\work\ColaNasOs\Rust`（`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`crates/colanas-server`、`README.md`） |
+| 已提交 | `5e53cfb`（Rust/ 骨架 + 计划书 v3）→ `d86f080` / `15fe28c`（计划书 v4）→ 本次（计划书 v5 + `Rust/README.md`） |
+| 服务端基线 | v1.15.0，`main` 上紧接 `8f87fe3` |
+| 旧服务端运行中 | `C:\Program Files\ColaNasOsServer\ColaNasOs.exe`（未动），数据目录 `%APPDATA%\colanas_os_server` |
+
