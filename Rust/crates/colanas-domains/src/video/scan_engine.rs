@@ -674,6 +674,14 @@ struct ImageWriteRow {
     now: i64,
 }
 
+fn wants_video_scan(lib_type: &str) -> bool {
+    lib_type != "image"
+}
+
+fn wants_image_scan(lib_type: &str) -> bool {
+    matches!(lib_type, "image" | "mixed")
+}
+
 fn image_mime_of(name: &str) -> Option<&'static str> {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase())?;
     Some(match ext.as_str() {
@@ -977,7 +985,7 @@ pub(crate) async fn scan_library_basic(
     }
     let max_files = usize::try_from(limit.clamp(1, 200000)).unwrap_or(200000);
     let lib_type = crate::video::image_scope::lib_type_of(lib);
-    let wants_video = lib_type != "image";
+    let wants_video = wants_video_scan(&lib_type);
     let mut files: Vec<(String, PathBuf)> = Vec::new();
     if wants_video {
         walk_video_files(&root, "", &mut files, max_files);
@@ -1168,7 +1176,7 @@ pub(crate) async fn scan_library_basic(
                 .push(format!("{}: prune failed: {e}", lib.root_path)),
         }
     }
-    if matches!(lib_type.as_str(), "image" | "mixed") {
+    if wants_image_scan(&lib_type) {
         let mut image_files: Vec<(String, PathBuf)> = Vec::new();
         walk_image_files(&root, "", &mut image_files, max_files);
         let image_existing: HashMap<String, (String, Option<i64>, Option<i64>)> = state
@@ -1669,5 +1677,17 @@ mod tests {
             Some(expected)
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn library_type_scan_switches() {
+        assert!(!wants_video_scan("image"));
+        assert!(wants_image_scan("image"));
+        assert!(wants_video_scan("mixed"));
+        assert!(wants_image_scan("mixed"));
+        assert!(wants_video_scan("movie"));
+        assert!(!wants_image_scan("movie"));
+        assert!(wants_video_scan("jp_movie"));
+        assert!(!wants_image_scan("jp_movie"));
     }
 }
