@@ -11,6 +11,7 @@ pub mod actor_avatars;
 pub mod actor_misc;
 pub mod actor_profile;
 pub mod actor_thumbs_task;
+pub mod actor_tmdb_task;
 pub mod actors;
 pub mod art;
 pub mod auto_scrape;
@@ -587,6 +588,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     avatar_cache_task::register_tasks(state);
     actor_thumbs_task::register_tasks(state);
     trickplay_relocate_task::register_tasks(state);
+    actor_tmdb_task::register_tasks(state);
     Router::new()
         .merge(collections::routes())
         .merge(smart_albums::routes())
