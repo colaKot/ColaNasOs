@@ -213,7 +213,7 @@ fn find_cn_ep(s: &[char]) -> Option<i32> {
 
 fn episode_from_name(name: &str) -> Option<(Option<i32>, Option<i32>)> {
     let base = match name.rfind('.') {
-        Some(idx) if idx > 0 => &name[..idx],
+        Some(idx) if idx + 1 < name.len() => &name[..idx],
         _ => name,
     };
     let chars: Vec<char> = base.chars().collect();
@@ -295,5 +295,14 @@ mod tests {
         assert_eq!(season_from_dir("S03"), Some(3));
         assert_eq!(season_from_dir("Season_2"), Some(2));
         assert_eq!(season_from_dir("第十二季"), Some(12));
+        let hidden = parse_episode("Show/.E02");
+        assert_eq!(
+            (hidden.series, hidden.season, hidden.episode),
+            (None, None, None)
+        );
+        let hidden_ext = parse_episode("Show/.E02.mkv");
+        assert_eq!((hidden_ext.season, hidden_ext.episode), (None, Some(2)));
+        let trailing_dot = parse_episode("Show/E02.");
+        assert_eq!((trailing_dot.season, trailing_dot.episode), (None, Some(2)));
     }
 }
