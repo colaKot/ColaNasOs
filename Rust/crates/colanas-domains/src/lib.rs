@@ -18,6 +18,8 @@ pub use colanas_core::module::ModuleFuture;
 
 pub mod accounts;
 pub mod ai_access;
+pub mod discover;
+pub mod discover_remote;
 pub mod files;
 pub mod integrations;
 pub mod monitor;
@@ -41,6 +43,7 @@ pub fn routers(state: &Arc<KernelState>) -> Vec<Router<Arc<KernelState>>> {
         accounts::router(state),
         sync::router(state),
         rss::router(state),
+        discover::router(state),
     ]
 }
 

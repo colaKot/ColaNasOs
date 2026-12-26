@@ -1067,6 +1067,120 @@ const B_RSS_RULE_UPSERT: Obj = Obj {
         ("enabled", Ty::Bool),
     ],
 };
+// ==== discover 域（src/modules/discover/*.ts 内联 schema）====
+const B_DISCOVER_SCRAPE: Obj = Obj {
+    required: &[],
+    props: &[("libraryId", Ty::str_plain())],
+};
+const Q_DISCOVER_META: Obj = Obj {
+    required: &[],
+    props: &[
+        ("libraryId", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(500))),
+    ],
+};
+const B_DISCOVER_SETTINGS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("apiKey", Ty::str_len(None, Some(200))),
+        ("baseUrl", Ty::str_len(None, Some(200))),
+        ("language", Ty::str_len(None, Some(20))),
+        ("imageBase", Ty::str_len(None, Some(200))),
+        ("ratingProvider", Ty::str_len(None, Some(16))),
+    ],
+};
+const Q_DISCOVER_CATALOG: Obj = Obj {
+    required: &[],
+    props: &[
+        ("kind", Ty::str_plain()),
+        ("media", Ty::str_plain()),
+        ("page", Ty::int(Some(1), Some(50))),
+        ("genre", Ty::str_len(None, Some(128))),
+        ("year", Ty::int(Some(1900), Some(2100))),
+        ("yearFrom", Ty::int(Some(1900), Some(2100))),
+        ("yearTo", Ty::int(Some(1900), Some(2100))),
+        ("language", Ty::str_len(None, Some(64))),
+        ("sort", Ty::str_len(None, Some(40))),
+        ("country", Ty::str_len(None, Some(8))),
+        ("minVote", Ty::num(Some(0.0), Some(10.0))),
+    ],
+};
+const Q_DISCOVER_SEARCH: Obj = Obj {
+    required: &["q"],
+    props: &[
+        ("q", Ty::str_len(Some(1), Some(100))),
+        ("media", Ty::str_plain()),
+        ("page", Ty::int(Some(1), Some(50))),
+    ],
+};
+const B_DISCOVER_FAVORITE: Obj = Obj {
+    required: &["id", "mediaType", "favorite"],
+    props: &[
+        ("id", Ty::int(Some(1), None)),
+        ("mediaType", Ty::str_len(None, Some(8))),
+        ("favorite", Ty::Bool),
+        ("state", Ty::str_plain()),
+    ],
+};
+const Q_DISCOVER_FAVORITE_LIST: Obj = Obj {
+    required: &[],
+    props: &[("state", Ty::str_plain())],
+};
+const Q_DISCOVER_DETAIL: Obj = Obj {
+    required: &["id"],
+    props: &[("id", Ty::int(Some(1), None)), ("media", Ty::str_plain())],
+};
+const Q_DISCOVER_IMAGE: Obj = Obj {
+    required: &["path"],
+    props: &[
+        ("path", Ty::str_len(Some(2), Some(200))),
+        ("size", Ty::str_plain()),
+    ],
+};
+const B_DISCOVER_DOUBAN_ENRICH: Obj = Obj {
+    required: &["mediaIds"],
+    props: &[
+        (
+            "mediaIds",
+            Ty::Arr {
+                min_items: None,
+                max_items: Some(60),
+                items: &Ty::int(None, None),
+            },
+        ),
+        ("mediaType", Ty::str_len(None, Some(8))),
+    ],
+};
+const B_DISCOVER_DOUBAN_CATALOG: Obj = Obj {
+    required: &["code"],
+    props: &[
+        ("code", Ty::str_len(None, Some(32))),
+        ("count", Ty::int(Some(1), Some(40))),
+        ("fast", Ty::Bool),
+    ],
+};
+const Q_DISCOVER_DOUBAN: Obj = Obj {
+    required: &[],
+    props: &[
+        ("tag", Ty::str_len(None, Some(32))),
+        ("limit", Ty::str_plain()),
+    ],
+};
+const Q_DISCOVER_DOUBAN_RATING: Obj = Obj {
+    required: &["title"],
+    props: &[
+        ("title", Ty::str_len(Some(1), Some(200))),
+        ("year", Ty::str_len(None, Some(8))),
+    ],
+};
+const B_DISCOVER_DOUBAN_TEST: Obj = Obj {
+    required: &[],
+    props: &[("cookie", Ty::str_len(None, Some(4096)))],
+};
+const B_DISCOVER_DOUBAN_COOKIE: Obj = Obj {
+    required: &["cookie"],
+    props: &[("cookie", Ty::str_len(None, Some(4096)))],
+};
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "files.list" => (Some(&Q_LIST), None),
@@ -1147,6 +1261,21 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "rss.feed_auto_download" => (None, Some(&B_RSS_FEED_AUTO_DOWNLOAD)),
         "rss.feed_settings" => (None, Some(&B_RSS_FEED_SETTINGS)),
         "rss.rule_upsert" => (None, Some(&B_RSS_RULE_UPSERT)),
+        "discover.scrape" => (None, Some(&B_DISCOVER_SCRAPE)),
+        "discover.meta_query" => (Some(&Q_DISCOVER_META), None),
+        "discover.settings_body" => (None, Some(&B_DISCOVER_SETTINGS)),
+        "discover.catalog_query" => (Some(&Q_DISCOVER_CATALOG), None),
+        "discover.search_query" => (Some(&Q_DISCOVER_SEARCH), None),
+        "discover.favorite_body" => (None, Some(&B_DISCOVER_FAVORITE)),
+        "discover.favorite_list_query" => (Some(&Q_DISCOVER_FAVORITE_LIST), None),
+        "discover.detail_query" => (Some(&Q_DISCOVER_DETAIL), None),
+        "discover.image_query" => (Some(&Q_DISCOVER_IMAGE), None),
+        "discover.douban_enrich" => (None, Some(&B_DISCOVER_DOUBAN_ENRICH)),
+        "discover.douban_catalog" => (None, Some(&B_DISCOVER_DOUBAN_CATALOG)),
+        "discover.douban_query" => (Some(&Q_DISCOVER_DOUBAN), None),
+        "discover.douban_rating_query" => (Some(&Q_DISCOVER_DOUBAN_RATING), None),
+        "discover.douban_test" => (None, Some(&B_DISCOVER_DOUBAN_TEST)),
+        "discover.douban_cookie" => (None, Some(&B_DISCOVER_DOUBAN_COOKIE)),
         _ => return None,
     };
     Some(Spec { query, body })

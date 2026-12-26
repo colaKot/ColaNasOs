@@ -76,6 +76,9 @@ const RSS_XML_B = `<?xml version="1.0"?><rss><channel><title>B</title>
 <item><title>New Episode S01E02</title><guid>g-5</guid><link>https://example.com/post/5</link><pubDate>2026-01-04T00:00:00Z</pubDate></item>
 </channel></rss>`;
 const RSS_XML_C = `<rss><channel><title>C</title><item><title>C Item</title><guid>c-1</guid><link>https://example.com/c</link><pubDate>2026-01-05T00:00:00Z</pubDate></item></channel></rss>`;
+const TMDB_MOCK = 'http://127.0.0.1:45917/tmdb';
+const TMDB_IMG = 'http://127.0.0.1:45917/tmdbimg';
+const TMDB_BAD = 'http://127.0.0.1:45917/tmdb500';
 function busyWait(ms) {
   const end = Date.now() + ms;
   while (Date.now() < end) {}
@@ -485,6 +488,72 @@ function ensureMockServer() {
         }
         if (p === '/install/update.json') return send(200, installManifestText, 'text/plain; charset=utf-8');
         if (p === '/install/update.json.sig.json') return send(200, JSON.stringify({ keyId: 'k2026a', sig: offlineSignB64(Buffer.from(installManifestText, 'utf8')) }), 'application/json');
+        if (p.startsWith('/tmdb/')) {
+          const sendJson = (code, obj) => send(code, JSON.stringify(obj), 'application/json');
+          const sub = p.slice('/tmdb'.length);
+          const sp = new URL(req.url, 'http://x').searchParams;
+          const movieCards = [
+            { id: 101, title: '电影 一号', original_title: 'Movie One', overview: '简介一', poster_path: '/p1.jpg', backdrop_path: '/b1.jpg', release_date: '2024-05-01', vote_average: 8.2, popularity: 50 },
+            { id: 102, name: '剧集二', original_name: 'TV Two', overview: '', poster_path: null, backdrop_path: '', first_air_date: '2023-01-02', vote_average: 7.5, popularity: 80 },
+            { id: 103, title: 'Plain', original_title: 'Plain O', overview: null, poster_path: null, backdrop_path: null, release_date: 'bad', vote_average: null, popularity: 5 },
+          ];
+          const tvCards = [
+            { id: 201, name: '剧集甲', original_name: 'TV Alpha', overview: '剧简介', poster_path: '/tv1.jpg', first_air_date: '2021-03-04', vote_average: 8.8, popularity: 20 },
+          ];
+          if (sub === '/configuration') return sendJson(200, { images: { secure_base_url: MOCK_ORIGIN + '/tmdbimg' } });
+          if (sub === '/discover/movie') {
+            const lang = sp.get('with_original_language');
+            const ja1 = { id: 201, title: 'JA1', original_title: 'JA1o', overview: 'j1', poster_path: '/j1.jpg', release_date: '2021-01-01', vote_average: 7.1, popularity: 10 };
+            const ja2 = { id: 202, title: 'JA2', original_title: 'JA2o', overview: 'j2', poster_path: null, release_date: '2022-02-02', vote_average: 7.2, popularity: 30 };
+            const ja2en = { id: 202, title: 'JA2-en', original_title: 'JA2en', overview: 'dup', poster_path: '/dup.jpg', release_date: '2022-02-02', vote_average: 1, popularity: 30 };
+            const en3 = { id: 203, title: 'EN3', original_title: 'EN3o', overview: 'e3', poster_path: '/e3.jpg', release_date: '2023-03-03', vote_average: 7.3, popularity: 40 };
+            if (lang === 'ja') return sendJson(200, { page: 1, total_pages: 1, results: [ja1, ja2] });
+            if (lang === 'en') return sendJson(200, { page: 1, total_pages: 1, results: [ja2en, en3] });
+            return sendJson(200, { page: Number(sp.get('page')) || 1, total_pages: 3, results: movieCards });
+          }
+          if (sub === '/search/movie') {
+            const c104 = { id: 104, title: '搜索片', original_title: 'Search One', overview: '搜', poster_path: '/s1.jpg', release_date: '2022-12-31', vote_average: 6.4, popularity: 1 };
+            return sendJson(200, { page: Number(sp.get('page')) || 1, total_pages: 2, results: [movieCards[0], c104] });
+          }
+          if (sub === '/search/tv') return sendJson(200, { page: 1, total_pages: 1, results: tvCards });
+          if (sub === '/movie/550') return sendJson(200, {
+            id: 550, title: '搏击俱乐部', original_title: 'Fight Club', overview: '双重人格',
+            poster_path: '/fc.jpg', backdrop_path: '/fcb.jpg', release_date: '1999-10-15',
+            runtime: 139, vote_average: 8.4, vote_count: 25000,
+            genres: [{ name: '剧情' }, { name: '' }, { name: '惊悚' }],
+            credits: { cast: [
+              { name: '演员A', character: '角色A', profile_path: '/a.jpg' },
+              { name: '', character: '无名', profile_path: '/x.jpg' },
+              { name: '演员B', character: '', profile_path: null },
+            ] },
+            external_ids: { imdb_id: 'tt0137523' },
+            seasons: [{ season_number: 0, name: '特别篇', episode_count: 1 }, { season_number: 1, name: '第一季', episode_count: 10 }],
+            status: 'Released', tagline: '规则一', original_language: 'en',
+            number_of_seasons: 1, number_of_episodes: 10,
+            production_countries: [{ name: '美国' }, { name: '' }], origin_country: ['US', '美国'],
+            networks: [{ name: 'Fox' }], production_companies: [{ name: 'Regency' }], created_by: [{ name: 'David' }],
+          });
+          if (sub === '/tv/1396') return sendJson(200, {
+            id: 1396, name: '绝命毒师', original_name: 'Breaking Bad', overview: '剧集简介',
+            poster_path: '/bb.jpg', backdrop_path: null, first_air_date: '2008-01-20',
+            vote_average: 9.1, vote_count: 14000, status: 'Ended', tagline: '', original_language: 'en',
+            number_of_seasons: 5, number_of_episodes: 62,
+            genres: [{ name: '剧情' }, { name: '犯罪' }],
+            credits: { cast: [{ name: '老白', character: 'Walter', profile_path: '/w.jpg' }] },
+            external_ids: { imdb_id: 'tt0903747' },
+            seasons: [{ season_number: 0, name: '特别篇', episode_count: 2 }, { season_number: 1, name: '第 1 季', episode_count: 7 }],
+            production_countries: [], origin_country: ['US'],
+            networks: [{ name: 'AMC' }], production_companies: [{ name: 'Sony' }], created_by: [{ name: 'Vince' }],
+          });
+          if (/^\/movie\/\d+$/.test(sub) || /^\/tv\/\d+$/.test(sub)) return send(404, JSON.stringify({ status_message: 'not found' }), 'application/json');
+          const isTv = sub.includes('/tv/');
+          return sendJson(200, { page: Number(sp.get('page')) || 1, total_pages: isTv ? 2 : 3, results: isTv ? tvCards : movieCards });
+        }
+        if (p.startsWith('/tmdb500/')) return send(500, JSON.stringify({ status_message: 'boom' }), 'application/json');
+        if (p.startsWith('/tmdbimg/')) {
+          if (p.includes('missing')) return send(404, 'nope', 'text/plain');
+          return send(200, 'IMG_FAKE_123', 'image/png');
+        }
         if (mockFiles.has(p)) { const f = mockFiles.get(p); return send(200, f.body, f.ct); }
         if (p === '/update.json') return send(200, mockManifestText, 'text/plain; charset=utf-8');
         if (p === '/update.json.sig.json') return send(200, JSON.stringify({ keyId: 'k2026a', sig: mockSignature() }), 'application/json');
@@ -1131,6 +1200,83 @@ const requests = [
   { name: 'rss rule run deleted', method: 'POST', url: '/api/v1/rss/rules/run', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssRuleId}}' }) },
   { name: 'rss rules list empty final', method: 'GET', url: '/api/v1/rss/rules', headers: { authorization: A } },
   { name: 'rss feeds list final', method: 'GET', url: '/api/v1/rss/feeds', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'lastFetch'] },
+
+  // ---- discover 域
+  { name: 'discover video source list', method: 'POST', url: '/api/v1/video/source/list', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}', before: discoverFixtures },
+  { name: 'discover meta seeded default', method: 'GET', url: '/api/v1/discover/meta', headers: { authorization: A } },
+  { name: 'discover meta seeded libB', method: 'GET', url: '/api/v1/discover/meta?libraryId=libB', headers: { authorization: A } },
+  { name: 'discover meta seeded limit 1', method: 'GET', url: '/api/v1/discover/meta?limit=1', headers: { authorization: A } },
+  { name: 'discover scrape libA', method: 'POST', url: '/api/v1/discover/scrape', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'libA' }) },
+  { name: 'discover scrape libB', method: 'POST', url: '/api/v1/discover/scrape', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'libB' }) },
+  { name: 'discover scrape unknown lib', method: 'POST', url: '/api/v1/discover/scrape', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'nolib' }) },
+  { name: 'discover douban settings initial', method: 'GET', url: '/api/v1/discover/douban/settings', headers: { authorization: A } },
+  { name: 'discover douban settings set', method: 'POST', url: '/api/v1/discover/douban/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ cookie: 'ck=abc' }) },
+  { name: 'discover douban settings get after', method: 'GET', url: '/api/v1/discover/douban/settings', headers: { authorization: A } },
+  { name: 'discover douban settings blank', method: 'POST', url: '/api/v1/discover/douban/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ cookie: '   ' }) },
+  { name: 'discover douban settings get blank', method: 'GET', url: '/api/v1/discover/douban/settings', headers: { authorization: A } },
+  { name: 'discover douban settings clear', method: 'POST', url: '/api/v1/discover/douban/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ cookie: '' }) },
+  { name: 'discover genres movie', method: 'GET', url: '/api/v1/discover/genres/movie', headers: { authorization: A } },
+  { name: 'discover genres tv', method: 'GET', url: '/api/v1/discover/genres/tv', headers: { authorization: A } },
+  { name: 'discover genres other', method: 'GET', url: '/api/v1/discover/genres/anime', headers: { authorization: A } },
+  { name: 'discover image url', method: 'GET', url: '/api/v1/discover/image-url?path=%2Fposter%2Fabc.jpg&size=w500', headers: { authorization: A } },
+  { name: 'discover image url encode default size', method: 'GET', url: '/api/v1/discover/image-url?path=%2Fa%20b.jpg%3Fx%3D1%26y%3D2', headers: { authorization: A } },
+  { name: 'discover image invalid path', method: 'GET', url: '/api/v1/discover/image?path=abc', headers: { authorization: A } },
+  { name: 'discover image invalid dotdot', method: 'GET', url: '/api/v1/discover/image?path=%2Fa%2F..%2Fb', headers: { authorization: A } },
+  { name: 'discover image cached fixture', method: 'GET', url: '/api/v1/discover/image?path=%2Fcached.jpg&size=w342', headers: { authorization: A }, checkHeaders: ['cache-control'] },
+  { name: 'discover cache stats initial', method: 'GET', url: '/api/v1/discover/cache/stats', headers: { authorization: A } },
+  { name: 'discover catalog unconfigured', method: 'GET', url: '/api/v1/discover/catalog?media=tv&kind=popular&page=2', headers: { authorization: A } },
+  { name: 'discover catalog invalid page', method: 'GET', url: '/api/v1/discover/catalog?page=0', headers: { authorization: A } },
+  { name: 'discover search unconfigured', method: 'GET', url: '/api/v1/discover/search?q=%E6%B5%8B%E8%AF%95&page=2', headers: { authorization: A } },
+  { name: 'discover search missing q', method: 'GET', url: '/api/v1/discover/search', headers: { authorization: A } },
+  { name: 'discover detail unconfigured movie', method: 'GET', url: '/api/v1/discover/detail?id=550', headers: { authorization: A } },
+  { name: 'discover detail unconfigured tv', method: 'GET', url: '/api/v1/discover/detail?id=1396&media=tv', headers: { authorization: A } },
+  { name: 'discover detail invalid id', method: 'GET', url: '/api/v1/discover/detail?id=0', headers: { authorization: A } },
+  { name: 'discover settings test unconfigured', method: 'POST', url: '/api/v1/discover/settings/test', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}', normKeys: ['elapsedMs'] },
+  { name: 'discover favorites list seeded', method: 'GET', url: '/api/v1/discover/favorites', headers: { authorization: A } },
+  { name: 'discover favorite set 550 downloading', method: 'POST', url: '/api/v1/discover/favorites/set', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 550, mediaType: 'movie', favorite: true, state: 'downloading' }) },
+  { name: 'discover favorites list downloading', method: 'GET', url: '/api/v1/discover/favorites?state=downloading', headers: { authorization: A } },
+  { name: 'discover favorite set 550 invalid state', method: 'POST', url: '/api/v1/discover/favorites/set', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 550, mediaType: 'movie', favorite: true, state: 'bad' }) },
+  { name: 'discover favorites list watching', method: 'GET', url: '/api/v1/discover/favorites?state=watching', headers: { authorization: A } },
+  { name: 'discover favorite set 104 tv owned', method: 'POST', url: '/api/v1/discover/favorites/set', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 104, mediaType: 'tv', favorite: true, state: 'owned' }) },
+  { name: 'discover favorites list owned', method: 'GET', url: '/api/v1/discover/favorites?state=owned', headers: { authorization: A } },
+  { name: 'discover favorite unset 550', method: 'POST', url: '/api/v1/discover/favorites/set', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 550, mediaType: 'movie', favorite: false }) },
+  { name: 'discover favorites list after unset', method: 'GET', url: '/api/v1/discover/favorites', headers: { authorization: A } },
+  { name: 'discover favorite invalid id', method: 'POST', url: '/api/v1/discover/favorites/set', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 0, mediaType: 'movie', favorite: true }) },
+  { name: 'discover enrich no key mix', method: 'POST', url: '/api/v1/discover/douban/enrich', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ mediaIds: [42, 900, 999, 42, -5, 0] }) },
+  { name: 'discover enrich cached miss record', method: 'POST', url: '/api/v1/discover/douban/enrich', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ mediaIds: [999] }) },
+  { name: 'discover enrich empty ids', method: 'POST', url: '/api/v1/discover/douban/enrich', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ mediaIds: [] }) },
+  { name: 'discover douban catalog fast hot', method: 'POST', url: '/api/v1/discover/douban/catalogs/movie', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ code: 'hot', fast: true }) },
+  { name: 'discover douban catalog fast count1', method: 'POST', url: '/api/v1/discover/douban/catalogs/movie', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ code: 'hot', count: 1, fast: true }) },
+  { name: 'discover douban catalog unsupported code', method: 'POST', url: '/api/v1/discover/douban/catalogs/movie', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ code: 'nope', fast: true }) },
+  { name: 'discover douban catalog unsupported tv', method: 'POST', url: '/api/v1/discover/douban/catalogs/tv', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ code: 'showing', fast: true }) },
+  { name: 'discover douban catalog kind fallback movie', method: 'POST', url: '/api/v1/discover/douban/catalogs/foo', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ code: 'hot', count: 1, fast: true }) },
+  { name: 'discover snapshots list', method: 'GET', url: '/api/v1/discover/catalog/snapshots', headers: { authorization: A }, normKeys: ['ageSec'] },
+  { name: 'discover snapshots prune', method: 'POST', url: '/api/v1/discover/catalog/prune', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'discover snapshots list after prune', method: 'GET', url: '/api/v1/discover/catalog/snapshots', headers: { authorization: A }, normKeys: ['ageSec'] },
+  { name: 'discover settings save mock', method: 'POST', url: '/api/v1/discover/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: ' key-123 ', baseUrl: TMDB_MOCK + '///', language: 'en-US', imageBase: TMDB_IMG + '/', ratingProvider: 'tmdb' }) },
+  { name: 'discover settings get after mock save', method: 'GET', url: '/api/v1/discover/settings', headers: { authorization: A } },
+  { name: 'discover settings test mock', method: 'POST', url: '/api/v1/discover/settings/test', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}', normKeys: ['elapsedMs'] },
+  { name: 'discover catalog mock trending', method: 'GET', url: '/api/v1/discover/catalog?media=movie&kind=trending&page=1', headers: { authorization: A }, normKeys: ['snapshotAt'] },
+  { name: 'discover catalog mock filtered', method: 'GET', url: '/api/v1/discover/catalog?media=movie&genre=28%2C%2012&year=2024&page=2', headers: { authorization: A }, normKeys: ['snapshotAt'] },
+  { name: 'discover catalog mock multi language', method: 'GET', url: '/api/v1/discover/catalog?media=movie&language=ja,en&page=1', headers: { authorization: A }, normKeys: ['snapshotAt'] },
+  { name: 'discover settings set bad base', method: 'POST', url: '/api/v1/discover/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: 'key-123', baseUrl: TMDB_BAD }) },
+  { name: 'discover catalog mock failure', method: 'GET', url: '/api/v1/discover/catalog?media=movie&kind=upcoming&page=1', headers: { authorization: A } },
+  { name: 'discover search mock failure', method: 'GET', url: '/api/v1/discover/search?q=abc', headers: { authorization: A } },
+  { name: 'discover settings restore mock', method: 'POST', url: '/api/v1/discover/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: 'key-123', baseUrl: TMDB_MOCK }) },
+  { name: 'discover search mock success', method: 'GET', url: '/api/v1/discover/search?q=%E6%B5%8B%E8%AF%95&media=movie&page=2', headers: { authorization: A } },
+  { name: 'discover search spaces', method: 'GET', url: '/api/v1/discover/search?q=%20%20%20', headers: { authorization: A } },
+  { name: 'discover detail mock movie', method: 'GET', url: '/api/v1/discover/detail?id=550', headers: { authorization: A } },
+  { name: 'discover detail mock tv', method: 'GET', url: '/api/v1/discover/detail?id=1396&media=tv', headers: { authorization: A } },
+  { name: 'discover detail mock 404', method: 'GET', url: '/api/v1/discover/detail?id=999', headers: { authorization: A } },
+  { name: 'discover image fetch fresh', method: 'GET', url: '/api/v1/discover/image?path=%2Ffresh.jpg&size=w500', headers: { authorization: A }, checkHeaders: ['cache-control'] },
+  { name: 'discover image cached after fetch', method: 'GET', url: '/api/v1/discover/image?path=%2Ffresh.jpg&size=w500', headers: { authorization: A }, checkHeaders: ['cache-control'] },
+  { name: 'discover image unavailable mock', method: 'GET', url: '/api/v1/discover/image?path=%2Fmissing.jpg&size=w500', headers: { authorization: A } },
+  { name: 'discover settings rating douban', method: 'POST', url: '/api/v1/discover/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ratingProvider: 'douban' }) },
+  { name: 'discover catalog douban provider snapshot', method: 'GET', url: '/api/v1/discover/catalog?media=movie&kind=trending&page=1', headers: { authorization: A }, normKeys: ['snapshotAt'] },
+  { name: 'discover settings bad base for stale', method: 'POST', url: '/api/v1/discover/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ baseUrl: TMDB_BAD }) },
+  { name: 'discover catalog stale fallback', method: 'GET', url: '/api/v1/discover/catalog?media=movie&kind=popular&page=2', headers: { authorization: A }, normKeys: ['snapshotAt'], before: seedStaleSnapshot },
+  { name: 'discover settings restore final', method: 'POST', url: '/api/v1/discover/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: 'key-123', baseUrl: TMDB_MOCK, ratingProvider: 'tmdb' }) },
+  { name: 'discover cache stats final', method: 'GET', url: '/api/v1/discover/cache/stats', headers: { authorization: A } },
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -1482,6 +1628,96 @@ function resetSyncConflictFile() {
     const p = path.join(root, 'syncdst', 'c.txt');
     fs.writeFileSync(p, 'xy');
     fs.utimesSync(p, FIXED_MTIME, FIXED_MTIME);
+  }
+}
+
+let discoverFixturesDone = false;
+function putDiscoverFile(rootDir, rel, content) {
+  const p = path.join(rootDir, ...rel.split('/'));
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, content);
+}
+function discoverFixtures() {
+  if (discoverFixturesDone) return;
+  discoverFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const nfoA = `<?xml version="1.0" encoding="utf-8"?>
+<movie>
+  <title>  测试 标题  </title>
+  <plot><![CDATA[<b>剧情</b> &amp; 更多]]></plot>
+  <year>2020-05</year>
+  <genre>动作 / 科幻</genre>
+  <rating>8.5</rating>
+</movie>`;
+  const nfoB = `<movie><title>第二部</title><outline>简介二 &lt;x&gt;</outline><premiered>2019-01-01</premiered><rating>7</rating></movie>`;
+  for (const dir of [tsFilesDir, rsFilesDir]) {
+    putDiscoverFile(dir, 'nfo_a/film.nfo', nfoA);
+    putDiscoverFile(dir, 'nfo_b/movie.nfo', nfoB);
+  }
+  const cachedHash = b64url(Buffer.from('w342:/cached.jpg', 'utf8'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const p1 = path.join(dd, 'discover-images', 'w342', cachedHash + '.img');
+    fs.mkdirSync(path.dirname(p1), { recursive: true });
+    fs.writeFileSync(p1, 'FAKEIMG');
+    const p2 = path.join(dd, 'discover-douban-images', 'w500', 'd.img');
+    fs.mkdirSync(path.dirname(p2), { recursive: true });
+    fs.writeFileSync(p2, 'DOU');
+  }
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const card1 = { id: 21, mediaType: 'movie', title: '豆瓣一', originalTitle: '豆瓣一', overview: '', posterPath: null, backdropPath: null, year: 2024, rating: null, ratingDouban: 9.1, doubanId: 'd1', doubanUrl: 'https://movie.douban.com/subject/1/', posterUrl: 'https://img/d1.jpg', rank: 1 };
+  const card2 = { id: 22, mediaType: 'movie', title: '豆瓣二', originalTitle: '豆瓣二', overview: '', posterPath: null, backdropPath: null, year: 2023, rating: null, ratingDouban: 8.2, doubanId: 'd2', doubanUrl: 'https://movie.douban.com/subject/2/', posterUrl: 'https://img/d2.jpg', rank: 2 };
+  const freshPayload = JSON.stringify({ page: 1, total_pages: 9, results: [{ id: 302, title: '新鲜快照片', original_title: 'Fresh Snap', overview: '新', poster_path: '/f.jpg', release_date: '2022-02-02', vote_average: 7.7 }] });
+  const oldPayload = JSON.stringify({ page: 2, total_pages: 9, results: [{ id: 301, title: '快照片', original_title: 'Snap', overview: '旧数据', poster_path: '/s.jpg', backdrop_path: null, release_date: '2020-02-02', vote_average: 6.6 }] });
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const insLib = db.prepare('insert or replace into video_libraries (id,name,root_path,created_at,lib_type) values (?,?,?,?,?)');
+    insLib.run('libA', 'A Movie', 'movies', now, 'movie');
+    insLib.run('libB', 'B TV', 'tv', now, 'tv');
+    insLib.run('libC', 'C Mixed', 'mix', now, 'mixed');
+    insLib.run('libD', 'D Empty', '', now, '');
+    const insSrc = db.prepare('insert or replace into video_library_sources (id,library_id,root_path,created_at) values (?,?,?,?)');
+    insSrc.run('sA1', 'libA', 'movies', now);
+    insSrc.run('sA2', 'libA', 'movies2', now);
+    insSrc.run('sC1', 'libC', 'mix_over', now);
+    const insItem = db.prepare('insert or replace into video_items (id,library_id,rel_path,title,size,mtime,created_at,nfo_tmdb_id) values (?,?,?,?,?,?,?,?)');
+    insItem.run('vi1', 'libA', 'nfo_a/film.mkv', 'NFO 一号', 0, 0, now, null);
+    insItem.run('vi2', 'libA', 'nfo_b/ep.mkv', 'NFO 二号', 0, 0, now, null);
+    insItem.run('vi3', 'libA', 'nfo_c/none.mkv', '无 NFO 三', 0, 0, now, 101);
+    insItem.run('viB', 'libB', 'nfo_d/none.mkv', '剧集无 NFO', 0, 0, now, null);
+    const insMeta = db.prepare('insert or replace into video_meta (item_id,plot,year,genre,rating,updated_at) values (?,?,?,?,?,?)');
+    insMeta.run('vi1', '旧简介一', 2001, '旧类型', 6.5, 1000);
+    insMeta.run('vi2', null, null, null, null, 2000);
+    insMeta.run('viB', '剧集旧简介', 2022, '剧', 8.1, 1500);
+    const insCat = db.prepare('insert or replace into media_catalog (catalog_type,key,payload,item_count,snapshot_at) values (?,?,?,?,?)');
+    insCat.run('tmdb', 'catalog:movie:top_rated:3', freshPayload, 1, now - 1000);
+    insCat.run('jp_rank', 'jp:rank:1', '[]', 3, now - 200);
+    insCat.run('tmdb', 'catalog:movie:upcoming:9', oldPayload, 1, now - 8 * 86400);
+    db.prepare('insert or replace into discover_favorites (uid,media_type,tmdb_id,created_at,state,updated_at) values (?,?,?,?,?,?)').run('admin', 'movie', 102, 500, 'downloaded', 500);
+    db.prepare('insert or replace into pt_downloads (id,uid,site_id,torrent_id,title,status,created_at,media_id,media_type) values (?,?,?,?,?,?,?,?,?)').run('pd1', 'admin', 's', 't', '下载片', 'paused', 1, 102, 'movie');
+    const insRating = db.prepare('insert or replace into douban_ratings (media_id,media_type,douban_id,title,year,rating,vote_count,url,updated_at) values (?,?,?,?,?,?,?,?,?)');
+    insRating.run(550, 'movie', 'd550', null, null, 9.0, 100, 'u550', now);
+    insRating.run(101, 'movie', 'd101', null, null, 9.3, 77, 'u101', now);
+    insRating.run(42, 'movie', 'd42', null, null, 8.8, 123, 'u42', now);
+    insRating.run(900, 'movie', 'd900', null, null, 8.0, 1, 'u900', now - 8 * 86400);
+    const insChart = db.prepare('insert or replace into douban_chart (kind,code,douban_id,rank,title,rating,payload,updated_at) values (?,?,?,?,?,?,?,?)');
+    insChart.run('movie', 'hot', 'd1', 1, '豆瓣一', 9.1, JSON.stringify(card1), now);
+    insChart.run('movie', 'hot', 'd2', 2, '豆瓣二', 8.2, JSON.stringify(card2), now);
+    db.close();
+  }
+}
+let staleSnapshotSeeded = false;
+function seedStaleSnapshot() {
+  if (staleSnapshotSeeded) return;
+  staleSnapshotSeeded = true;
+  const now = Math.floor(Date.now() / 1000);
+  const payload = JSON.stringify({ page: 2, total_pages: 9, results: [{ id: 301, title: '快照片', original_title: 'Snap', overview: '旧数据', poster_path: '/s.jpg', backdrop_path: null, release_date: '2020-02-02', vote_average: 6.6 }] });
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare('insert or replace into media_catalog (catalog_type,key,payload,item_count,snapshot_at) values (?,?,?,?,?)').run('tmdb', 'catalog:movie:popular:2', payload, 1, now - 8 * 86400);
+    db.close();
   }
 }
 (async () => {
