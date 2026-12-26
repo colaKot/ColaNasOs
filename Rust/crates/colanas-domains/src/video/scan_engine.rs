@@ -341,6 +341,8 @@ fn item_id_of(library_id: &str, full_rel: &str) -> String {
     format!("{library_id}_{b64}")
 }
 
+/// 对齐 `walk.ts#walkFiles`：显式栈 DFS（当前目录先出文件，子目录按 readdir 顺序入栈、
+/// 后进先出弹出），到 limit 即停；与 TS 保持相同截断集合。
 fn walk_video_files(
     root: &Path,
     rel_base: &str,
@@ -349,39 +351,42 @@ fn walk_video_files(
     depth: usize,
     patterns: &[IgnorePattern],
 ) {
-    if out.len() >= limit {
-        return;
-    }
-    let Ok(rd) = fs::read_dir(root) else {
-        return;
-    };
-    for ent in rd.flatten() {
+    let mut stack: Vec<(PathBuf, String, usize)> =
+        vec![(root.to_path_buf(), rel_base.to_string(), depth)];
+    while let Some((cur_abs, cur_rel, cur_depth)) = stack.pop() {
         if out.len() >= limit {
             break;
         }
-        let p = ent.path();
-        let name = ent.file_name().to_string_lossy().to_string();
-        let rel = if rel_base.is_empty() {
-            name.clone()
-        } else {
-            format!("{rel_base}/{name}")
-        };
-        let Ok(ft) = ent.file_type() else {
+        let Ok(rd) = fs::read_dir(&cur_abs) else {
             continue;
         };
-        if ft.is_dir() {
-            if !is_ignored_dir_name(&name)
-                && !ignored_by(patterns, &rel, true)
-                && depth < MAX_WALK_DEPTH
-            {
-                walk_video_files(&p, &rel, out, limit, depth + 1, patterns);
+        for ent in rd.flatten() {
+            if out.len() >= limit {
+                break;
             }
-        } else if ft.is_file()
-            && !is_ignored_file_name(&name)
-            && video_container(&name).is_some()
-            && !ignored_by(patterns, &rel, false)
-        {
-            out.push((rel, p));
+            let Ok(ft) = ent.file_type() else {
+                continue;
+            };
+            let name = ent.file_name().to_string_lossy().to_string();
+            let rel = if cur_rel.is_empty() {
+                name.clone()
+            } else {
+                format!("{cur_rel}/{name}")
+            };
+            if ft.is_dir() {
+                if !is_ignored_dir_name(&name)
+                    && !ignored_by(patterns, &rel, true)
+                    && cur_depth < MAX_WALK_DEPTH
+                {
+                    stack.push((ent.path(), rel, cur_depth + 1));
+                }
+            } else if ft.is_file()
+                && !is_ignored_file_name(&name)
+                && video_container(&name).is_some()
+                && !ignored_by(patterns, &rel, false)
+            {
+                out.push((rel, ent.path()));
+            }
         }
     }
 }
@@ -1380,41 +1385,43 @@ fn walk_image_files(
     depth: usize,
     patterns: &[IgnorePattern],
 ) {
-    if out.len() >= limit {
-        return;
-    }
-    let Ok(rd) = fs::read_dir(root) else {
-        return;
-    };
-    let mut ents: Vec<_> = rd.flatten().collect();
-    ents.sort_by_key(|e| e.file_name());
-    for ent in ents {
+    // 同 walkFiles：readdir 原序 + 显式栈 LIFO，与 walk_video_files / TS 截断口径一致
+    let mut stack: Vec<(PathBuf, String, usize)> =
+        vec![(root.to_path_buf(), rel_base.to_string(), depth)];
+    while let Some((cur_abs, cur_rel, cur_depth)) = stack.pop() {
         if out.len() >= limit {
             break;
         }
-        let name = ent.file_name().to_string_lossy().to_string();
-        let p = ent.path();
-        let rel = if rel_base.is_empty() {
-            name.clone()
-        } else {
-            format!("{rel_base}/{name}")
-        };
-        let Ok(ft) = ent.file_type() else {
+        let Ok(rd) = fs::read_dir(&cur_abs) else {
             continue;
         };
-        if ft.is_dir() {
-            if !is_ignored_dir_name(&name)
-                && !ignored_by(patterns, &rel, true)
-                && depth < MAX_WALK_DEPTH
-            {
-                walk_image_files(&p, &rel, out, limit, depth + 1, patterns);
+        for ent in rd.flatten() {
+            if out.len() >= limit {
+                break;
             }
-        } else if ft.is_file()
-            && !is_ignored_file_name(&name)
-            && image_mime_of(&name).is_some()
-            && !ignored_by(patterns, &rel, false)
-        {
-            out.push((rel, p));
+            let Ok(ft) = ent.file_type() else {
+                continue;
+            };
+            let name = ent.file_name().to_string_lossy().to_string();
+            let rel = if cur_rel.is_empty() {
+                name.clone()
+            } else {
+                format!("{cur_rel}/{name}")
+            };
+            if ft.is_dir() {
+                if !is_ignored_dir_name(&name)
+                    && !ignored_by(patterns, &rel, true)
+                    && cur_depth < MAX_WALK_DEPTH
+                {
+                    stack.push((ent.path(), rel, cur_depth + 1));
+                }
+            } else if ft.is_file()
+                && !is_ignored_file_name(&name)
+                && image_mime_of(&name).is_some()
+                && !ignored_by(patterns, &rel, false)
+            {
+                out.push((rel, ent.path()));
+            }
         }
     }
 }
@@ -2991,5 +2998,65 @@ mod tests {
         assert_eq!(full_rel_of("D:/lib/", "a.mkv"), "D:/lib/a.mkv");
         assert_eq!(full_rel_of("D:/lib///", "a.mkv"), "D:/lib/a.mkv");
         assert_eq!(full_rel_of("", "a.mkv"), "/a.mkv");
+    }
+
+    #[test]
+    fn walk_uses_ts_lifo_stack_order() {
+        let base = std::env::temp_dir().join(format!(
+            "colanas_walk_order_{}_{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("dir_a")).unwrap();
+        fs::create_dir_all(base.join("dir_b")).unwrap();
+        for (p, name) in [
+            ("root.mkv", "root.mkv"),
+            ("dir_a/x.mkv", "dir_a/x.mkv"),
+            ("dir_b/y.mkv", "dir_b/y.mkv"),
+            ("root.png", "root.png"),
+            ("dir_a/x.png", "dir_a/x.png"),
+            ("dir_b/y.png", "dir_b/y.png"),
+        ] {
+            fs::write(base.join(p), name.as_bytes()).unwrap();
+        }
+        // 以实际 readdir 目录顺序计算 TS 的 LIFO 期望（不假设文件系统排序）
+        let dirs: Vec<String> = fs::read_dir(&base)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_type().map(|f| f.is_dir()).unwrap_or(false))
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(dirs.len(), 2);
+        let fname_of = |d: &str| if d == "dir_a" { "x" } else { "y" };
+        let last = &dirs[1];
+        let first = &dirs[0];
+        let expected_video = vec![
+            "root.mkv".to_string(),
+            format!("{last}/{}.mkv", fname_of(last)),
+            format!("{first}/{}.mkv", fname_of(first)),
+        ];
+        let expected_image = vec![
+            "root.png".to_string(),
+            format!("{last}/{}.png", fname_of(last)),
+            format!("{first}/{}.png", fname_of(first)),
+        ];
+        let mut vout = Vec::new();
+        walk_video_files(&base, "", &mut vout, 100, 0, &[]);
+        let vrels: Vec<String> = vout.into_iter().map(|(r, _)| r).collect();
+        assert_eq!(vrels, expected_video);
+        let mut iout = Vec::new();
+        walk_image_files(&base, "", &mut iout, 100, 0, &[]);
+        let irels: Vec<String> = iout.into_iter().map(|(r, _)| r).collect();
+        assert_eq!(irels, expected_image);
+        // limit 截断：根文件先出，再是最后入栈的目录（TS 同一份顺序）
+        let mut cut = Vec::new();
+        walk_video_files(&base, "", &mut cut, 2, 0, &[]);
+        let cut_rels: Vec<String> = cut.into_iter().map(|(r, _)| r).collect();
+        assert_eq!(cut_rels, expected_video[..2].to_vec());
+        let _ = fs::remove_dir_all(&base);
     }
 }
