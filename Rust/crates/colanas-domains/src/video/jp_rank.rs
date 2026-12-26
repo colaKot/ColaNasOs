@@ -18,6 +18,12 @@ fn rank_cache() -> &'static RankCache {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// 清空榜单角标内存缓存（`jp_rank/clear` 与 `clearRankSnapshots` 对齐）。
+pub(crate) fn clear_rank_cache() {
+    let mut guard = rank_cache().lock().unwrap_or_else(|e| e.into_inner());
+    guard.clear();
+}
+
 fn items_of(payload: &Value) -> &[Value] {
     if let Some(arr) = payload.as_array() {
         return arr.as_slice();

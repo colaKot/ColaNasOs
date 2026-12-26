@@ -17,6 +17,7 @@ pub mod favorites;
 pub mod home;
 pub mod image_folders;
 pub mod image_scope;
+pub mod jp_actor_ops;
 pub mod jp_filter;
 pub mod jp_rank;
 pub mod library;
@@ -325,6 +326,32 @@ fn register_metas(state: &KernelState) {
         "/api/v1/video/tmdb/settings",
         RouteMeta::new("video:write").schema("video.tmdb_settings_body"),
     );
+    // jp actor ops / rank clear
+    m(
+        "POST",
+        "/api/v1/video/jp_actor/favorite",
+        RouteMeta::new("video:write").schema("video.actor_favorite_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/jp_actor/block",
+        RouteMeta::new("video:write").schema("video.actor_block_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/jp_actor/cover",
+        RouteMeta::new("video:write").schema("video.actor_cover_body"),
+    );
+    m(
+        "GET",
+        "/api/v1/video/jp_actor/favorites",
+        RouteMeta::new("video:read"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/jp_rank/clear",
+        RouteMeta::new("video:write"),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -349,6 +376,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(delete_ops::routes())
         .merge(actors::routes())
         .merge(scrape_settings::routes())
+        .merge(jp_actor_ops::routes())
 }
 
 pub(crate) fn payload_of(req: &Request) -> TokenPayload {

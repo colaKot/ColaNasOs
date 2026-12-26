@@ -1727,6 +1727,37 @@ const requests = [
   { name: 'video tmdb settings apiKey too long schema', method: 'POST', url: '/api/v1/video/tmdb/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: 'k'.repeat(201) }) },
   { name: 'video tmdb settings language too long schema', method: 'POST', url: '/api/v1/video/tmdb/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ language: 'x'.repeat(17) }) },
 
+  // ---- video 域第十一片（P3-T3k：演员收藏/屏蔽/封面/收藏列表与榜单清理 5 路由）
+  { name: 'video jp actor favorites initial', method: 'GET', url: '/api/v1/video/jp_actor/favorites', headers: { authorization: A }, before: videoJpActorFixtures },
+  { name: 'video jp actor favorite add new', method: 'POST', url: '/api/v1/video/jp_actor/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '花子', favorite: true }) },
+  { name: 'video jp actor favorites after add', method: 'GET', url: '/api/v1/video/jp_actor/favorites', headers: { authorization: A } },
+  { name: 'video jp actor favorite duplicate', method: 'POST', url: '/api/v1/video/jp_actor/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'Aya Ueto', favorite: true }) },
+  { name: 'video jp actor favorites after duplicate', method: 'GET', url: '/api/v1/video/jp_actor/favorites', headers: { authorization: A } },
+  { name: 'video jp actor favorite remove', method: 'POST', url: '/api/v1/video/jp_actor/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'Aya Ueto', favorite: false }) },
+  { name: 'video jp actor favorites after remove', method: 'GET', url: '/api/v1/video/jp_actor/favorites', headers: { authorization: A } },
+  { name: 'video jp actor favorite remove missing', method: 'POST', url: '/api/v1/video/jp_actor/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'zzz', favorite: false }) },
+  { name: 'video jp actor favorite schema empty name', method: 'POST', url: '/api/v1/video/jp_actor/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '', favorite: true }) },
+  { name: 'video jp actor favorite schema missing flag', method: 'POST', url: '/api/v1/video/jp_actor/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '花子' }) },
+  { name: 'video jp actor favorite schema missing name', method: 'POST', url: '/api/v1/video/jp_actor/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ favorite: true }) },
+  { name: 'video jp actor block add new', method: 'POST', url: '/api/v1/video/jp_actor/block', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '花子', blocked: true }) },
+  { name: 'video jp actor block update existing', method: 'POST', url: '/api/v1/video/jp_actor/block', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'Aya Ueto', blocked: true }) },
+  { name: 'video jp actor block remove', method: 'POST', url: '/api/v1/video/jp_actor/block', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'Aya Ueto', blocked: false }) },
+  { name: 'video jp actor block remove missing', method: 'POST', url: '/api/v1/video/jp_actor/block', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'zzz', blocked: false }) },
+  { name: 'video jp actor block schema empty name', method: 'POST', url: '/api/v1/video/jp_actor/block', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '', blocked: true }) },
+  { name: 'video jp actor block schema missing flag', method: 'POST', url: '/api/v1/video/jp_actor/block', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '花子' }) },
+  { name: 'video jp actor cover by link', method: 'POST', url: '/api/v1/video/jp_actor/cover', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: ' 花子 ', itemId: 'vd_keep' }) },
+  { name: 'video jp actor cover by nfo fallback', method: 'POST', url: '/api/v1/video/jp_actor/cover', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '三上悠亚', itemId: 'va2' }) },
+  { name: 'video jp actor cover not in works', method: 'POST', url: '/api/v1/video/jp_actor/cover', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '花子', itemId: 'nope' }) },
+  { name: 'video jp actor cover nfo mismatch', method: 'POST', url: '/api/v1/video/jp_actor/cover', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '三上悠亚', itemId: 'vd_keep' }) },
+  { name: 'video jp actor cover clear', method: 'POST', url: '/api/v1/video/jp_actor/cover', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '花子', itemId: null }) },
+  { name: 'video jp actor cover spaces name', method: 'POST', url: '/api/v1/video/jp_actor/cover', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '   ', itemId: null }) },
+  { name: 'video jp actor cover schema empty name', method: 'POST', url: '/api/v1/video/jp_actor/cover', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '', itemId: null }) },
+  { name: 'video jp actor cover schema missing itemId', method: 'POST', url: '/api/v1/video/jp_actor/cover', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '花子' }) },
+  { name: 'video jp actor cover schema empty itemId', method: 'POST', url: '/api/v1/video/jp_actor/cover', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '花子', itemId: '' }) },
+  { name: 'video jp actor cover schema name too long', method: 'POST', url: '/api/v1/video/jp_actor/cover', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'x'.repeat(65), itemId: null }) },
+  { name: 'video jp rank clear first', method: 'POST', url: '/api/v1/video/jp_rank/clear', headers: { authorization: A } },
+  { name: 'video jp rank clear second', method: 'POST', url: '/api/v1/video/jp_rank/clear', headers: { authorization: A } },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -2607,6 +2638,33 @@ function videoActorFixtures() {
     ins.run('va5', 'vlib_del', 'actors/a5.mkv', 'a5.mkv', 1, now - 5, now - 500, 'video', 'mkv', 'actors/', null, '   ');
     ins.run('va6', 'vlib_del', 'actors/a6.mkv', 'a6.mkv', 1, now - 5, now - 500, 'video', 'mkv', 'actors/', null,
       JSON.stringify(['heihei', '  ', '']));
+    db.close();
+  }
+}
+
+let videoJpActorFixturesDone = false;
+function videoJpActorFixtures() {
+  if (videoJpActorFixturesDone) return;
+  videoJpActorFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const fav = db.prepare(`insert or replace into video_actor_favorite
+      (uid, actor_key, actor_name, created_at) values (?,?,?,?)`);
+    fav.run('admin', 'ayaueto', 'aya ueto', now - 200);
+    fav.run('admin', '三上悠亚', '三上悠亚', now - 100);
+    db.prepare(`insert or replace into video_actor_block
+      (uid, actor_key, actor_name, created_at) values (?,?,?,?)`)
+      .run('admin', 'ayaueto', 'aya ueto', now - 150);
+    db.prepare(`insert or replace into jp_actor_items (actor_id, item_id) values (?,?)`)
+      .run('花子', 'vd_keep');
+    db.prepare(`delete from media_catalog where catalog_type = 'jp_rank'`).run();
+    const cat = db.prepare(`insert or replace into media_catalog
+      (catalog_type, key, payload, item_count, snapshot_at) values (?,?,?,?,?)`);
+    cat.run('jp_rank', 'movie:daily:fixture', '[]', 0, now);
+    cat.run('jp_rank', 'actor:weekly:fixture', '[]', 0, now);
     db.close();
   }
 }

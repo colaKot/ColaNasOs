@@ -1488,6 +1488,30 @@ const B_VIDEO_TMDB_SETTINGS: Obj = Obj {
     ],
 };
 
+const STR_MIN1: Ty = Ty::str_len(Some(1), None);
+const TY_STR: Ty = Ty::str_len(None, None);
+// TS 侧 ajv 会把 union(string min1, null) 里的空串强转为 null（Fastify 默认 coerce），
+// 所以空串按合法放行；handler 再按 null 处理。
+const ACTOR_COVER_ITEM_ID: Ty = Ty::Nullable(&TY_STR);
+
+const B_VIDEO_ACTOR_FAVORITE: Obj = Obj {
+    required: &["name", "favorite"],
+    props: &[("name", STR_MIN1), ("favorite", Ty::Bool)],
+};
+
+const B_VIDEO_ACTOR_BLOCK: Obj = Obj {
+    required: &["name", "blocked"],
+    props: &[("name", STR_MIN1), ("blocked", Ty::Bool)],
+};
+
+const B_VIDEO_ACTOR_COVER: Obj = Obj {
+    required: &["name", "itemId"],
+    props: &[
+        ("name", Ty::str_len(Some(1), Some(64))),
+        ("itemId", ACTOR_COVER_ITEM_ID),
+    ],
+};
+
 const B_VIDEO_LIBRARY_FLAGS: Obj = Obj {
     required: &["id"],
     props: &[
@@ -2010,6 +2034,9 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.browse_delete_body" => (None, Some(&B_VIDEO_BROWSE_DELETE)),
         "video.actors_query" => (Some(&Q_VIDEO_ACTORS), None),
         "video.tmdb_settings_body" => (None, Some(&B_VIDEO_TMDB_SETTINGS)),
+        "video.actor_favorite_body" => (None, Some(&B_VIDEO_ACTOR_FAVORITE)),
+        "video.actor_block_body" => (None, Some(&B_VIDEO_ACTOR_BLOCK)),
+        "video.actor_cover_body" => (None, Some(&B_VIDEO_ACTOR_COVER)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),
