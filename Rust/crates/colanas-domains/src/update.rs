@@ -5,7 +5,7 @@
 //! 待后续片：`/update/check`、`/update/install`、`/update/rollback`、`/update/offline`、资产路由。
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::body::Body;
 use axum::extract::{Path as AxumPath, Request, State};
@@ -340,6 +340,25 @@ fn idle_job() -> Value {
     })
 }
 
+static JOB: OnceLock<Mutex<Value>> = OnceLock::new();
+
+fn job_cell() -> &'static Mutex<Value> {
+    JOB.get_or_init(|| Mutex::new(idle_job()))
+}
+
+fn job_json() -> Value {
+    match job_cell().lock() {
+        Ok(v) => v.clone(),
+        Err(_) => idle_job(),
+    }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
 fn config_response(data_dir: &Path) -> Value {
     let s = settings_of(data_dir);
     let cur = current_version(data_dir);
@@ -361,11 +380,11 @@ fn config_response(data_dir: &Path) -> Value {
 }
 
 pub async fn update_status(State(_state): State<Arc<KernelState>>) -> Response {
-    json_ok(json!({"job": idle_job()}))
+    json_ok(json!({"job": job_json()}))
 }
 
 pub async fn update_cancel(State(_state): State<Arc<KernelState>>) -> Response {
-    json_ok(json!({"job": idle_job()}))
+    json_ok(json!({"job": job_json()}))
 }
 
 pub async fn update_config_get(State(state): State<Arc<KernelState>>) -> Response {
@@ -739,4 +758,130 @@ pub async fn update_local_file(
         Some("private, max-age=86400"),
     )
     .await
+}
+
+// ---------------------------------------------------------------------------
+// /system/update/rollback（updater.ts 的 list/current/activate/rollback + boot.ts writeBoot）
+// ---------------------------------------------------------------------------
+
+struct VerEntry {
+    id: String,
+    version: i64,
+}
+
+/// `versionId(n)`：`D` + 十进制补零到至少 3 位（n >= 1000 原样拉长，如 D10314）
+fn version_id(n: i64) -> String {
+    format!("D{n:03}")
+}
+
+fn updater_list(data_dir: &Path) -> Vec<VerEntry> {
+    let vdir = data_dir.join("versions");
+    let Ok(rd) = std::fs::read_dir(&vdir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<VerEntry> = Vec::new();
+    for ent in rd.flatten() {
+        let Ok(ft) = ent.file_type() else { continue };
+        if !ft.is_dir() {
+            continue;
+        }
+        let name = ent.file_name().to_string_lossy().to_string();
+        if let Some(version) = parse_version_id(&name) {
+            out.push(VerEntry { id: name, version });
+        }
+    }
+    out.sort_by_key(|v| v.version);
+    out
+}
+
+fn updater_current(data_dir: &Path) -> Option<VerEntry> {
+    let ptr = read_json(&data_dir.join("versions").join("current.json"))?;
+    let id = match ptr.get("id") {
+        Some(v) if js_truthy(Some(v)) => js_string(Some(v)),
+        _ => return None,
+    };
+    let version = parse_version_id(&id)?;
+    Some(VerEntry { id, version })
+}
+
+fn write_pointer(data_dir: &Path, id: &str) -> std::io::Result<()> {
+    let vdir = data_dir.join("versions");
+    let _ = std::fs::create_dir_all(&vdir);
+    let p = vdir.join("current.json");
+    let tmp = vdir.join(format!("current.json.tmp-{}", std::process::id()));
+    let body = json!({"id": id, "at": now_ms()}).to_string();
+    std::fs::write(&tmp, body)?;
+    std::fs::rename(&tmp, &p)
+}
+
+fn write_boot(data_dir: &Path, id: &str) {
+    let file = data_dir.join("boot.json");
+    let _ = std::fs::create_dir_all(data_dir);
+    let tmp = PathBuf::from(format!("{}.tmp", file.to_string_lossy()));
+    let state = json!({
+        "id": id,
+        "attempts": 0,
+        "firstBootAt": now_ms(),
+        "healthyAt": Value::Null,
+    });
+    let text = serde_json::to_string_pretty(&state).unwrap_or_else(|_| "{}".to_string());
+    if std::fs::write(&tmp, text).is_ok() {
+        let _ = std::fs::rename(&tmp, &file);
+    }
+}
+
+fn updater_rollback(data_dir: &Path) -> Result<String, String> {
+    let no_prev = || "没有可回滚的历史版本".to_string();
+    let cur = updater_current(data_dir);
+    let all = updater_list(data_dir);
+    if all.len() < 2 {
+        return Err(no_prev());
+    }
+    let idx: i64 = match &cur {
+        Some(c) => all
+            .iter()
+            .position(|v| v.id == c.id)
+            .map(|i| i as i64)
+            .unwrap_or(-1),
+        None => all.len() as i64,
+    };
+    let prev = if idx > 0 {
+        all.get((idx - 1) as usize)
+    } else {
+        all.last()
+    };
+    let Some(prev) = prev else {
+        return Err(no_prev());
+    };
+    if let Some(c) = &cur
+        && prev.id == c.id
+    {
+        return Err(no_prev());
+    }
+    let id = version_id(prev.version);
+    let dir = data_dir.join("versions").join(&id);
+    if !dir.exists() {
+        return Err(format!("版本不存在: {id}"));
+    }
+    write_pointer(data_dir, &id).map_err(|e| e.to_string())?;
+    Ok(id)
+}
+
+pub async fn update_rollback(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    match updater_rollback(&state.data_dir) {
+        Ok(id) => {
+            write_boot(&state.data_dir, &id);
+            if let Ok(mut j) = job_cell().lock()
+                && let Some(o) = j.as_object_mut()
+            {
+                o.insert("phase".to_string(), json!("ready"));
+                o.insert("message".to_string(), json!(format!("已回滚到 {id}")));
+                o.insert("hint".to_string(), json!("restart"));
+                o.insert("updatedAt".to_string(), json!(now_ms()));
+            }
+            json_ok(json!({"ok": true, "id": id}))
+        }
+        Err(msg) => error_response(&ApiError::code(ErrorCode::BadRequest, msg), &rid),
+    }
 }

@@ -144,6 +144,28 @@ function writeAssetFixtures() {
     fs.writeFileSync(path.join(local, 'pkg', 'app.zip'), Buffer.alloc(150, 0x7a));
   }
 }
+/** 版本目录夹具：D007、D009（含 version.json）+ current.json 指向 D009 + 杂项 notaversion/ 与文件 D010.txt（应被忽略） */
+function writeVersionFixtures() {
+  for (const dir of [tsDataDir, rsDataDir]) {
+    const v = path.join(dir, 'versions');
+    fs.mkdirSync(path.join(v, 'D007'), { recursive: true });
+    fs.mkdirSync(path.join(v, 'D009'), { recursive: true });
+    fs.writeFileSync(path.join(v, 'D007', 'version.json'), JSON.stringify({ semver: '0.0.7', version: 7 }));
+    fs.writeFileSync(path.join(v, 'D009', 'version.json'), JSON.stringify({ semver: '0.0.9', version: 9 }));
+    fs.writeFileSync(path.join(v, 'current.json'), JSON.stringify({ id: 'D009', at: 1700000000000 }));
+    fs.mkdirSync(path.join(v, 'notaversion'), { recursive: true });
+    fs.writeFileSync(path.join(v, 'D010.txt'), 'x');
+    fs.writeFileSync(path.join(v, 'D011'), 'not a dir');
+  }
+}
+/** 只留 D007 一个版本，让 rollback 进入「没有可回滚的历史版本」分支 */
+function breakVersions() {
+  for (const dir of [tsDataDir, rsDataDir]) {
+    const v = path.join(dir, 'versions');
+    fs.rmSync(path.join(v, 'D009'), { recursive: true, force: true });
+    fs.writeFileSync(path.join(v, 'current.json'), JSON.stringify({ id: 'D007', at: 1700000000000 }));
+  }
+}
 function harmonizeTrash() {
   for (const dir of [tsFilesDir, rsFilesDir]) {
     const base = path.join(dir, '.colanas-trash');
@@ -450,6 +472,17 @@ const requests = [
   { name: 'update local file zip range', method: 'GET', url: '/api/v1/system/update/local/pkg/app.zip', headers: { range: 'bytes=0-9' } },
   { name: 'update local file missing', method: 'GET', url: '/api/v1/system/update/local/nope.bin' },
   { name: 'update local file traversal', method: 'GET', url: '/api/v1/system/update/local/..%2Fsettings.json' },
+
+  // ------------------------------------------------------------------ P2a-T4 第三片（/update/rollback + Job 状态 + boot.json）
+  { name: 'update rollback wrong scope', method: 'POST', url: '/api/v1/system/update/rollback', headers: { authorization: FR } },
+  { name: 'update rollback first', method: 'POST', url: '/api/v1/system/update/rollback', headers: { authorization: A }, before: writeVersionFixtures },
+  { name: 'update status after rollback', method: 'GET', url: '/api/v1/system/update/status', headers: { authorization: A }, normKeys: ['updatedAt'] },
+  { name: 'update rollback wrap to D009', method: 'POST', url: '/api/v1/system/update/rollback', headers: { authorization: A } },
+  { name: 'update status after wrap', method: 'GET', url: '/api/v1/system/update/status', headers: { authorization: A }, normKeys: ['updatedAt'] },
+  { name: 'update cancel after rollback', method: 'POST', url: '/api/v1/system/update/cancel', headers: { authorization: A }, normKeys: ['updatedAt'] },
+  { name: 'update rollback only one version', method: 'POST', url: '/api/v1/system/update/rollback', headers: { authorization: A }, before: breakVersions },
+  { name: 'update status after failed rollback', method: 'GET', url: '/api/v1/system/update/status', headers: { authorization: A }, normKeys: ['updatedAt'] },
+  { name: 'update config after rollback', method: 'GET', url: '/api/v1/system/update/config', headers: { authorization: A } },
 ];
 
 function normStr(s, side) {

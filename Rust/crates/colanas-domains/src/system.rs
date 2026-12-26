@@ -147,6 +147,11 @@ fn register_metas(state: &KernelState) {
         RouteMeta::new("system:write"),
     );
     m(
+        "POST",
+        "/api/v1/system/update/rollback",
+        RouteMeta::new("system:write").error_schemas(ERROR_SCHEMAS_400),
+    );
+    m(
         "GET",
         "/api/v1/system/update/config",
         RouteMeta::new("system:read"),
@@ -211,6 +216,10 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .route(
             "/api/v1/system/update/cancel",
             post(super::update::update_cancel),
+        )
+        .route(
+            "/api/v1/system/update/rollback",
+            post(super::update::update_rollback),
         )
         .route(
             "/api/v1/system/update/config",

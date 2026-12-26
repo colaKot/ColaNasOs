@@ -1638,3 +1638,14 @@ P2a-T4 起步：`kernel/update/service.ts`（74 KB）体积很大，按片推进
 | TS↔Rust 对照 | `kernel-diff.js` 258 → **274 个请求**（+16：新增 `writeAssetFixtures` 写 assets/<sha16>-app.bin（200B 序号字节）、local-apk/test.apk（300×0x64，sha256 由脚本现算）、local/update.json、local/pkg/app.zip（150×0x7a）；覆盖 asset 坏 sha 400 / 未缓存 404 / 全量 200（16 位与 64 位 sha 均可）/ Range 10-19 / 开区间 190- / 越界 416、local-apk 短 sha 400 / 未找到 404 / 全量 / 尾段 Range 290-299、local json(zip) 全量 / Range 0-9 / 缺失 404 / `..%2Fsettings.json` 穿越 403）；二进制与 Range 切片均逐字节比对；**274/274 一致** | 通过 |
 | 门禁 | `node tool/verify-rust.js` **6/6 通过，23.1 s** | 通过 |
 | 本片未做（下一片） | `/system/update/check`、`/system/update/install`、`/system/update/rollback`、`/system/update/offline`（离线包导入：需 ed25519 清单验签、assembleVersion、verifyTree 与 updater 版本指针/回滚） | 下一片继续 |
+
+### 13.75 第七十轮 P2a-T4 第三片 `/update/rollback` + Job 内存状态实测（v73，2026-12-26）
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 已迁移路由（1） | `POST /system/update/rollback`（system:write，400 声明 ErrorResponse）：移植 `kernel/updater.ts` 的 `Updater` 最小闭环 + `kernel/update/boot.ts` 的 `writeBoot`。`list()`：`versions/` 下仅名字匹配 `^D(\d+)$` 的**目录**（`D010.txt`/`D011` 文件与 `notaversion/` 忽略），按版本升序；`current()`：读 `versions/current.json` 的 `id` 并 `parseVersionId`；`rollback()`：<2 个版本 → 错 `没有可回滚的历史版本`；`idx = cur ? findIndex : all.length`（当前版本在列表里找不到按 -1 处理），`idx > 0 ? all[idx-1] : all[all.length-1]`（在最低版上再回滚会**绕回最高版**，实测一致），`prev.id === cur.id` → 同错；`activate(prev.version, forceDowngrade)`：目标目录不存在 → `版本不存在: Dxxx`，TS 侧 rollback 构造 `new Updater(dataDir)` 未传公钥故跳过验签；`writePointer` 写紧凑 `{"id","at"}` 临时文件后 rename；`writeBoot` 写 `<dataDir>/boot.json`（`{id, attempts:0, firstBootAt, healthyAt:null}`，JSON 2 空格，tmp+rename）；成功后 Job 置 `phase:'ready'`、`message:'已回滚到 Dxxx'`、`hint:'restart'`、`updatedAt:now`，回 `{ok:true,id}` | 通过 |
+| Job 状态 | `update.rs` 的 `JOB: OnceLock<Mutex<Value>>` 取代静态 `idle_job()`：`GET /update/status` 与 `POST /update/cancel`（非 busy 时原样返回 job）都读该单元；`updatedAt` 为毫秒时间戳（对照用 `normKeys:['updatedAt']` 归一化） | 通过 |
+| TS 怪癖（实测发现） | ① rollback 失败 400 的响应除 `{error, message}` 外还带 `code:'badRequest'` 与 `traceId`（全局响应钩子补齐）→ Rust 用 `ApiError::code(ErrorCode::BadRequest, msg)` + `error_response(…, rid)` 对齐；② 当前版本是最低版时再次回滚 = 切到最高版（wrap-around），非报错 | 写入实现 |
+| TS↔Rust 对照 | `kernel-diff.js` 274 → **283 个请求**（+9：新增 `writeVersionFixtures`（D007、D009 各带 version.json + current.json 指向 D009 + 干扰项 notaversion/、D010.txt、D011 文件）与 `breakVersions`（删 D009 并指向 D007）；覆盖 rollback 错 scope 403、首次回滚 D009→D007、回滚后 status（phase ready/message/hint=restart）、再回滚绕回 D009、status、回滚后 cancel 原样返回 job、单版本时 400 `没有可回滚的历史版本`、失败后 status 不变、回滚后 config）；**283/283 一致** | 通过 |
+| 门禁 | `node tool/verify-rust.js` **6/6 通过，19.7 s** | 通过 |
+| 本片未做（下一片） | `/system/update/check`（清单拉取/ed25519 验签/6h 缓存/源失败 memo/客户端组件双通道）、`/system/update/install`（增量/全量下载、校验、组装、切指针）、`/system/update/offline`（离线包导入：ed25519 清单验签 + assembleVersion + verifyTree） | 下一片继续 |
