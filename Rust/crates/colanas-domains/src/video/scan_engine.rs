@@ -1,9 +1,9 @@
 //! 本地视频扫描基础引擎（迁移自 `scan.ts#scanVideoLibrary/scanOneSource` 的本地视频子集）。
 //!
-//! 目前仅支持本地文件系统来源：递归遍历库根，识别常见视频扩展名，按 size+mtime 判断
-//! 未变跳过，否则 upsert `video_items` 基础字段（id=`libraryId_base64url(fullRel)`，标题为文件名去扩展名，
-//! container 为扩展名），可选清理已消失条目。未迁移： ffprobe 元数据、NFO/海报解析与回填、图片扫描、
-//! SMB 探测/会话、来源统计与多来源细分、按 limit 截断以外的全部细节。
+//! 目前支持本地文件系统来源：递归遍历库根，识别常见视频扩展名，按 size+mtime 判断未变跳过，
+//! 否则 upsert `video_items` 基础字段、ffprobe 基础元数据与旁路 NFO 基础字段（nfo_* 落库），
+//! 可选清理已消失条目。未迁移：完整 NFO 演员关联/海报可用性、图片与混合库扫描、SMB 探测/会话、
+//! 多源统计与联动细节。
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use crate::files::fs_root::{files_root, resolve_any_path};
 use crate::video::ffmpeg_media::probe_video_meta;
+use crate::video::nfo_ingest::{NfoMeta, ingest_nfo_file, nfo_json_list};
 use crate::video::sources::LibraryRow;
 
 const VIDEO_EXTS: &[&str] = &[
@@ -98,6 +99,69 @@ struct WriteRow {
     mtime: i64,
     now: i64,
     probe: crate::video::ffmpeg_media::VideoProbeMeta,
+    nfo: Option<(NfoMeta, i64)>,
+}
+
+/// `scan.ts#applyNfo` 的 NFO 字段落库：强来源 nfo 时 source/updated_at 固定写；
+/// 磁盘 NFO mtime 晚于上次入库时间则覆盖，否则仅补空位（coalesce）。
+fn apply_nfo(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    meta: &NfoMeta,
+    nfo_mtime: i64,
+    now: i64,
+) -> rusqlite::Result<()> {
+    let genres = nfo_json_list(&meta.genres);
+    let regions = nfo_json_list(&meta.regions);
+    let actors = nfo_json_list(&meta.actors);
+    let directors = nfo_json_list(&meta.directors);
+    tx.execute(
+        "update video_items set \
+         nfo_name = case when ?1 > coalesce(nfo_updated_at, 0) then ?2 else coalesce(?2, nfo_name) end, \
+         nfo_original_name = case when ?1 > coalesce(nfo_updated_at, 0) then ?3 else coalesce(?3, nfo_original_name) end, \
+         nfo_year = case when ?1 > coalesce(nfo_updated_at, 0) then ?4 else coalesce(?4, nfo_year) end, \
+         nfo_score = case when ?1 > coalesce(nfo_updated_at, 0) then ?5 else coalesce(?5, nfo_score) end, \
+         nfo_overview = case when ?1 > coalesce(nfo_updated_at, 0) then ?6 else coalesce(?6, nfo_overview) end, \
+         nfo_runtime = case when ?1 > coalesce(nfo_updated_at, 0) then ?7 else coalesce(?7, nfo_runtime) end, \
+         nfo_release_date = case when ?1 > coalesce(nfo_updated_at, 0) then ?8 else coalesce(?8, nfo_release_date) end, \
+         nfo_studio = case when ?1 > coalesce(nfo_updated_at, 0) then ?9 else coalesce(?9, nfo_studio) end, \
+         nfo_genres = case when ?1 > coalesce(nfo_updated_at, 0) then ?10 else coalesce(?10, nfo_genres) end, \
+         nfo_regions = case when ?1 > coalesce(nfo_updated_at, 0) then ?11 else coalesce(?11, nfo_regions) end, \
+         nfo_actors = case when ?1 > coalesce(nfo_updated_at, 0) then ?12 else coalesce(?12, nfo_actors) end, \
+         nfo_directors = case when ?1 > coalesce(nfo_updated_at, 0) then ?13 else coalesce(?13, nfo_directors) end, \
+         nfo_poster = case when ?1 > coalesce(nfo_updated_at, 0) then ?14 else coalesce(?14, nfo_poster) end, \
+         nfo_fanart = case when ?1 > coalesce(nfo_updated_at, 0) then ?15 else coalesce(?15, nfo_fanart) end, \
+         nfo_thumb = case when ?1 > coalesce(nfo_updated_at, 0) then ?16 else coalesce(?16, nfo_thumb) end, \
+         nfo_imdb_id = case when ?1 > coalesce(nfo_updated_at, 0) then ?17 else coalesce(?17, nfo_imdb_id) end, \
+         nfo_douban_id = case when ?1 > coalesce(nfo_updated_at, 0) then ?18 else coalesce(?18, nfo_douban_id) end, \
+         nfo_tmdb_id = case when ?1 > coalesce(nfo_updated_at, 0) then ?19 else coalesce(?19, nfo_tmdb_id) end, \
+         nfo_source = 'nfo', nfo_updated_at = ?20 \
+         where id = ?21",
+        rusqlite::params![
+            nfo_mtime,
+            meta.title,
+            meta.original_title,
+            meta.year,
+            meta.score,
+            meta.overview,
+            meta.runtime,
+            meta.release_date,
+            meta.studio,
+            genres,
+            regions,
+            actors,
+            directors,
+            meta.poster,
+            meta.fanart,
+            meta.thumb,
+            meta.imdb_id,
+            meta.douban_id,
+            meta.tmdb_id,
+            now,
+            id
+        ],
+    )?;
+    Ok(())
 }
 
 pub(crate) struct ScanSummary {
@@ -202,6 +266,7 @@ pub(crate) async fn scan_library_basic(
             .unwrap_or_else(|| item_id_of(&lib.id, &full_rel));
         let container = video_container(rel_inside).unwrap_or_default();
         let probe = probe_video_meta(&abs.to_string_lossy()).await;
+        let nfo = ingest_nfo_file(&abs.to_string_lossy());
         if probe.duration_ms.is_some() {
             sum.probed += 1;
         }
@@ -216,6 +281,7 @@ pub(crate) async fn scan_library_basic(
             mtime,
             now,
             probe,
+            nfo,
         });
     }
     if !writes.is_empty() {
@@ -237,6 +303,9 @@ pub(crate) async fn scan_library_basic(
                             if w.probe.has_subtitle { 1 } else { 0 }, if w.probe.is_4k { 1 } else { 0 }
                         ],
                     )?;
+                    if let Some((meta, nfo_mtime)) = &w.nfo {
+                        apply_nfo(tx, &w.id, meta, *nfo_mtime, w.now)?;
+                    }
                 }
                 Ok(())
             })
@@ -292,4 +361,83 @@ pub(crate) fn scan_totals_json(libraries: i64, sum: &ScanSummary) -> Value {
         "nfoFilled": 0,
         "errors": sum.errors,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apply_nfo_edited_and_coalesce() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "create table video_items (id text primary key, nfo_name text, nfo_original_name text, \
+             nfo_year integer, nfo_score real, nfo_overview text, nfo_runtime integer, \
+             nfo_release_date text, nfo_studio text, nfo_genres text, nfo_regions text, \
+             nfo_actors text, nfo_directors text, nfo_poster text, nfo_fanart text, nfo_thumb text, \
+             nfo_imdb_id text, nfo_douban_id text, nfo_tmdb_id integer, nfo_source text, nfo_updated_at integer); \
+             insert into video_items (id) values ('i1');",
+        )
+        .unwrap();
+        {
+            let tx = conn.transaction().unwrap();
+            let meta = NfoMeta {
+                title: Some("A".into()),
+                year: Some(2020),
+                actors: vec!["X".into()],
+                ..Default::default()
+            };
+            apply_nfo(&tx, "i1", &meta, 100, 200).unwrap();
+            tx.commit().unwrap();
+        }
+        let (name, source, updated): (Option<String>, Option<String>, Option<i64>) = conn
+            .query_row(
+                "select nfo_name, nfo_source, nfo_updated_at from video_items where id = 'i1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(name.as_deref(), Some("A"));
+        assert_eq!(source.as_deref(), Some("nfo"));
+        assert_eq!(updated, Some(200));
+        {
+            let tx = conn.transaction().unwrap();
+            let meta = NfoMeta {
+                year: Some(2021),
+                overview: Some("plot".into()),
+                ..Default::default()
+            };
+            apply_nfo(&tx, "i1", &meta, 50, 300).unwrap();
+            tx.commit().unwrap();
+        }
+        let (name, year, overview, updated): (Option<String>, Option<i64>, Option<String>, Option<i64>) = conn
+            .query_row(
+                "select nfo_name, nfo_year, nfo_overview, nfo_updated_at from video_items where id = 'i1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(name.as_deref(), Some("A"));
+        assert_eq!(year, Some(2021));
+        assert_eq!(overview.as_deref(), Some("plot"));
+        assert_eq!(updated, Some(300));
+        {
+            let tx = conn.transaction().unwrap();
+            let meta = NfoMeta {
+                title: Some("B".into()),
+                ..Default::default()
+            };
+            apply_nfo(&tx, "i1", &meta, 400, 500).unwrap();
+            tx.commit().unwrap();
+        }
+        let (name, overview): (Option<String>, Option<String>) = conn
+            .query_row(
+                "select nfo_name, nfo_overview from video_items where id = 'i1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(name.as_deref(), Some("B"));
+        assert_eq!(overview, None);
+    }
 }

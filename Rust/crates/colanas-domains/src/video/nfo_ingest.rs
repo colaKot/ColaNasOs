@@ -1,6 +1,5 @@
 //! NFO 元数据解析基础（迁移自 `src/modules/video/nfo.ts#parseNfo` 的字段抽取规则）。
 //! 当前仅提供纯解析与文件读取；待扫描引擎接线（applyNfo/封面与演员关联）后再启用。
-#![allow(dead_code)]
 
 use std::path::Path;
 
@@ -267,7 +266,6 @@ pub(crate) fn parse_nfo(xml: &str) -> Option<NfoMeta> {
     })
 }
 
-#[allow(dead_code)]
 pub(crate) fn nfo_json_list(items: &[String]) -> Option<String> {
     if items.is_empty() {
         None
