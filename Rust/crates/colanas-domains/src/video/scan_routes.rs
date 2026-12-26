@@ -1,8 +1,7 @@
-//! 同步视频扫描：`POST /api/v1/video/scan`（迁移自 `routes/library.ts` 对应片段）。
+//! 同步视频扫描：`POST /api/v1/video/scan`（迁移自 `routes/library.ts` 扫描入口）。
 //!
-//! 本分片先落地路由、schema 与「指定库不存在 → 404」判定；`scan.ts#scanVideoLibrary`
-//! 的目录遍历、ffprobe 探测、NFO 读取、入库/更新/清理与字幕任务入队待后续分片，
-//! 当前对已存在库返回基础计数占位（errors 标出 `scan_engine_unmigrated`）。
+//! 调用 `scan_engine::scan_library_basic` 做本地视频基础扫描；ffprobe/NFO/图片/多来源/SMB
+//! 与扫描后任务入队等细节仍未迁移。
 
 use std::sync::Arc;
 
@@ -14,7 +13,9 @@ use colanas_core::json_util::js_string;
 use colanas_http::response::{error_response, json_ok};
 use colanas_http::state::KernelState;
 use colanas_http::{body_json, request_id_of};
-use serde_json::json;
+
+use crate::video::scan_engine::{ScanSummary, scan_library_basic, scan_totals_json};
+use crate::video::sources::load_library;
 
 fn internal(rid: &str, err: impl std::fmt::Display) -> Response {
     error_response(&ApiError::internal(err.to_string()), rid)
@@ -24,59 +25,86 @@ async fn scan(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     let rid = request_id_of(&req);
     let body = body_json(&req);
     let library_id = js_string(body.get("libraryId"));
-    let exists = state
+    let limit = body
+        .get("limit")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(200000)
+        .clamp(1, 200000);
+    let prune = !matches!(body.get("prune"), Some(serde_json::Value::Bool(false)));
+    let libs_res = state
         .db
         .read({
             let library_id = library_id.clone();
-            move |conn| {
-                let mut stmt = conn.prepare("select id from video_libraries where id = ?1")?;
-                let mut rows = stmt.query([&library_id])?;
-                Ok(rows.next()?.is_some())
+            move |conn| -> Result<Vec<(String, String)>, colanas_db::DbError> {
+                let mut out: Vec<(String, String)> = Vec::new();
+                if library_id.is_empty() {
+                    let mut stmt =
+                        conn.prepare("select id, coalesce(name,'') from video_libraries")?;
+                    let mut rs = stmt.query([])?;
+                    while let Some(r) = rs.next()? {
+                        out.push((r.get(0)?, r.get(1)?));
+                    }
+                } else {
+                    let lib = load_library(conn, &library_id)?;
+                    if let Some(lib) = lib {
+                        let name: String = conn
+                            .query_row(
+                                "select coalesce(name,'') from video_libraries where id = ?1",
+                                [&library_id],
+                                |r| r.get(0),
+                            )
+                            .unwrap_or_default();
+                        out.push((lib.id, name));
+                    }
+                }
+                Ok(out)
             }
         })
         .await;
-    let libraries = if !library_id.is_empty() {
-        match exists {
-            Ok(true) => 1i64,
-            Ok(false) => {
-                return error_response(
-                    &ApiError::code(ErrorCode::NotFound, "library not found"),
-                    &rid,
-                );
-            }
-            Err(e) => return internal(&rid, e),
-        }
-    } else {
-        let count = state
-            .db
-            .read(|conn| {
-                let mut stmt = conn.prepare("select count(*) from video_libraries")?;
-                let mut rows = stmt.query([])?;
-                Ok(rows
-                    .next()?
-                    .map(|r| r.get::<_, i64>(0))
-                    .transpose()?
-                    .unwrap_or(0))
-            })
-            .await;
-        match count {
-            Ok(n) => n,
-            Err(e) => return internal(&rid, e),
-        }
+    let libs = match libs_res {
+        Ok(v) => v,
+        Err(e) => return internal(&rid, e),
     };
-    json_ok(json!({
-        "libraries": libraries,
-        "videos": 0,
-        "images": 0,
-        "added": 0,
-        "updated": 0,
-        "skipped": 0,
-        "probed": 0,
-        "missing": 0,
-        "pruned": 0,
-        "nfoFilled": 0,
-        "errors": ["scan_engine_unmigrated"],
-    }))
+    if !library_id.is_empty() && libs.is_empty() {
+        return error_response(
+            &ApiError::code(ErrorCode::NotFound, "library not found"),
+            &rid,
+        );
+    }
+    let mut total = ScanSummary {
+        videos: 0,
+        added: 0,
+        updated: 0,
+        skipped: 0,
+        missing: 0,
+        pruned: 0,
+        errors: Vec::new(),
+    };
+    for (lib_id, lib_name) in &libs {
+        let lib = state
+            .db
+            .read({
+                let lib_id = lib_id.clone();
+                move |conn| load_library(conn, &lib_id).map_err(colanas_db::DbError::from)
+            })
+            .await
+            .ok()
+            .flatten();
+        let Some(lib) = lib else {
+            continue;
+        };
+        let r = scan_library_basic(&state, &lib, limit, prune).await;
+        total.videos += r.videos;
+        total.added += r.added;
+        total.updated += r.updated;
+        total.skipped += r.skipped;
+        total.missing += r.missing;
+        total.pruned += r.pruned;
+        for e in r.errors {
+            total.errors.push(format!("{lib_name}: {e}"));
+        }
+    }
+    json_ok(scan_totals_json(libs.len() as i64, &total))
 }
 
 pub fn routes() -> axum::Router<Arc<KernelState>> {

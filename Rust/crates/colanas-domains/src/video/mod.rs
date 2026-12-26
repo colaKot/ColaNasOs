@@ -43,6 +43,7 @@ pub mod misc_tasks;
 pub mod pending_video_tasks;
 pub mod playback;
 pub mod progress;
+pub mod scan_engine;
 pub mod scan_routes;
 pub mod scrape_ops;
 pub mod scrape_routes;

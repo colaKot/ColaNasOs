@@ -1,7 +1,5 @@
-//! `video.scan` 任务处理器（门禁占位）。
-//!
-//! 真实 `scanVideoLibrary` 引擎尚未迁移：libraryId 为空或库不存在直接返回 0；
-//! 库存在时写 warn 日志 `scan_engine_unmigrated` 并返回 0，避免队列把未迁移任务报成未知任务。
+//! `video.scan` 任务处理器：调用 `scan_engine::scan_library_basic` 做本地视频基础扫描，
+//! 返回 added + updated；扫描后联动（auto_scrape / trickplay / subtitle 入队）与进度上报待补。
 
 use std::sync::Arc;
 
@@ -9,6 +7,9 @@ use colanas_core::json_util::js_string;
 use colanas_core::queue::{FnHandler, TaskContext};
 use colanas_http::state::KernelState;
 use serde_json::{Value, json};
+
+use crate::video::scan_engine::scan_library_basic;
+use crate::video::sources::load_library;
 
 fn library_id_of(payload: &Value) -> String {
     payload
@@ -29,27 +30,22 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                 if library_id.is_empty() {
                     return Ok(json!(0));
                 }
-                let exists = st
+                let lib = st
                     .db
                     .read({
                         let library_id = library_id.clone();
                         move |conn| {
-                            let mut stmt =
-                                conn.prepare("select 1 from video_libraries where id = ?1")?;
-                            let mut rows = stmt.query([&library_id])?;
-                            Ok(rows.next()?.is_some())
+                            load_library(conn, &library_id).map_err(colanas_db::DbError::from)
                         }
                     })
                     .await
-                    .unwrap_or(false);
-                if !exists {
+                    .ok()
+                    .flatten();
+                let Some(lib) = lib else {
                     return Ok(json!(0));
-                }
-                tracing::warn!(
-                    library = %library_id,
-                    "video.scan task: scan_engine_unmigrated"
-                );
-                Ok(json!(0))
+                };
+                let r = scan_library_basic(&st, &lib, 200000, true).await;
+                Ok(json!(r.added + r.updated))
             }
         })),
         false,
