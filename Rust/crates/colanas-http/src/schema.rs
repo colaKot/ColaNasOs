@@ -1350,6 +1350,33 @@ const Q_VIDEO_SEARCH: Obj = Obj {
     ],
 };
 
+const Q_VIDEO_HOME: Obj = Obj {
+    required: &[],
+    props: &[
+        (
+            "recommendLimit",
+            Ty::Int {
+                min: Some(1),
+                max: Some(30),
+            },
+        ),
+        (
+            "recentPlayLimit",
+            Ty::Int {
+                min: Some(1),
+                max: Some(50),
+            },
+        ),
+        (
+            "recentAddLimit",
+            Ty::Int {
+                min: Some(1),
+                max: Some(50),
+            },
+        ),
+    ],
+};
+
 const Q_VIDEO_LIST_COUNT: Obj = Obj {
     required: &[],
     props: &[
@@ -1819,6 +1846,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.search" => (Some(&Q_VIDEO_SEARCH), None),
         "video.list_query" => (Some(&Q_VIDEO_LIST), None),
         "video.list_count_query" => (Some(&Q_VIDEO_LIST_COUNT), None),
+        "video.home_query" => (Some(&Q_VIDEO_HOME), None),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),

@@ -1591,6 +1591,16 @@ const requests = [
   { name: 'video list count no lib mediaType image zero', method: 'GET', url: '/api/v1/video/list/count?mediaType=image', headers: { authorization: A } },
   { name: 'video list count letter too long schema', method: 'GET', url: '/api/v1/video/list?libraryId=vlib_mixed&letter=ABC', headers: { authorization: A } },
 
+  // ---- video 域第五片（P3-T3e：首页 / 剧集展示信息 2 路由）
+  { name: 'video home default', method: 'GET', url: '/api/v1/video/home', headers: { authorization: A }, before: videoHomeFixtures },
+  { name: 'video home default repeat', method: 'GET', url: '/api/v1/video/home', headers: { authorization: A } },
+  { name: 'video home limits small', method: 'GET', url: '/api/v1/video/home?recommendLimit=2&recentPlayLimit=1&recentAddLimit=1', headers: { authorization: A } },
+  { name: 'video home limits max', method: 'GET', url: '/api/v1/video/home?recommendLimit=30&recentPlayLimit=50&recentAddLimit=50', headers: { authorization: A } },
+  { name: 'video home invalid recommendLimit 0 schema', method: 'GET', url: '/api/v1/video/home?recommendLimit=0', headers: { authorization: A } },
+  { name: 'video home invalid recentAddLimit 51 schema', method: 'GET', url: '/api/v1/video/home?recentAddLimit=51', headers: { authorization: A } },
+  { name: 'video series display', method: 'GET', url: '/api/v1/video/series/display', headers: { authorization: A } },
+  { name: 'video series display cached repeat', method: 'GET', url: '/api/v1/video/series/display', headers: { authorization: A } },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -2283,6 +2293,32 @@ function videoListFixtures() {
     insProg.run('vm2', 'admin', '', 30, 1700004000);
     insProg.run('vm1', 'admin', '', 100, 1700003000);
     insProg.run('vmix1', 'admin', '10s', 10, 1700005000);
+    db.close();
+  }
+}
+
+let videoHomeFixturesDone = false;
+function videoHomeFixtures() {
+  if (videoHomeFixturesDone) return;
+  videoHomeFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const fsRoot of [tsFilesDir, rsFilesDir]) {
+    putSyncFile(fsRoot, 'tv/zeta/s01e01.mkv', 'x');
+  }
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,series,season,episode,dir_path)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run('vzeta1', 'vlib_tv', 'tv/zeta/s01e01.mkv', 'Zeta.Show.S01E01.mkv', 7201, now - 70, now - 1000,
+        'video', 'mkv', 'Zeta.Show', 1, 1, 'tv/zeta/');
+    const cat = db.prepare('insert or replace into media_catalog (catalog_type,key,payload,item_count,snapshot_at) values (?,?,?,?,?)');
+    cat.run('series_title', 'Gap.Show', JSON.stringify('中文缓存剧名'), 1, now);
+    cat.run('series_poster', 'Alpha.Show', JSON.stringify('https://img/alpha.jpg'), 1, now);
+    cat.run('series_poster', 'Gap.Show', JSON.stringify('https://img/gap.jpg'), 1, now);
+    cat.run('series_poster', 'The.Last.of.Us', JSON.stringify('https://img/last.jpg'), 1, now);
     db.close();
   }
 }
