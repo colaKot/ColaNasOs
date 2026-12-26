@@ -22,7 +22,7 @@ use crate::files::fs_root::{files_root, resolve_any_path};
 use crate::video::actor_avatars::encode_uri_component;
 use crate::video::subtitle_engine::{
     decode_subtitle_bytes, find_subtitle_beside, is_daily_limit_body, is_wrong_password_body,
-    pick_latest_chinese_sub, pick_movie_link, pick_php_session_cookie,
+    jp_code_from_rel_path, pick_latest_chinese_sub, pick_movie_link, pick_php_session_cookie,
 };
 use crate::video::util::now_secs;
 
@@ -318,7 +318,7 @@ const SUB_FAILED: i64 = 5;
 fn fetch_subtitle(
     code: &str,
     auth_cookie: &str,
-    wait_ms: u64,
+    wait_ms: Option<u64>,
     out_text: &mut Option<String>,
 ) -> SubResult {
     let clean = code.trim().to_uppercase();
@@ -432,8 +432,14 @@ fn fetch_subtitle(
         }
     };
     track_cookie(&dpage, &mut cookie, use_auth);
-    if wait_ms > 0 {
-        std::thread::sleep(Duration::from_millis(wait_ms));
+    let wait = match wait_ms {
+        Some(ms) => ms,
+        None => extract_countdown(&ptext)
+            .map(|n| n * 1000 + 500)
+            .unwrap_or(6500),
+    };
+    if wait > 0 {
+        std::thread::sleep(Duration::from_millis(wait));
     }
     let file = match fetch_follow_perm(
         &format!("{base}/download_sub.php?subid={subid}&revid={revid}"),
@@ -479,6 +485,23 @@ fn fetch_subtitle(
         reason: "ok",
         limit_reached: false,
     }
+}
+
+fn extract_countdown(html: &str) -> Option<u64> {
+    let low = html.to_lowercase();
+    let mut pos = 0usize;
+    while let Some(p) = low[pos..].find("countdown") {
+        let mut rest = low[pos + p + "countdown".len()..].trim_start();
+        if let Some(r) = rest.strip_prefix('=') {
+            rest = r.trim_start();
+            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if !digits.is_empty() {
+                return digits.parse().ok();
+            }
+        }
+        pos += p + 9;
+    }
+    None
 }
 
 fn extract_input_value(html: &str, name: &str) -> Option<String> {
@@ -583,7 +606,7 @@ async fn test_sources(State(state): State<Arc<KernelState>>, req: Request) -> Re
                     sources.push(json!({"id":"jav","ok":false,"status":0,"latencyMs":t0.elapsed().as_millis() as u64,"message":msg}));
                 } else {
                     let mut probe_text = None;
-                    let probe = fetch_subtitle("ABF-017", &login.cookie, 0, &mut probe_text);
+                    let probe = fetch_subtitle("ABF-017", &login.cookie, Some(0), &mut probe_text);
                     let _ = probe_text;
                     let usable = probe.state == SUB_OK || probe.reason == "movie_not_found";
                     let msg = if usable {
@@ -779,7 +802,11 @@ async fn subtitle_fetch(State(state): State<Arc<KernelState>>, req: Request) -> 
     let jav_user = js_string(saved.get("javUser")).trim().to_string();
     let jav_pass = js_string(saved.get("javPass")).trim().to_string();
     let mut jp_reason = String::new();
-    let clean_code = code.trim().to_string();
+    let clean_code = if !code.trim().is_empty() {
+        code.trim().to_string()
+    } else {
+        jp_code_from_rel_path(&rel_path).unwrap_or_default()
+    };
     if !clean_code.is_empty() {
         let mut auth_cookie = String::new();
         if !jav_user.is_empty() && !jav_pass.is_empty() {
@@ -789,7 +816,7 @@ async fn subtitle_fetch(State(state): State<Arc<KernelState>>, req: Request) -> 
             }
         }
         let mut text_out: Option<String> = None;
-        let result = fetch_subtitle(&clean_code, &auth_cookie, 6500, &mut text_out);
+        let result = fetch_subtitle(&clean_code, &auth_cookie, None, &mut text_out);
         if result.state == SUB_OK
             && let Some(text) = text_out
         {
