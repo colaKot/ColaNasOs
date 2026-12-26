@@ -183,6 +183,11 @@ fn apply_nfo(
             rusqlite::params![id],
         )?;
         let mut seen: HashSet<String> = HashSet::new();
+        let thumbs: HashMap<&str, &str> = meta
+            .actor_thumbs
+            .iter()
+            .map(|(n, t)| (n.as_str(), t.as_str()))
+            .collect();
         for raw in &meta.actors {
             let name = raw.trim();
             if name.is_empty() {
@@ -192,12 +197,13 @@ fn apply_nfo(
             if key.is_empty() || !seen.insert(key.clone()) {
                 continue;
             }
+            let thumb = thumbs.get(name).copied();
             tx.execute(
-                "insert into jp_actors (id, name, thumb_path, updated_at) values (?1, ?2, null, ?3) \
+                "insert into jp_actors (id, name, thumb_path, updated_at) values (?1, ?2, ?3, ?4) \
                  on conflict(id) do update set name = excluded.name, \
                  thumb_path = coalesce(nullif(excluded.thumb_path, ''), jp_actors.thumb_path), \
                  updated_at = excluded.updated_at",
-                rusqlite::params![&key, name, now],
+                rusqlite::params![&key, name, thumb, now],
             )?;
             tx.execute(
                 "insert or ignore into jp_actor_items (actor_id, item_id) values (?1, ?2)",
@@ -475,6 +481,7 @@ mod tests {
                 title: Some("A".into()),
                 year: Some(2020),
                 actors: vec!["X".into()],
+                actor_thumbs: vec![("X".into(), "https://img/x.jpg".into())],
                 ..Default::default()
             };
             apply_nfo(&tx, "i1", &meta, 100, 200).unwrap();
@@ -499,6 +506,12 @@ mod tests {
             .unwrap();
         assert_eq!(actors_n, 1);
         assert_eq!(actor_id, "x");
+        let thumb: Option<String> = conn
+            .query_row("select thumb_path from jp_actors where id = 'x'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(thumb.as_deref(), Some("https://img/x.jpg"));
         {
             let tx = conn.transaction().unwrap();
             let meta = NfoMeta {

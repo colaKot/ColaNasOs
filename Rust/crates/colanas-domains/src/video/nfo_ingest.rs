@@ -20,6 +20,7 @@ pub(crate) struct NfoMeta {
     pub genres: Vec<String>,
     pub regions: Vec<String>,
     pub actors: Vec<String>,
+    pub actor_thumbs: Vec<(String, String)>,
     pub directors: Vec<String>,
     pub poster: Option<String>,
     pub fanart: Option<String>,
@@ -215,6 +216,44 @@ fn parse_actor_names(xml: &str) -> Vec<String> {
     out
 }
 
+fn parse_actor_thumbs(xml: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let lower = xml.to_ascii_lowercase();
+    let mut from = 0usize;
+    while let Some(pos) = lower[from..].find("<actor") {
+        let start = from + pos;
+        let after = start + 6;
+        let boundary = lower[after..].chars().next();
+        if !matches!(
+            boundary,
+            Some('>') | Some(' ') | Some('\t') | Some('\n') | Some('\r')
+        ) {
+            from = after;
+            continue;
+        }
+        let Some(gt_rel) = lower[after..].find('>') else {
+            break;
+        };
+        let gt = after + gt_rel + 1;
+        let Some(end_rel) = lower[gt..].find("</actor>") else {
+            break;
+        };
+        let end = gt + end_rel;
+        let inner = &xml[gt..end];
+        if let (Some(name), Some(thumb)) = (
+            tag_text(inner, "name"),
+            tag_text(inner, "thumb").or_else(|| tag_text(inner, "photo")),
+        ) && (thumb.to_ascii_lowercase().starts_with("http://")
+            || thumb.to_ascii_lowercase().starts_with("https://"))
+            && !out.iter().any(|(n, _)| n == &name)
+        {
+            out.push((name, thumb));
+        }
+        from = end + 8;
+    }
+    out
+}
+
 pub(crate) fn parse_nfo(xml: &str) -> Option<NfoMeta> {
     if xml.trim().is_empty() {
         return None;
@@ -256,6 +295,7 @@ pub(crate) fn parse_nfo(xml: &str) -> Option<NfoMeta> {
         genres: tag_all(xml, "genre"),
         regions,
         actors: parse_actor_names(xml),
+        actor_thumbs: parse_actor_thumbs(xml),
         directors: tag_all(xml, "director"),
         poster,
         fanart,
@@ -325,6 +365,10 @@ mod tests {
         assert_eq!(m.genres, vec!["动作", "剧情"]);
         assert_eq!(m.regions, vec!["日本", "东京"]);
         assert_eq!(m.actors, vec!["Actor A", "Actor B"]);
+        assert_eq!(
+            m.actor_thumbs,
+            vec![("Actor A".to_string(), "http://x/a.jpg".to_string())]
+        );
         assert_eq!(m.directors, vec!["Dir One"]);
         assert_eq!(m.imdb_id.as_deref(), Some("tt1234567"));
         assert_eq!(m.douban_id.as_deref(), Some("12345"));
