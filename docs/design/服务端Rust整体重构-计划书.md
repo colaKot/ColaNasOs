@@ -346,7 +346,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 **数据库层（colanas-db）**
 - pragma 与现库完全一致（§2.1）；启动 `quick_check`；迁移后 `ANALYZE`；每读连接 `prepare_cached`。
 - 对外接口：`db.read(|conn| ...)`（读池 + `spawn_blocking`）、`db.write(|tx| ...)`（写者 actor 串行，支持合批事务）。写者 actor 提供 `progress(task_id, pct, done, total)` 合并写（200 ms 窗口）。
-- 迁移：冻结 v143 基线快照（`0000_baseline_v143.sql` + 143 行 `_migrations`）供新库一次建成；老库只读 `_migrations` 最大编号、只追加 SQL；确需变更编号接 144 并同步登记到 TS `MIGRATION_ORDER`（双内核期约定）。
+- 迁移：冻结 v143 基线快照（`0000_baseline_v143.sql` + 143 行 `_migrations`）供新库一次建成；老库只读 `_migrations` 最大编号、只追加 SQL；确需变更时编号接现行最大 206 之后（下一条 `207_...`）并同步登记到 TS `MIGRATION_ORDER`（双内核期约定）。
 - 行类型：build.rs 从基线库 `PRAGMA table_info` 生成 131 张表的行结构体（`colanas-db::rows`），避免手抄。
 
 **契约层（colanas-contract）**
@@ -543,7 +543,7 @@ pub struct Operation {
 - **判据**：smoke:photo、photo-ai、photo-media、photo-journey、photo-retrieval、photo-backup-dedup、ai、cache + behavior photo；golden 对比通过（§5.8）；实库副本只读全接口 200。
 
 ### P5 打包、外壳与安装器
-- **P5-T1（P5a）**：`kernel-host.ts` 加 `COLANAS_KERNEL=ts|rust` 开关；`tool/build-pack.js` 产出 `ColaNasOs-Server-<版本>_Rust-Setup.exe`，安装目录 `ColaNasOs_Rust`、数据目录 `colanas_os_server_rust`、端口 7789、互斥量/自启名带 `_Rust`；先保留 Electron。
+- **P5-T1（P5a）**：`kernel-host.ts` 加 `COLANAS_KERNEL=ts|rust` 开关；`tool/build-pack.js` 产出 `ColaNasOs-Server-<版本>_Rust-Setup.exe`，安装目录 `ColaNasOsServer_Rust`（`installer.nsh` `$INSTDIR`）、数据目录 `colanas_os_server_rust`、端口 7789、互斥量/自启名带 `_Rust`；先保留 Electron。
 - **P5-T2（P5b，默认做）**：Rust 托盘壳（`tray-icon` + 系统浏览器/`wry`）：托盘菜单、命名互斥 + 探活、开机自启注册表、更新提示；移除 Electron。
 - **P5-T3**：安装器/签名/复制升级/回滚/卸载；与旧版同机并行验收。
 - **判据**：`installer.check` 37/37、`smoke:packaged`、`smoke:update`、`smoke:updater`；升级/回滚/坏签名拒绝/卸载演练；解包体积达标；与旧版同机并行互不干扰。
