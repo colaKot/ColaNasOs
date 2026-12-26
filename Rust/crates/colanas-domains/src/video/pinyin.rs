@@ -26,10 +26,96 @@ fn is_cjk(ch: char) -> bool {
     matches!(ch as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF)
 }
 
+const PHRASES: &[(&str, &str, &str)] = &[
+    ("重庆", "chongqing", "cq"),
+    ("银行", "yinhang", "yh"),
+    ("音乐", "yinyue", "yy"),
+    ("成长", "chengzhang", "cz"),
+    ("长度", "changdu", "cd"),
+    ("重要", "zhongyao", "zy"),
+    ("重新", "chongxin", "cx"),
+    ("角色扮演", "juesebanyan", "jsby"),
+    ("角色", "juese", "js"),
+    ("演员", "yanyuan", "yy"),
+    ("导演", "daoyan", "dy"),
+    ("还是", "haishi", "hs"),
+    ("归还", "guihuan", "gh"),
+    ("了解", "liaojie", "lj"),
+    ("为了", "weile", "wl"),
+    ("觉得", "juede", "jd"),
+    ("睡觉", "shuijiao", "sj"),
+    ("地方", "difang", "df"),
+    ("头发", "toufa", "tf"),
+    ("发现", "faxian", "fx"),
+    ("便宜", "pianyi", "py"),
+    ("方便", "fangbian", "fb"),
+    ("可爱", "keai", "ka"),
+    ("高兴", "gaoxing", "gx"),
+    ("快乐", "kuaile", "kl"),
+    ("系统", "xitong", "xt"),
+    ("关系", "guanxi", "gx"),
+    ("于是", "yushi", "ys"),
+    ("行动", "xingdong", "xd"),
+    ("行李", "xingli", "xl"),
+    ("行为", "xingwei", "xw"),
+    ("重量", "zhongliang", "zl"),
+    ("重复", "chongfu", "cf"),
+    ("中奖", "zhongjiang", "zj"),
+    ("中国", "zhongguo", "zg"),
+    ("中间", "zhongjian", "zj"),
+    ("时间", "shijian", "sj"),
+    ("间隔", "jiange", "jg"),
+    ("空间", "kongjian", "kj"),
+    ("空调", "kongtiao", "kt"),
+    ("调查", "diaocha", "dc"),
+    ("调整", "tiaozheng", "tz"),
+    ("传说", "chuanshuo", "cs"),
+    ("传记", "zhuanji", "zj"),
+    ("弹琴", "tanqin", "tq"),
+    ("子弹", "zidan", "zd"),
+    ("血液", "xueye", "xy"),
+    ("血型", "xuexing", "xx"),
+    ("薄饼", "baobing", "bb"),
+    ("单薄", "danbo", "db"),
+    ("薄荷", "bohe", "bh"),
+    ("角落", "jiaoluo", "jl"),
+    ("数字", "shuzi", "sz"),
+    ("数数", "shuoshuo", "ss"),
+    ("数学", "shuxue", "sx"),
+    ("多少", "duoshao", "ds"),
+    ("少年", "shaonian", "sn"),
+    ("少女", "shaonü", "sn"),
+    ("年纪", "nianji", "nj"),
+    ("纪念", "jinian", "jn"),
+    ("感觉", "ganjue", "gj"),
+];
+
+fn match_phrase(chars: &[char], pos: usize) -> Option<(&'static str, &'static str, usize)> {
+    let mut best: Option<(&'static str, &'static str, usize)> = None;
+    for (word, full, first) in PHRASES {
+        let wc: Vec<char> = word.chars().collect();
+        if pos + wc.len() <= chars.len()
+            && chars[pos..pos + wc.len()] == wc[..]
+            && best.is_none_or(|b| b.2 < wc.len())
+        {
+            best = Some((full, first, wc.len()));
+        }
+    }
+    best
+}
+
 fn romanize(text: &str, first_only: bool) -> String {
     let map = table();
+    let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();
-    for ch in text.chars() {
+    let mut i = 0usize;
+    while i < chars.len() {
+        if let Some((full, first, len)) = match_phrase(&chars, i) {
+            out.push_str(if first_only { first } else { full });
+            i += len;
+            continue;
+        }
+        let ch = chars[i];
         if is_cjk(ch)
             && let Some(py) = map.get(&ch)
         {
@@ -40,6 +126,7 @@ fn romanize(text: &str, first_only: bool) -> String {
             } else {
                 out.push_str(py);
             }
+            i += 1;
             continue;
         }
         if ch.is_alphanumeric() {
@@ -47,6 +134,7 @@ fn romanize(text: &str, first_only: bool) -> String {
                 out.push(c);
             }
         }
+        i += 1;
     }
     out
 }
@@ -216,6 +304,13 @@ mod tests {
         assert!(mixed.contains("ceshi2024"));
         assert!(mixed.contains("cs2024"));
         assert_eq!(pinyin_key(&[Some("Hello"), Some("HELLO")]), "hello");
+        let poly = pinyin_key(&[Some("重庆银行")]);
+        assert!(poly.contains("chongqingyinhang"));
+        assert!(poly.contains("cqyh"));
+        assert!(!poly.contains("zhongqing"));
+        let poly2 = pinyin_key(&[Some("角色扮演")]);
+        assert!(poly2.contains("juesebanyan"));
+        assert!(poly2.contains("jsby"));
     }
 
     #[test]
