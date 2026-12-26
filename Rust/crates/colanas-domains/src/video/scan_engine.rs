@@ -407,6 +407,192 @@ fn parse_file_name_date(file: &str) -> Option<i64> {
     None
 }
 
+fn be16(data: &[u8], off: usize) -> Option<u32> {
+    if off + 2 > data.len() {
+        return None;
+    }
+    Some(u16::from_be_bytes([data[off], data[off + 1]]) as u32)
+}
+
+fn tiff_u16(data: &[u8], off: usize, little: bool) -> Option<u32> {
+    if off + 2 > data.len() {
+        return None;
+    }
+    Some(if little {
+        u16::from_le_bytes([data[off], data[off + 1]]) as u32
+    } else {
+        u16::from_be_bytes([data[off], data[off + 1]]) as u32
+    })
+}
+
+fn tiff_u32(data: &[u8], off: usize, little: bool) -> Option<u32> {
+    if off + 4 > data.len() {
+        return None;
+    }
+    Some(if little {
+        u32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]])
+    } else {
+        u32::from_be_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]])
+    })
+}
+
+fn parse_exif_date_str(raw: &[u8]) -> Option<i64> {
+    if raw.len() < 19 {
+        return None;
+    }
+    let s = &raw[..19];
+    if s[4] != b':' || s[7] != b':' || s[10] != b' ' || s[13] != b':' || s[16] != b':' {
+        return None;
+    }
+    let num = |off: usize, n: usize| -> Option<i64> {
+        let mut v = 0i64;
+        for &c in &s[off..off + n] {
+            if !c.is_ascii_digit() {
+                return None;
+            }
+            v = v * 10 + (c - b'0') as i64;
+        }
+        Some(v)
+    };
+    let y = num(0, 4)?;
+    let mo = num(5, 2)?;
+    let d = num(8, 2)?;
+    let h = num(11, 2)?;
+    let mi = num(14, 2)?;
+    let sec = num(17, 2)?;
+    if !(1..=12).contains(&mo) || d < 1 || d > days_in_month(y, mo) {
+        return None;
+    }
+    if h > 23 || mi > 59 || sec > 59 {
+        return None;
+    }
+    let wall = days_from_civil(y, mo, d) * 86_400 + h * 3600 + mi * 60 + sec;
+    Some(wall - local_offset_seconds())
+}
+
+fn tiff_date_ascii(data: &[u8], tiff_start: usize, value_off: u32, count: u32) -> Option<i64> {
+    if count < 19 {
+        return None;
+    }
+    let off = tiff_start.checked_add(value_off as usize)?;
+    let end = off.checked_add(19)?;
+    if end > data.len() {
+        return None;
+    }
+    parse_exif_date_str(&data[off..end])
+}
+
+fn parse_tiff_exif_datetime(data: &[u8], tiff_start: usize) -> Option<i64> {
+    if tiff_start + 8 > data.len() {
+        return None;
+    }
+    let little = match &data[tiff_start..tiff_start + 2] {
+        b"II" => true,
+        b"MM" => false,
+        _ => return None,
+    };
+    if tiff_u16(data, tiff_start + 2, little)? != 42 {
+        return None;
+    }
+    let ifd0 = tiff_u32(data, tiff_start + 4, little)? as usize;
+    let count = tiff_u16(data, tiff_start + ifd0, little)? as usize;
+    let base = tiff_start + ifd0 + 2;
+    if base + count * 12 > data.len() {
+        return None;
+    }
+    let mut exif_ifd: Option<usize> = None;
+    let mut ifd0_date: Option<i64> = None;
+    for i in 0..count {
+        let e = base + i * 12;
+        let tag = tiff_u16(data, e, little)? as u16;
+        let typ = tiff_u16(data, e + 2, little)? as u16;
+        let cnt = tiff_u32(data, e + 4, little)?;
+        if tag == 0x8769 && typ == 4 && cnt == 1 {
+            exif_ifd = tiff_u32(data, e + 8, little).map(|v| v as usize);
+        } else if tag == 0x0132 && typ == 2 {
+            let voff = tiff_u32(data, e + 8, little)?;
+            ifd0_date = tiff_date_ascii(data, tiff_start, voff, cnt);
+        }
+    }
+    if let Some(ptr) = exif_ifd {
+        let off = tiff_start.checked_add(ptr)?;
+        let ec = tiff_u16(data, off, little)? as usize;
+        let eb = off + 2;
+        if eb + ec * 12 <= data.len() {
+            let mut digitized: Option<i64> = None;
+            for i in 0..ec {
+                let e = eb + i * 12;
+                let tag = tiff_u16(data, e, little)? as u16;
+                let typ = tiff_u16(data, e + 2, little)? as u16;
+                let cnt = tiff_u32(data, e + 4, little)?;
+                if typ != 2 {
+                    continue;
+                }
+                let voff = tiff_u32(data, e + 8, little)?;
+                if tag == 0x9003 {
+                    if let Some(ts) = tiff_date_ascii(data, tiff_start, voff, cnt) {
+                        return Some(ts);
+                    }
+                } else if tag == 0x9004 {
+                    digitized = tiff_date_ascii(data, tiff_start, voff, cnt);
+                }
+            }
+            if let Some(ts) = digitized {
+                return Some(ts);
+            }
+        }
+    }
+    ifd0_date
+}
+
+fn jpeg_exif_taken_at(data: &[u8]) -> Option<i64> {
+    if data.len() < 4 || data[0] != 0xFF || data[1] != 0xD8 {
+        return None;
+    }
+    let mut i = 2usize;
+    while i + 4 <= data.len() {
+        if data[i] != 0xFF {
+            i += 1;
+            continue;
+        }
+        while i < data.len() && data[i] == 0xFF {
+            i += 1;
+        }
+        if i >= data.len() {
+            break;
+        }
+        let marker = data[i];
+        i += 1;
+        if marker == 0xD9 || marker == 0xDA {
+            break;
+        }
+        if marker == 0xD8 || marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+            continue;
+        }
+        let len = be16(data, i)? as usize;
+        if len < 2 || i + len > data.len() {
+            break;
+        }
+        if marker == 0xE1 && len >= 8 && &data[i + 2..i + 8] == b"Exif\0\0" {
+            let tiff_start = i + 8;
+            if let Some(ts) = parse_tiff_exif_datetime(data, tiff_start) {
+                return Some(ts);
+            }
+        }
+        i += len;
+    }
+    None
+}
+
+fn image_taken_at(abs: &str, rel: &str) -> Option<i64> {
+    if let Ok(data) = fs::read(abs)
+        && let Some(ts) = jpeg_exif_taken_at(&data)
+    {
+        return Some(ts);
+    }
+    parse_file_name_date(rel)
+}
+
 struct ImageWriteRow {
     id: String,
     library_id: String,
@@ -884,7 +1070,7 @@ pub(crate) async fn scan_library_basic(
                 title,
                 size,
                 mtime,
-                taken_at: parse_file_name_date(rel_inside),
+                taken_at: image_taken_at(&abs.to_string_lossy(), rel_inside),
                 width,
                 height,
                 mime: image_mime_of(rel_inside)
@@ -1209,5 +1395,43 @@ mod tests {
         assert_eq!(parse_file_name_date("IMG_20240230_120000.jpg"), None);
         assert_eq!(parse_file_name_date("IMG_20240102_250000.jpg"), None);
         assert_eq!(parse_file_name_date("no_date.jpg"), None);
+    }
+
+    #[test]
+    fn jpeg_exif_datetime_cases() {
+        let mut tiff = vec![0u8; 64];
+        tiff[0..2].copy_from_slice(b"II");
+        tiff[2..4].copy_from_slice(&42u16.to_le_bytes());
+        tiff[4..8].copy_from_slice(&8u32.to_le_bytes());
+        tiff[8..10].copy_from_slice(&1u16.to_le_bytes());
+        tiff[10..12].copy_from_slice(&0x8769u16.to_le_bytes());
+        tiff[12..14].copy_from_slice(&4u16.to_le_bytes());
+        tiff[14..18].copy_from_slice(&1u32.to_le_bytes());
+        tiff[18..22].copy_from_slice(&26u32.to_le_bytes());
+        tiff[26..28].copy_from_slice(&1u16.to_le_bytes());
+        tiff[28..30].copy_from_slice(&0x9003u16.to_le_bytes());
+        tiff[30..32].copy_from_slice(&2u16.to_le_bytes());
+        tiff[32..36].copy_from_slice(&20u32.to_le_bytes());
+        tiff[36..40].copy_from_slice(&44u32.to_le_bytes());
+        tiff[44..64].copy_from_slice(b"2023:05:06 07:08:09\0");
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        jpeg.extend_from_slice(&((2 + 6 + tiff.len()) as u16).to_be_bytes());
+        jpeg.extend_from_slice(b"Exif\0\0");
+        jpeg.extend_from_slice(&tiff);
+        let expected =
+            days_from_civil(2023, 5, 6) * 86_400 + 7 * 3600 + 8 * 60 + 9 - local_offset_seconds();
+        assert_eq!(jpeg_exif_taken_at(&jpeg), Some(expected));
+        assert_eq!(jpeg_exif_taken_at(&[0xFF, 0xD8, 0xFF, 0xD9]), None);
+        assert_eq!(parse_exif_date_str(b"2023:13:06 07:08:09"), None);
+        let dir = std::env::temp_dir().join(format!("colanas_exif_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("IMG_20240102_123456.jpg");
+        fs::write(&p, &jpeg).unwrap();
+        assert_eq!(
+            image_taken_at(&p.to_string_lossy(), "IMG_20240102_123456.jpg"),
+            Some(expected)
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }
