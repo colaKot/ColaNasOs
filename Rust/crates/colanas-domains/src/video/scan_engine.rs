@@ -676,18 +676,23 @@ fn png_exif_taken_at(data: &[u8]) -> Option<i64> {
 }
 
 /// HEIF/AVIF 的 EXIF 位于 meta/iinf/iloc 指向的 Exif 项，这里先近似为扫描文件前 8MB
-/// 查找裸 TIFF 头（II*\0 / MM\0*）；对常见由手机生成的 HEIC 往往可直接命中。
+/// 查找 `Exif\0\0` 标记，紧跟 TIFF 头（II*\0 / MM\0*）时解析日期；比裸扫描 TIFF 头
+/// 少误命中，但仍不完整解析 ISO BMFF 盒子。
 fn scan_tiff_exif_taken_at(data: &[u8]) -> Option<i64> {
+    const MARK: &[u8] = b"Exif\0\0";
     let limit = data.len().min(8 * 1024 * 1024);
-    if limit < 8 {
+    if limit < MARK.len() + 8 {
         return None;
     }
     let mut i = 0;
-    while i + 8 <= limit {
-        if (&data[i..i + 4] == b"II*\0" || &data[i..i + 4] == b"MM\0*")
-            && let Some(ts) = parse_tiff_exif_datetime(&data[i..], 0)
-        {
-            return Some(ts);
+    while i + MARK.len() + 8 <= limit {
+        if &data[i..i + MARK.len()] == MARK {
+            let p = i + MARK.len();
+            if (&data[p..p + 4] == b"II*\0" || &data[p..p + 4] == b"MM\0*")
+                && let Some(ts) = parse_tiff_exif_datetime(&data[p..], 0)
+            {
+                return Some(ts);
+            }
         }
         i += 1;
     }
@@ -1744,6 +1749,9 @@ mod tests {
         heic.extend_from_slice(b"Exif\0\0");
         heic.extend_from_slice(&tiff);
         assert_eq!(scan_tiff_exif_taken_at(&heic), Some(expected));
+        let mut bare = vec![0u8; 4];
+        bare.extend_from_slice(&tiff);
+        assert_eq!(scan_tiff_exif_taken_at(&bare), None);
         let heic_p = dir.join("no_date.heic");
         fs::write(&heic_p, &heic).unwrap();
         assert_eq!(
