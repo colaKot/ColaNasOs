@@ -491,11 +491,11 @@ fn resolve_art_ref(value: &str, nfo_dir: &Path) -> Option<String> {
     if is_http_url(text) {
         return Some(text.to_string());
     }
-    let p = Path::new(text);
-    let abs = if p.is_absolute() {
-        p.to_path_buf()
+    let stripped = text.trim_start_matches(['/', '\\']);
+    let abs = if stripped.is_empty() {
+        nfo_dir.to_path_buf()
     } else {
-        nfo_dir.join(p)
+        nfo_dir.join(stripped)
     };
     Some(abs.to_string_lossy().to_string())
 }
@@ -819,6 +819,21 @@ mod tests {
             Some(dir.join("movie-poster.jpg").to_string_lossy().as_ref())
         );
         assert_eq!(ing3.meta.thumb, ing3.meta.poster);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_art_leading_slash_cases() {
+        let dir = std::env::temp_dir().join(format!("colanas_nfo_artrel_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("p.jpg"), b"p").unwrap();
+        let resolved = resolve_art_ref("/p.jpg", &dir).unwrap();
+        assert_eq!(Path::new(&resolved), dir.join("p.jpg"));
+        let resolved_bs = resolve_art_ref("\\\\p.jpg", &dir).unwrap();
+        assert_eq!(Path::new(&resolved_bs), dir.join("p.jpg"));
+        assert!(usable_art("/p.jpg", &dir).is_some());
+        assert!(usable_art("/missing.jpg", &dir).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
