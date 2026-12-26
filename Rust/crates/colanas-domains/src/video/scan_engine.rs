@@ -1336,6 +1336,10 @@ struct VideoProbePending {
     mtime: i64,
 }
 
+fn source_rel_prefix(root: &str) -> String {
+    format!("{}/", root.trim_end_matches('/'))
+}
+
 fn empty_scan_summary() -> ScanSummary {
     ScanSummary {
         videos: 0,
@@ -1401,13 +1405,13 @@ pub(crate) async fn scan_library_basic(
         one.root_path = roots[0].clone();
         return scan_library_one(state, &one, limit, prune).await;
     }
-    // 多来源（当前只处理 local）：逐个来源扫描；因 prune 不能跨来源安全删除，
-    // 多来源场景统一不 prune（记录为已知偏差）。
+    // 多来源（当前只处理 local）：逐个来源扫描；scan_library_one 的 existing/prune 已按本来源
+    // 前缀过滤，可按来源安全 prune 并合并结果。
     let mut acc = empty_scan_summary();
     for root in roots {
         let mut one = lib.clone();
         one.root_path = root;
-        let part = scan_library_one(state, &one, limit, false).await;
+        let part = scan_library_one(state, &one, limit, prune).await;
         merge_scan_summary(&mut acc, part);
     }
     acc
@@ -1451,16 +1455,18 @@ async fn scan_library_one(
     if wants_video {
         walk_video_files(&root, "", &mut files, max_files);
     }
+    let source_prefix = source_rel_prefix(&lib.root_path);
     let existing: HashMap<String, ExistingVal> = if wants_video {
         state
             .db
             .read({
                 let lib_id = lib.id.clone();
+                let prefix = source_prefix.clone();
                 move |conn| {
                     let mut stmt = conn.prepare(
-                        "select id, rel_path, size, mtime, nfo_updated_at, nfo_source, hdr_meta_v from video_items where library_id = ?1 and media_type = 'video'",
+                        "select id, rel_path, size, mtime, nfo_updated_at, nfo_source, hdr_meta_v from video_items where library_id = ?1 and media_type = 'video' and substr(rel_path, 1, length(?2)) = ?2",
                     )?;
-                    let mut rs = stmt.query([&lib_id])?;
+                    let mut rs = stmt.query([&lib_id, &prefix])?;
                     let mut out = HashMap::new();
                     while let Some(r) = rs.next()? {
                         let id: String = r.get(0)?;
@@ -1711,11 +1717,12 @@ async fn scan_library_one(
             .db
             .read({
                 let lib_id = lib.id.clone();
+                let prefix = source_prefix.clone();
                 move |conn| {
                     let mut stmt = conn.prepare(
-                        "select id, rel_path, size, mtime from image_items where library_id = ?1",
+                        "select id, rel_path, size, mtime from image_items where library_id = ?1 and substr(rel_path, 1, length(?2)) = ?2",
                     )?;
-                    let mut rs = stmt.query([&lib_id])?;
+                    let mut rs = stmt.query([&lib_id, &prefix])?;
                     let mut out = HashMap::new();
                     while let Some(r) = rs.next()? {
                         let id: String = r.get(0)?;
@@ -2351,5 +2358,8 @@ mod tests {
         assert_eq!(a.added, 1);
         assert_eq!(a.skipped, 1);
         assert_eq!(a.errors.len(), 2);
+        assert_eq!(source_rel_prefix("movies/"), "movies/");
+        assert_eq!(source_rel_prefix("movies"), "movies/");
+        assert_eq!(source_rel_prefix(""), "/");
     }
 }
