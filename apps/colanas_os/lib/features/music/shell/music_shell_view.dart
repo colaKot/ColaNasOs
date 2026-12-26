@@ -31,6 +31,9 @@ import '../music_folder_page.dart' show MusicFolderPage;
 /// 置 false 可一行回退到 `MusicShellPage`（实现文件全部保留）。
 const bool kMusicShell = true;
 
+void _openFilesRoute(String? _) => AppShell.openApp('files');
+void _openHomeRoute() => AppShell.openApp('home');
+
 /// 音乐应用入口。
 ///
 /// 与原版的差别只有一处：原版左栏是 `MusicLeftMenu`（自带「曲库 / 歌单 /
@@ -63,13 +66,21 @@ class _MusicShellViewState extends State<MusicShellView> {
   @override
   void initState() {
     super.initState();
+    // 切号换 Key 时新外壳可能先挂载、旧外壳的 dispose 后执行：先把残留的
+    // 进程级控制器清掉，保证新壳拿到的是全新实例。
+    if (Get.isRegistered<MusicMainController>()) {
+      Get.delete<MusicMainController>(force: true);
+    }
     _ctrl = Get.put(MusicMainController());
+    if (Get.isRegistered<MusicDetailRouter>()) {
+      Get.delete<MusicDetailRouter>(force: true);
+    }
     _detail = Get.put(MusicDetailRouter());
     _scrobbler = LastfmScrobbler(MusicPlayServiceController.instance);
     // 「打开所在文件夹」「回到首页」走 GetX 命名路由，
     // 这里注入到统一桌面壳（AppShell.openApp）。
-    AppRoutes.toFilesHandler = (_) => AppShell.openApp('files');
-    AppRoutes.toHomeHandler = () => AppShell.openApp('home');
+    AppRoutes.toFilesHandler = _openFilesRoute;
+    AppRoutes.toHomeHandler = _openHomeRoute;
     // 首次进入也走一次：顶栏搜索框若被别处抢到焦点，这里统一收回。
     WidgetsBinding.instance.addPostFrameCallback((_) => _releaseInputFocus());
   }
@@ -96,12 +107,22 @@ class _MusicShellViewState extends State<MusicShellView> {
   void dispose() {
     _scrobbler?.dispose();
     _scrobbler = null;
-    AppRoutes.toFilesHandler = null;
-    AppRoutes.toHomeHandler = null;
-    if (Get.isRegistered<MusicDetailRouter>()) {
+    if (AppRoutes.toFilesHandler == _openFilesRoute) {
+      AppRoutes.toFilesHandler = null;
+    }
+    if (AppRoutes.toHomeHandler == _openHomeRoute) {
+      AppRoutes.toHomeHandler = null;
+    }
+    // 只有当前注册的还是本壳创建的实例才删：切号场景下新壳可能已经
+    // 换上了自己的控制器，旧壳的 dispose 不能把新壳的删掉。
+    if (Get.isRegistered<MusicDetailRouter>() &&
+        identical(Get.find<MusicDetailRouter>(), _detail)) {
       Get.delete<MusicDetailRouter>(force: true);
     }
-    Get.delete<MusicMainController>(force: true);
+    if (Get.isRegistered<MusicMainController>() &&
+        identical(Get.find<MusicMainController>(), _ctrl)) {
+      Get.delete<MusicMainController>(force: true);
+    }
     super.dispose();
   }
 

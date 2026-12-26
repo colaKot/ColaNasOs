@@ -57,23 +57,77 @@ class FileShortcuts extends ChangeNotifier {
   List<FileShortcut> _recent = const [];
   bool _loaded = false;
 
+  /// 当前账号作用域（服务器 + 账号名）。收藏 / 最近访问是服务端目录路径，
+  /// 不同账号看到的目录树不一样，必须按账号分开存，不能串着显示。
+  String _scope = '';
+
   List<FileShortcut> get favorites => _favorites;
   List<FileShortcut> get recent => _recent;
   bool get hasFavorites => _favorites.isNotEmpty;
   bool get hasRecent => _recent.isNotEmpty;
 
+  String get _favoritesStorageKey =>
+      _scope.isEmpty ? _favoritesKey : '$_favoritesKey::$_scope';
+  String get _recentStorageKey =>
+      _scope.isEmpty ? _recentKey : '$_recentKey::$_scope';
+
+  /// 绑定到当前账号并读取该账号的收藏 / 最近访问。
+  ///
+  /// 账号变化时丢弃内存旧列表，改读新账号自己的键；老版本未分账号的数据
+  /// 在第一次绑定到某个账号时迁过去，避免升级后收藏凭空消失。
+  void ensureScope(String scope) {
+    final next = scope.trim();
+    if (_loaded && next == _scope) return;
+    _scope = next;
+    _loaded = false;
+    _favorites = const [];
+    _recent = const [];
+    ensureLoaded();
+    notifyListeners();
+  }
+
   /// 首次读取时从 [SettingsStore] 反序列化；重复调用无副作用。
   void ensureLoaded() {
     if (_loaded) return;
     _loaded = true;
-    _favorites = _decode(SettingsStore.instance.getString(_favoritesKey));
-    _recent = _decode(SettingsStore.instance.getString(_recentKey));
+    final store = SettingsStore.instance;
+    final favRaw = store.getString(_favoritesStorageKey);
+    final recRaw = store.getString(_recentStorageKey);
+    if (_scope.isNotEmpty) {
+      // 老数据迁移：只在当前账号还没有自己的记录、而旧全局键里有数据时做一次。
+      final legacyFav = store.getString(_favoritesKey);
+      final legacyRec = store.getString(_recentKey);
+      if (favRaw == null &&
+          legacyFav != null &&
+          legacyFav.isNotEmpty &&
+          legacyFav != '[]') {
+        _favorites = _decode(legacyFav);
+        store.setString(_favoritesStorageKey, legacyFav);
+        store.setString(_favoritesKey, null);
+      } else {
+        _favorites = _decode(favRaw);
+      }
+      if (recRaw == null &&
+          legacyRec != null &&
+          legacyRec.isNotEmpty &&
+          legacyRec != '[]') {
+        _recent = _decode(legacyRec);
+        store.setString(_recentStorageKey, legacyRec);
+        store.setString(_recentKey, null);
+      } else {
+        _recent = _decode(recRaw);
+      }
+      return;
+    }
+    _favorites = _decode(favRaw);
+    _recent = _decode(recRaw);
   }
 
   /// 测试用：丢掉内存态，下次读盘（快照 → 反序列化 的往返测试要靠它）
   @visibleForTesting
   void resetForTest() {
     _loaded = false;
+    _scope = '';
     _favorites = const [];
     _recent = const [];
   }
@@ -90,7 +144,7 @@ class FileShortcuts extends ChangeNotifier {
         : [shortcut, ..._favorites.where((f) => f.path != shortcut.path)];
     notifyListeners();
     await SettingsStore.instance.setString(
-      _favoritesKey,
+      _favoritesStorageKey,
       jsonEncode([for (final f in _favorites) f.toJson()]),
     );
     return !exists;
@@ -107,7 +161,7 @@ class FileShortcuts extends ChangeNotifier {
     ].take(recentLimit).toList();
     notifyListeners();
     await SettingsStore.instance.setString(
-      _recentKey,
+      _recentStorageKey,
       jsonEncode([for (final f in _recent) f.toJson()]),
     );
   }
@@ -122,11 +176,11 @@ class FileShortcuts extends ChangeNotifier {
     _recent = rec;
     notifyListeners();
     await SettingsStore.instance.setString(
-      _favoritesKey,
+      _favoritesStorageKey,
       jsonEncode([for (final f in _favorites) f.toJson()]),
     );
     await SettingsStore.instance.setString(
-      _recentKey,
+      _recentStorageKey,
       jsonEncode([for (final f in _recent) f.toJson()]),
     );
   }
@@ -136,7 +190,7 @@ class FileShortcuts extends ChangeNotifier {
     if (_recent.isEmpty) return;
     _recent = const [];
     notifyListeners();
-    await SettingsStore.instance.setString(_recentKey, null);
+    await SettingsStore.instance.setString(_recentStorageKey, null);
   }
 
   List<FileShortcut> _decode(String? raw) {

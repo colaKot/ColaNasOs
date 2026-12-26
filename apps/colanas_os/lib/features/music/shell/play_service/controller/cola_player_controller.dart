@@ -229,6 +229,37 @@ class MusicPlayServiceController extends GetxController
 
   Future<void> clearAudioCache() => _audioCache.clearAll();
 
+  /// 切换账号 / 服务器：停播、清队列、清歌词与详情缓存、清音频缓存。
+  ///
+  /// 播放服务是 `Get.put(..., permanent: true)` 的单例，不会随页面树重建消失，
+  /// 不主动清就会把上一个账号正在播的歌单、歌词和缓存音频带到新账号。
+  Future<void> resetForAccountSwitch() async {
+    _paging = null;
+    _pagingToken += 1;
+    _detailFetchToken += 1;
+    _lyricsCache.clear();
+    _detailCache.clear();
+    _autoLyricTried.clear();
+    _lastSentMediaItemKey = null;
+    currentLyrics.value = '';
+    playlist.clear();
+    currentIndex.value = 0;
+    position.value = Duration.zero;
+    buffered.value = Duration.zero;
+    duration.value = Duration.zero;
+    isPlaying.value = false;
+    try {
+      await _newCore.core.stop();
+    } catch (_) {
+      /* 停止失败不阻断账号切换 */
+    }
+    try {
+      await _audioCache.clearAll();
+    } catch (_) {
+      /* 缓存清理失败不阻断账号切换 */
+    }
+  }
+
   Future<MusicAudioCacheStats> getAudioCacheStats() => _audioCache.getStats();
 
   Future<void> cancelDownload() async {

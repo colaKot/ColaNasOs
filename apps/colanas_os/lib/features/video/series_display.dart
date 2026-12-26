@@ -19,8 +19,17 @@ class SeriesDisplayStore {
   static final Map<String, SeriesDisplay> _map = <String, SeriesDisplay>{};
   static bool _loading = false;
   static bool _loaded = false;
+  static int _generation = 0;
 
   static SeriesDisplay? of(String series) => _map[series];
+
+  /// 切换账号 / 服务器后重新拉取展示名与海报，不能沿用上一台服务器的映射。
+  static void reset() {
+    _generation += 1;
+    _map.clear();
+    _loading = false;
+    _loaded = false;
+  }
 
   static String? nameOf(String series) => _map[series]?.name;
 
@@ -28,6 +37,7 @@ class SeriesDisplayStore {
 
   static Future<void> ensure() async {
     if (_loaded || _loading) return;
+    final generation = _generation;
     _loading = true;
     try {
       final client = ApiSession.instance.client;
@@ -39,6 +49,8 @@ class SeriesDisplayStore {
           if (token != null && token.isNotEmpty) 'authorization': 'Bearer $token',
         },
       );
+      // 请求发出后切了账号：旧服务器的剧名映射不能写进新账号的缓存。
+      if (generation != _generation) return;
       final data = res.json;
       if (data is Map && data['items'] is List) {
         for (final e in data['items'] as List) {
@@ -56,7 +68,7 @@ class SeriesDisplayStore {
     } catch (_) {
       // 展示层补充，失败就保持原剧名
     } finally {
-      _loading = false;
+      if (generation == _generation) _loading = false;
     }
   }
 }

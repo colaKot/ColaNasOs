@@ -372,6 +372,15 @@ class SyncEngine {
 
   bool isRunning(String id) => _running.contains(id);
 
+  /// 切换账号 / 服务器：让还在跑的任务在下一个检查点取消，并清掉旧账号的进度。
+  void resetForAccountSwitch() {
+    for (final id in _running.toList()) {
+      _cancel.add(id);
+    }
+    _progress.clear();
+    revision.value += 1;
+  }
+
   SyncProgress? progressOf(String id) => _progress[id];
 
   void cancel(String id) {

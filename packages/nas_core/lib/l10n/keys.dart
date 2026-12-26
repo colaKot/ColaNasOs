@@ -4748,7 +4748,39 @@ class I18nKeys {
   static const videoTrickplayTitle = 'video.trickplay.title';
   static const videoWatchMarked = 'video.watch.marked';
   static const videoWatchUnmarked = 'video.watch.unmarked';
+  // ---- settings ----
+  static const settingsAccountsTitle = 'settings.accounts.title';
+  static const settingsAccountsRecent = 'settings.accounts.recent';
+  static const settingsAccountsHint = 'settings.accounts.hint';
+  static const settingsAccountsAdd = 'settings.accounts.add';
+  static const settingsAccountsSwitch = 'settings.accounts.switch';
+  static const settingsAccountsSwitchAction = 'settings.accounts.switchAction';
+  static const settingsAccountsCurrent = 'settings.accounts.current';
+  static const settingsAccountsRemove = 'settings.accounts.remove';
+  static const settingsAccountsRemoveTitle = 'settings.accounts.removeTitle';
+  static const settingsAccountsRemoveBody = 'settings.accounts.removeBody';
+  static const settingsAccountsRemoved = 'settings.accounts.removed';
+  static const settingsAccountsSwitched = 'settings.accounts.switched';
+  static const settingsAccountsSwitchFailed = 'settings.accounts.switchFailed';
+  static const settingsAccountsSwitchConfirmTitle = 'settings.accounts.switchConfirmTitle';
+  static const settingsAccountsSwitchConfirmBody = 'settings.accounts.switchConfirmBody';
+  static const settingsAccountsSwitchConfirmAction = 'settings.accounts.switchConfirmAction';
+  static const settingsAccountsJustNow = 'settings.accounts.justNow';
+  static const settingsAccountsMinutesAgo = 'settings.accounts.minutesAgo';
+  static const settingsAccountsHoursAgo = 'settings.accounts.hoursAgo';
+  static const settingsAccountsDaysAgo = 'settings.accounts.daysAgo';
+  static const settingsAccountsOtherServer = 'settings.accounts.otherServer';
+  static const settingsAccountsEnterAddress = 'settings.accounts.enterAddress';
+  static const settingsAccountsAddressLabel = 'settings.accounts.addressLabel';
+  static const settingsAccountsConnect = 'settings.accounts.connect';
+  static const settingsAccountsConnectHint = 'settings.accounts.connectHint';
+  static const settingsAccountsRelogin = 'settings.accounts.relogin';
+  static const settingsAccountsManage = 'settings.accounts.manage';
+  static const settingsAccountsOthers = 'settings.accounts.others';
+  static const settingsAccountsEmpty = 'settings.accounts.empty';
+  static const settingsAccountsCount = 'settings.accounts.count';
+  static const settingsAccountsAddHint = 'settings.accounts.addHint';
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 4260;
+const int i18nKeyCount = 4291;

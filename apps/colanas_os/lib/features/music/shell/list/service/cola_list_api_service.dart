@@ -91,8 +91,8 @@ class MusicListApiService extends BaseApiService {
     bool showLoading = false,
     bool dedupe = false,
   }) async {
-    // 歌单页只要名字/歌手/时长/封面：让服务端发精简形状（每行 795B → ~380B）；
-    // 只有第一页且没有搜索词时才写本地缓存（搜索走 FTS，结果不适合缓存）。
+    // 记住发起请求时的缓存代际：切号后旧响应不能写进新账号的列表缓存。
+    final cacheGeneration = MusicListCache.instance.generation;
     final plain = (listId ?? 0) > 0 && (search ?? '').trim().isEmpty;
     final res = await apiPost<Map<String, dynamic>>(
       _listPath,
@@ -127,7 +127,13 @@ class MusicListApiService extends BaseApiService {
         sortOrder: sortOrder ?? 'asc',
         pageSize: pageSize,
       );
-      unawaited(MusicListCache.instance.write(key, data));
+      unawaited(
+        MusicListCache.instance.write(
+          key,
+          data,
+          generation: cacheGeneration,
+        ),
+      );
     }
     return MusicListPagedResult.fromJson(data);
   }

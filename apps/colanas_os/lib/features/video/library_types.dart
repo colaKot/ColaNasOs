@@ -17,6 +17,9 @@ class VideoLibraryTypes {
 
   static String? of(String libraryId) => _types[libraryId];
 
+  /// 切换账号 / 服务器时清空库类型映射。
+  static void clear() => _types.clear();
+
   /// 短剧库：列表 / 详情与电视剧完全一致，只有播放器多一个上下切换。
   static bool isShortTv(String libraryId) => _types[libraryId] == 'short_tv';
 }

@@ -122,6 +122,9 @@ class AlbumDetailController extends GetxController with MusicDetailActions {
   /// 同一张专辑在列表里反复点开不该每次都等接口：内存里留一份，先秒开再静默刷新。
   static final Map<String, AlbumDetailInfo> _albumCache = {};
 
+  /// 切换账号 / 服务器时丢弃详情缓存。
+  static void clearCache() => _albumCache.clear();
+
   String get _cacheKey => '$name::$artist';
 
   Future<void> load() async {
@@ -219,6 +222,9 @@ class ArtistDetailController extends GetxController with MusicDetailActions {
 
   /// 歌手页同理：内存缓存先秒开，热度等后台补抓完再静默更新。
   static final Map<String, ArtistDetailInfo> _artistCache = {};
+
+  /// 切换账号 / 服务器时丢弃详情缓存。
+  static void clearCache() => _artistCache.clear();
 
   Future<void> load() async {
     final cached = _artistCache[name];

@@ -19,6 +19,13 @@ const bool kDiscoverShell = true;
 class DiscoverShellView extends StatelessWidget {
   const DiscoverShellView({super.key});
 
+  /// 切换账号 / 服务器：注销进程级 GetX 控制器，下次进发现页重新拉取。
+  static void resetState() {
+    if (Get.isRegistered<DiscoverController>()) {
+      Get.delete<DiscoverController>(force: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = Get.isRegistered<DiscoverController>()

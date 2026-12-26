@@ -59,6 +59,14 @@ class ShellBack {
     if (_stacks.remove(appId) != null) _bump();
   }
 
+  /// 切换账号 / 服务器：清空所有模块的返回栈，不能把上一个账号页面里的
+  /// 下钻返回动作带到新账号。
+  static void clearAll() {
+    if (_stacks.isEmpty) return;
+    _stacks.clear();
+    _bump();
+  }
+
   /// 栈顶 = 当前最里层的返回动作。
   static VoidCallback? handlerFor(String appId) {
     final list = _stacks[appId];

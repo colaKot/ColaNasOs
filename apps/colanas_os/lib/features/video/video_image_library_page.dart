@@ -36,6 +36,13 @@ class VideoImageLibraryPage extends StatefulWidget {
   final String title;
   final bool embedded;
 
+  /// 切换账号 / 服务器时清空进程内翻页快照，避免把上一个账号的图片库内容
+  /// 直接先渲染出来。
+  static void clearCache() {
+    _VideoImageLibraryPageState._cacheEpoch += 1;
+    _VideoImageLibraryPageState._cache.clear();
+  }
+
   @override
   State<VideoImageLibraryPage> createState() => _VideoImageLibraryPageState();
 }
@@ -69,6 +76,8 @@ class _VideoImageLibraryPageState extends State<VideoImageLibraryPage> {
   /// 切文件夹先渲染缓存（0 等待）再后台刷新，不再整屏 loading 等接口。
   static final Map<String, _PageSnapshot> _cache = <String, _PageSnapshot>{};
   static const Duration _cacheTtl = Duration(minutes: 10);
+  static int _cacheEpoch = 0;
+  late final int _epoch;
 
   int _reqSeq = 0;
   bool _refreshing = false;
@@ -96,6 +105,7 @@ class _VideoImageLibraryPageState extends State<VideoImageLibraryPage> {
   @override
   void initState() {
     super.initState();
+    _epoch = _cacheEpoch;
     _folderMode = SettingsStore.instance.getBool(_k('folderMode')) ?? true;
     _waterfall = SettingsStore.instance.getBool(_k('waterfall')) ?? false;
     _showName = SettingsStore.instance.getBool(_k('showName')) ?? true;
@@ -254,6 +264,8 @@ class _VideoImageLibraryPageState extends State<VideoImageLibraryPage> {
   }
 
   void _saveCache(String key) {
+    // 旧账号页面在切换后才返回的请求，不能再写回已经清空过的缓存。
+    if (_epoch != _cacheEpoch) return;
     _cache[key] = _PageSnapshot(
       items: List<VideoItem>.unmodifiable(_items),
       cursor: _cursor,

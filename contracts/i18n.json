@@ -5623,6 +5623,60 @@
     },
     "video.watch.unmarked": {
       "count": {}
-    }
+    },
+    "settings.accounts.title": {},
+    "settings.accounts.recent": {},
+    "settings.accounts.hint": {},
+    "settings.accounts.add": {},
+    "settings.accounts.switch": {},
+    "settings.accounts.switchAction": {},
+    "settings.accounts.current": {},
+    "settings.accounts.remove": {},
+    "settings.accounts.removeTitle": {},
+    "settings.accounts.removeBody": {
+      "name": {},
+      "host": {}
+    },
+    "settings.accounts.removed": {
+      "name": {}
+    },
+    "settings.accounts.switched": {
+      "name": {},
+      "host": {}
+    },
+    "settings.accounts.switchFailed": {
+      "error": {}
+    },
+    "settings.accounts.switchConfirmTitle": {
+      "name": {}
+    },
+    "settings.accounts.switchConfirmBody": {
+      "name": {},
+      "host": {}
+    },
+    "settings.accounts.switchConfirmAction": {},
+    "settings.accounts.justNow": {},
+    "settings.accounts.minutesAgo": {
+      "n": {}
+    },
+    "settings.accounts.hoursAgo": {
+      "n": {}
+    },
+    "settings.accounts.daysAgo": {
+      "n": {}
+    },
+    "settings.accounts.otherServer": {},
+    "settings.accounts.enterAddress": {},
+    "settings.accounts.addressLabel": {},
+    "settings.accounts.connect": {},
+    "settings.accounts.connectHint": {},
+    "settings.accounts.relogin": {},
+    "settings.accounts.manage": {},
+    "settings.accounts.others": {},
+    "settings.accounts.empty": {},
+    "settings.accounts.count": {
+      "n": {}
+    },
+    "settings.accounts.addHint": {}
   }
 }

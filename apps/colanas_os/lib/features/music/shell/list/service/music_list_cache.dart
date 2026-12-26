@@ -49,6 +49,10 @@ class MusicListCache {
   final Map<String, CachedListPage> _mem = <String, CachedListPage>{};
   final Set<String> _loading = <String>{};
 
+  /// 账号代际：切换账号清空缓存时 +1；旧账号还在飞行的请求回来时按它丢弃。
+  int _generation = 0;
+  int get generation => _generation;
+
   /// 缓存键：歌单 + 排序 + 每页条数。同一歌单换排序是另一份数据，必须分开。
   static String keyFor({
     required int listId,
@@ -65,9 +69,11 @@ class MusicListCache {
     final hit = _mem[key];
     if (hit != null) return hit;
     if (_loading.contains(key)) return null;
+    final generation = _generation;
     _loading.add(key);
     try {
       final raw = await musicListCacheStore.load(key);
+      if (generation != _generation) return null;
       if (raw == null) return null;
       final page = CachedListPage(json: raw, savedAt: DateTime.now());
       _mem[key] = page;
@@ -75,14 +81,25 @@ class MusicListCache {
     } catch (_) {
       return null;
     } finally {
-      _loading.remove(key);
+      if (generation == _generation) _loading.remove(key);
     }
   }
 
-  Future<void> write(String key, Map<String, dynamic> json) async {
+  /// [generation] 由请求发起方在发请求前捕获；切号清空后迟到的旧响应直接丢弃。
+  Future<void> write(
+    String key,
+    Map<String, dynamic> json, {
+    int? generation,
+  }) async {
+    final startedAt = generation ?? _generation;
+    if (startedAt != _generation) return;
     _mem[key] = CachedListPage(json: json, savedAt: DateTime.now());
     try {
       await musicListCacheStore.save(key, json);
+      if (startedAt != _generation) {
+        // 写盘途中切了账号：把这份迟到的旧数据从磁盘上摘掉。
+        unawaited(musicListCacheStore.remove(key));
+      }
     } catch (_) {
       /* 写盘失败不影响内存缓存与本次展示 */
     }
@@ -108,6 +125,18 @@ class MusicListCache {
     if (raw is Map<String, dynamic>) return raw;
     if (raw is Map) return Map<String, dynamic>.from(raw);
     return null;
+  }
+
+  /// 切换账号 / 服务器时清空：不同账号的音乐库内容不能串着用。
+  Future<void> clearAll() async {
+    _generation += 1;
+    _mem.clear();
+    _loading.clear();
+    try {
+      await musicListCacheStore.clear();
+    } catch (_) {
+      /* 清盘失败不影响内存已清空 */
+    }
   }
 
   /// 调试用：把当前内存里的键数量暴露出来（设置页/日志可读）。

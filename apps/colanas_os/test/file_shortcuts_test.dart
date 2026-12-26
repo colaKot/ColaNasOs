@@ -89,6 +89,21 @@ void main() {
     expect(shortcuts.recent, isEmpty);
   });
 
+  test('账号作用域：不同账号的收藏 / 最近访问互不串', () async {
+    shortcuts.ensureScope('http://a.example|alice');
+    await shortcuts.toggleFavorite(dir('/alice-only'));
+    await shortcuts.recordRecent(dir('/alice/recent'));
+
+    shortcuts.ensureScope('http://b.example|bob');
+    expect(shortcuts.favorites, isEmpty, reason: '换账号不能看到上一个账号的收藏');
+    expect(shortcuts.recent, isEmpty, reason: '换账号不能看到上一个账号的最近访问');
+    await shortcuts.toggleFavorite(dir('/bob-only'));
+
+    shortcuts.ensureScope('http://a.example|alice');
+    expect(shortcuts.favorites.map((f) => f.path), ['/alice-only']);
+    expect(shortcuts.recent.map((f) => f.path), ['/alice/recent']);
+  });
+
   test('存坏了不炸：坏 JSON 按空列表处理', () async {
     await SettingsStore.instance.setString('files.favorites', '{"not":"a list"}');
     shortcuts.resetForTest();

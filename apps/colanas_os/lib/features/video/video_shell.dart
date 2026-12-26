@@ -31,6 +31,10 @@ import 'offline/offline_entry.dart';
 class VideoShellPage extends StatefulWidget {
   const VideoShellPage({super.key});
 
+  /// 切换账号 / 服务器：清掉影视壳的静态选中库 / 二级菜单与详情栈。
+  static void resetForAccountSwitch() =>
+      _VideoShellPageState.resetForAccountSwitch();
+
   @override
   State<VideoShellPage> createState() => _VideoShellPageState();
 }
@@ -54,6 +58,15 @@ class _VideoShellPageState extends State<VideoShellPage> {
   /// 二级菜单选中项：首页「来源」卡片点一下 = 切到对应库（不推整页）。
   /// 同样要静态，否则转屏后连「在哪个库」都回到首页。
   static final NavSelection _selection = NavSelection('home');
+
+  /// 切换账号 / 服务器：清掉静态记住的二级菜单与选中库，回到首页。
+  ///
+  /// `_activeKey` / `_selection` 为了横竖屏重建而刻意做成静态，如果不主动清，
+  /// 新账号会直接停在上一个账号选中的 `lib:<旧库id>` 上，页面拉不到库就空白。
+  static void resetForAccountSwitch() {
+    _activeKey = '';
+    _selection.select('home');
+  }
 
   @override
   void didChangeDependencies() {

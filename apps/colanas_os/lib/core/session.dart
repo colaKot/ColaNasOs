@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:nas_core/nas_core.dart';
 
+import 'account_data_reset.dart';
 import 'http_transport.dart';
 import 'settings_store.dart';
 
@@ -34,6 +35,103 @@ String _apiBaseForDevShell(Uri page) {
   }
   final port = configuredUri?.port ?? 7788;
   return '${page.scheme}://$host:$port';
+}
+
+/// 切换账号的结果。
+enum AccountSwitchResult {
+  /// 已切换并建立新会话
+  switched,
+
+  /// 点的就是当前账号，无需切换
+  current,
+
+  /// 会话已失效，已跳到登录页（地址与账号已预填）
+  needsLogin,
+
+  /// 列表里没有这条记录
+  notFound,
+
+  /// 其他失败
+  failed,
+}
+
+/// 一条「服务器地址 + 账号」的登录记录。
+///
+/// 只有**登录成功过**的账号才会被写入；按 [lastLoginAt] 倒序排列，
+/// 刚刚登录的排第一，上一次登录的排第二。token / 密码属于本机凭据，
+/// 不写进任何日志；退出登录只清当前账号的凭据，记录仍留在列表里。
+class SavedAccount {
+  SavedAccount({
+    required this.server,
+    required this.username,
+    this.token,
+    this.password,
+    this.expiresAt,
+    this.lastLoginAt = 0,
+    this.isAdmin = false,
+    this.scopes = const <String>{},
+    this.allowedApps,
+  });
+
+  final String server;
+  final String username;
+  String? token;
+  String? password;
+  int? expiresAt;
+  int lastLoginAt;
+  bool isAdmin;
+  Set<String> scopes;
+  Set<String>? allowedApps;
+
+  String get key => '$server|$username';
+
+  bool get hasUsableToken {
+    final t = token;
+    if (t == null || t.isEmpty) return false;
+    final exp = expiresAt;
+    return exp == null || DateTime.now().millisecondsSinceEpoch < exp;
+  }
+
+  /// 没有可用 token 也没有记住密码：点了只能去登录页。
+  bool get needsRelogin => !hasUsableToken && (password ?? '').isEmpty;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'server': server,
+    'username': username,
+    if (token != null && token!.isNotEmpty) 'token': token,
+    if (password != null && password!.isNotEmpty) 'password': password,
+    if (expiresAt != null) 'expiresAt': expiresAt,
+    'lastLoginAt': lastLoginAt,
+    'isAdmin': isAdmin,
+    if (scopes.isNotEmpty) 'scopes': scopes.toList(),
+    if (allowedApps != null) 'allowedApps': allowedApps!.toList(),
+  };
+
+  factory SavedAccount.fromJson(Map<String, dynamic> json) {
+    Set<String>? stringSet(Object? raw) {
+      if (raw is! List) return null;
+      return raw.map((e) => '$e').toSet();
+    }
+
+    final rawServer = '${json['server'] ?? ''}'.trim();
+    return SavedAccount(
+      server: rawServer.endsWith('/')
+          ? rawServer.substring(0, rawServer.length - 1)
+          : rawServer,
+      username: '${json['username'] ?? ''}'.trim(),
+      token: json['token'] is String ? json['token'] as String : null,
+      password: json['password'] is String ? json['password'] as String : null,
+      expiresAt: json['expiresAt'] is num
+          ? (json['expiresAt'] as num).toInt()
+          : null,
+      lastLoginAt: json['lastLoginAt'] is num
+          ? (json['lastLoginAt'] as num).toInt()
+          : 0,
+      isAdmin: json['isAdmin'] == true,
+      scopes: stringSet(json['scopes']) ?? const <String>{},
+      allowedApps: stringSet(json['allowedApps']),
+    );
+  }
 }
 
 /// 全局会话：baseUrl + token + 预构建的 ApiClient。
@@ -103,6 +201,10 @@ class ApiSession {
   /// 否则 `allowedApps` / `scopes` 变了界面不会跟着变。
   final ValueNotifier<int> accessRevision = ValueNotifier<int>(0);
 
+  /// 账号 / 服务器代际：每次真正切换账号递增，根页面据此换 Key 强制整棵
+  /// 外壳树重新挂载，让各模块重新拉取属于新账号的数据。
+  final ValueNotifier<int> accountEpoch = ValueNotifier<int>(0);
+
   bool isAdminFromServer = false;
   final HttpTransport _accessHttp = HttpTransport(
     timeout: const Duration(seconds: 8),
@@ -144,14 +246,24 @@ class ApiSession {
         if (res.statusCode != 401 || token == null) return;
         // token 失效（过期 / 被吊销）：清凭证让 authState 回登录页，
         // 避免每个页面都显示一条「ApiError(401 …)」。
+        final lostKey = _currentAccountKey;
         token = null;
         username = null;
         allowedApps = null;
         serverScopes = null;
         isAdminFromServer = false;
         authState.value = false;
+        AccountDataReset.resetForAccountSwitch();
+        accountEpoch.value++;
         events.stop();
         _clearToken();
+        // 记录保留在列表里，只清掉失效的 token（记住的密码留着，方便回落登录）
+        unawaited(
+          _updateAccountByKey(lostKey, (a) {
+            a.token = null;
+            a.expiresAt = null;
+          }),
+        );
       },
     );
     final built = ApiClient(
@@ -208,10 +320,19 @@ class ApiSession {
           // 以前会把首帧拖到 5s+，见 2026-12-18 `perf.boot` 5168ms），
           // 权限快照与服务器信息并行在后台补齐，完成后 accessRevision 通知界面重建。
           if (await _probeSession()) {
-            unawaited(
-              Future.wait([refreshAccess(), loadServerInfo()])
-                  .catchError((_) => const []),
-            );
+            final savedPwd = SettingsStore.instance.getString('auth.password');
+            unawaited(() async {
+              try {
+                // 老版本升级上来的账号：补一条登录记录，但不改动它原来的排序时间
+                await _rememberCurrentAccount(
+                  password: savedPwd,
+                  touch: false,
+                );
+                await Future.wait([refreshAccess(), loadServerInfo()]);
+              } catch (_) {
+                // 权限 / 服务器信息刷新失败不阻断恢复会话
+              }
+            }());
             events.start();
             return true;
           }
@@ -322,6 +443,10 @@ class ApiSession {
       await refreshAccess();
       await loadServerInfo();
       events.start();
+      await _rememberCurrentAccount(
+        password: autoLoginDisabled ? null : password,
+        clearPassword: autoLoginDisabled,
+      );
     }
   }
 
@@ -346,6 +471,7 @@ class ApiSession {
     await refreshAccess();
     await loadServerInfo();
     events.start();
+    await _rememberCurrentAccount(password: null);
   }
 
   /// 读取服务端公开展示信息（欢迎语 / 主机名）；失败不阻断登录
@@ -403,33 +529,309 @@ class ApiSession {
         headers: authHeaders,
       );
       if (!res.isOk) return;
-      final data = res.json;
-      if (data is! Map) return;
-      final apps = data['allowedApps'];
-      allowedApps = apps is List ? apps.map((e) => '$e').toSet() : null;
-      final liveScopes = data['scopes'];
-      serverScopes = liveScopes is List
-          ? liveScopes.map((e) => '$e').toSet()
-          : null;
-      isAdminFromServer = data['isAdmin'] == true;
-      // 快照变了要通知导航 / 工作台重建，否则新授权的应用入口要等重开客户端才出现。
-      accessRevision.value++;
+      _applyAccessData(res.json);
+      await _syncCurrentAccountMeta();
     } catch (_) {
       // 老服务端没有这个接口 / 暂时不可达：保持按 scopes 推导
     }
   }
 
-  /// 主动登出：同时关闭自动登录（用户明确表达了「不要记住我」）
+  void _applyAccessData(Object? data) {
+    if (data is! Map) return;
+    final apps = data['allowedApps'];
+    allowedApps = apps is List ? apps.map((e) => '$e').toSet() : null;
+    final liveScopes = data['scopes'];
+    serverScopes = liveScopes is List
+        ? liveScopes.map((e) => '$e').toSet()
+        : null;
+    isAdminFromServer = data['isAdmin'] == true;
+    // 快照变了要通知导航 / 工作台重建，否则新授权的应用入口要等重开客户端才出现。
+    accessRevision.value++;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 登录过的账号列表（多地址 / 多账号切换）
+  // ---------------------------------------------------------------------------
+
+  static const String _accountsKey = 'auth.accounts';
+
+  List<SavedAccount> _readSavedAccounts() {
+    final raw = SettingsStore.instance.getString(_accountsKey);
+    if (raw == null || raw.isEmpty) return <SavedAccount>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return <SavedAccount>[];
+      final list = <SavedAccount>[];
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final entry = SavedAccount.fromJson(Map<String, dynamic>.from(item));
+        if (entry.server.isEmpty || entry.username.isEmpty) continue;
+        list.add(entry);
+      }
+      list.sort((a, b) => b.lastLoginAt.compareTo(a.lastLoginAt));
+      return list;
+    } catch (_) {
+      return <SavedAccount>[];
+    }
+  }
+
+  Future<void> _writeSavedAccounts(List<SavedAccount> list) async {
+    list.sort((a, b) => b.lastLoginAt.compareTo(a.lastLoginAt));
+    await SettingsStore.instance.setString(
+      _accountsKey,
+      jsonEncode(list.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  /// 登录成功过的账号列表：按最近一次登录时间倒序（刚刚登录的排第一）。
+  List<SavedAccount> get savedAccounts => _readSavedAccounts();
+
+  String get _currentAccountKey => '$baseUrl|${(username ?? '').trim()}';
+
+  bool isCurrentSavedAccount(SavedAccount a) =>
+      a.key == _currentAccountKey && token != null && token!.isNotEmpty;
+
+  /// 登录成功 / 会话恢复时写入列表。
+  ///
+  /// [touch] = false 用于启动恢复：不改变排序，只补记录和权限元数据。
+  Future<void> _rememberCurrentAccount({
+    String? password,
+    bool clearPassword = false,
+    bool touch = true,
+  }) async {
+    final user = (username ?? '').trim();
+    final t = token;
+    if (user.isEmpty || t == null || t.isEmpty) return;
+    final list = _readSavedAccounts();
+    final idx = list.indexWhere((e) => e.key == _currentAccountKey);
+    final existing = idx >= 0 ? list[idx] : null;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final entry = SavedAccount(
+      server: baseUrl,
+      username: user,
+      token: t,
+      password: clearPassword ? null : (password ?? existing?.password),
+      expiresAt: expiryOf(t) ?? SettingsStore.instance.getInt('auth.expiresAt'),
+      lastLoginAt: touch ? now : (existing?.lastLoginAt ?? now),
+      isAdmin: isAdmin,
+      scopes: scopes,
+      allowedApps: allowedApps,
+    );
+    if (idx >= 0) {
+      list[idx] = entry;
+    } else {
+      list.add(entry);
+    }
+    await _writeSavedAccounts(list);
+  }
+
+  /// 权限快照刷新后，把当前账号的 isAdmin / scopes / allowedApps 回写列表。
+  Future<void> _syncCurrentAccountMeta() async {
+    final list = _readSavedAccounts();
+    final idx = list.indexWhere((e) => e.key == _currentAccountKey);
+    if (idx < 0) return;
+    final e = list[idx];
+    if (e.isAdmin == isAdmin &&
+        setEquals(e.scopes, scopes) &&
+        setEquals(e.allowedApps, allowedApps)) {
+      return;
+    }
+    e.isAdmin = isAdmin;
+    e.scopes = scopes;
+    e.allowedApps = allowedApps;
+    await _writeSavedAccounts(list);
+  }
+
+  Future<void> _updateAccountByKey(
+    String key,
+    void Function(SavedAccount account) update,
+  ) async {
+    final list = _readSavedAccounts();
+    final idx = list.indexWhere((e) => e.key == key);
+    if (idx < 0) return;
+    update(list[idx]);
+    await _writeSavedAccounts(list);
+  }
+
+  Future<bool> _probeSavedToken() async {
+    try {
+      final res = await _accessHttp.send(
+        'GET',
+        Uri.parse('$baseUrl/api/v1/auth/me'),
+        headers: authHeaders,
+      );
+      if (res.statusCode == 401) return false;
+      if (res.isOk) _applyAccessData(res.json);
+      return true;
+    } catch (_) {
+      // 网络暂时不可达：保留 token 交给正常请求去报错，不误判成过期
+      return true;
+    }
+  }
+
+  Future<void> _persistLegacyCredentials(SavedAccount a) async {
+    await SettingsStore.instance.setString('auth.server', a.server);
+    await SettingsStore.instance.setString('auth.username', a.username);
+    await SettingsStore.instance.setString('auth.token', a.token);
+    await SettingsStore.instance.setInt('auth.expiresAt', a.expiresAt);
+    await SettingsStore.instance.setString('auth.password', a.password);
+  }
+
+  /// 切换到列表里的某个账号。
+  ///
+  /// 1. token 仍有效 → 直接换会话，不要求重新输入密码，并把该账号置顶；
+  /// 2. token 失效但有记住的密码 → 静默重新登录，成功后同样置顶；
+  /// 3. 都不行 → 带上地址和账号跳登录页，登录成功后才会更新记录并置顶。
+  Future<AccountSwitchResult> switchAccount(String key) async {
+    final list = _readSavedAccounts();
+    final idx = list.indexWhere((e) => e.key == key);
+    if (idx < 0) return AccountSwitchResult.notFound;
+    final target = list[idx];
+    if (isCurrentSavedAccount(target)) return AccountSwitchResult.current;
+
+    if (_eventsReady) events.stop();
+    if (target.hasUsableToken) {
+      configure(target.server);
+      token = target.token;
+      username = target.username;
+      allowedApps = null;
+      serverScopes = null;
+      isAdminFromServer = target.isAdmin;
+      if (await _probeSavedToken()) {
+        authState.value = true;
+        await _persistLegacyCredentials(target);
+        await _rememberCurrentAccount(touch: true, password: target.password);
+        await loadServerInfo();
+        events.start();
+        accessRevision.value++;
+        await _reenterAfterSwitch();
+        return AccountSwitchResult.switched;
+      }
+      // token 已被服务端作废：清掉这个 token，再尝试记住的密码 / 登录页。
+      // 先不把 authState 置 false，免得有记住密码时闪一下登录页。
+      token = null;
+      username = null;
+      allowedApps = null;
+      serverScopes = null;
+      isAdminFromServer = false;
+    }
+
+    final pwd = target.password ?? '';
+    var loggedIn = false;
+    if (pwd.isNotEmpty) {
+      try {
+        configure(target.server);
+        await login(target.username, pwd);
+        loggedIn = token != null;
+      } catch (_) {
+        // 密码也失效（改密码 / 账号被锁）：回落到登录页
+      }
+    }
+    if (loggedIn) {
+      await _reenterAfterSwitch();
+      return AccountSwitchResult.switched;
+    }
+
+    await _prepareLoginForAccount(target);
+    return AccountSwitchResult.needsLogin;
+  }
+
+  /// 切换账号后让整棵界面树重新挂载：各页面 / 列表 / 播放状态不能残留上一个
+  /// 账号或另一台服务器的数据。
+  ///
+  /// 1. 先清掉跨页面共享的进程内缓存 / 单例（[AccountDataReset]）；
+  /// 2. 再递增 [accountEpoch]，根页面用 `ValueKey(epoch)` 换掉整个 AppShell，
+  ///    这样不需要靠 `authState` 先 false 再 true 的时序技巧，新外壳一定会重建，
+  ///    各模块的 State 与请求随之重新初始化。
+  Future<void> _reenterAfterSwitch() async {
+    if (!authState.value) return;
+    AccountDataReset.resetForAccountSwitch();
+    accountEpoch.value++;
+    AccountDataReset.resumeAfterAccountSwitch();
+  }
+
+  Future<void> _prepareLoginForAccount(SavedAccount a) async {
+    configure(a.server);
+    if (_eventsReady) events.stop();
+    token = null;
+    username = null;
+    allowedApps = null;
+    serverScopes = null;
+    isAdminFromServer = false;
+    await SettingsStore.instance.setString('auth.server', a.server);
+    await SettingsStore.instance.setString('auth.username', a.username);
+    await SettingsStore.instance.setString('auth.password', a.password);
+    await _clearToken();
+    AccountDataReset.resetForAccountSwitch();
+    accountEpoch.value++;
+    authState.value = false;
+  }
+
+  /// 登录其他账号：当前账号的记录和 token 留在列表里，带着当前地址预填去登录页。
+  Future<void> beginAddAccount() async {
+    if (_eventsReady) events.stop();
+    token = null;
+    username = null;
+    allowedApps = null;
+    serverScopes = null;
+    isAdminFromServer = false;
+    await SettingsStore.instance.setString('auth.password', null);
+    await _clearToken();
+    AccountDataReset.resetForAccountSwitch();
+    accountEpoch.value++;
+    authState.value = false;
+  }
+
+  /// 连接新地址：清掉当前会话并带着新地址去登录页；登录成功后才会进列表。
+  Future<void> beginLoginForServer(String url) async {
+    final normalized = url.trim().replaceFirst(RegExp(r'/$'), '');
+    if (normalized.isEmpty) return;
+    if (_eventsReady) events.stop();
+    configure(normalized);
+    token = null;
+    username = null;
+    allowedApps = null;
+    serverScopes = null;
+    isAdminFromServer = false;
+    await SettingsStore.instance.setString('auth.server', normalized);
+    await SettingsStore.instance.setString('auth.username', null);
+    await SettingsStore.instance.setString('auth.password', null);
+    await _clearToken();
+    AccountDataReset.resetForAccountSwitch();
+    accountEpoch.value++;
+    authState.value = false;
+  }
+
+  /// 从列表移除一条「地址 + 账号」记录。
+  Future<void> removeSavedAccount(String key) async {
+    final list = _readSavedAccounts();
+    final idx = list.indexWhere((e) => e.key == key);
+    if (idx < 0) return;
+    final isCurrent = list[idx].key == _currentAccountKey && token != null;
+    if (isCurrent) await logout();
+    final next = _readSavedAccounts()..removeWhere((e) => e.key == key);
+    await _writeSavedAccounts(next);
+  }
+
+  /// 主动登出：只清当前账号的凭证（记录仍留在列表里，下次点它走登录）。
   Future<void> logout() async {
-    events.stop();
+    final key = _currentAccountKey;
+    if (_eventsReady) events.stop();
     token = null;
     username = null;
     allowedApps = null;
     serverScopes = null;
     isAdminFromServer = false;
     authState.value = false;
+    await _updateAccountByKey(key, (a) {
+      a.token = null;
+      a.password = null;
+      a.expiresAt = null;
+    });
     // 登出只清凭证，不改「自动登录」偏好：下次打开仍应预填账号，用户勾过就继续记住
     await _clearSavedToken();
+    AccountDataReset.resetForAccountSwitch();
+    accountEpoch.value++;
   }
 
   Future<void> _clearToken() async {

@@ -205,6 +205,17 @@ class PhotoBackupController extends ChangeNotifier {
     unawaited(startBackup(BackupTrigger.autoStart));
   }
 
+  /// 切换账号 / 服务器：旧账号的备份目标库列表不能继续显示，正在跑的备份
+  /// 也不该用新账号的 token 继续往旧目标传，先取消再按新账号重拉库列表。
+  void onAccountSwitched() {
+    if (_running) cancelTask();
+    _autoTriggered = false;
+    libraries = const <PhotoLibraryItem>[];
+    notifyListeners();
+    // 不在这一步直接 loadLibraries：切换刚开始时 token / baseUrl 可能还是旧账号的。
+    // 等新会话就绪后由 AccountDataReset.resumeAfterAccountSwitch 统一重拉。
+  }
+
   /// 从后台切回前台也补跑一轮增量（开关记住之后，这是「打开 App 就备份」的
   /// 另一半）。10 分钟内刚跑完就跳过，避免来回切 App 反复枚举相册 id。
   Future<void> onAppResumed() async {

@@ -47,6 +47,23 @@ class SyncScheduler {
     _watch.stop();
   }
 
+  /// 切换账号 / 服务器：权限是按账号发的，上一个受限账号记下的
+  /// `_scopeDenied` / `_claimedScope` 不能留给新账号，否则新账号会被永久
+  /// 当成「无同步权限」而再也不跑。先停表、清标记，等新会话就绪后再由
+  /// [resumeAfterAccountSwitch] 重新过权限闸门。
+  void onAccountSwitched() {
+    _claimedScope = null;
+    _scopeDenied = false;
+    _deviceId = null;
+    stop();
+    SyncEngine.instance.resetForAccountSwitch();
+  }
+
+  /// 新账号的 token / scopes 已就绪：按新账号重新判断要不要起调度器。
+  void resumeAfterAccountSwitch() {
+    if (_listeningAuth) _applyPermissionGate();
+  }
+
   /// 有同步权限才跑定时器。
   ///
   /// 以前这里只看「平台支不支持同步」（`fs.canSync`），而权限是按账号发的：

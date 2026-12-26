@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ColaNasOs Android · 账号切换 UI 设计方案</title>
+<style>
+:root{
+  --primary:#2F6FED;
+  --primary-2:#2563EB;
+  --primary-soft:rgba(47,111,237,.10);
+  --primary-soft-2:rgba(47,111,237,.16);
+  --ink:#12161B;
+  --muted:#5A6572;
+  --faint:#8A94A3;
+  --line:rgba(18,22,27,.08);
+  --line-soft:rgba(18,22,27,.055);
+  --danger:#DC2626;
+  --bg:#F6F7FB;
+  --font:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:var(--font);color:var(--ink);background:#DDE4F1;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer;border:0;background:transparent;padding:0;color:inherit}
+.ic{display:inline-block;vertical-align:-.18em;flex:none}
+
+/* ===== 提案外壳 ===== */
+.board-bar{position:sticky;top:0;z-index:50;background:#fff;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:16px;padding:12px 22px;flex-wrap:wrap}
+.board-title{font-size:15px;font-weight:700}
+.board-title small{font-weight:400;color:var(--muted);font-size:12px;margin-left:8px}
+.seg{display:flex;background:#F1F4FA;border-radius:10px;padding:3px;gap:2px}
+.seg button{border-radius:8px;padding:7px 12px;font-size:12.5px;color:var(--muted)}
+.seg button.on{background:#fff;color:var(--primary);font-weight:600;box-shadow:0 1px 4px rgba(20,40,90,.10)}
+.board-note{font-size:12px;color:var(--faint);margin-left:auto}
+.board-note b{color:var(--primary);font-weight:600}
+.clean .board-bar{display:none}
+.clean body{background:transparent}
+.clean .stage{padding:0;justify-content:flex-start;align-items:flex-start;min-height:0}
+.clean .phone{border-radius:0;box-shadow:none;border:0}
+.clean .caption{display:none}
+
+.stage{padding:26px 20px 42px;display:flex;justify-content:center;align-items:flex-start;min-height:100vh;gap:26px;flex-wrap:wrap}
+.phone{position:relative;width:390px;height:844px;border-radius:40px;overflow:hidden;background:var(--bg);
+  box-shadow:0 26px 60px rgba(24,44,92,.22),0 2px 6px rgba(24,44,92,.10);border:1px solid rgba(255,255,255,.7);flex:none}
+.caption{max-width:390px;font-size:12.5px;color:var(--muted);line-height:1.7;padding-top:10px}
+.caption b{color:var(--ink);font-weight:600}
+.capwrap{display:flex;flex-direction:column}
+
+/* 汽水风格背景：亮底 + 两团柔光 */
+.bg{position:absolute;inset:0;background:
+  radial-gradient(420px 360px at 8% 2%,rgba(47,111,237,.12),transparent 70%),
+  radial-gradient(380px 340px at 102% 100%,rgba(6,182,212,.08),transparent 68%),
+  linear-gradient(180deg,#F7F8FC 0%,#F4F6FB 100%);}
+.statusbar{position:relative;z-index:2;height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-size:13px;font-weight:600;color:#1B2330}
+.sicons{display:flex;align-items:center;gap:6px}
+.sig{display:flex;align-items:flex-end;gap:2px;height:12px}
+.sig i{width:3px;background:#1B2330;border-radius:1px;display:block}
+.sig i:nth-child(1){height:4px}.sig i:nth-child(2){height:6px}.sig i:nth-child(3){height:9px}.sig i:nth-child(4){height:12px}
+.batt{width:22px;height:11px;border:1.5px solid #1B2330;border-radius:3px;position:relative;padding:1.5px}
+.batt::after{content:"";position:absolute;right:-4px;top:3px;width:2px;height:5px;background:#1B2330;border-radius:0 1px 1px 0}
+.batt i{display:block;width:72%;height:100%;background:#1B2330;border-radius:1px}
+
+/* ===== 工作台 ===== */
+.wb{position:relative;z-index:2;padding:6px 18px 20px;height:calc(100% - 32px);overflow:hidden}
+.wb-head{display:flex;align-items:center;gap:12px;padding:4px 2px 16px}
+.greet{flex:1;min-width:0}
+.greet .hi{font-size:22px;font-weight:700;line-height:29px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.greet .sub{font-size:12px;color:var(--muted);margin-top:3px;display:flex;align-items:center;gap:5px}
+.avatar-entry{position:relative;width:42px;height:42px;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center;
+  font-size:17px;font-weight:700;box-shadow:0 6px 16px rgba(47,111,237,.32);flex:none;cursor:pointer}
+.avatar-entry::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid rgba(255,255,255,.9)}
+.avatar-entry .badge{position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:50%;background:#fff;color:var(--primary);display:grid;place-items:center;
+  box-shadow:0 1px 4px rgba(30,50,90,.20);border:1px solid rgba(47,111,237,.18)}
+.sec-title{font-size:15px;font-weight:600;color:#1A2029;display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px}
+.sec-title .tools{display:flex;gap:6px}
+.ico-ghost{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#8B95A5}
+.ico-ghost.on{color:var(--primary);background:var(--primary-soft)}
+.app-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px;margin-bottom:18px}
+.app-cell{display:flex;flex-direction:column;align-items:center;gap:7px}
+.app-ico{width:56px;height:56px;border-radius:17px;background:#fff;display:grid;place-items:center;box-shadow:0 4px 12px rgba(40,70,130,.07);border:1px solid rgba(255,255,255,.9)}
+.app-cell span{font-size:12px;color:#2C3542;white-space:nowrap}
+.stat-row{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.stat{background:#fff;border-radius:16px;padding:11px 12px 12px;box-shadow:0 4px 12px rgba(40,70,130,.055)}
+.stat .st{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted)}
+.stat .sv{font-size:17px;font-weight:700;margin-top:3px}
+.stat .bar{height:4px;border-radius:4px;background:#EDF0F6;margin-top:8px;overflow:hidden}
+.stat .bar i{display:block;height:100%;border-radius:4px;background:var(--primary)}
+.stat .sc{font-size:10.5px;color:var(--faint);margin-top:5px}
+.dim{position:absolute;inset:0;background:transparent;z-index:5}
+.backdrop-wb{position:absolute;inset:0;z-index:1}
+
+/* ===== 底部抽屉 ===== */
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:10;background:#fff;border-radius:24px 24px 0 0;
+  box-shadow:0 -12px 40px rgba(14,26,52,.18);padding:0 14px 10px;max-height:86%;display:flex;flex-direction:column}
+.handle{width:38px;height:4px;border-radius:4px;background:#D8DEE9;margin:10px auto 4px;flex:none}
+.sheet-head{display:flex;align-items:center;padding:6px 4px 2px 6px}
+.sheet-title{font-size:18px;font-weight:700;letter-spacing:.2px;flex:1}
+.close-btn{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--muted);background:#F3F5F9}
+.sheet-hint{font-size:11.5px;color:var(--muted);padding:2px 6px 10px}
+.acct-list{display:flex;flex-direction:column;gap:4px;overflow:auto}
+.acct{display:flex;align-items:center;gap:11px;padding:10px 10px;border-radius:15px;border:1px solid transparent;min-height:64px}
+.acct:active{background:#F4F7FD}
+.acct.cur{background:linear-gradient(120deg,rgba(47,111,237,.085),rgba(47,111,237,.04));border-color:rgba(47,111,237,.18)}
+.ava{border-radius:50%;background:rgba(47,111,237,.14);color:var(--primary);display:grid;place-items:center;font-weight:700;flex:none;line-height:1}
+.ava.lg{width:40px;height:40px;font-size:16px}
+.ava.md{width:36px;height:36px;font-size:15px}
+.ava.sm{width:32px;height:32px;font-size:13px}
+.who{flex:1;min-width:0}
+.nm{font-size:14.5px;font-weight:600;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+.sub{font-size:11.5px;color:var(--muted);line-height:16px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cur-tag{display:inline-flex;align-items:center;gap:3px;color:var(--primary);font-size:12px;font-weight:600;flex:none}
+.sw-btn{height:32px;padding:0 12px;border-radius:10px;background:var(--primary-soft);color:var(--primary);font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:4px;flex:none}
+.sw-btn.solid{background:var(--primary);color:#fff}
+.role-badge{display:inline-flex;align-items:center;font-size:10px;line-height:16px;padding:0 6px;border-radius:999px;font-weight:500;
+  color:var(--primary);background:var(--primary-soft);flex:none}
+.role-badge.limited{color:#667085;background:rgba(90,101,114,.10)}
+.sheet-foot{padding-top:10px;flex:none}
+.add-btn{width:100%;height:46px;border-radius:13px;border:1px dashed rgba(47,111,237,.45);background:rgba(47,111,237,.045);color:var(--primary);
+  font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
+.sheet-actions{display:flex;align-items:center;justify-content:space-between;padding:8px 4px 0}
+.text-btn{height:36px;padding:0 8px;border-radius:9px;font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:4px}
+.text-btn.primary{color:var(--primary);font-weight:600}
+.text-btn.danger{color:var(--danger)}
+
+/* ===== 设置页（手机） ===== */
+.appbar{position:relative;z-index:2;height:56px;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);display:flex;align-items:center;padding:0 8px 0 8px;
+  border-bottom:1px solid rgba(18,22,27,.07)}
+.appbar .title{font-size:17px;font-weight:600;flex:1;padding-left:4px}
+.appbar .bar-btn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#222B38}
+.s-body{position:relative;z-index:2;height:calc(100% - 32px - 56px);overflow:auto;padding:12px 14px 18px}
+.card{background:#fff;border-radius:20px;padding:14px 14px 12px;margin-bottom:12px;box-shadow:0 4px 16px rgba(40,70,130,.055);border:1px solid rgba(255,255,255,.9)}
+.hero{background:linear-gradient(125deg,#F5F9FF 0%,#ECF3FF 60%,#F4F9FF 100%);border:1px solid rgba(47,111,237,.14);padding:16px 14px 14px}
+.hero-top{display:flex;align-items:center;gap:12px}
+.hero-top .ava{width:48px;height:48px;font-size:20px;box-shadow:0 0 0 3px #fff}
+.hero .nm{font-size:18px}
+.hero .sub{font-size:12px;margin-top:2px;display:flex;align-items:center;gap:5px}
+.hero-actions{display:flex;gap:9px;margin-top:14px}
+.btn{height:42px;border-radius:12px;padding:0 14px;font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn.filled{background:var(--primary);color:#fff;flex:1;box-shadow:0 5px 12px rgba(47,111,237,.22)}
+.btn.outline{border:1px solid rgba(18,22,27,.14);color:#28313D;background:#fff;flex:1}
+.card-head{display:flex;align-items:center;gap:7px;margin-bottom:4px}
+.card-title{font-size:15px;font-weight:600;flex:1}
+.cnt{font-size:11px;font-weight:700;color:var(--primary);background:var(--primary-soft);border-radius:999px;padding:1px 8px;line-height:17px}
+.link{font-size:12.5px;font-weight:600;color:var(--primary);display:inline-flex;align-items:center;gap:3px;padding:4px 2px}
+.card-hint{font-size:11px;color:var(--muted);line-height:1.55;margin-bottom:6px}
+.row{display:flex;align-items:center;gap:10px;padding:9px 8px;border-radius:13px;border:1px solid transparent;min-height:62px}
+.row.cur{background:rgba(47,111,237,.065);border-color:rgba(47,111,237,.16)}
+.row + .row{border-top:1px solid var(--line-soft)}
+.row.cur + .row{border-top-color:transparent}
+.row .nm{font-size:14px}
+.row .sub{font-size:11px}
+.row-tools{display:flex;align-items:center;gap:2px;flex:none}
+.mini-btn{height:32px;padding:0 10px;border-radius:9px;border:1px solid rgba(47,111,237,.38);color:var(--primary);font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:3px;background:#fff}
+.mini-icon{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:#9AA3B2}
+.plain-card{display:flex;align-items:center;gap:10px;padding:14px;background:#fff;border-radius:20px;margin-bottom:12px;box-shadow:0 4px 16px rgba(40,70,130,.055)}
+.plain-card .txt{flex:1;font-size:13px;color:var(--muted)}
+.plain-card .go{font-size:13px;font-weight:600;color:var(--primary);display:flex;align-items:center;gap:2px}
+.tabbar{position:absolute;left:0;right:0;bottom:0;z-index:3;height:62px;background:rgba(255,255,255,.96);border-top:1px solid rgba(18,22,27,.08)}
+.tabbar-inner{display:flex;height:100%;padding:5px 2px 6px}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0}
+.tab .ic{color:#7D8796}
+.tab span{font-size:9px;line-height:12px;color:#7D8796;white-space:nowrap;transform:scale(.95)}
+.tab.on .ic{color:var(--primary)}
+.tab.on span{color:var(--primary);font-weight:600}
+.tabbar.with5 .tab span{font-size:10px}
+.s-body.tabbed{height:calc(100% - 32px - 56px - 62px)}
+
+/* 备选全屏页 */
+.full-page{position:relative;z-index:2;height:calc(100% - 32px - 56px);overflow:auto;padding:12px 14px 24px}
+
+/* toast */
+.toast{position:absolute;left:50%;bottom:88px;transform:translateX(-50%);background:#1E293B;color:#fff;font-size:12.5px;padding:9px 14px;border-radius:10px;
+  white-space:nowrap;z-index:30;box-shadow:0 10px 28px rgba(0,0,0,.22);display:flex;align-items:center;gap:6px}
+</style>
+</head>
+<body>
+<div class="board-bar">
+  <div class="board-title">ColaNasOs Android · 账号切换<small>移动端方案 · 2026-12-25</small></div>
+  <div class="seg" id="seg">
+    <button data-screen="workbench">01 工作台入口</button>
+    <button data-screen="sheet">02 账号底部抽屉</button>
+    <button data-screen="settings">03 设置 · 账号</button>
+    <button data-screen="limited">04 受限账号设置页</button>
+    <button data-screen="fullpage">05 备选 · 全屏切换页</button>
+  </div>
+  <div class="board-note">点右上角头像 / 点账号可预览切换 · <b>按最近登录倒序</b></div>
+</div>
+<div class="stage" id="stage"></div>
+
+<script>
+const P = {
+  user:"M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z",
+  server:"M208,136H48a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A16,16,0,0,0,208,136Zm0,64H48V152H208v48Zm0-160H48A16,16,0,0,0,32,56v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V56A16,16,0,0,0,208,40Zm0,64H48V56H208v48ZM192,80a12,12,0,1,1-12-12A12,12,0,0,1,192,80Zm0,96a12,12,0,1,1-12-12A12,12,0,0,1,192,176Z",
+  palette:"M200.77,53.89A103.27,103.27,0,0,0,128,24h-1.07A104,104,0,0,0,24,128c0,43,26.58,79.06,69.36,94.17A32,32,0,0,0,136,192a16,16,0,0,1,16-16h46.21a31.81,31.81,0,0,0,31.2-24.88,104.43,104.43,0,0,0,2.59-24A103.28,103.28,0,0,0,200.77,53.89Zm13,93.71A15.89,15.89,0,0,1,198.21,160H152a32,32,0,0,0-32,32,16,16,0,0,1-21.31,15.07C62.49,194.3,40,164,40,128a88,88,0,0,1,87.09-88h.9a88.35,88.35,0,0,1,88,87.25A88.86,88.86,0,0,1,213.81,147.6ZM140,76a12,12,0,1,1-12-12A12,12,0,0,1,140,76ZM96,100A12,12,0,1,1,84,88,12,12,0,0,1,96,100Zm0,56a12,12,0,1,1-12-12A12,12,0,0,0,96,156Zm88-56a12,12,0,1,1-12-12,12,12,0,0,1,12,12Z",
+  list:"M80,64a8,8,0,0,1,8-8H216a8,8,0,0,1,0,16H88A8,8,0,0,1,80,64Zm136,56H88a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Zm0,64H88a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16ZM44,52A12,12,0,1,0,56,64,12,12,0,0,0,44,52Zm0,64a12,12,0,1,0,12,12A12,12,0,0,0,44,116Zm0,64a12,12,0,1,0,12,12A12,12,0,0,0,44,180Z",
+  plug:"M237.66,66.34a8,8,0,0,0-11.32,0L192,100.69,155.31,64l34.35-34.34a8,8,0,1,0-11.32-11.32L144,52.69,117.66,26.34a8,8,0,0,0-11.32,11.32L112.69,44l-53,53a40,40,0,0,0,0,56.57l15.71,15.71L26.34,218.34a8,8,0,0,0,11.32,11.32l49.09-49.09,15.71,15.71a40,40,0,0,0,56.57,0l53-53,6.34,6.35a8,8,0,0,0,11.32-11.32L203.31,112l34.35-34.34A8,8,0,0,0,237.66,66.34ZM147.72,185a24,24,0,0,1-33.95,0L71,142.23a24,24,0,0,1,0-33.95l53-53L200.69,132Z",
+  sliders:"M40,88H73a32,32,0,0,0,62,0h81a8,8,0,0,0,0-16H135a32,32,0,0,0-62,0H40a8,8,0,0,0,0,16Zm64-24A16,16,0,1,1,88,80,16,16,0,0,1,104,64ZM216,168H199a32,32,0,0,0-62,0H40a8,8,0,0,0,0,16h97a32,32,0,0,0,62,0h17a8,8,0,0,0,0-16Zm-48,24a16,16,0,1,1,16-16A16,16,0,0,1,168,192Z",
+  info:"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-40a8,8,0,0,1-8,8,16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40A8,8,0,0,1,144,176ZM112,84a12,12,0,1,1,12,12A12,12,0,0,1,112,84Z",
+  logout:"M120,216a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V40a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H56V208h56A8,8,0,0,1,120,216Zm109.66-93.66-40-40a8,8,0,0,0-11.32,11.32L204.69,120H112a8,8,0,0,0,0,16h92.69l-26.35,26.34a8,8,0,0,0,11.32,11.32l40-40A8,8,0,0,0,229.66,122.34Z",
+  swap:"M213.66,181.66l-32,32a8,8,0,0,1-11.32-11.32L188.69,184H48a8,8,0,0,1,0-16H188.69l-18.35-18.34a8,8,0,0,1,11.32-11.32l32,32A8,8,0,0,1,213.66,181.66Zm-139.32-64a8,8,0,0,0,11.32-11.32L67.31,88H208a8,8,0,0,0,0-16H67.31L85.66,53.66A8,8,0,0,0,74.34,42.34l-32,32a8,8,0,0,0,0,11.32Z",
+  caretRight:"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z",
+  caretDown:"M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z",
+  check:"M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z",
+  x:"M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z",
+  plus:"M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z",
+  trash:"M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z",
+  refresh:"M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z",
+  home:"M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z",
+  images:"M216,40H72A16,16,0,0,0,56,56V72H40A16,16,0,0,0,24,88V200a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16V184h16a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM72,56H216v62.75l-10.07-10.06a16,16,0,0,0-22.63,0l-20,20-44-44a16,16,0,0,0-22.62,0L72,109.37ZM184,200H40V88H56v80a16,16,0,0,0,16,16H184Zm32-32H72V132l36-36,49.66,49.66a8,8,0,0,0,11.31,0L194.63,120,216,141.38V168ZM160,84a12,12,0,1,1,12,12A12,12,0,0,1,160,84Z",
+  film:"M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,88h80v80H40Zm96-16V56h32V72Zm-16,0H88V56h32Zm0,112v16H88V184Zm16,0h32v16H136Zm0-16V88h80v80Zm80-96H184V56h32ZM72,56V72H40V56ZM40,184H72v16H40Zm176,16H184V184h32v16Z",
+  music:"M212.92,17.69a8,8,0,0,0-6.86-1.45l-128,32A8,8,0,0,0,72,56V166.08A36,36,0,1,0,88,196V110.25l112-28v51.83A36,36,0,1,0,216,164V24A8,8,0,0,0,212.92,17.69ZM52,216a20,20,0,1,1,20-20A20,20,0,0,1,52,216ZM88,93.75V62.25l112-28v31.5ZM180,184a20,20,0,1,1,20-20A20,20,0,0,1,180,184Z",
+  folder:"M216,72H131.31L104,44.69A15.86,15.86,0,0,0,92.69,40H40A16,16,0,0,0,24,56V200.62A15.4,15.4,0,0,0,39.38,216H216.89A15.13,15.13,0,0,0,232,200.89V88A16,16,0,0,0,216,72ZM40,56H92.69l16,16H40ZM216,200H40V88H216Z",
+  download:"M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z",
+  gauge:"M207.06,72.67A111.24,111.24,0,0,0,128,40h-.4C66.07,40.21,16,91,16,153.13V176a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V152A111.25,111.25,0,0,0,207.06,72.67ZM224,176H119.71l54.76-75.3a8,8,0,0,0-12.94-9.42L99.92,176H32V153.13c0-3.08.15-6.12.43-9.13H56a8,8,0,0,0,0-16H35.27c10.32-38.86,44-68.24,84.73-71.66V80a8,8,0,0,0,16,0V56.33A96.14,96.14,0,0,1,221,128H200a8,8,0,0,0,0,16h23.67c.21,2.65.33,5.31.33,8Z",
+  terminal:"M128,128a8,8,0,0,1-3,6.25l-40,32a8,8,0,1,1-10-12.5L107.19,128,75,102.25a8,8,0,1,1,10-12.5l40,32A8,8,0,0,1,128,128Zm48,24H136a8,8,0,0,0,0,16h40a8,8,0,0,0,0-16Zm56-96V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z",
+  gear:"M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm88-29.84q.06-2.16,0-4.32l14.92-18.64a8,8,0,0,0,1.48-7.06,107.21,107.21,0,0,0-10.88-26.25,8,8,0,0,0-6-3.93l-23.72-2.64q-1.48-1.56-3-3L186,40.54a8,8,0,0,0-3.94-6,107.71,107.71,0,0,0-26.25-10.87,8,8,0,0,0-7.06,1.49L130.16,40Q128,40,125.84,40L107.2,25.11a8,8,0,0,0-7.06-1.48A107.6,107.6,0,0,0,73.89,34.51a8,8,0,0,0-3.93,6L67.32,64.27q-1.56,1.49-3,3L40.54,70a8,8,0,0,0-6,3.94,107.71,107.71,0,0,0-10.87,26.25,8,8,0,0,0,1.49,7.06L40,125.84Q40,128,40,130.16L25.11,148.8a8,8,0,0,0-1.48,7.06,107.21,107.21,0,0,0,10.88,26.25,8,8,0,0,0,6,3.93l23.72,2.64q1.49,1.56,3,3L70,215.46a8,8,0,0,0,3.94,6,107.71,107.71,0,0,0,26.25,10.87,8,8,0,0,0,7.06-1.49L125.84,216q2.16.06,4.32,0l18.64,14.92a8,8,0,0,0,7.06,1.48,107.21,107.21,0,0,0,26.25-10.88,8,8,0,0,0,3.93-6l2.64-23.72q1.56-1.48,3-3L215.46,186a8,8,0,0,0,6-3.94,107.71,107.71,0,0,0,10.87-26.25,8,8,0,0,0-1.49-7.06Zm-16.1-6.5a73.93,73.93,0,0,1,0,8.68,8,8,0,0,0,1.74,5.48l14.19,17.73a91.57,91.57,0,0,1-6.23,15L187,173.11a8,8,0,0,0-5.1,2.64,74.11,74.11,0,0,1-6.14,6.14,8,8,0,0,0-2.64,5.1l-2.51,22.58a91.32,91.32,0,0,1-15,6.23l-17.74-14.19a8,8,0,0,0-5-1.75h-.48a73.93,73.93,0,0,1-8.68,0,8,8,0,0,0-5.48,1.74L100.45,215.8a91.57,91.57,0,0,1-15-6.23L82.89,187a8,8,0,0,0-2.64-5.1,74.11,74.11,0,0,1-6.14-6.14,8,8,0,0,0-5.1-2.64L46.43,170.6a91.32,91.32,0,0,1-6.23-15l14.19-17.74a8,8,0,0,0,1.74-5.48,73.93,73.93,0,0,1,0-8.68,8,8,0,0,0-1.74-5.48L40.2,100.45a91.57,91.57,0,0,1,6.23-15L69,82.89a8,8,0,0,0,5.1-2.64,74.11,74.11,0,0,1,6.14-6.14A8,8,0,0,0,82.89,69L85.4,46.43a91.32,91.32,0,0,1,15-6.23l17.74,14.19a8,8,0,0,0,5.48,1.74,73.93,73.93,0,0,1,8.68,0,8,8,0,0,0,5.48-1.74L155.55,40.2a91.57,91.57,0,0,1,15,6.23L173.11,69a8,8,0,0,0,2.64,5.1,74.11,74.11,0,0,1,6.14,6.14,8,8,0,0,0,5.1,2.64l22.58,2.51a91.32,91.32,0,0,1,6.23,15l-14.19,17.74A8,8,0,0,0,199.87,123.66Z"
+};
+const ic=(n,s=20,extra='')=>`<svg class="ic" ${extra} width="${s}" height="${s}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+
+const SERVERS = {
+  home:{id:'home',url:'https://home.gexuan.net:23788',host:'home.gexuan.net:23788',short:'home.gexuan.net'},
+  lan:{id:'lan',url:'http://192.168.31.20:7788',host:'192.168.31.20:7788',short:'192.168.31.20'}
+};
+const NOW = Date.now();
+let ACCOUNTS = [
+  {id:'gexuan-home',user:'gexuan',initial:'G',server:'home',admin:true,lastTs:NOW,last:'刚刚'},
+  {id:'home-home',user:'home',initial:'H',server:'home',admin:false,lastTs:NOW-2*3600e3,last:'2 小时前'},
+  {id:'gexuan-lan',user:'gexuan',initial:'G',server:'lan',admin:true,lastTs:NOW-2*86400e3,last:'2 天前'},
+  {id:'cola-lan',user:'cola',initial:'C',server:'lan',admin:false,lastTs:NOW-7*86400e3,last:'12-18'}
+];
+const sortAcc = ()=>ACCOUNTS.sort((a,b)=>b.lastTs-a.lastTs);
+const state={screen:'workbench',current:'gexuan-home',limited:false,toast:''};
+const cur = ()=>ACCOUNTS.find(a=>a.id===state.current)||ACCOUNTS[0];
+const role = a=>a.admin?'超级管理员':'受限账号';
+
+function statusbar(){
+  return `<div class="statusbar"><span>9:41</span><div class="sicons">
+    <div class="sig"><i></i><i></i><i></i><i></i></div>
+    <svg width="15" height="12" viewBox="0 0 24 18" fill="none"><path d="M2 6.5C7.2 2.2 16.8 2.2 22 6.5" stroke="#1B2330" stroke-width="2" stroke-linecap="round"/><path d="M6 10.5C9.3 7.8 14.7 7.8 18 10.5" stroke="#1B2330" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="15" r="1.7" fill="#1B2330"/></svg>
+    <div class="batt"><i></i></div>
+  </div></div>`;
+}
+
+function acctRow(a, opts={}){
+  const isCur = state.current===a.id;
+  const s=SERVERS[a.server];
+  const sub = `${s.short} · ${isCur?'刚刚登录':a.last}`;
+  return `<div class="acct ${isCur?'cur':''}">
+    <div class="ava lg">${a.initial}</div>
+    <div class="who">
+      <div class="nm">${a.user} <span class="role-badge ${a.admin?'':'limited'}">${role(a)}</span></div>
+      <div class="sub">${sub}</div>
+    </div>
+    ${isCur
+      ? `<span class="cur-tag">${ic('check',14)}当前</span>`
+      : `<button class="sw-btn js-switch" data-id="${a.id}">${ic('swap',13)}切换</button>`}
+  </div>`;
+}
+
+function workbench(){
+  const c=cur();
+  const apps=[
+    ['相册','images','#2F6FED','#EAF1FF'],
+    ['影视','film','#7C5CFC','#F0EBFF'],
+    ['音乐','music','#0891B2','#E6F7FB'],
+    ['文件','folder','#D97706','#FFF3E2'],
+    ['下载','download','#059669','#E7F8F0'],
+    ['监控','gauge','#4F46E5','#ECEBFF'],
+    ['终端','terminal','#475569','#EEF1F5'],
+    ['设置','gear','#64748B','#EEF2F7'],
+  ];
+  return `<div class="phone"><div class="bg"></div>${statusbar()}
+    <div class="wb">
+      <div class="wb-head">
+        <div class="greet">
+          <div class="hi">晚上好，${c.user}</div>
+          <div class="sub">${ic('server',13)}${SERVERS[c.server].host}</div>
+        </div>
+        <button class="avatar-entry js-open-sheet" title="切换账号">${c.initial}<span class="badge">${ic('swap',11)}</span></button>
+      </div>
+      <div class="sec-title"><span>我的应用</span><div class="tools"><span class="ico-ghost on">${ic('list',17)}</span><span class="ico-ghost">${ic('user',17)}</span></div></div>
+      <div class="app-grid">
+        ${apps.map(([name,icon,color,bg])=>`<div class="app-cell"><div class="app-ico" style="color:${color};background:${bg}">${ic(icon,26)}</div><span>${name}</span></div>`).join('')}
+      </div>
+      <div class="sec-title"><span>系统状态</span></div>
+      <div class="stat-row">
+        <div class="stat"><div class="st">${ic('gauge',13)}CPU</div><div class="sv">12%</div><div class="bar"><i style="width:12%"></i></div><div class="sc">16 核 · 0.4 负载</div></div>
+        <div class="stat"><div class="st"><span style="width:6px;height:6px;border-radius:50%;background:#F59E0B"></span>GPU</div><div class="sv">36%</div><div class="bar"><i style="width:36%;background:#F59E0B"></i></div><div class="sc">显存 4.2 / 12 GB</div></div>
+      </div>
+      <div class="sec-title" style="margin-top:16px"><span>硬盘</span></div>
+      <div class="stat-row">
+        <div class="stat"><div class="st">${ic('server',13)}存储池</div><div class="sv" style="font-size:14px">12.4 / 24 TB</div><div class="bar"><i style="width:52%"></i></div><div class="sc">4 块硬盘 · 正常</div></div>
+        <div class="stat"><div class="st">${ic('server',13)}缓存盘</div><div class="sv" style="font-size:14px">680 / 1024 GB</div><div class="bar"><i style="width:66%;background:#06B6D4"></i></div><div class="sc">健康度 98%</div></div>
+      </div>
+    </div>
+    ${state.toast?`<div class="toast">${ic('check',14)}${state.toast}</div>`:''}
+  </div>`;
+}
+
+function workbenchBg(){
+  // 抽屉下面的工作台静态背景
+  return `<div class="backdrop-wb">${workbench().replace(/<div class="phone">|<\/div>$/g,'')}</div>`;
+}
+
+function sheet(){
+  const c=cur();
+  const list=ACCOUNTS.map(a=>acctRow(a)).join('');
+  return `<div class="phone"><div class="bg"></div>${statusbar()}
+    <div class="wb">
+      <div class="wb-head">
+        <div class="greet"><div class="hi">晚上好，${c.user}</div><div class="sub">${ic('server',13)}${SERVERS[c.server].host}</div></div>
+        <button class="avatar-entry">${c.initial}<span class="badge">${ic('swap',11)}</span></button>
+      </div>
+      <div class="sec-title"><span>我的应用</span></div>
+      <div class="app-grid">
+        ${[['相册','images','#2F6FED','#EAF1FF'],['影视','film','#7C5CFC','#F0EBFF'],['音乐','music','#0891B2','#E6F7FB'],['文件','folder','#D97706','#FFF3E2']].map(([n,i,c1,b])=>`<div class="app-cell"><div class="app-ico" style="color:${c1};background:${b}">${ic(i,26)}</div><span>${n}</span></div>`).join('')}
+      </div>
+    </div>
+    <div class="dim js-close-sheet"></div>
+    <div class="sheet">
+      <div class="handle"></div>
+      <div class="sheet-head"><div class="sheet-title">切换账号</div><button class="close-btn js-close-sheet">${ic('x',17)}</button></div>
+      <div class="sheet-hint">登录成功过的账号 · 按最近一次登录排序</div>
+      <div class="acct-list">${list}</div>
+      <div class="sheet-foot">
+        <button class="add-btn js-add">${ic('plus',16)}登录其他账号</button>
+        <div class="sheet-actions">
+          <button class="text-btn primary js-add">管理账号 ${ic('caretRight',12)}</button>
+          <button class="text-btn danger js-logout">${ic('logout',15)}退出登录</button>
+        </div>
+      </div>
+    </div>
+    ${state.toast?`<div class="toast">${ic('check',14)}${state.toast}</div>`:''}
+  </div>`;
+}
+
+function mobileRow(a, withMenu=true){
+  const isCur=state.current===a.id;
+  return `<div class="row ${isCur?'cur':''}">
+    <div class="ava md">${a.initial}</div>
+    <div class="who">
+      <div class="nm">${a.user} <span class="role-badge ${a.admin?'':'limited'}">${role(a)}</span></div>
+      <div class="sub">${SERVERS[a.server].short} · ${isCur?'刚刚登录':a.last}</div>
+    </div>
+    <div class="row-tools">
+      ${isCur
+        ? `<span class="cur-tag">${ic('check',14)}当前</span>`
+        : `<button class="mini-btn js-switch" data-id="${a.id}">${ic('swap',12)}切换</button>`}
+      ${(!isCur && withMenu)?`<button class="mini-icon js-remove" title="移除">${ic('trash',16)}</button>`:''}
+    </div>
+  </div>`;
+}
+
+function tabbar(items){
+  return `<div class="tabbar ${items.length<=5?'with5':''}"><div class="tabbar-inner">
+    ${items.map(([id,label,icon],i)=>`<div class="tab ${i===0?'on':''}">${ic(icon,20)}<span>${label}</span></div>`).join('')}
+  </div></div>`;
+}
+
+function settingsBody(limited=false){
+  const c=cur();
+  const rows=ACCOUNTS.map(a=>mobileRow(a)).join('');
+  return `<div class="s-body tabbed">
+    <div class="card hero">
+      <div class="hero-top">
+        <div class="ava">${c.initial}</div>
+        <div class="who">
+          <div class="nm">${c.user} <span class="role-badge ${c.admin?'':'limited'}">${role(c)}</span></div>
+          <div class="sub">${ic('server',13)}${SERVERS[c.server].url}</div>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button class="btn filled js-open-sheet">${ic('swap',15)}切换账号</button>
+        <button class="btn outline js-logout">${ic('logout',15)}退出登录</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span class="card-title">最近登录</span><span class="cnt">${ACCOUNTS.length}</span><span style="flex:1"></span>
+        <button class="link js-add">${ic('plus',13)}登录其他账号</button></div>
+      <div class="card-hint">只显示登录成功过的账号；按最近一次登录排序：刚刚登录的在最前面，上一次登录的排第二。</div>
+      ${rows}
+    </div>
+    <div class="plain-card">
+      ${ic('server',18)}
+      <span class="txt">要连接新的服务器地址？</span>
+      <button class="go js-add">输入地址 ${ic('caretRight',13)}</button>
+    </div>
+  </div>`;
+}
+
+function settings(limited=false){
+  const c=cur();
+  const tabsAll=[['account','账号','user'],['server','服务端','server'],['appearance','外观','palette'],['logs','日志','list'],['mcp','AI 接入','plug'],['other','其他','sliders'],['about','关于','info']];
+  const tabsLim=[['account','账号','user'],['appearance','外观','palette'],['mcp','AI 接入','plug'],['other','其他','sliders'],['about','关于','info']];
+  return `<div class="phone"><div class="bg"></div>${statusbar()}
+    <div class="appbar">
+      <button class="bar-btn">${ic('home',21)}</button>
+      <div class="title">设置</div>
+      <button class="bar-btn">${ic('refresh',20)}</button>
+    </div>
+    ${settingsBody(limited)}
+    ${tabbar(limited?tabsLim:tabsAll)}
+    ${state.toast?`<div class="toast">${ic('check',14)}${state.toast}</div>`:''}
+  </div>`;
+}
+
+// 受限视角：把当前账号切换成受限账号，用于演示权限差异
+function limitedView(){
+  // 演示受限账号视角：模拟刚从管理员切到 home（受限账号），按规则置顶
+  const home=ACCOUNTS.find(a=>a.id==='home-home');
+  const g=ACCOUNTS.find(a=>a.id==='gexuan-home');
+  if(home){ home.lastTs=NOW; home.last='刚刚'; }
+  if(g){ g.lastTs=NOW-1000; g.last='刚刚'; }
+  state.current='home-home';
+  return settings(true);
+}
+
+function fullpage(){
+  const c=cur();
+  const rows=ACCOUNTS.map(a=>mobileRow(a)).join('');
+  return `<div class="phone"><div class="bg"></div>${statusbar()}
+    <div class="appbar">
+      <button class="bar-btn">${ic('caretLeft',22)}</button>
+      <div class="title">切换账号</div>
+      <button class="bar-btn js-add">${ic('plus',20)}</button>
+    </div>
+    <div class="full-page">
+      <div class="card hero">
+        <div class="hero-top">
+          <div class="ava">${c.initial}</div>
+          <div class="who">
+            <div class="nm">${c.user} <span class="role-badge ${c.admin?'':'limited'}">${role(c)}</span></div>
+            <div class="sub">${ic('server',13)}${SERVERS[c.server].url}</div>
+          </div>
+          <span class="cur-tag">${ic('check',14)}当前</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">最近登录</span><span class="cnt">${ACCOUNTS.length}</span></div>
+        <div class="card-hint">按最近一次登录排序，刚刚登录的在最前</div>
+        ${rows}
+      </div>
+      <button class="add-btn js-add" style="margin-bottom:10px">${ic('plus',16)}登录其他账号</button>
+      <div class="plain-card" style="justify-content:center"><button class="text-btn danger js-logout">${ic('logout',15)}退出登录</button></div>
+    </div>
+    ${state.toast?`<div class="toast">${ic('check',14)}${state.toast}</div>`:''}
+  </div>`;
+}
+
+const CAPTIONS = {
+  workbench:'<b>01 工作台入口</b>：Android 没有桌面侧栏，账号切换入口放在工作台右上角头像（带切换角标），和问候语同一行；点开即弹底部抽屉。',
+  sheet:'<b>02 账号底部抽屉</b>：当前账号高亮置顶，其余按最近登录倒序（刚刚 → 2 小时前 → 2 天前）；每行 64px 好点，底部是登录其他账号 / 管理账号 / 退出登录。',
+  settings:'<b>03 设置 · 账号</b>：账号仍是底部第一个 tab；浅蓝当前账号卡 + 「最近登录」卡片列表，切换 / 移除都在行尾，底部保留连接新地址入口。',
+  limited:'<b>04 受限账号</b>：受限账号同样能看到并切换账号；底部只保留有权限的 tab（服务端 / 日志隐藏）。',
+  fullpage:'<b>05 备选：全屏切换页</b>：如果账号很多 / 不想用抽屉，点工作台头像可进这一页；信息密度更高，适合 5 个以上账号。'
+};
+
+function render(){
+  sortAcc();
+  const clean = new URLSearchParams(location.search).has('clean');
+  const screen = state.screen;
+  let html='';
+  if(screen==='workbench') html=workbench();
+  else if(screen==='sheet') html=sheet();
+  else if(screen==='settings') html=settings(false);
+  else if(screen==='limited') html=limitedView();
+  else html=fullpage();
+  document.getElementById('stage').innerHTML = clean ? html : `<div class="capwrap">${html}<div class="caption">${CAPTIONS[screen]||''}</div></div>`;
+  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.screen===screen));
+  document.body.classList.toggle('clean',clean);
+  document.__html=html;
+}
+function toast(msg){
+  state.toast=msg; render();
+  clearTimeout(toast._t); toast._t=setTimeout(()=>{state.toast='';render();},1500);
+}
+document.addEventListener('click',(e)=>{
+  const t=e.target.closest('button, .avatar-entry, .js-close-sheet, .dim');
+  if(!t) return;
+  if(t.dataset.screen){state.screen=t.dataset.screen;state.toast='';render();return;}
+  if(t.classList.contains('js-open-sheet')){state.screen='sheet';render();return;}
+  if(t.classList.contains('js-close-sheet')){state.screen=state.screen==='sheet'?'workbench':state.screen;render();return;}
+  if(t.classList.contains('js-switch')){
+    const a=ACCOUNTS.find(x=>x.id===t.dataset.id); if(!a) return;
+    const prev=cur(); const now=Date.now();
+    prev.lastTs=now-1000; prev.last='刚刚';
+    a.lastTs=now; a.last='刚刚';
+    state.current=a.id; state.screen='workbench'; render();
+    toast(`已切换到 ${a.user} · ${SERVERS[a.server].host}`); return;
+  }
+  if(t.classList.contains('js-add')){toast('登录成功后才进列表'); return;}
+  if(t.classList.contains('js-logout')){toast('已退出登录（演示）'); return;}
+  if(t.classList.contains('js-remove')){toast('已从列表移除（演示）'); return;}
+});
+render();
+</script>
+</body>
+</html>

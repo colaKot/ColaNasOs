@@ -19,6 +19,9 @@ import '../../core/i18n_setup.dart';
 import '../../core/perf_diagnostics.dart';
 import '../../core/session.dart';
 import '../../core/settings_store.dart';
+import '../accounts/account_format.dart';
+import '../accounts/account_switcher_panel.dart';
+import '../accounts/account_switch_confirm.dart';
 import '../update/changelog_view.dart';
 import '../update/update_section.dart';
 import 'help_page.dart';
@@ -103,10 +106,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
   static String _initialTab() {
     final saved = SettingsStore.instance.getString('ui.settings.tab');
-    if (saved == null || !_tabs.contains(saved)) {
-      return _canSystem ? 'server' : 'account';
-    }
-    // 上次停在服务端分组、但这次登录的账号没有系统权限：回落到账号分组
+    // 账号永远是第一项：没有记录 / 没权限停在上次的服务端分组时都回落到账号
+    if (saved == null || !_tabs.contains(saved)) return 'account';
     if (!_canSystem && (saved == 'server' || saved == 'logs')) return 'account';
     return saved;
   }
@@ -508,17 +509,6 @@ class _SettingsPageState extends State<SettingsPage> {
         tr('common.errorWith', {'error': '${_hint(e) ?? e}'}),
       );
     }
-  }
-
-  void _saveBaseUrl() {
-    final url = _urlCtrl.text.trim();
-    if (url.isEmpty) return;
-    ApiSession.instance.configure(url);
-    _urlCtrl.text = ApiSession.instance.baseUrl;
-    NasSnack.show(
-      context,
-      tr('settings.switched', {'url': ApiSession.instance.baseUrl}),
-    );
   }
 
   Widget _section(String title, List<Widget> children) {
@@ -1192,103 +1182,574 @@ class _SettingsPageState extends State<SettingsPage> {
     ]);
   }
 
-  /// 账号分组：当前登录账号 + 服务与账号（服务端地址）+ 退出登录。
+  /// 账号分组（方向 B）：当前账号卡 + 最近登录列表 + 连接新地址入口。
   ///
-  /// 退出登录原来挂在「关于」最下面，跟版本号混在一起；它是账号动作，
-  /// 挪到这里才对得上（用户 2026-11-22 要求）。
+  /// 列表里的账号都是登录成功过的，按最近一次登录倒序：刚刚登录的排第一，
+  /// 上一次登录的排第二；切换成功后当前账号自动置顶。
   Widget _accountTab() {
     final s = ApiSession.instance;
     final scheme = Theme.of(context).colorScheme;
+    final saved = s.savedAccounts;
+    final current = _currentSavedAccount(saved, s);
+    final rows = <SavedAccount>[...saved];
+    if (current != null && !rows.any((a) => a.key == current.key)) {
+      rows.insert(0, current);
+    }
     final name = (s.username ?? '').trim();
     final initial = name.isEmpty ? '?' : name.substring(0, 1).toUpperCase();
-    return Column(
+    final role = s.isAdmin
+        ? tr('settings.account.roleAdmin')
+        : tr('settings.account.roleLimited');
+    final compact = MediaQuery.sizeOf(context).width < 720;
+
+    final heroInfo = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _section(tr('settings.account.title'), [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: scheme.primary.withValues(alpha: 0.16),
-                child: Text(
-                  initial,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: scheme.primary,
-                  ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                name.isEmpty ? tr('settings.notLoggedIn') : name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(width: NasTokens.spaceSm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name.isEmpty ? tr('settings.notLoggedIn') : name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: NasTokens.fontBody,
-                        fontWeight: FontWeight.w600,
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(
+                color: s.isAdmin
+                    ? scheme.primary.withValues(alpha: 0.10)
+                    : scheme.onSurface.withValues(alpha: 0.07),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                role,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: s.isAdmin ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.dns_outlined,
+              size: 14,
+              color: context.nasTextSecondary,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                s.baseUrl,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: context.nasTextSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final heroActions = Wrap(
+      spacing: 9,
+      runSpacing: 8,
+      children: [
+        FilledButton.icon(
+          onPressed: _switchingKey != null ? null : _openAccountSwitcher,
+          icon: const Icon(Icons.swap_horiz, size: 16),
+          label: Text(tr('settings.accounts.switch')),
+        ),
+        OutlinedButton.icon(
+          onPressed: _switchingKey != null ? null : _logoutAccount,
+          icon: const Icon(Icons.logout, size: 16),
+          label: Text(tr('ui.settings.016')),
+        ),
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          margin: const EdgeInsets.symmetric(
+            horizontal: NasTokens.spaceMd,
+            vertical: NasTokens.spaceSm,
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(NasTokens.radiusLg),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  scheme.primary.withValues(alpha: 0.08),
+                  scheme.primary.withValues(alpha: 0.035),
+                ],
+              ),
+              border: Border.all(
+                color: scheme.primary.withValues(alpha: 0.14),
+              ),
+            ),
+            child: compact
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          _accountAvatar(initial, 28),
+                          const SizedBox(width: 14),
+                          Expanded(child: heroInfo),
+                        ],
                       ),
+                      const SizedBox(height: 14),
+                      heroActions,
+                    ],
+                  )
+                : Row(
+                    children: [
+                      _accountAvatar(initial, 28),
+                      const SizedBox(width: 14),
+                      Expanded(child: heroInfo),
+                      const SizedBox(width: 12),
+                      heroActions,
+                    ],
+                  ),
+          ),
+        ),
+        _section(tr('settings.accounts.recent'), [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${rows.length}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.primary,
                     ),
-                    Text(
-                      s.isAdmin
-                          ? tr('settings.account.roleAdmin')
-                          : tr('settings.account.roleLimited'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    tr('settings.accounts.hint'),
+                    style: TextStyle(
+                      fontSize: NasTokens.fontCaption,
+                      color: context.nasTextSecondary,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  onPressed: _addAccount,
+                  icon: const Icon(Icons.add, size: 15),
+                  label: Text(tr('settings.accounts.add')),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                tr('settings.accounts.empty'),
+                style: TextStyle(color: context.nasTextSecondary),
+              ),
+            )
+          else
+            for (final a in rows)
+              _savedAccountRow(
+                a,
+                isCurrent:
+                    current != null
+                        ? a.key == current.key
+                        : s.isCurrentSavedAccount(a),
+              ),
+          const SizedBox(height: 4),
+        ]),
+        Card(
+          margin: const EdgeInsets.symmetric(
+            horizontal: NasTokens.spaceMd,
+            vertical: NasTokens.spaceSm,
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(NasTokens.radiusLg),
+            onTap: _editServerAddress,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 14,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.dns_outlined,
+                    size: 16,
+                    color: context.nasTextSecondary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      tr('settings.accounts.otherServer'),
                       style: TextStyle(
-                        fontSize: NasTokens.fontCaption,
+                        fontSize: 13,
                         color: context.nasTextSecondary,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  Text(
+                    tr('settings.accounts.enterAddress'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: scheme.primary,
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, size: 16, color: scheme.primary),
+                ],
               ),
-            ],
-          ),
-          const SizedBox(height: NasTokens.spaceMd),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: () => ApiSession.instance.logout(),
-              icon: const Icon(Icons.logout, size: 18),
-              label: Text(tr('ui.settings.016')),
             ),
           ),
-        ]),
-        _connection(),
+        ),
         const SizedBox(height: NasTokens.spaceLg),
       ],
     );
   }
 
-  Widget _connection() {
-    return _section(tr('ui.settings.he700d5'), [
-      Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _urlCtrl,
-              decoration: InputDecoration(
-                labelText: tr('ui.settings.010'),
-                isDense: true,
+  String? _switchingKey;
+
+  SavedAccount? _currentSavedAccount(
+    List<SavedAccount> accounts,
+    ApiSession s,
+  ) {
+    for (final a in accounts) {
+      if (s.isCurrentSavedAccount(a)) return a;
+    }
+    final user = (s.username ?? '').trim();
+    if (user.isEmpty || s.token == null) return null;
+    return SavedAccount(
+      server: s.baseUrl,
+      username: user,
+      token: s.token,
+      lastLoginAt: DateTime.now().millisecondsSinceEpoch,
+      isAdmin: s.isAdmin,
+      scopes: s.scopes,
+      allowedApps: s.allowedApps,
+    );
+  }
+
+  Widget _accountAvatar(String initial, double radius) {
+    final scheme = Theme.of(context).colorScheme;
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: scheme.primary.withValues(alpha: 0.16),
+      child: Text(
+        initial,
+        style: TextStyle(
+          fontSize: radius * 0.82,
+          fontWeight: FontWeight.w700,
+          color: scheme.primary,
+        ),
+      ),
+    );
+  }
+
+  Widget _savedAccountRow(SavedAccount a, {required bool isCurrent}) {
+    final scheme = Theme.of(context).colorScheme;
+    final initial = a.username.isEmpty
+        ? '?'
+        : a.username.substring(0, 1).toUpperCase();
+    final busy = _switchingKey == a.key;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(11),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          onTap: isCurrent || _switchingKey != null
+              ? null
+              : () => _switchAccount(a),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(11),
+              color: isCurrent
+                  ? scheme.primary.withValues(alpha: 0.065)
+                  : Colors.transparent,
+              border: Border.all(
+                color: isCurrent
+                    ? scheme.primary.withValues(alpha: 0.16)
+                    : Colors.transparent,
               ),
             ),
+            child: Row(
+              children: [
+                _accountAvatar(initial, 17),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        a.username,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        accountSubtitle(a, isCurrent: isCurrent),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: NasTokens.fontCaption,
+                          color: a.needsRelogin && !isCurrent
+                              ? scheme.error.withValues(alpha: 0.85)
+                              : context.nasTextSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (isCurrent)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.check, size: 14, color: scheme.primary),
+                      const SizedBox(width: 4),
+                      Text(
+                        tr('settings.accounts.current'),
+                        style: TextStyle(
+                          fontSize: NasTokens.fontCaption,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ],
+                  )
+                else ...[
+                  if (busy)
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else
+                    OutlinedButton.icon(
+                      onPressed: _switchingKey != null
+                          ? null
+                          : () => _switchAccount(a),
+                      icon: const Icon(Icons.swap_horiz, size: 13),
+                      label: Text(
+                        tr('settings.accounts.switchAction'),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: scheme.primary,
+                        side: BorderSide(
+                          color: scheme.primary.withValues(alpha: 0.40),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 9),
+                        minimumSize: const Size(0, 30),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 2),
+                  IconButton(
+                    tooltip: tr('settings.accounts.remove'),
+                    onPressed: _switchingKey != null
+                        ? null
+                        : () => _removeAccount(a),
+                    icon: const Icon(Icons.delete_outline, size: 16),
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.55),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 28,
+                      height: 28,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-          const SizedBox(width: NasTokens.spaceSm),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _switchAccount(SavedAccount account) async {
+    if (_switchingKey != null) return;
+    final ok = await confirmAccountSwitch(context, account);
+    if (!ok || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _switchingKey = account.key);
+    final result = await ApiSession.instance.switchAccount(account.key);
+    if (!mounted) return;
+    setState(() => _switchingKey = null);
+    switch (result) {
+      case AccountSwitchResult.switched:
+        _urlCtrl.text = ApiSession.instance.baseUrl;
+        setState(() {});
+        NasSnack.showOn(
+          messenger,
+          tr('settings.accounts.switched', {
+            'name': account.username,
+            'host': accountHost(account.server),
+          }),
+        );
+      case AccountSwitchResult.needsLogin:
+        // authState 已切到 false，根页面会自动进入登录页
+        break;
+      case AccountSwitchResult.current:
+        break;
+      case AccountSwitchResult.notFound:
+      case AccountSwitchResult.failed:
+        NasSnack.showOn(
+          messenger,
+          tr('settings.accounts.switchFailed', {'error': ''}),
+        );
+    }
+  }
+
+  Future<void> _removeAccount(SavedAccount account) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('settings.accounts.removeTitle')),
+        content: Text(
+          tr('settings.accounts.removeBody', {
+            'name': account.username,
+            'host': accountHost(account.server),
+          }),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('common.cancel')),
+          ),
           FilledButton(
-            onPressed: _saveBaseUrl,
-            child: Text(tr('ui.settings.011')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('settings.accounts.remove')),
           ),
         ],
       ),
-      const SizedBox(height: NasTokens.spaceSm),
-      Text(
-        tr('settings.account', {
-          'name': ApiSession.instance.username ?? tr('settings.notLoggedIn'),
-        }),
-        style: TextStyle(color: context.nasTextSecondary),
+    );
+    if (ok != true || !mounted) return;
+    await ApiSession.instance.removeSavedAccount(account.key);
+    if (!mounted) return;
+    setState(() {});
+    NasSnack.show(
+      context,
+      tr('settings.accounts.removed', {'name': account.username}),
+    );
+  }
+
+  Future<void> _addAccount() async {
+    await ApiSession.instance.beginAddAccount();
+  }
+
+  Future<void> _logoutAccount() async {
+    await ApiSession.instance.logout();
+  }
+
+  Future<void> _openAccountSwitcher() async {
+    await showAccountSwitcher(context);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _editServerAddress() async {
+    _urlCtrl.text = ApiSession.instance.baseUrl;
+    _urlCtrl.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _urlCtrl.text.length,
+    );
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('settings.accounts.enterAddress')),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _urlCtrl,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: tr('settings.accounts.addressLabel'),
+                  hintText: 'https://home.gexuan.net:23788',
+                ),
+                onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                tr('settings.accounts.connectHint'),
+                style: TextStyle(
+                  fontSize: NasTokens.fontCaption,
+                  color: context.nasTextSecondary,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr('common.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, _urlCtrl.text.trim()),
+            child: Text(tr('settings.accounts.connect')),
+          ),
+        ],
       ),
-    ]);
+    );
+    if (url == null || url.isEmpty || !mounted) return;
+    await ApiSession.instance.beginLoginForServer(url);
   }
 
   /// 「帮助」入口：任何账号都能看（帮助页是纯客户端内容）。
@@ -1898,8 +2359,12 @@ class _SettingsPageState extends State<SettingsPage> {
     if (_tab == 'about') return;
     if (_tab == 'mcp') return;
     if (_tab == 'account') {
-      // 账号分组只读会话快照；顺手刷新一次授权（改了权限不用重登就能看到）
-      unawaited(ApiSession.instance.refreshAccess());
+      // 账号分组读会话与登录记录快照；顺手刷新一次授权并重绘
+      unawaited(
+        ApiSession.instance.refreshAccess().then((_) {
+          if (mounted) setState(() {});
+        }),
+      );
       return;
     }
     if (_tab == 'other') {
@@ -1957,19 +2422,20 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: const EdgeInsets.symmetric(vertical: NasTokens.spaceSm),
       children: _tabChildren(),
     );
-    // 服务端 / 日志要 system:read；其余分组每个账号都有
+    // 服务端 / 日志要 system:read；其余分组每个账号都有。
+    // 「账号」永远排第一，放在「服务端」上面（所有权限的账号都可见）。
     final tabs = <NasTabItem>[
+      NasTabItem(
+        id: 'account',
+        label: tr('settings.nav.account'),
+        icon: Icons.person_outline,
+      ),
       if (_canSystem)
         NasTabItem(
           id: 'server',
           label: tr('settings.nav.server'),
           icon: Icons.dns_outlined,
         ),
-      NasTabItem(
-        id: 'account',
-        label: tr('settings.nav.account'),
-        icon: Icons.person_outline,
-      ),
       NasTabItem(
         id: 'appearance',
         label: tr('settings.nav.appearance'),

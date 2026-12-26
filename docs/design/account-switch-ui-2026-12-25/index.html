@@ -1,0 +1,785 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ColaNasOs · 账号入口与切换 UI 设计提案</title>
+<style>
+:root{
+  --primary:#2F6FED;
+  --primary-2:#2563EB;
+  --primary-soft:rgba(47,111,237,.10);
+  --primary-soft-2:rgba(47,111,237,.16);
+  --ink:#12161B;
+  --muted:#5A6572;
+  --faint:#8A94A3;
+  --line:rgba(18,22,27,.08);
+  --line-soft:rgba(18,22,27,.055);
+  --card:#FFFFFF;
+  --bg:#EEF2FB;
+  --danger:#DC2626;
+  --radius:16px;
+  --shadow-card:0 2px 12px rgba(45,80,150,.045);
+  --font:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:var(--font);color:var(--ink);background:#DDE5F3;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer}
+.ic{display:inline-block;vertical-align:-.18em;flex:none}
+
+/* ============ 提案外壳（截图时用 ?clean=1 隐藏） ============ */
+.board-bar{position:sticky;top:0;z-index:50;background:#fff;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:18px;padding:12px 24px;flex-wrap:wrap}
+.board-title{font-size:15px;font-weight:700;letter-spacing:.2px}
+.board-title small{font-weight:400;color:var(--muted);font-size:12px;margin-left:8px}
+.seg{display:flex;background:#F1F4FA;border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:8px;padding:7px 13px;font-size:13px;color:var(--muted)}
+.seg button.on{background:#fff;color:var(--primary);font-weight:600;box-shadow:0 1px 4px rgba(20,40,90,.10)}
+.board-note{font-size:12px;color:var(--faint);margin-left:auto}
+.board-note b{color:var(--primary);font-weight:600}
+.clean .board-bar{display:none}
+.clean body{background:transparent}
+.clean .stage{padding:0;justify-content:flex-start}
+.clean .window{border-radius:0;box-shadow:none}
+
+.stage{padding:28px 24px 44px;display:flex;justify-content:center;align-items:flex-start;min-height:100vh}
+.window{position:relative;width:1120px;height:700px;background:var(--bg);border-radius:18px;overflow:hidden;
+  box-shadow:0 24px 60px rgba(28,48,96,.20),0 2px 6px rgba(28,48,96,.10);display:flex;flex-direction:column}
+.window::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(900px 520px at 78% -12%,rgba(255,255,255,.72),transparent 60%),
+             linear-gradient(135deg,#F1F5FD 0%,#ECF2FB 42%,#F2F7FE 100%)}
+.window>*{position:relative;z-index:1}
+
+/* ============ 设置页通用 ============ */
+.wintop{height:58px;display:flex;align-items:center;justify-content:space-between;padding:14px 22px 0 22px;flex:none}
+.wtitle{font-size:22px;font-weight:500;letter-spacing:1px;color:#151A20}
+.iconbtn{border:0;background:transparent;color:#3C4756;width:34px;height:34px;border-radius:9px;display:grid;place-items:center}
+.iconbtn:hover{background:rgba(18,22,27,.05)}
+.winbody{display:flex;flex:1;min-height:0}
+.snav{width:114px;flex:none;padding:2px 10px 10px 14px;display:flex;flex-direction:column}
+.snhead{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted);padding:4px 8px 12px 10px}
+.snhead .collapse{color:var(--faint);display:flex;transform:rotate(0)}
+.snav nav{display:flex;flex-direction:column;gap:4px}
+.snav-item{display:flex;align-items:center;gap:9px;height:40px;padding:0 12px;border-radius:9px;
+  font-size:14px;color:#2E3744;white-space:nowrap}
+.snav-item .ic{color:#4B5666}
+.snav-item.on{background:var(--primary-soft);color:var(--primary);font-weight:500}
+.snav-item.on .ic{color:var(--primary)}
+.content{flex:1;min-width:0;padding:0 18px 16px 6px;overflow:hidden;display:flex;flex-direction:column;gap:10px}
+
+.card{background:var(--card);border-radius:var(--radius);padding:16px 20px 18px;border:1px solid rgba(255,255,255,.9);
+  box-shadow:var(--shadow-card)}
+.cardtitle{font-size:16px;font-weight:500;color:#1A2029;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.cardtitle .spacer{flex:1}
+.count{font-size:11px;font-weight:600;color:var(--primary);background:var(--primary-soft);border-radius:999px;padding:2px 8px;line-height:16px}
+.linkbtn{border:0;background:transparent;color:var(--primary);font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:5px;padding:4px 6px;border-radius:7px}
+.linkbtn:hover{background:var(--primary-soft)}
+.hint{font-size:12px;color:var(--muted);line-height:1.6}
+.muted{color:var(--muted)}
+
+/* avatar */
+.ava{border-radius:50%;background:rgba(47,111,237,.14);color:var(--primary);display:grid;place-items:center;
+  font-weight:700;flex:none;line-height:1}
+.ava.big{width:46px;height:46px;font-size:19px}
+.ava.mid{width:38px;height:38px;font-size:16px}
+.ava.sm{width:32px;height:32px;font-size:13px}
+.ava.xs{width:26px;height:26px;font-size:11px}
+
+/* buttons */
+.btn{border-radius:9px;height:38px;padding:0 15px;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  border:1px solid transparent;background:#fff;color:#1F2937;white-space:nowrap}
+.btn.filled{background:var(--primary);color:#fff;font-weight:500;box-shadow:0 4px 12px rgba(47,111,237,.22)}
+.btn.filled:hover{background:var(--primary-2)}
+.btn.outline{border-color:rgba(18,22,27,.14)}
+.btn.outline:hover{background:#F7F9FD}
+.btn.outline.primary{border-color:rgba(47,111,237,.45);color:var(--primary);font-weight:500}
+.btn.outline.primary:hover{background:var(--primary-soft)}
+.btn.sm{height:30px;padding:0 11px;font-size:12px;border-radius:8px}
+.btn.ghost{background:transparent;color:var(--muted)}
+.btn.ghost:hover{background:rgba(18,22,27,.05);color:var(--ink)}
+.btn.danger-ghost{background:transparent;color:var(--danger);border-color:rgba(220,38,38,.22)}
+.btn.danger-ghost:hover{background:rgba(220,38,38,.06)}
+
+/* 账号行 */
+.acctlist{display:flex;flex-direction:column;gap:2px}
+.grouphd{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);padding:8px 6px 4px}
+.grouphd .ic{color:#7C8798}
+.grouphd .gcount{margin-left:auto;color:var(--faint);font-size:11px}
+.grouphd:not(:first-child){margin-top:4px;padding-top:10px;border-top:1px solid var(--line-soft)}
+.acct{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:11px;border:1px solid transparent;min-height:52px}
+.acct:hover{background:#F4F7FD}
+.acct.current{background:rgba(47,111,237,.065);border-color:rgba(47,111,237,.16)}
+.acct .who{min-width:0;flex:1}
+.acct .nm{font-size:14px;font-weight:600;color:#151B23;line-height:19px;display:flex;align-items:center;gap:7px}
+.acct .sub{font-size:12px;color:var(--muted);line-height:17px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acct .side{margin-left:auto;display:flex;align-items:center;gap:4px;flex:none}
+.cur-tag{display:inline-flex;align-items:center;gap:4px;color:var(--primary);font-size:12px;font-weight:600;padding-right:4px}
+.rolebadge{display:inline-flex;align-items:center;font-size:11px;line-height:17px;padding:0 7px;border-radius:999px;font-weight:500;
+  color:var(--primary);background:var(--primary-soft)}
+.rolebadge.limited{color:#667085;background:rgba(90,101,114,.10)}
+.trashbtn{border:0;background:transparent;color:#A3ACBA;width:28px;height:28px;border-radius:7px;display:grid;place-items:center}
+.acct:hover .trashbtn{color:#7C8798}
+.trashbtn:hover{background:rgba(220,38,38,.08);color:var(--danger)}
+
+/* ============ 方向 A ============ */
+.profile{display:flex;align-items:center;gap:14px}
+.pname{font-size:17px;font-weight:600;line-height:23px}
+.prole{font-size:12.5px;color:var(--muted);margin-top:2px}
+.pdesc{margin-left:auto;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.actions{display:flex;gap:10px;margin-top:14px}
+
+/* 地址输入 */
+.urlrow{display:flex;gap:10px;align-items:stretch}
+.field{flex:1;position:relative;border:1px solid rgba(18,22,27,.16);border-radius:10px;height:42px;background:#fff;display:flex;align-items:center;padding:0 14px}
+.field:focus-within{border-color:var(--primary);box-shadow:0 0 0 3px rgba(47,111,237,.12)}
+.field label{position:absolute;top:-8px;left:12px;font-size:11px;color:var(--primary);background:#fff;padding:0 4px;line-height:14px}
+.field input{border:0;outline:0;background:transparent;width:100%;font-size:14px;font-family:inherit;color:#1E2733}
+
+/* ============ 遮罩与弹窗（A） ============ */
+.overlay{position:absolute;inset:0;background:rgba(20,30,48,.34);backdrop-filter:blur(2px);z-index:10;display:flex;align-items:center;justify-content:center}
+.modal{width:400px;background:#fff;border-radius:20px;padding:22px 20px 16px;box-shadow:0 24px 70px rgba(12,24,48,.28);
+  border:1px solid rgba(255,255,255,.8);max-height:640px;display:flex;flex-direction:column}
+.modal-head{display:flex;flex-direction:column;align-items:center;text-align:center}
+.modal-head .ava{width:58px;height:58px;font-size:23px}
+.modal-head .mname{font-size:18px;font-weight:600;margin-top:10px;line-height:24px}
+.modal-head .msub{font-size:12px;color:var(--muted);margin-top:3px;display:flex;align-items:center;gap:5px}
+.modal-divider{height:1px;background:var(--line);margin:15px 0 8px}
+.secrow{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 6px;font-size:12px;color:var(--muted)}
+.modal-list{overflow:auto;display:flex;flex-direction:column;gap:2px;margin:0 -4px;padding:0 4px}
+.modal .acct{min-height:50px;padding:7px 8px}
+.modal .acct .nm{font-size:13.5px}
+.modal .acct .sub{font-size:11.5px}
+.modal-foot{margin-top:12px;display:flex;flex-direction:column;gap:4px}
+.addbtn{width:100%;height:40px;border-radius:10px;border:1px dashed rgba(47,111,237,.42);background:rgba(47,111,237,.045);color:var(--primary);
+  font-size:13.5px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px}
+.addbtn:hover{background:var(--primary-soft)}
+.modal-actions{display:flex;align-items:center;justify-content:space-between;margin-top:4px;padding:0 4px}
+
+/* ============ 方向 B ============ */
+.hero{background:linear-gradient(120deg,#F7FAFF 0%,#EEF5FF 58%,#F5F9FF 100%);border:1px solid rgba(47,111,237,.14);
+  display:flex;align-items:center;gap:14px;padding:18px 20px;box-shadow:0 6px 20px rgba(47,111,237,.08)}
+.hero .ava{width:56px;height:56px;font-size:23px;box-shadow:0 0 0 3px #fff}
+.hero .hname{font-size:19px;font-weight:600;display:flex;align-items:center;gap:8px;line-height:26px}
+.hero .hserver{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:4px}
+.hero .hactions{margin-left:auto;display:flex;gap:9px}
+.bcard .acct{min-height:50px;padding:7px 10px}
+.bcard .acct .swap-hint{opacity:.55;transition:opacity .15s}
+.bcard .acct:hover .swap-hint{opacity:1}
+.bcard .grouphd{border:0;background:#F6F8FC;border-radius:8px;padding:5px 10px;margin:6px 0 3px}
+.bcard .grouphd:first-child{margin-top:0}
+.manual{display:flex;align-items:center;gap:10px;padding:4px 2px;font-size:13px;color:var(--muted)}
+.manual .linkbtn{margin-left:auto}
+.dashed-add{height:42px;border:1px dashed rgba(18,22,27,.16);border-radius:10px;background:transparent;color:var(--muted);
+  display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;margin-top:6px}
+.dashed-add:hover{border-color:rgba(47,111,237,.4);color:var(--primary);background:var(--primary-soft)}
+
+/* 应用外壳（B/C 弹层背景） */
+.appwin{flex-direction:row;background:#F4F6FA}
+.appwin::before{display:none}
+.app-side{width:196px;background:rgba(255,255,255,.72);border-right:1px solid var(--line);padding:18px 12px 14px;display:flex;flex-direction:column;flex:none}
+.brand{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:700;padding:0 8px 18px;letter-spacing:.2px}
+.brandmark{width:26px;height:26px;border-radius:8px;background:var(--primary);color:#fff;display:grid;place-items:center;font-size:14px;font-weight:700}
+.app-nav{display:flex;flex-direction:column;gap:4px}
+.app-nav .snav-item{height:38px}
+.app-foot{margin-top:auto}
+.side-account{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:11px;background:#fff;border:1px solid var(--line-soft);cursor:pointer;
+  box-shadow:0 2px 8px rgba(45,80,150,.06)}
+.side-account:hover{border-color:rgba(47,111,237,.28)}
+.side-account .who{min-width:0;flex:1}
+.side-account .sn{font-size:13px;font-weight:600;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-account .sh{font-size:10.5px;color:var(--muted);line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-account .ic{color:var(--faint)}
+.app-main{flex:1;padding:22px 26px;overflow:hidden}
+.app-title{font-size:20px;font-weight:600;color:#202733;margin-bottom:4px}
+.app-sub{font-size:12.5px;color:var(--muted);margin-bottom:18px}
+.app-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;opacity:.62}
+.app-tile{background:#fff;border-radius:14px;height:126px;border:1px solid var(--line-soft);padding:14px;box-shadow:var(--shadow-card)}
+.app-tile .tt{font-size:13px;font-weight:600;margin-bottom:6px}
+.app-tile .tl{height:7px;border-radius:4px;background:#E9EEF7;margin-top:8px;width:70%}
+.app-tile .tl.s{width:42%}
+
+/* 悬浮 popover（B/C） */
+.pop{position:absolute;left:14px;bottom:72px;width:322px;background:#fff;border-radius:16px;padding:12px;
+  box-shadow:0 22px 54px rgba(20,38,80,.22),0 2px 6px rgba(20,38,80,.08);border:1px solid rgba(18,22,27,.06);z-index:20}
+.pop-head{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 8px;font-size:12px;color:var(--muted);font-weight:500}
+.pop-head .iconbtn{width:26px;height:26px}
+.pop-cur{display:flex;align-items:center;gap:10px;background:linear-gradient(120deg,#F5F9FF,#EDF4FF);border:1px solid rgba(47,111,237,.14);
+  border-radius:12px;padding:9px 10px}
+.pop-cur .nm{font-size:13.5px;font-weight:600;line-height:18px;display:flex;align-items:center;gap:6px}
+.pop-cur .sub{font-size:11px;color:var(--muted);line-height:15px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pop-divider{height:1px;background:var(--line);margin:10px 4px 6px}
+.pop-label{font-size:11.5px;color:var(--faint);padding:2px 8px 4px;display:flex;justify-content:space-between}
+.pop-list{display:flex;flex-direction:column;gap:1px;max-height:214px;overflow:auto}
+.pop-acc{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:9px;border:1px solid transparent}
+.pop-acc:hover{background:#F4F7FD;border-color:rgba(47,111,237,.12)}
+.pop-acc .who{flex:1;min-width:0}
+.pop-acc .nm{font-size:13px;font-weight:600;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pop-acc .sub{font-size:10.5px;color:var(--muted);line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pop-acc .go{font-size:11.5px;color:var(--primary);flex:none;padding:4px 9px;border-radius:7px;background:var(--primary-soft);font-weight:500;
+  border:0;appearance:none;-webkit-appearance:none;font-family:inherit;cursor:pointer}
+.pop-acc .go:hover{background:var(--primary-soft-2)}
+.pop-foot{border-top:1px solid var(--line);margin-top:8px;padding-top:8px;display:flex;flex-direction:column;gap:6px}
+.pop-row{display:flex;align-items:center;gap:6px}
+.pop-link{border:0;background:transparent;padding:7px 8px;border-radius:8px;font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+.pop-link:hover{background:#F4F7FD;color:var(--ink)}
+.pop-link.primary{color:var(--primary);font-weight:500}
+.pop-link.danger{color:var(--danger);margin-left:auto}
+.pop-link.danger:hover{background:rgba(220,38,38,.06)}
+.pop-add{flex:1;height:34px;border-radius:9px;border:1px dashed rgba(47,111,237,.4);background:rgba(47,111,237,.045);color:var(--primary);
+  font-size:12.5px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:5px}
+.pop-add:hover{background:var(--primary-soft)}
+
+/* ============ 方向 C ============ */
+.curbar{display:flex;align-items:center;gap:12px;padding:12px 18px}
+.curbar .pname{font-size:15px}
+.curbar .prole{font-size:12px;margin-top:1px}
+.curbar .ca{margin-left:auto;display:flex;gap:8px}
+.split{display:grid;grid-template-columns:252px 1fr;gap:0;padding:0;overflow:hidden;flex:1;min-height:0}
+.srvcol{border-right:1px solid var(--line-soft);background:#FAFBFE;padding:14px 10px;display:flex;flex-direction:column;min-height:0}
+.colhead{font-size:12px;color:var(--muted);padding:0 8px 8px;display:flex;justify-content:space-between;align-items:center}
+.srv-item{display:flex;align-items:center;gap:9px;padding:9px 9px;border-radius:10px;border:1px solid transparent;margin-bottom:4px}
+.srv-item:hover{background:#F1F5FC}
+.srv-item.on{background:var(--primary-soft);border-color:rgba(47,111,237,.16)}
+.srv-item .ic{color:#6B7688}
+.srv-item.on .ic{color:var(--primary)}
+.srv-item .sv{min-width:0;flex:1}
+.srv-item .host{font-size:12.5px;font-weight:600;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srv-item .sm{font-size:11px;color:var(--muted);line-height:15px;margin-top:1px}
+.srv-item .dot{width:6px;height:6px;border-radius:50%;background:var(--primary);flex:none}
+.srv-add{margin-top:auto;border:1px dashed rgba(18,22,27,.16);background:transparent;border-radius:10px;height:38px;color:var(--muted);
+  font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:6px}
+.srv-add:hover{border-color:rgba(47,111,237,.4);color:var(--primary)}
+.detail{display:flex;flex-direction:column;min-width:0;min-height:0;padding:14px 16px 12px 16px}
+.detail-head{display:flex;align-items:center;gap:10px;padding:0 2px 10px}
+.detail-url{min-width:0;flex:1}
+.detail-url .u{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+.detail-url .s{font-size:11.5px;color:var(--muted);margin-top:1px}
+.detail .acct{flex:none;min-height:58px;padding:8px 10px;margin-bottom:2px}
+.detail .acct .sub{font-size:11.5px}
+.detail-hint{margin-top:auto;padding-top:8px;border-top:1px solid var(--line-soft);font-size:11.5px;color:var(--faint);display:flex;align-items:center;gap:6px}
+
+/* C 弹层里的地址 pills */
+.pills{display:flex;gap:6px;padding:2px 6px 8px;flex-wrap:wrap}
+.pill{border:1px solid var(--line);background:#fff;border-radius:999px;font-size:11.5px;padding:5px 10px;color:var(--muted);display:inline-flex;gap:5px;align-items:center}
+.pill:hover{border-color:rgba(47,111,237,.35);color:var(--primary)}
+.pill.on{background:var(--primary-soft);border-color:rgba(47,111,237,.3);color:var(--primary);font-weight:600}
+.pill .pdot{width:5px;height:5px;border-radius:50%;background:currentColor}
+
+/* toast */
+.toast{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:#1E293B;color:#fff;font-size:13px;
+  padding:9px 16px;border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.24);z-index:30;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.toast .ic{color:#7DD3FC}
+</style>
+</head>
+<body>
+<div class="board-bar">
+  <div class="board-title">ColaNasOs · 账号入口与切换<small>UI 设计提案 · 2026-12-25</small></div>
+  <div class="seg" id="dirSeg">
+    <button data-dir="A">A · 列表卡片（稳妥）</button>
+    <button data-dir="B">B · 当前账号 + 悬浮面板（推荐）</button>
+    <button data-dir="C">C · 地址 / 账号双栏</button>
+  </div>
+  <div class="seg" id="sceneSeg">
+    <button data-scene="settings">设置页</button>
+    <button data-scene="popup">左下角头像</button>
+  </div>
+  <label class="board-note" style="display:flex;align-items:center;gap:6px;cursor:pointer">
+    <input type="checkbox" id="limitedToggle"> 模拟受限账号视角
+  </label>
+  <div class="board-note">列表里的账号可点击，会<b>真的切换</b></div>
+</div>
+<div class="stage" id="stage"></div>
+
+<script>
+/* ============ Phosphor 图标（regular 一种字重） ============ */
+const P = {
+  user:"M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z",
+  server:"M208,136H48a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A16,16,0,0,0,208,136Zm0,64H48V152H208v48Zm0-160H48A16,16,0,0,0,32,56v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V56A16,16,0,0,0,208,40Zm0,64H48V56H208v48ZM192,80a12,12,0,1,1-12-12A12,12,0,0,1,192,80Zm0,96a12,12,0,1,1-12-12A12,12,0,0,1,192,176Z",
+  palette:"M200.77,53.89A103.27,103.27,0,0,0,128,24h-1.07A104,104,0,0,0,24,128c0,43,26.58,79.06,69.36,94.17A32,32,0,0,0,136,192a16,16,0,0,1,16-16h46.21a31.81,31.81,0,0,0,31.2-24.88,104.43,104.43,0,0,0,2.59-24A103.28,103.28,0,0,0,200.77,53.89Zm13,93.71A15.89,15.89,0,0,1,198.21,160H152a32,32,0,0,0-32,32,16,16,0,0,1-21.31,15.07C62.49,194.3,40,164,40,128a88,88,0,0,1,87.09-88h.9a88.35,88.35,0,0,1,88,87.25A88.86,88.86,0,0,1,213.81,147.6ZM140,76a12,12,0,1,1-12-12A12,12,0,0,1,140,76ZM96,100A12,12,0,1,1,84,88,12,12,0,0,1,96,100Zm0,56a12,12,0,1,1-12-12A12,12,0,0,0,96,156Zm88-56a12,12,0,1,1-12-12A12,12,0,0,1,184,100Z",
+  list:"M80,64a8,8,0,0,1,8-8H216a8,8,0,0,1,0,16H88A8,8,0,0,1,80,64Zm136,56H88a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Zm0,64H88a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16ZM44,52A12,12,0,1,0,56,64,12,12,0,0,0,44,52Zm0,64a12,12,0,1,0,12,12A12,12,0,0,0,44,116Zm0,64a12,12,0,1,0,12,12A12,12,0,0,0,44,180Z",
+  plug:"M237.66,66.34a8,8,0,0,0-11.32,0L192,100.69,155.31,64l34.35-34.34a8,8,0,1,0-11.32-11.32L144,52.69,117.66,26.34a8,8,0,0,0-11.32,11.32L112.69,44l-53,53a40,40,0,0,0,0,56.57l15.71,15.71L26.34,218.34a8,8,0,0,0,11.32,11.32l49.09-49.09,15.71,15.71a40,40,0,0,0,56.57,0l53-53,6.34,6.35a8,8,0,0,0,11.32-11.32L203.31,112l34.35-34.34A8,8,0,0,0,237.66,66.34ZM147.72,185a24,24,0,0,1-33.95,0L71,142.23a24,24,0,0,1,0-33.95l53-53L200.69,132Z",
+  sliders:"M40,88H73a32,32,0,0,0,62,0h81a8,8,0,0,0,0-16H135a32,32,0,0,0-62,0H40a8,8,0,0,0,0,16Zm64-24A16,16,0,1,1,88,80,16,16,0,0,1,104,64ZM216,168H199a32,32,0,0,0-62,0H40a8,8,0,0,0,0,16h97a32,32,0,0,0,62,0h17a8,8,0,0,0,0-16Zm-48,24a16,16,0,1,1,16-16A16,16,0,0,1,168,192Z",
+  info:"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-40a8,8,0,0,1-8,8,16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40A8,8,0,0,1,144,176ZM112,84a12,12,0,1,1,12,12A12,12,0,0,1,112,84Z",
+  logout:"M120,216a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V40a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H56V208h56A8,8,0,0,1,120,216Zm109.66-93.66-40-40a8,8,0,0,0-11.32,11.32L204.69,120H112a8,8,0,0,0,0,16h92.69l-26.35,26.34a8,8,0,0,0,11.32,11.32l40-40A8,8,0,0,0,229.66,122.34Z",
+  swap:"M213.66,181.66l-32,32a8,8,0,0,1-11.32-11.32L188.69,184H48a8,8,0,0,1,0-16H188.69l-18.35-18.34a8,8,0,0,1,11.32-11.32l32,32A8,8,0,0,1,213.66,181.66Zm-139.32-64a8,8,0,0,0,11.32-11.32L67.31,88H208a8,8,0,0,0,0-16H67.31L85.66,53.66A8,8,0,0,0,74.34,42.34l-32,32a8,8,0,0,0,0,11.32Z",
+  caretRight:"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z",
+  caretDown:"M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z",
+  check:"M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z",
+  x:"M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z",
+  plus:"M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z",
+  trash:"M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z",
+  refresh:"M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z",
+  home:"M224,115.55V208a16,16,0,0,1-16,16H168a16,16,0,0,1-16-16V168a8,8,0,0,0-8-8H112a8,8,0,0,0-8,8v40a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V115.55a16,16,0,0,1,5.17-11.78l80-75.48.11-.11a16,16,0,0,1,21.53,0,1.14,1.14,0,0,0,.11.11l80,75.48A16,16,0,0,1,224,115.55Z",
+  film:"M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM64,184H48V168H64Zm0-40H48V128H64Zm0-40H48V88H64Zm0-40H48V48H64Zm104-16h24v24H168Zm0,40h24v16H168Zm0,40h24v16H168Zm0,40h24v16H168ZM136,64H56V48h80Zm0,40H96V88h40Zm0,40H96V128h40Zm0,40H96V168h40Zm56-40H168V128h24Zm0-40H168V88h24Zm0-40h24V48H192Z"
+};
+const ic=(n,s=18,extra='')=>`<svg class="ic" ${extra} width="${s}" height="${s}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+
+/* ============ 预览数据：只有登录成功过的才会出现在这里 ============ */
+const SERVERS = {
+  home:{id:'home',url:'https://home.gexuan.net:23788',host:'home.gexuan.net:23788',short:'home.gexuan.net'},
+  lan:{id:'lan',url:'http://192.168.31.20:7788',host:'192.168.31.20:7788',short:'192.168.31.20'}
+};
+const NOW = Date.now();
+// 规则：只收登录成功过的「地址 + 账号」；按最近一次登录时间倒序排列（刚刚 → 上次 → 更早）
+let ACCOUNTS = [
+  {id:'gexuan-home',user:'gexuan',initial:'G',server:'home',admin:true,lastTs:NOW,last:'刚刚'},
+  {id:'home-home',user:'home',initial:'H',server:'home',admin:false,lastTs:NOW-2*3600e3,last:'2 小时前'},
+  {id:'gexuan-lan',user:'gexuan',initial:'G',server:'lan',admin:true,lastTs:NOW-2*86400e3,last:'2 天前'},
+  {id:'cola-lan',user:'cola',initial:'C',server:'lan',admin:false,lastTs:NOW-7*86400e3,last:'12-18'}
+];
+const sortAccounts = ()=>ACCOUNTS.sort((a,b)=>b.lastTs-a.lastTs);
+
+const state = {dir:'A', scene:'settings', current:'gexuan-home', currentLimited:'cola-lan', serverTab:'home', limited:false, toast:''};
+
+function cur(){ return ACCOUNTS.find(a=>a.id===state.current) || ACCOUNTS[0]; }
+function roleOf(a){ return a.admin ? '超级管理员' : '受限账号'; }
+function acctName(a){ return a.user; }
+
+/* ============ 公共片段 ============ */
+function avatar(a, size='mid'){
+  return `<div class="ava ${size}">${a.initial}</div>`;
+}
+function navHtml(limited, active='account'){
+  const all = [
+    ['account','账号','user'],
+    ['server','服务端','server'],
+    ['appearance','外观','palette'],
+    ['logs','日志','list'],
+    ['mcp','AI 接入','plug'],
+    ['other','其他','sliders'],
+    ['about','关于','info'],
+  ];
+  const items = all.filter(([id])=>{
+    if (limited && (id==='server'||id==='logs')) return false;
+    return true;
+  });
+  return `<aside class="snav">
+    <div class="snhead"><span>设置</span><span class="collapse">${ic('caretRight',14,'style="transform:rotate(180deg)"')}</span></div>
+    <nav>${items.map(([id,label,icon])=>`
+      <div class="snav-item ${id===active?'on':''}">${ic(icon,16)}<span>${label}</span></div>`).join('')}
+    </nav>
+  </aside>`;
+}
+function winSettings(inner, extraOverlay=''){
+  return `<div class="window">
+    <div class="wintop">
+      <div class="wtitle">设置</div>
+      <button class="iconbtn" title="刷新">${ic('refresh',20)}</button>
+    </div>
+    <div class="winbody">
+      ${navHtml(state.limited, 'account')}
+      <section class="content">${inner}</section>
+    </div>
+    ${extraOverlay}
+    ${state.toast?`<div class="toast">${ic('check',15)}${state.toast}</div>`:''}
+  </div>`;
+}
+function acctRow(a, opts={}){
+  const isCur = a.id===state.current;
+  const s = SERVERS[a.server];
+  const sub = `${roleOf(a)} · ${s.host} · ${isCur ? '刚刚登录' : a.last}`;
+  return `<div class="acct ${isCur?'current':''}">
+    ${avatar(a, opts.ava||'mid')}
+    <div class="who">
+      <div class="nm">${acctName(a)}${opts.showRoleBadge?`<span class="rolebadge ${a.admin?'':'limited'}">${roleOf(a)}</span>`:''}</div>
+      <div class="sub">${sub}</div>
+    </div>
+    <div class="side">
+      ${isCur
+        ? `<span class="cur-tag">${ic('check',14)}当前</span>`
+        : `<button class="btn outline primary sm js-switch" data-id="${a.id}">${ic('swap',13)}切换</button>`}
+      ${opts.removable && !isCur ? `<button class="trashbtn js-remove" title="从列表移除">${ic('trash',15)}</button>`:''}
+    </div>
+  </div>`;
+}
+
+/* ============ 方向 A：设置页 ============ */
+function settingsA(){
+  const c = cur();
+  sortAccounts();
+  const rows = ACCOUNTS.map(a=>acctRow(a,{removable:true})).join('');
+  const limitedNavNote = state.limited ? `<span class="rolebadge limited">受限账号下不显示服务端 / 日志</span>` : '';
+  return winSettings(`
+    <div class="card">
+      <div class="cardtitle">登录账号</div>
+      <div class="profile">
+        ${avatar(c,'big')}
+        <div>
+          <div class="pname" style="display:flex;align-items:center;gap:8px">${acctName(c)}
+            <span class="rolebadge ${c.admin?'':'limited'}">${roleOf(c)}</span>
+          </div>
+          <div class="prole">当前账号 · ${acctName(c)}@${SERVERS[c.server].host}</div>
+        </div>
+        <div class="pdesc">${ic('server',14)}${SERVERS[c.server].host}</div>
+      </div>
+      <div class="actions">
+        <button class="btn outline primary js-open-popup">${ic('swap',16)}切换账号</button>
+        <button class="btn outline js-logout">${ic('logout',16)}退出登录</button>
+        <span style="margin-left:auto;align-self:center" class="hint">${limitedNavNote}</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="cardtitle"><span>登录过的账号</span><span class="count">${ACCOUNTS.length}</span><span class="spacer"></span>
+        <button class="linkbtn js-add">${ic('plus',14)}登录其他账号</button></div>
+      <div class="hint" style="margin:-4px 0 6px">按最近一次登录排序：刚刚登录的在最前面，上一次登录的排第二。</div>
+      <div class="acctlist">${rows}</div>
+    </div>
+
+    <div class="card" style="padding-bottom:14px">
+      <div class="cardtitle" style="margin-bottom:8px">连接其他服务器</div>
+      <div class="urlrow">
+        <div class="field"><label>服务器地址</label><input value="https://" spellcheck="false"></div>
+        <button class="btn filled js-add">${ic('swap',15)}切换</button>
+      </div>
+      <div class="hint" style="margin-top:8px">切换后会进入登录页；<b style="color:#3B4656;font-weight:500">登录成功后</b>，地址和账号才会自动保存到上面的列表。</div>
+    </div>
+  `);
+}
+
+/* ============ 方向 A：左下角头像弹窗 ============ */
+function popupA(){
+  const c = cur();
+  sortAccounts();
+  const others = ACCOUNTS.filter(a=>a.id!==c.id);
+  const rows = others.map(a=>`
+    <div class="acct" style="min-height:50px">
+      ${avatar(a,'sm')}
+      <div class="who">
+        <div class="nm">${acctName(a)}</div>
+        <div class="sub">${roleOf(a)} · ${SERVERS[a.server].host}</div>
+      </div>
+      <div class="side"><button class="btn outline primary sm js-switch" data-id="${a.id}">${ic('swap',13)}切换</button></div>
+    </div>`).join('');
+  const overlay = `<div class="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="ava" style="width:58px;height:58px;font-size:23px">${c.initial}</div>
+        <div class="mname">${acctName(c)} <span class="rolebadge ${c.admin?'':'limited'}" style="vertical-align:2px">${roleOf(c)}</span></div>
+        <div class="msub">${ic('server',13)}${SERVERS[c.server].host}</div>
+      </div>
+      <div class="modal-divider"></div>
+      <div class="secrow"><span>切换其他账号（${others.length}）</span><button class="linkbtn js-add" style="font-size:12px">管理账号 ${ic('caretRight',11)}</button></div>
+      <div class="modal-list">${rows || `<div class="hint" style="padding:14px 8px;text-align:center">还没有其他登录过的账号</div>`}</div>
+      <div class="modal-foot">
+        <button class="addbtn js-add">${ic('plus',15)}登录其他账号</button>
+        <div class="modal-actions">
+          <button class="btn ghost sm js-logout" style="color:var(--danger)">${ic('logout',14)}退出登录</button>
+          <button class="btn ghost sm js-close-popup">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+  return winSettings(`
+    <div class="card"><div class="cardtitle">登录账号</div><div class="profile">${avatar(c,'big')}<div><div class="pname">${acctName(c)}</div><div class="prole">${roleOf(c)}</div></div></div></div>
+    <div class="card" style="flex:1"></div>
+  `, overlay);
+}
+
+/* ============ 方向 B：设置页 ============ */
+function settingsB(){
+  const c = cur();
+  sortAccounts();
+  const rows = ACCOUNTS.map(a=>acctRow(a,{removable:true, ava:'sm'})).join('');
+  return winSettings(`
+    <div class="card hero">
+      ${avatar(c,'big')}
+      <div>
+        <div class="hname">${acctName(c)} <span class="rolebadge ${c.admin?'':'limited'}">${roleOf(c)}</span></div>
+        <div class="hserver">${ic('server',14)}${SERVERS[c.server].url}</div>
+      </div>
+      <div class="hactions">
+        <button class="btn filled js-open-popup">${ic('swap',15)}切换账号</button>
+        <button class="btn outline js-logout">${ic('logout',15)}退出登录</button>
+      </div>
+    </div>
+
+    <div class="card bcard" style="flex:1">
+      <div class="cardtitle"><span>最近登录</span><span class="count">${ACCOUNTS.length}</span><span class="spacer"></span>
+        <button class="linkbtn js-add">${ic('plus',14)}登录其他账号</button></div>
+      <div class="acctlist">${rows}</div>
+      <div class="hint" style="margin-top:10px">只显示登录成功过的账号；按最近登录时间倒序，刚刚登录的在最前，上一次登录的排第二。</div>
+    </div>
+
+    <div class="card" style="padding:12px 18px">
+      <div class="manual">${ic('server',15)}<span>要连接新的服务器地址？</span>
+        <button class="linkbtn js-add">输入地址 ${ic('caretRight',11)}</button></div>
+    </div>
+  `);
+}
+
+/* ============ 应用外壳（B/C 弹层背景） ============ */
+function appShell(sidebarExtra='', bodyExtra=''){
+  const c = cur();
+  const navs = [['home','首页','home'],['photo','相册','film'],['video','影视','film'],['music','音乐','list']];
+  return `<div class="window appwin">
+    <aside class="app-side">
+      <div class="brand"><div class="brandmark">C</div><span>ColaNasOs</span></div>
+      <div class="app-nav">
+        ${navs.map(([id,l,icon],i)=>`<div class="snav-item ${i===0?'on':''}">${ic(icon,16)}<span>${l}</span></div>`).join('')}
+        <div class="snav-item">${ic('user',16)}<span>成员与权限</span></div>
+      </div>
+      <div class="app-foot">
+        <div class="side-account js-open-popup" title="点击切换账号">
+          ${avatar(c,'sm').replace('class="ava sm"','class="ava xs"')}
+          <div class="who"><div class="sn">${acctName(c)}</div><div class="sh">${SERVERS[c.server].short}</div></div>
+          ${ic('caretDown',13)}
+        </div>
+      </div>
+    </aside>
+    <div class="app-main">
+      <div class="app-title">工作台</div>
+      <div class="app-sub">${SERVERS[c.server].url} · ${roleOf(c)}</div>
+      <div class="app-grid">
+        <div class="app-tile"><div class="tt">照片</div><div class="tl"></div><div class="tl s"></div></div>
+        <div class="app-tile"><div class="tt">影视</div><div class="tl"></div><div class="tl s"></div></div>
+        <div class="app-tile"><div class="tt">音乐</div><div class="tl"></div><div class="tl s"></div></div>
+      </div>
+      ${bodyExtra}
+    </div>
+    ${sidebarExtra}
+    ${state.toast?`<div class="toast">${ic('check',15)}${state.toast}</div>`:''}
+  </div>`;
+}
+
+/* ============ 方向 B：左下角头像弹层（anchor popover） ============ */
+function popupB(){
+  const c = cur();
+  sortAccounts();
+  const others = ACCOUNTS.filter(a=>a.id!==c.id);
+  const pop = `<div class="pop">
+    <div class="pop-head"><span>账号</span><button class="iconbtn js-close-popup">${ic('x',14)}</button></div>
+    <div class="pop-cur">
+      ${avatar(c,'sm')}
+      <div class="who" style="flex:1;min-width:0">
+        <div class="nm">${acctName(c)} <span class="rolebadge ${c.admin?'':'limited'}" style="font-size:10px;line-height:15px">${roleOf(c)}</span></div>
+        <div class="sub">${SERVERS[c.server].host}</div>
+      </div>
+      <span class="cur-tag" style="font-size:11px">${ic('check',13)}当前</span>
+    </div>
+    <div class="pop-divider"></div>
+    <div class="pop-label"><span>其他账号</span><span>${others.length} 个</span></div>
+    <div class="pop-list">
+      ${others.map(a=>`<div class="pop-acc">
+        ${avatar(a,'xs')}
+        <div class="who"><div class="nm">${acctName(a)}</div><div class="sub">${SERVERS[a.server].short} · ${roleOf(a)}</div></div>
+        <button class="go js-switch" data-id="${a.id}">切换</button>
+      </div>`).join('')}
+    </div>
+    <div class="pop-foot">
+      <div class="pop-row">
+        <button class="pop-add js-add">${ic('plus',14)}登录其他账号</button>
+      </div>
+      <div class="pop-row">
+        <button class="pop-link primary js-add">管理账号 ${ic('caretRight',11)}</button>
+        <button class="pop-link danger js-logout">${ic('logout',14)}退出登录</button>
+      </div>
+    </div>
+  </div>`;
+  return appShell(pop);
+}
+
+/* ============ 方向 C：设置页 ============ */
+function settingsC(){
+  const c = cur();
+  sortAccounts();
+  const tab = state.serverTab;
+  const s = SERVERS[tab];
+  const list = ACCOUNTS.filter(a=>a.server===tab);
+  // 地址按该地址下「最近一次登录时间」倒序，地址里的账号也按登录时间倒序
+  const sortedServers = Object.values(SERVERS).map(sv=>({
+    ...sv, list: ACCOUNTS.filter(a=>a.server===sv.id)
+  })).sort((x,y)=>(y.list[0]?.lastTs||0)-(x.list[0]?.lastTs||0));
+  const srvItems = sortedServers.map(sv=>{
+    const count = sv.list.length;
+    const hasCur = sv.list.some(a=>a.id===state.current);
+    const latest = sv.list[0]?.last || '';
+    return `<div class="srv-item ${sv.id===tab?'on':''}" data-server-tab="${sv.id}" style="cursor:pointer">
+      ${ic('server',17)}
+      <div class="sv"><div class="host">${sv.short}</div><div class="sm">${count} 个账号 · 最近 ${latest==='刚刚'?'刚刚登录':latest}</div></div>
+      ${hasCur?'<span class="dot"></span>':''}
+    </div>`;
+  }).join('');
+  const rows = list.map(a=>acctRow(a,{removable:true})).join('');
+  return winSettings(`
+    <div class="card curbar" style="padding:12px 18px">
+      ${avatar(c,'mid')}
+      <div>
+        <div class="pname" style="display:flex;align-items:center;gap:7px">${acctName(c)} <span class="rolebadge ${c.admin?'':'limited'}">${roleOf(c)}</span></div>
+        <div class="prole">当前账号 · ${SERVERS[c.server].host}</div>
+      </div>
+      <div class="ca">
+        <button class="btn outline primary js-open-popup">${ic('swap',15)}切换账号</button>
+        <button class="btn outline js-logout">${ic('logout',15)}退出登录</button>
+      </div>
+    </div>
+
+    <div class="card split" style="padding:0">
+      <div class="srvcol">
+        <div class="colhead"><span>服务器地址</span><span>${Object.keys(SERVERS).length}</span></div>
+        ${srvItems}
+        <button class="srv-add js-add">${ic('plus',14)}添加服务器地址</button>
+      </div>
+      <div class="detail">
+        <div class="detail-head">
+          <div class="detail-url">
+            <div class="u">${ic('server',15)}${s.url}</div>
+            <div class="s">${list.length} 个登录成功过的账号 · 按最近登录排序</div>
+          </div>
+          <button class="linkbtn js-add">${ic('plus',14)}登录其他账号</button>
+        </div>
+        <div class="acctlist">${rows}</div>
+        <div class="detail-hint">${ic('info',14)}只记录登录成功过的地址和账号；从列表移除后需重新登录。</div>
+      </div>
+    </div>
+  `);
+}
+
+/* ============ 方向 C：左下角头像弹层（地址切换 + 账号列表） ============ */
+function popupC(){
+  const c = cur();
+  sortAccounts();
+  const tab = state.serverTab;
+  const list = ACCOUNTS.filter(a=>a.server===tab);
+  const sortedServers = Object.values(SERVERS).map(sv=>({
+    ...sv, list: ACCOUNTS.filter(a=>a.server===sv.id)
+  })).sort((x,y)=>(y.list[0]?.lastTs||0)-(x.list[0]?.lastTs||0));
+  const pills = sortedServers.map(sv=>`<button class="pill ${sv.id===tab?'on':''}" data-server-tab="${sv.id}"><span class="pdot"></span>${sv.short}</button>`).join('');
+  const rows = list.map(a=>{
+    const isCur = a.id===state.current;
+    return `<div class="pop-acc">
+      ${avatar(a,'xs')}
+      <div class="who"><div class="nm">${acctName(a)} ${isCur?`<span class="cur-tag" style="font-size:10px">${ic('check',11)}当前</span>`:''}</div>
+        <div class="sub">${roleOf(a)} · ${a.last}</div></div>
+      ${isCur?'':`<button class="go js-switch" data-id="${a.id}">切换</button>`}
+    </div>`;
+  }).join('');
+  const pop = `<div class="pop">
+    <div class="pop-head"><span>切换账号</span><button class="iconbtn js-close-popup">${ic('x',14)}</button></div>
+    <div class="pills">${pills}</div>
+    <div class="pop-divider" style="margin-top:2px"></div>
+    <div class="pop-label"><span>${SERVERS[tab].host}</span><span>${list.length} 个账号</span></div>
+    <div class="pop-list">${rows}</div>
+    <div class="pop-foot">
+      <div class="pop-row"><button class="pop-add js-add">${ic('plus',14)}登录其他账号</button></div>
+      <div class="pop-row">
+        <button class="pop-link primary js-add">管理账号 ${ic('caretRight',11)}</button>
+        <button class="pop-link danger js-logout">${ic('logout',14)}退出登录</button>
+      </div>
+    </div>
+  </div>`;
+  return appShell(pop);
+}
+
+/* ============ 渲染与交互 ============ */
+function renderScene(){
+  if(state.dir==='A') return state.scene==='popup' ? popupA() : settingsA();
+  if(state.dir==='B') return state.scene==='popup' ? popupB() : settingsB();
+  return state.scene==='popup' ? popupC() : settingsC();
+}
+function render(){
+  // 方向 C 进入时，让地址 tab 跟随当前账号所在地址
+  if(state.dir==='C' && !ACCOUNTS.some(a=>a.server===state.serverTab)) state.serverTab = cur().server;
+  document.getElementById('stage').innerHTML = renderScene();
+  document.querySelectorAll('#dirSeg button').forEach(b=>b.classList.toggle('on', b.dataset.dir===state.dir));
+  document.querySelectorAll('#sceneSeg button').forEach(b=>b.classList.toggle('on', b.dataset.scene===state.scene));
+  document.getElementById('limitedToggle').checked = state.limited;
+  document.body.classList.toggle('clean', new URLSearchParams(location.search).has('clean'));
+}
+function toast(msg){
+  state.toast = msg;
+  render();
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>{ state.toast=''; render(); }, 1800);
+}
+function syncHash(){
+  const lim = state.limited ? '?limited=1' : '';
+  const next = `#${state.dir}/${state.scene}${lim}`;
+  if(location.hash !== next) history.replaceState(null,'',next);
+}
+function parseHash(){
+  const raw = location.hash.replace(/^#/,'');
+  if(!raw) return;
+  let [d,sc] = raw.split('/');
+  if(['A','B','C'].includes(d)) state.dir = d;
+  if(sc && sc.includes('?')){
+    const [s,q] = sc.split('?');
+    sc = s;
+    state.limited = q.includes('limited=1');
+  } else {
+    state.limited = false;
+  }
+  if(sc==='settings'||sc==='popup') state.scene = sc;
+  if(state.limited){
+    const limitedAcc = ACCOUNTS.find(a=>a.id===state.currentLimited);
+    const adminAcc = ACCOUNTS.find(a=>a.id==='gexuan-home');
+    if(limitedAcc){ limitedAcc.lastTs = NOW; limitedAcc.last = '刚刚'; }
+    if(adminAcc){ adminAcc.lastTs = NOW - 1000; adminAcc.last = '刚刚'; }
+    sortAccounts();
+    state.current = state.currentLimited;
+  }
+}
+
+document.addEventListener('click', (e)=>{
+  const t = e.target.closest('button, [data-server-tab], .js-open-popup, .side-account');
+  if(!t) return;
+  if(t.dataset.dir){
+    state.dir = t.dataset.dir; state.scene='settings'; state.toast='';
+    state.serverTab = cur().server; syncHash(); render(); return;
+  }
+  if(t.dataset.scene){ state.scene = t.dataset.scene; state.toast=''; syncHash(); render(); return; }
+  if(t.dataset.serverTab){ state.serverTab = t.dataset.serverTab; render(); return; }
+  if(t.classList.contains('js-open-popup') || t.classList.contains('side-account')){
+    state.scene = 'popup'; state.serverTab = cur().server; syncHash(); render(); return;
+  }
+  if(t.classList.contains('js-close-popup')){ state.scene='settings'; syncHash(); render(); return; }
+  if(t.classList.contains('js-switch')){
+    const a = ACCOUNTS.find(x=>x.id===t.dataset.id);
+    if(!a) return;
+    const prev = cur();
+    // 切换成功 = 最近一次登录：新账号置顶为「刚刚」，上一个账号顺延成第二
+    const now = Date.now();
+    prev.lastTs = now - 1000; prev.last = '刚刚';
+    a.lastTs = now; a.last = '刚刚';
+    sortAccounts();
+    state.current = a.id;
+    // 受限模拟下，如果点了管理员账号，则退出受限视角
+    if(state.limited && a.admin){ state.limited = false; }
+    state.scene='settings';
+    syncHash(); render();
+    toast(`已切换到 ${a.user} · ${SERVERS[a.server].host}`);
+    return;
+  }
+  if(t.classList.contains('js-add')){
+    toast('进入登录页：登录成功后才加入列表'); return;
+  }
+  if(t.classList.contains('js-logout')){
+    toast('已退出登录，账号仍保留在列表（演示）'); return;
+  }
+  if(t.classList.contains('js-remove')){
+    toast('已从列表移除该账号（演示）'); return;
+  }
+});
+document.getElementById('limitedToggle').addEventListener('change', (e)=>{
+  state.limited = e.target.checked;
+  const targetId = state.limited ? state.currentLimited : 'gexuan-home';
+  const prev = cur();
+  const target = ACCOUNTS.find(a=>a.id===targetId);
+  if(target && target.id !== prev.id){
+    const now = Date.now();
+    prev.lastTs = now - 1000; prev.last = '刚刚';
+    target.lastTs = now; target.last = '刚刚';
+    sortAccounts();
+  }
+  state.current = targetId;
+  state.scene='settings';
+  syncHash(); render();
+});
+window.addEventListener('hashchange', ()=>{ parseHash(); render(); if(state.limited && ACCOUNTS.find(a=>a.id===state.current)?.admin) state.current=state.currentLimited; });
+
+parseHash();
+render();
+</script>
+</body>
+</html>

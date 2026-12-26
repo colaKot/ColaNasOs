@@ -74,6 +74,20 @@ class AppNavBridge {
     notifier.value = List<NasNavGroup>.unmodifiable(groups);
   }
 
+  /// 切换账号 / 服务器：清掉旧账号选中的二级项与动态媒体库分组，
+  /// 等新外壳重新注册、重新发布会话对应的导航。
+  static void resetAll() {
+    for (final n in _keys.values) {
+      n.value = '';
+    }
+    _keys.clear();
+    _selects.clear();
+    for (final n in _groups.values) {
+      n.value = const <NasNavGroup>[];
+    }
+    _groups.clear();
+  }
+
   static bool _sameGroups(List<NasNavGroup> a, List<NasNavGroup> b) {
     if (identical(a, b)) return true;
     if (a.length != b.length) return false;

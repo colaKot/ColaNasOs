@@ -14,6 +14,7 @@ import '../core/perf_diagnostics.dart';
 import '../core/session.dart';
 import '../core/settings_store.dart';
 import '../features/accounts/accounts_page.dart';
+import '../features/accounts/account_switcher_panel.dart';
 import '../features/blog/blog_shell.dart';
 import '../features/discover/discover_shell.dart';
 import '../features/discover/shell/discover_shell_view.dart';
@@ -83,6 +84,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   /// 工作台缓存一份：`IndexedStack` 每次 build 新建 widget 会丢状态
   late final HomePage _home = HomePage(onOpenApp: _open);
 
+  /// 手机端二级页左上角「回工作台」的处理器；独立成方法便于 dispose 时
+  /// 只清理自己注册的那一份（切号换 Key 时新外壳可能先于旧外壳 dispose 挂载）。
+  void _exitToHome() => _open(_ids.first);
+
   /// 已经进入过的页面 id。`IndexedStack` 会把**所有** children 都 inflate ——
   /// 18 个页面一启动就全部 initState、各自发首屏请求；终端页会在用户从没点过的
   /// 情况下常驻一个 PTY WebSocket，监控页的 5 秒轮询也从启动跑到关。
@@ -103,7 +108,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     // 单列树形侧栏（singleSidebar 布局）里的二级树要能切一级 App
     AppNavShell.onOpenApp = _open;
     // 手机端二级页左上角的房子：回到根页面（有工作台时是工作台）
-    AppNavShell.onExitToHome = () => _open(_ids.first);
+    AppNavShell.onExitToHome = _exitToHome;
     // 托盘桥在 `runColanasApp` 里已经装好；这里补报一次状态 —— 登录之后才拿得到
     // 任务数，「立即同步」该不该置灰取决于它。
     unawaited(syncTrayBridge.refresh());
@@ -229,7 +234,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     i18nRevision.removeListener(_onLocaleChanged);
     if (AppShell.openAppRequest == _open) AppShell.openAppRequest = null;
     if (AppNavShell.onOpenApp == _open) AppNavShell.onOpenApp = null;
-    AppNavShell.onExitToHome = null;
+    if (AppNavShell.onExitToHome == _exitToHome) {
+      AppNavShell.onExitToHome = null;
+    }
     super.dispose();
   }
 
@@ -806,17 +813,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       NasNavGroup(
         title: '',
         entries: [
+          NasNavEntry(
+            id: 'account',
+            label: tr('settings.nav.account'),
+            icon: Icons.person_outline,
+          ),
           if (canSystem)
             NasNavEntry(
               id: 'server',
               label: tr('settings.nav.server'),
               icon: Icons.dns_outlined,
             ),
-          NasNavEntry(
-            id: 'account',
-            label: tr('settings.nav.account'),
-            icon: Icons.person_outline,
-          ),
           NasNavEntry(
             id: 'appearance',
             label: tr('settings.nav.appearance'),
@@ -936,7 +943,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
     return InkWell(
       borderRadius: BorderRadius.circular(context.nasStyle.radius * 0.6),
-      onTap: () => _showAccountDialog(user, initial),
+      onTap: () => showAccountSwitcher(context, onManage: _openAccountSettings),
       child: NasPanel(
         radius: context.nasStyle.radius * 0.6,
         padding: compact
@@ -968,52 +975,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _showAccountDialog(String user, String initial) async {
-    final scheme = Theme.of(context).colorScheme;
-    final action = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: NasTokens.spaceSm),
-            CircleAvatar(
-              radius: 34,
-              backgroundColor: scheme.primary.withValues(alpha: 0.18),
-              child: Text(
-                initial,
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.primary,
-                ),
-              ),
-            ),
-            const SizedBox(height: NasTokens.spaceMd),
-            Text(
-              user.isEmpty ? '—' : user,
-              style: TextStyle(
-                fontSize: NasTokens.fontSubtitle,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('common.close')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, 'logout'),
-            child: Text(tr('nav.logout')),
-          ),
-        ],
-      ),
-    );
-    if (action == 'logout') {
-      await ApiSession.instance.logout();
-    }
+  /// 从切换面板的「管理账号」进入设置 → 账号分组。
+  void _openAccountSettings() {
+    SettingsStore.instance.setString('ui.settings.tab', 'account');
+    _open('settings');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      SettingsNavBridge.select('account');
+    });
   }
 }

@@ -294,15 +294,30 @@ class ColaNasApp extends StatelessWidget {
                   valueListenable: ApiSession.instance.authState,
                   builder: (context, authed, _) {
                     if (!authed) return const LoginPage();
-                    if (tvEntry) return const TvShell();
-                    return switch (launchMode) {
-                      AppLaunchMode.full => const AppShell(),
-                      // 相册独立端也走相册模块外壳：登录后只有相册各页，
-                      // 没有「回工作台」的房子（见 PhotoShellPage）。
-                      AppLaunchMode.photo => const PhotoShellPage(),
-                      AppLaunchMode.music => const MusicPage(),
-                      AppLaunchMode.sync => const SyncPage(),
-                    };
+                    // 切换账号后 epoch 递增：换 Key 让整个外壳（含各模块页面、
+                    // 列表状态、播放器、图片与导航）彻底重建，重新拉取新账号数据。
+                    return ValueListenableBuilder<int>(
+                      valueListenable: ApiSession.instance.accountEpoch,
+                      builder: (context, epoch, _) {
+                        final Widget shell;
+                        if (tvEntry) {
+                          shell = const TvShell();
+                        } else {
+                          shell = switch (launchMode) {
+                            AppLaunchMode.full => const AppShell(),
+                            // 相册独立端也走相册模块外壳：登录后只有相册各页，
+                            // 没有「回工作台」的房子（见 PhotoShellPage）。
+                            AppLaunchMode.photo => const PhotoShellPage(),
+                            AppLaunchMode.music => const MusicPage(),
+                            AppLaunchMode.sync => const SyncPage(),
+                          };
+                        }
+                        return KeyedSubtree(
+                          key: ValueKey<String>('account-$epoch'),
+                          child: shell,
+                        );
+                      },
+                    );
                   },
                 );
               },

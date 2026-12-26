@@ -20,6 +20,9 @@ class FilesPage extends StatefulWidget {
   static final ValueNotifier<String?> openRequest =
       ValueNotifier<String?>(null);
 
+  /// 切换账号 / 服务器：丢弃旧账号待打开的目录请求。
+  static void resetForAccountSwitch() => openRequest.value = null;
+
   @override
   State<FilesPage> createState() => _FilesPageState();
 }
@@ -48,6 +51,10 @@ class _FilesPageState extends State<FilesPage> {
   @override
   void initState() {
     super.initState();
+    // 收藏 / 最近访问按「服务器 + 账号」分开，切号后不显示上一个账号的目录。
+    _shortcuts.ensureScope(
+      '${ApiSession.instance.baseUrl}|${ApiSession.instance.username ?? ''}',
+    );
     _shortcuts.ensureLoaded();
     _shortcuts.addListener(_onShortcutsChanged);
     FilesPage.openRequest.addListener(_onOpenRequest);

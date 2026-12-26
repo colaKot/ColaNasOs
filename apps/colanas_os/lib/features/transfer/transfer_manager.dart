@@ -75,6 +75,18 @@ class TransferManager {
   Timer? _pollTimer;
   int _inflight = 0;
   bool _disposed = false;
+  int _generation = 0;
+
+  /// 切换账号 / 服务器：停轮询并清空会话、统计和本机任务列表，
+  /// 避免旧账号的传输记录继续显示在新账号上。在途请求回来时按代数丢弃。
+  void resetForAccountSwitch() {
+    _generation += 1;
+    stopPolling();
+    sessions.value = const <TransferSession>[];
+    stats.value = null;
+    localTasks.clear();
+    localRevision.value += 1;
+  }
 
   /// 页面进入时调用：立刻拉一次，然后每 1.5 s 轮询。
   /// 轮询而不是长连接：Web / 桌面 / 移动共用一套 transport，代价是一次小 JSON。
@@ -92,8 +104,11 @@ class TransferManager {
 
   Future<void> refresh() async {
     if (_disposed) return;
+    final generation = _generation;
     try {
       final res = await ApiSession.instance.client.transferSessions(limit: 100);
+      // 请求发出后切了账号：这份快照属于旧账号，直接丢弃。
+      if (generation != _generation) return;
       // 生成器对嵌套数组只给了 Map：手动转成强类型，页面就不必到处 `as String`
       sessions.value = res.items
           .map(TransferSession.fromJson)

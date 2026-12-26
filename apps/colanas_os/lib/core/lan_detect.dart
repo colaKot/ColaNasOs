@@ -63,6 +63,19 @@ class LanDetect {
   static double _mbps = 0;
   static DateTime? _at;
   static Future<bool>? _inflight;
+  static int _generation = 0;
+
+  /// 切换账号 / 服务器：探测结果是按旧服务器地址测的，不能带到新服务器；
+  /// 还在飞行的旧探测也按代际丢弃。
+  static void reset() {
+    _generation += 1;
+    _known = false;
+    _wifi = false;
+    _sameSubnet = false;
+    _mbps = 0;
+    _at = null;
+    _inflight = null;
+  }
 
   /// 缓存有效期：手动 [probe] 不带 force 时才用它（[start] 每次都是新探一次）
   static const Duration _ttl = Duration(minutes: 5);
@@ -115,8 +128,10 @@ class LanDetect {
   }
 
   static Future<bool> _run() async {
+    final generation = _generation;
     try {
       final mine = await impl.localIPv4();
+      if (generation != _generation) return false;
       // 没有非蜂窝网卡 = 在蜂窝上：直接否掉，不算速（省流量）
       if (mine.isEmpty) {
         _wifi = false;
@@ -132,12 +147,16 @@ class LanDetect {
         targets = <String>[host];
       } else if (host.isNotEmpty) {
         targets = await _serverLanIps();
+        if (generation != _generation) return false;
       }
       _sameSubnet = anySameLan(mine, targets);
 
-      _mbps = await _measureMBps();
+      final mbps = await _measureMBps();
+      if (generation != _generation) return false;
+      _mbps = mbps;
       return _set(fastLink);
     } catch (_) {
+      if (generation != _generation) return false;
       return _set(false);
     }
   }
@@ -191,6 +210,7 @@ class LanDetect {
   /// 也不要求服务端是新版本。判完把结果写进缓存，后续播放不用再量。
   static Future<double> measureUrl(String url, {int bytes = 4 * 1024 * 1024}) async {
     if (kIsWeb || !_isMobile || url.isEmpty) return 0;
+    final generation = _generation;
     final client = http.Client();
     final watch = Stopwatch()..start();
     var received = 0;
@@ -211,6 +231,8 @@ class LanDetect {
     }
     if (received < 512 * 1024 || watch.elapsedMilliseconds <= 0) return 0;
     final mbps = received / 1024 / 1024 / (watch.elapsedMilliseconds / 1000);
+    // 切号后才量完的旧链接结果不能覆盖新账号的探测缓存。
+    if (generation != _generation) return 0;
     // 量到了就覆盖缓存：这条链路比之前的判断更权威
     _wifi = true;
     _mbps = mbps;

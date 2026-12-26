@@ -38,6 +38,13 @@ class PhotoLocator {
 
   static int _seq = 0;
 
+  /// 切换账号 / 服务器：清掉待处理的定位请求与全局序号。
+  static void reset() {
+    target.value = null;
+    handledSeq = 0;
+    _seq = 0;
+  }
+
   /// 请求「去时间轴找这张照片」
   static void request({required String id, required int takenAt}) {
     _seq += 1;

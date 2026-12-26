@@ -102,4 +102,13 @@ class VideoDetailRouter {
   void reset() {
     _stack.clear();
   }
+
+  /// 切换账号 / 服务器：清掉上一个账号打开的详情栈和日本库映射。
+  /// 不发通知，旧外壳马上会被新 Key 整棵替换；新外壳首次 build 自然读到空栈。
+  void resetForAccountSwitch() {
+    _stack.clear();
+    jpLibraryIds = const <String>{};
+    attached = false;
+    shellRoute = null;
+  }
 }

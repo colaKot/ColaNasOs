@@ -174,6 +174,14 @@ class UpdateService {
   bool _prompted = false;
   bool get prompted => _prompted;
 
+  /// 切换账号 / 服务器：旧服务器的更新提示与检查结果不能带到新账号。
+  void resetForAccountSwitch() {
+    status.value = const UpdateStatus();
+    available.value = null;
+    serverCheck.value = null;
+    _prompted = false;
+  }
+
   bool _checking = false;
 
   /// 用户点了「取消」。

@@ -52,6 +52,19 @@ class MusicPlaylistPrefetch {
     });
   }
 
+  /// 切换账号时清掉预取状态，避免继续用旧账号的歌单 id 预取并写入缓存。
+  static void reset() {
+    for (final t in _hoverTimers.values) {
+      t.cancel();
+    }
+    _hoverTimers.clear();
+    _running.clear();
+    _recent.clear();
+    _userRequests = 0;
+    _lastSig = '';
+    _lastSigAt = null;
+  }
+
   static Future<void> warm(int listId) async {
     if (listId <= 0) return;
     // 用户正在打开/刷新列表：让位，别抢这条本来就慢的链路
