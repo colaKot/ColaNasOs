@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v32（2026-12-26 第二十九轮 secret-box 密钥来源更正与完整行为核对，见 §13.34）；v31（第二十八轮 文件覆盖与 electron 6 文件清单核对，见 §13.33）；v30（第二十七轮 crates.io 全量版本复核与 aes-gcm 正名，见 §13.32）；v29（第二十六轮 OpenAPI security 字段与运行时鉴权/全量标识符核对，见 §13.31）；v28（第二十五轮 photo-ai/ai-infer 方法与更新源策略核对，见 §13.30）；v27（第二十四轮 JWT secret 解析/迁移条数/update 路由核对，见 §13.29）；v26（第二十三轮 system 标签与域操作数归属核对，见 §13.28）；v25（第二十二轮全量回归与环境变量通配展开，见 §13.27）；v24（第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v33（2026-12-26 第三十轮 Migrator 事务语义与 tool/migrate.js 运维工具核对，见 §13.35）；v32（第二十九轮 secret-box 密钥来源更正与完整行为核对，见 §13.34）；v31（第二十八轮 文件覆盖与 electron 6 文件清单核对，见 §13.33）；v30（第二十七轮 crates.io 全量版本复核与 aes-gcm 正名，见 §13.32）；v29（第二十六轮 OpenAPI security 字段与运行时鉴权/全量标识符核对，见 §13.31）；v28（第二十五轮 photo-ai/ai-infer 方法与更新源策略核对，见 §13.30）；v27（第二十四轮 JWT secret 解析/迁移条数/update 路由核对，见 §13.29）；v26（第二十三轮 system 标签与域操作数归属核对，见 §13.28）；v25（第二十二轮全量回归与环境变量通配展开，见 §13.27）；v24（第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -357,6 +357,8 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 - pragma 与现库完全一致（§2.1）；启动 `quick_check`；**仅当本次启动确实执行过迁移（建表/建索引）才** `ANALYZE` 刷新 `sqlite_stat1`（`kernel/db.ts:40` 的 `analyzeTables`，`kernel/index.ts:842-845`，大库上要几百 ms）；每读连接 `prepare_cached`。
 - 对外接口：`db.read(|conn| ...)`（读池 + `spawn_blocking`）、`db.write(|tx| ...)`（写者 actor 串行，支持合批事务）。写者 actor 提供 `progress(task_id, pct, done, total)` 合并写（200 ms 窗口）。
 - 迁移：冻结 v143 基线快照（`0000_baseline_v143.sql` + 143 行 `_migrations`）供新库一次建成；老库只读 `_migrations` 最大编号、只追加 SQL；确需变更时编号接现行最大 206 之后（下一条 `207_...`）并同步登记到 TS `MIGRATION_ORDER`（双内核期约定）。
+- **Migrator 事务语义（`kernel/migrator.ts`）**：传入 `order`（`MIGRATION_ORDER`）时**严格按清单顺序**执行，`unregistered`（有迁移未登记清单）/ `duplicated`（清单重复）直接抛错（响亮失败）；未传 `order` 时退化为按 id 字典序（仅供单测/临时库）；**每个迁移在独立事务内执行**（`m.up(trx)` + `insert into _migrations(id, applied_at)` 同一事务），失败整体回滚含 `_migrations` 记录；**不做 DDL 回滚**（SQLite DDL 回滚不可靠）；`plan()` 只算不执行，返回 `{pending, applied, unregistered, missing}`；`applied()` 按 id 排序。
+- **迁移运维 CLI（`tool/migrate.js`，需 Electron 运行时/better-sqlite3 ABI，脚本自动自举）**：`verify`（校验迁移集合与顺序清单一致，不需要数据库）、`status`（已应用/待应用/未登记，需要数据库）、`up --dry-run`（只列将执行项）、`up`（执行待应用）；顺序清单真源 `kernel/migrations/manifest.ts`，只允许末尾追加；对应 npm 脚本 `migrate:verify` / `migrate:status` / `migrate:up`。Rust 侧 `colanas-db` 加同名子命令（`colanas-server migrate verify|status|up [--dry-run]`）对齐。
 - 行类型：build.rs 从基线库 `PRAGMA table_info` 生成 131 张表的行结构体（`colanas-db::rows`），避免手抄。
 
 **契约层（colanas-contract）**
@@ -742,6 +744,7 @@ pub struct Operation {
 | 2026-12-26 | 第二十七轮 crates.io 全量版本复核与 aes-gcm 正名（v30，§13.32）：34 个 crate 最新版本逐个查询与 §5.2 基线一致；`aes-256-gcm`→正名 `aes-gcm` 0.11.1（Aes256Gcm）；Rust 骨架 Cargo.toml/rust-toolchain.toml/Cargo.lock 与 §1.1/§2.1 描述一致 |
 | 2026-12-26 | 第二十八轮 文件覆盖与 electron 6 文件清单核对（v31，§13.33）：kernel 56 / sidecars 13 文件全部在计划书出现（update/* 10 缩写、llm/tts 分组花括号写法覆盖）；electron 6 文件此前只有汇总行 → §5.8 外壳补逐文件清单；8 个 behavior 用例名齐；kernel/errors.ts AUTO-GENERATED 头与 gen:errors 一致 |
 | 2026-12-26 | 第二十九轮 secret-box 密钥来源更正与完整行为核对（v32，§13.34）：secret-box 密钥 = `COLANAS_JWT_SECRET` 或固定开发默认串 `colanas-dev-secret-please-set`（**不读 jwt.secret、不随机生成**，与 resolveSecret 不同）→ §5.8 加警示并补 openSecret null 语义、isSealed 判定 |
+| 2026-12-26 | 第三十轮 Migrator 事务语义与 tool/migrate.js 运维工具核对（v33，§13.35）：补 Migrator 事务/清单校验/plan 返回结构；§5.8 新增 tool/migrate.js 四个子命令与 migrate:verify/status/up 脚本，Rust 加对齐子命令；7 条 pragma 复核无变化 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -1145,3 +1148,11 @@ pub struct Operation {
 | 派生参数与缓存 | `crypto.scryptSync(secret, salt, 32)`（Node 默认 N=16384,r=8,p=1），派生 key 按 salt 缓存在进程内 `Map<string, Buffer>`；salt 直接传字符串（utf8），非 hex | 已写入（与既有描述一致，补「按 salt 进程内缓存」） |
 | 密文与解密语义 | nonce `randomBytes(12)`，`aes-256-gcm`，tag `getAuthTag()`（16 B）；格式 `v1:<nonce>:<tag>:<cipher>` 4 段全 base64url；`openSecret`：非 4 段或首段≠`v1` 返回 `null`，解密异常返回 `null`（调用方按凭据失效处理）；`isSealed(v)` = 以 `v1:` 开头且 `split(':').length === 4` | §5.8 补 null 语义与 `isSealed` 判定 |
 | 用途 salt | 注释注明：远程挂载凭据（`src/modules/mount`）与 TOTP secret（`src/modules/auth`）两类密文，salt 参与派生实现用途隔离 | 无（§5.8 已写「salt 由调用方按用途传入」） |
+
+### 13.35 第三十轮 Migrator 事务语义与 tool/migrate.js 运维工具核对（v33，2026-12-26）
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| **Migrator 事务语义** | `kernel/migrator.ts`：传 `order` 时严格按清单顺序，`unregistered.length>0` 抛 `unregistered migrations: … (add them to kernel/migrations/manifest.ts at the end of MIGRATION_ORDER)`，`duplicated` 抛 `duplicated migrations in order`；未传 `order` 按 id `localeCompare` 字典序（注释：仅供单测/临时库）；循环中对每个未应用迁移 `db.transaction().execute(async trx => { m.up(trx); insert into _migrations(id, applied_at=Date.now()) })`——每迁移独立事务、失败整体回滚；类注释「不做 DDL 回滚」；`plan()` 返回 `{pending, applied, unregistered, missing}`；`applied()` 按 id 排序 | §5.8 迁移条补「Migrator 事务语义」一段 |
+| **`tool/migrate.js` 运维工具（原文档未提）** | 用法：`verify`（迁移集合 vs 顺序清单，不需 DB）、`status`（需 DB）、`up --dry-run`、`up`；清单真源 `kernel/migrations/manifest.ts` 只允许末尾追加；Electron ABI 依赖自动自举（`ELECTRON_RUN_AS_NODE=1` 重跑自身）；`package.json` 脚本 `migrate:verify` / `migrate:status` / `migrate:up` 均存在 | §5.8 新增条目，注明 Rust 侧对齐子命令 `colanas-server migrate verify\|status\|up [--dry-run]` |
+| 7 条 pragma 复核 | `kernel/db.ts`：`journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=5000`、`foreign_keys=ON`、`temp_store=MEMORY`、`cache_size=-64000`、`mmap_size=268435456` ✓ 与 §2.1 一致（无变化） | 无 |
