@@ -185,26 +185,41 @@ pub(crate) fn trickplay_hwaccel_enabled(state: &KernelState) -> bool {
     trickplay_conf(state).hwaccel
 }
 
-/// 一次性迁移 hwaccel 语义（TS 在服务启动时执行）：旧版没有 `hwMode=2` 的配置统一归为新语义。
-async fn ensure_trickplay_migration(state: &Arc<KernelState>) -> Result<(), String> {
-    let raw_val = state.config.get(TRICK_CFG);
+fn trickplay_migration_patch(raw_val: Option<&Value>) -> Option<Map<String, Value>> {
     let mut raw = match raw_val {
-        Some(Value::Object(m)) => m,
+        Some(Value::Object(m)) => m.clone(),
         None => Map::new(),
         Some(_) => Map::new(),
     };
     if let Some(Value::Number(n)) = raw.get("hwMode")
         && n.as_f64() == Some(2.0)
     {
-        return Ok(());
+        return None;
     }
     raw.insert("hwaccel".to_string(), json!(true));
     raw.insert("hwMode".to_string(), json!(2));
+    Some(raw)
+}
+
+/// 一次性迁移 hwaccel 语义（TS 在服务启动时执行）：旧版没有 `hwMode=2` 的配置统一归为新语义。
+async fn ensure_trickplay_migration(state: &Arc<KernelState>) -> Result<(), String> {
+    let raw_val = state.config.get(TRICK_CFG);
+    let Some(raw) = trickplay_migration_patch(raw_val.as_ref()) else {
+        return Ok(());
+    };
     state
         .config
         .set(TRICK_CFG, Value::Object(raw))
         .await
         .map_err(|e| e.to_string())
+}
+
+/// 路由注册时触发启动期迁移（TS 在 registerVideoSettings 中 await 执行）。
+pub(crate) fn schedule_startup_migration(state: &Arc<KernelState>) {
+    let st = state.clone();
+    tokio::spawn(async move {
+        let _ = ensure_trickplay_migration(&st).await;
+    });
 }
 
 fn internal(rid: &str, err: impl std::fmt::Display) -> Response {
@@ -414,5 +429,21 @@ mod tests {
         assert!(bool_field(&nulls, "s", true));
         assert!(!bool_field(&nulls, "s", false));
         assert!(!HWACCELS.contains(&"NVENC"));
+    }
+
+    #[test]
+    fn trickplay_migration_patch_cases() {
+        let fresh = trickplay_migration_patch(None).unwrap();
+        assert_eq!(fresh.get("hwaccel"), Some(&json!(true)));
+        assert_eq!(fresh.get("hwMode"), Some(&json!(2)));
+        let old = json!({"cacheDir": "C:/tp", "hwaccel": false});
+        let patched = trickplay_migration_patch(Some(&old)).unwrap();
+        assert_eq!(patched.get("cacheDir"), Some(&json!("C:/tp")));
+        assert_eq!(patched.get("hwaccel"), Some(&json!(true)));
+        assert_eq!(patched.get("hwMode"), Some(&json!(2)));
+        let already = json!({"hwMode": 2, "hwaccel": false});
+        assert!(trickplay_migration_patch(Some(&already)).is_none());
+        let legacy_v1 = json!({"hwMode": 1, "hwaccel": false});
+        assert!(trickplay_migration_patch(Some(&legacy_v1)).is_some());
     }
 }

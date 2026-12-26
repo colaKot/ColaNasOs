@@ -589,6 +589,7 @@ fn register_metas(state: &KernelState) {
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
+    settings::schedule_startup_migration(state);
     list::bind_cache(state);
     pinyin::start_video_backfill(state);
     scrape_stats::register_tasks(state);
