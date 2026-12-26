@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + 4 个 sidecar 工作负载 + Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v5（2026-12-26 第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v6（2026-12-26 第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -81,7 +81,7 @@ G:\work\ColaNasOs\                 # 服务端主仓库（根目录不变）
 | 后台行为 | 20 类任务类型、6 状态队列（pending/running/paused/done/failed/canceled）、priority/exclusive/重试 15 s 起/progress(done,total)/cancel/recover/enqueueIfIdle；EventBus 序号与 `events/recent`；Watch/Poll；dev 重叠守卫；日志 10 MB×3 轮转 | smoke:task/state/watch + 行为用例 |
 | 更新器 | `versions/D<NNN>`、先临时目录再原子 rename、`current.json` 唯一指针、`manifest.json` sha256 + ed25519 验签（键排序 canonicalPayload）、默认禁降级、`rollback()`、本地 APK/更新源 | smoke:update / updater + 真机切换/回滚演练 |
 | 静态 Web 托管 | `apps/colanas_os/build/web` 预压 `.br`/`.gz`、`Accept-Encoding` 选件、`immutable` 缓存、SPA 回退、开发期 CORS | smoke:web + 缓存头断言 |
-| 外部二进制 | jellyfin-ffmpeg、transmission、`llama-server` / `llama-tts`、`onnx_models/`、`vendor/voices`——**不换、不改调用语义** | 同机同参数产物对比 |
+| 外部二进制 / 模型 | jellyfin-ffmpeg、transmission、`llama-server` / `llama-tts`、`vendor/models/`（安装态 `resources/models/`；`onnx_models/` 只有冒烟 `mnist-8`）、`vendor/voices`——**不换、不改调用语义** | 同机同参数产物对比 |
 | 环境变量 | 133 个去重名（`COLANAS_FACE_*` / `COLANAS_OCR_*` 等模型调参、排障开关、`WATCHDOG_*`） | 同名同义，逐条勾选 |
 
 ### 2.2 可以改的（架构自由）
@@ -362,7 +362,8 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
   - 响应头：`content-type: application/json; charset=utf-8`、静态资源的 `cache-control`/`vary`/预压 br/gz 选件逐一对照；
   - 404/405 与未匹配 `/api/**` 的 401 行为保持；
   - 现状 `response: {` 声明有 492 处（fast-json-stringify 裁剪/强转是高频真实行为），必须按 schema 输出；`bodyLimit` 覆写点只有 5 处（`src/modules/files/index.ts:210`、`src/modules/pt/webui.ts:115`、`src/modules/sync/routes/tasks.ts` ×3），按这些参数照搬；
-  - 非 `/api` 路由单列：`/openapi.json`、`/health`、`/ready`、`/device`（设备授权页）、`/transmission*`（WebUI 反代）、静态 Web（`/` 与 SPA fallback，预压 br/gz）；`/api/v1/auth/dev-token` 仅 `COLANAS_DEV_TOKEN=1 && NODE_ENV!==production` 时存在。
+  - 非 `/api` 路由单列：`/openapi.json`、`/health`、`/ready`、`/device`（设备授权页）、`/transmission*`（WebUI 反代）、静态 Web（`/` 与 SPA fallback，预压 br/gz）；`/api/v1/auth/dev-token` 仅 `COLANAS_DEV_TOKEN=1 && NODE_ENV!==production` 时存在；
+  - 唯一 WebSocket 路由：`/api/v1/system/terminal/ws`（`schema.hide` 不进 OpenAPI，scope `system:write`，在 query token 白名单内）。
 
 **鉴权与授权（colanas-core）**
 - secret 来源：`COLANAS_JWT_SECRET` > `<dataDir>/jwt.secret` > 新生成落盘；HS256 用 `hmac`+`sha2` 手写（`kernel/auth.ts` 字节级同格式：b64url 无填充、header `{alg:'HS256',typ:'JWT'}`、payload `{sub,scopes,iat,exp}`、`timingSafeEqual` 比对）。
@@ -392,7 +393,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 
 **AI 引擎（colanas-ai）**
 - ONNX Runtime 1.20（与 onnxruntime-node 1.20.0 同版本）、模型文件不动、EP 白名单 `dml/cuda/cpu`、**永不启用 webgpu**、会话创建串行。
-- 模型清单：`faces/faceLandMark`（检测 + 106 点 + 224² 对齐）、`faces/edgeface`（112² RGB、(x−127.5)/127.5 → 512 维）、`places365`（resnet50 → 365 类）、`clip/vision_model`（1×3×224×224 → 512 维）、OCR det/rec。
+- 模型清单（均在 `vendor/models/`，安装态 `resources/models/`；`COLANAS_MODEL_DIR` 可覆盖）：`faces/faceLandMark/faceLandMark.onnx`（22.7 MB，检测 + 106 点 + 224² 对齐）、`faces/edgeface/model.onnx`（6.9 MB，112² RGB、(x−127.5)/127.5 → 512 维）、`places365/resnet50_places365.onnx`（92.5 MB → 365 类）、`clip/vision_model.onnx`（85 MB → 512 维；配套 `text_embeds.bin` / lexicon / scene head）、`ppocrv6/{det,rec,cls}`、`activity/siglip2_vision_q4f16.onnx`（52 MB）。`onnx_models/mnist-8` 只是 ai-infer 冒烟模型。
 - 60+ 调参 env（`COLANAS_FACE_*`、`COLANAS_OCR_*`、`COLANAS_PHOTO_AI_*`）同名同义。
 - **风险闸门**：先通过原 NDJSON 协议桥接 Node `photo-ai` sidecar 把相册域跑通；再用 `ort` 同进程实现并过 golden 对比（≥200 张真实样本：embedding 余弦 ≥0.999、标签全等、bbox IoU ≥0.99、OCR 文本一致）后才删 sidecar。
 
@@ -504,7 +505,7 @@ pub struct Operation {
 - **P0-T1（已完成）**：`G:\work\ColaNasOs\Rust\` 工作区骨架（`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`crates/colanas-server`，bin `colanas-server_Rust.exe`）；Rust 1.101.0 + rustfmt + clippy；`cargo build/test` 通过（MSVC 18.10.3）；`.gitignore` 忽略 `/Rust/target/`；主仓库提交 `5e53cfb`。工具链装在 `%USERPROFILE%\.cargo\bin`（rustup 用了 `--no-modify-path`，**不在 PATH**，脚本需走全路径或自行加入 PATH）。早先建在仓库外的 `G:\work\_Rust` 已按用户要求删除。
 - **P0-T2 冻结基线**：`parity/openapi.v1.15.0.json`（483/517/604 清点）、`parity/schema_v143.sql` + `parity/migrations_v143.txt`（从干净 v1.15.0 库导出）、`parity/env_vars.txt`（133）、`parity/task_types.txt`（20）、`parity/routes_inventory.json`、`parity/golden/`（AI/媒体样本清单）。全部冻结文件写 sha256 进 `parity/SHA256SUMS`；过渡期旧仓若升级（如 1.15.1）须重跑 freeze 脚本生成差异单，再决定是否重新冻结（防止实现照着旧版走、快照停在 v1.15.0）。
 - **P0-T3 对照设施**：`tool/check/_backend.js`（ts=`startKernel+inject` / rust=HTTP 同一接口面），60 个 `smoke:*` 脚本（tool/check 下 58 个 `*smoke*.js` + `packaged-runtime.js` / `packaged-terminal.js`）只改取内核入口不改断言；`tool/qa/bench-server.js --backend=ts|rust`；`tool/parity/replay.js`（录制/回放/易变字段归一化白名单：时间戳、id、traceId）。
-- **P0-T4 工具链**：`Rust/` 与旧仓同根，`node_modules` / `vendor` / `contracts` / `tool` 直接可用（无需 junction）；`npm run build` 可跑 TS oracle；`tool/verify-rust.js`（cargo fmt --check、clippy -D、nextest、parity）；构建产物统一复制到 `dist_installer\`。
+- **P0-T4 工具链**：`Rust/` 与旧仓同根，`node_modules` / `vendor` / `contracts` / `tool` 直接可用（无需 junction）；`npm run build` 可跑 TS oracle；`tool/verify-rust.js`（cargo fmt --check、clippy -D、nextest、parity）；构建产物统一复制到 `dist_installer\`；`tool/verify.js` 的 `MODULE_RULES` 增 `Rust/**` → `verify-rust`（避免退全量）。
 - **判据**：同一套 smoke + 8 个 behavior 用例在 ts 后端全绿；replay ts-vs-ts diff = 0。
 
 依赖顺序：`P0 → P1 → P2a → P2b → P3（media/indexer/llm → video/videoPlayer/music/pt/blog/offline）→ P4（photo + ai）→ P5 → P6`。photo 依赖 files/media/ai；video/offline 依赖 media；blog 依赖 llm；所有域依赖 P1 内核。
@@ -552,7 +553,7 @@ pub struct Operation {
 - **判据**：smoke:photo、photo-ai、photo-media、photo-journey、photo-retrieval、photo-backup-dedup、ai、cache + behavior photo；golden 对比通过（§5.8）；实库副本只读全接口 200。
 
 ### P5 打包、外壳与安装器
-- **P5-T1（P5a）**：`kernel-host.ts` 加 `COLANAS_KERNEL=ts|rust` 开关；`tool/build-pack.js` 产出 `ColaNasOs-Server-<版本>_Rust-Setup.exe`，安装目录 `ColaNasOsServer_Rust`（`installer.nsh` `$INSTDIR`）、数据目录 `colanas_os_server_rust`、端口 7789、互斥量/自启名带 `_Rust`；先保留 Electron。
+- **P5-T1（P5a）**：`kernel-host.ts` 加 `COLANAS_KERNEL=ts|rust` 开关；`electron-builder.js` 增过渡期分支（artifactName `ColaNasOs-Server-${version}_Rust-Setup.${ext}`、productName `ColaNasOs 服务端_Rust`、appId `com.colanas.os.rust`）+ `resources/installer.nsh` 的 `$INSTDIR` 改 `ColaNasOsServer_Rust`；数据目录 `colanas_os_server_rust`、端口 7789、互斥量/自启名带 `_Rust`；先保留 Electron。
 - **P5-T2（P5b，默认做）**：Rust 托盘壳（`tray-icon` + 系统浏览器/`wry`）：托盘菜单、命名互斥 + 探活、开机自启注册表、更新提示；移除 Electron。
 - **P5-T3**：安装器/签名/复制升级/回滚/卸载；与旧版同机并行验收。
 - **判据**：`installer.check` 37/37、`smoke:packaged`、`smoke:update`、`smoke:updater`；升级/回滚/坏签名拒绝/卸载演练；解包体积达标；与旧版同机并行互不干扰。
@@ -599,13 +600,27 @@ pub struct Operation {
 9. **安装/更新/回滚演练 + 72 h soak**。
 10. **Rust 门禁**：`cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo nextest run --workspace`、`cargo deny check`。
 
+### 9.1 60 个 `smoke:*` 脚本分类（适配范围）
+
+按 2026-12-26 对脚本源码的静态扫描分类（`startKernel` / `app.inject` / `fetch` / `electron` 关键字；跨界脚本按主要入口归类）：
+
+| 类别 | 数量 | 脚本 | 处理方式 |
+| --- | --- | --- | --- |
+| 内核 HTTP 双后端 | 44 | api、auth、blog、bootstrap、cache、catalog、catalog-live、discover-shell、download、extras、files-index、files-op、https、lyrics、music、music-compat、music-detail、offline、photo、photo-ai、photo-backup-dedup、photo-journey、photo-media、photo-retrieval、player、pt、rss、state、subtitles、sync、system、task、terminal、thumb、transfer、upload、video、video-duplicates、video-image、video-progress、video-series、video-trickplay、watch、webhook | 通过 `_backend.js` 跑 ts（inject）与 rust（HTTP）双后端 |
+| 组件 / 纯逻辑 → Rust 测试 | 7 | db（colanas-db）、indexer（colanas-indexer）、ai（colanas-ai/ort）、auth-secret（colanas-core::auth）、media（colanas-media，含 500 张基准）、update / updater（colanas-update） | 语义迁成对应 crate 的集成测试 |
+| 契约 / 静态共用 | 4 | dart、dart-pkgs、i18n、web | 与内核实现无关，继续跑 |
+| 打包 / 安装（P5） | 3 | packaged、packaged-terminal、install | P5 验收时按 `_Rust` 安装包跑 |
+| 旧内核专属（P6 删） | 2 | abi（Electron ABI）、sidecar（SidecarSupervisor 协议） | Rust 侧没有对应物，随旧内核清理 |
+
+> 合计 44 + 7 + 4 + 3 + 2 = 60。「60 套全双后端」的说法据此修正：真正跑双后端的是 44 个内核 HTTP 脚本，其余按上表分流。
+
 ---
 
 ## 10. 发布与交付管道（过渡期）
 
 - **构建**：在 `G:\work\ColaNasOs\Rust` 下 `cargo build --release` → `Rust/target/release/colanas-server_Rust.exe`（lto=fat、strip、panic=abort）；**复制到以前的生成目录 `G:\work\ColaNasOs\dist_installer\`**（内核 exe 与安装器都放这，文件名带 `_Rust`）。构建脚本先定位 cargo：`%USERPROFILE%\.cargo\bin\cargo.exe`（未入 PATH 时显式用全路径）。
 - **安装器**：产出到原目录 `G:\work\ColaNasOs\dist_installer\ColaNasOs-Server-<版本>_Rust-Setup.exe`；`resources/installer.nsh` 的 `$INSTDIR` 固定为 `...\ColaNasOsServer_Rust`（ASCII；旧版为 `ColaNasOsServer`）；productName / shortcutName / uninstallDisplayName 用 `ColaNasOs 服务端_Rust`；appId 过渡期用 `com.colanas.os.rust` 避免与旧版升级/卸载注册表冲突（稳定后改回 `com.colanas.os`）。
-- **版本号**：仍由 `tool/version.js` 单一真源驱动（Cargo `workspace.package.version` 从同一处同步，build.rs 注入 `COLANAS_VERSION`）。
+- **版本号**：仍由 `tool/version.js` 单一真源驱动；需扩展 `tool/version.js` 把版本号同步写入 `Rust/Cargo.toml` 的 `workspace.package.version`（或生成 `Rust/version.gen.toml` 由 build.rs 读取），build.rs 注入 `COLANAS_VERSION`。
 - **更新源**：过渡期更新清单走 `update_rust/`，避免与旧版 `update/` 混用；本地 APK 目录同名后缀。
 - **签名**：沿用自签 pfx（`.devcert/colanas-codesign.pfx`）与 SignPath 流程，签名对象是 `_Rust` 安装包。
 - **文档**：每个域的结论同步写回本计划书附录「进度记录」。
@@ -669,6 +684,7 @@ pub struct Operation {
 | 2026-12-26 | 计划批准（方案 A）；Rust 1.101.0 工具链安装；`G:\work\ColaNasOs\Rust` workspace 骨架 + `colanas-server_Rust` bin 编译/测试通过（P0-T1）；按用户要求撤销仓库外 `_Rust` 目录，所有 Rust 代码归入 `G:\work\ColaNasOs\Rust`，产物仍落 `dist_installer`（计划书 v3） |
 | 2026-12-26 | 计划书 v4 复核校正（§13.5）：smoke 计数 60、表分组补齐 131、安装目录 `ColaNasOsServer_Rust`、HS256/scrypt/AES-GCM 落点、迁移下一条编号 207、Fastify 校验/序列化语义对齐、工具链 PATH 说明、切换清单去重 |
 | 2026-12-26 | 第二轮复核（v5，§13.6）：rusqlite 0.44.0 `bundled-full` 确认、Fastify 默认 Ajv 与 5 处 bodyLimit 覆写确认、非 /api 路由清单、冻结基线 SHA256SUMS 与重冻结规则、`_backend.js` 接口草图、测量前置条件、双内核启动护栏、`Rust/README.md` |
+| 2026-12-26 | 第三轮复核（v6，§13.8）：模型目录修正为 `vendor/models`、§9.1 60 个 smoke 分类表、WebSocket 唯一路由、P5 打包改动点、version.js 同源、verify 规则 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -732,4 +748,17 @@ pub struct Operation {
 | 已提交 | `5e53cfb`（Rust/ 骨架 + 计划书 v3）→ `d86f080` / `15fe28c`（计划书 v4）→ 本次（计划书 v5 + `Rust/README.md`） |
 | 服务端基线 | v1.15.0，`main` 上紧接 `8f87fe3` |
 | 旧服务端运行中 | `C:\Program Files\ColaNasOsServer\ColaNasOs.exe`（未动），数据目录 `%APPDATA%\colanas_os_server` |
+
+### 13.8 第三轮复核（v6，2026-12-26）
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| ONNX 模型目录 | 真实模型在 `vendor/models/`（安装态 `resources/models/`，`COLANAS_MODEL_DIR` 可覆盖）；`onnx_models/` 只有冒烟 `mnist-8`（原文档写错） | §2.1 修正为 `vendor/models/`；§5.8 补实际模型文件清单与体积 |
+| smoke 脚本构成 | 60 个 `smoke:*` 静态扫描：44 个走 startKernel（内核 HTTP 双后端）、7 个组件/纯逻辑、4 个契约/静态、3 个打包/安装、2 个旧内核专属（abi / sidecar） | 新增 §9.1 分类表；「60 套全双后端」改为「44 个双后端 + 其余分流」 |
+| WebSocket 路由 | 全仓只有 1 条 `websocket: true`：`/api/v1/system/terminal/ws`（`schema.hide`，不进 OpenAPI，scope `system:write`） | 契约层要点补 WS 一条 |
+| QUERY_TOKEN_PATHS | 重新解析 `kernel/index.ts`：13 条 ✓ | 无 |
+| P5 打包改动点 | artifactName / productName / appId 在 `electron-builder.js`，`$INSTDIR` 在 `resources/installer.nsh`（不是 build-pack.js） | §7 P5-T1 改写为正确改动点 |
+| 版本号同源 | `tool/version.js` 目前只同步 JS/Dart/鸿蒙，Cargo 版本还没接 | §10 补：扩展 version.js 写 `Rust/Cargo.toml` 的 `workspace.package.version` |
+| 门禁接入 | `tool/verify.js` 的 `MODULE_RULES` 未识别 `Rust/**`（会退全量） | P0-T4 补：`Rust/**` → `verify-rust` |
+
 
