@@ -1,0 +1,4 @@
+{
+  "note": "AI/媒体 golden 样本不入 git；样本本体放本机 .devdata/golden/（相对路径、sha256、env 快照）。无样本机器标 SKIP。P4-T3 前采集 ≥200 张真实照片。",
+  "samples": []
+}

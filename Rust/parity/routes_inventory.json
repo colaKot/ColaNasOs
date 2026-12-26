@@ -1,0 +1,4812 @@
+{
+  "version": "1.15.0",
+  "generatedAt": "2026-12-26T04:49:45.750Z",
+  "counts": {
+    "openapiPaths": 483,
+    "openapiOperations": 517,
+    "openapiSchemas": 604,
+    "operationIdMissing": 0,
+    "operationIdDuplicated": 0,
+    "hiddenDefinitions": 73,
+    "hiddenPaths": 70,
+    "hiddenHttpDefinitions": 72,
+    "hiddenHttpPaths": 69,
+    "hiddenWebsocketDefinitions": 1,
+    "hiddenPathsOverlappingOpenapi": 0,
+    "runtimeRouteDefinitionsTotal": 590
+  },
+  "methods": {
+    "get": 225,
+    "post": 288,
+    "delete": 1,
+    "put": 3
+  },
+  "openapi": [
+    {
+      "method": "GET",
+      "path": "/api/v1/accounts/tokens",
+      "operationId": "apiTokenList",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/accounts/tokens",
+      "operationId": "apiTokenCreate",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/accounts/tokens/revoke",
+      "operationId": "apiTokenRevoke",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/accounts/users",
+      "operationId": "userList",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/accounts/users/2fa/disable",
+      "operationId": "userTotpDisable",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/accounts/users/2fa/enable",
+      "operationId": "userTotpEnable",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/accounts/users/2fa/setup",
+      "operationId": "userTotpSetup",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/accounts/users/audit-logs",
+      "operationId": "userAuditLogs",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/accounts/users/create",
+      "operationId": "userCreate",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/accounts/users/delete",
+      "operationId": "userDelete",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/accounts/users/disable",
+      "operationId": "userDisable",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/accounts/users/login-records",
+      "operationId": "userLoginRecords",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/accounts/users/policy",
+      "operationId": "userPolicyGet",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/accounts/users/policy",
+      "operationId": "userPolicySet",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/accounts/users/update",
+      "operationId": "userUpdate",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ai-access/install",
+      "operationId": "aiAccessInstall",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai-access/status",
+      "operationId": "aiAccessStatus",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/bootstrap",
+      "operationId": "authBootstrapStatus",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/bootstrap",
+      "operationId": "authBootstrap",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/dev-token",
+      "operationId": "authDevToken",
+      "tags": [
+        "auth"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/device/approve",
+      "operationId": "authDeviceApprove",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/device/cancel",
+      "operationId": "authDeviceCancel",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/device/code",
+      "operationId": "authDeviceCode",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/device/status",
+      "operationId": "authDeviceStatus",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "operationId": "authLogin",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/audio",
+      "operationId": "blogAudio",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/audio-url",
+      "operationId": "blogAudioUrl",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/collections",
+      "operationId": "blogCollections",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/collections",
+      "operationId": "blogCollectionCreate",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/collections/add",
+      "operationId": "blogCollectionAdd",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/collections/items",
+      "operationId": "blogCollectionItems",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/collections/remove",
+      "operationId": "blogCollectionRemove",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/collections/remove-item",
+      "operationId": "blogCollectionRemoveItem",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/collections/reorder",
+      "operationId": "blogCollectionReorder",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/collections/update",
+      "operationId": "blogCollectionUpdate",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/episodes",
+      "operationId": "blogEpisodes",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/generate",
+      "operationId": "blogGenerate",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/local/audio",
+      "operationId": "blogLocalAudio",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/local/audio-url",
+      "operationId": "blogLocalAudioUrl",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/local/browse",
+      "operationId": "blogLocalBrowse",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/local/cover",
+      "operationId": "blogLocalCover",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/local/delete",
+      "operationId": "blogLocalDelete",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/local/progress",
+      "operationId": "blogLocalProgress",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/local/sources",
+      "operationId": "blogLocalSources",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/local/sources",
+      "operationId": "blogLocalSourceAdd",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/local/sources/remove",
+      "operationId": "blogLocalSourceRemove",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/mt/model",
+      "operationId": "blogMtModel",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/mt/model/cancel",
+      "operationId": "blogMtModelCancel",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/mt/model/download",
+      "operationId": "blogMtModelDownload",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/news",
+      "operationId": "blogNews",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/preview",
+      "operationId": "blogPreview",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/preview/audio",
+      "operationId": "blogPreviewAudio",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/remove",
+      "operationId": "blogRemove",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/resynth",
+      "operationId": "blogResynth",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/script",
+      "operationId": "blogScript",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/settings",
+      "operationId": "blogSettings",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/settings",
+      "operationId": "blogSaveSettings",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/status",
+      "operationId": "blogStatus",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/tts/model",
+      "operationId": "blogTtsModel",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/tts/model/cancel",
+      "operationId": "blogTtsModelCancel",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/tts/model/download",
+      "operationId": "blogTtsModelDownload",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/blog/voices",
+      "operationId": "blogVoices",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/voices/remove",
+      "operationId": "blogVoiceRemove",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/voices/upload",
+      "operationId": "blogVoiceUpload",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/blog/warmup",
+      "operationId": "blogWarmup",
+      "tags": [
+        "blog"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/cache/stats",
+      "operationId": "discoverCacheStats",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/catalog",
+      "operationId": "discoverCatalog",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/discover/catalog/prune",
+      "operationId": "discoverCatalogPrune",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/catalog/snapshots",
+      "operationId": "discoverCatalogSnapshots",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/detail",
+      "operationId": "discoverDetail",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/douban",
+      "operationId": "discoverDouban",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/discover/douban/catalogs/{kind}",
+      "operationId": "discoverDoubanCatalogs",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/discover/douban/enrich",
+      "operationId": "discoverDoubanEnrich",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/douban/rating",
+      "operationId": "discoverDoubanRating",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/douban/settings",
+      "operationId": "discoverDoubanSettingsGet",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/discover/douban/settings",
+      "operationId": "discoverDoubanSettings",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/discover/douban/test",
+      "operationId": "discoverDoubanTest",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/favorites",
+      "operationId": "discoverFavorites",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/discover/favorites/set",
+      "operationId": "discoverFavoriteSet",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/genres/{mediaType}",
+      "operationId": "discoverGenres",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/image",
+      "operationId": "discoverImage",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/image-url",
+      "operationId": "discoverImageUrl",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/meta",
+      "operationId": "discoverMeta",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/discover/scrape",
+      "operationId": "discoverScrape",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/search",
+      "operationId": "discoverSearch",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discover/settings",
+      "operationId": "discoverSettingsGet",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/discover/settings",
+      "operationId": "discoverSettingsSet",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/discover/settings/test",
+      "operationId": "discoverSettingsTest",
+      "tags": [
+        "discover"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/events/recent",
+      "operationId": "eventsRecent",
+      "tags": [
+        "events"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/files/check",
+      "operationId": "filesCheck",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/files/chunk",
+      "operationId": "filesChunk",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/files/delete",
+      "operationId": "filesDelete",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/files/download",
+      "operationId": "filesDownload",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/files/index",
+      "operationId": "filesIndex",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/files/index/status",
+      "operationId": "filesIndexStatus",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/files/list",
+      "operationId": "filesList",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/files/merge",
+      "operationId": "filesMerge",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/files/mkdir",
+      "operationId": "filesMkdir",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/files/move",
+      "operationId": "filesMove",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/files/op-logs",
+      "operationId": "filesOpLogs",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/files/rename",
+      "operationId": "filesRename",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/files/roots",
+      "operationId": "filesRoots",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/files/search",
+      "operationId": "filesSearch",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/files/thumb",
+      "operationId": "filesThumb",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/files/trash",
+      "operationId": "filesTrashList",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/files/trash/empty",
+      "operationId": "filesTrashEmpty",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/files/trash/restore",
+      "operationId": "filesTrashRestore",
+      "tags": [
+        "files"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/integration/deliveries",
+      "operationId": "webhookDeliveries",
+      "tags": [
+        "integration"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/integration/emit",
+      "operationId": "integrationEmit",
+      "tags": [
+        "integration"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/integration/webhooks",
+      "operationId": "webhookList",
+      "tags": [
+        "integration"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/integration/webhooks",
+      "operationId": "webhookCreate",
+      "tags": [
+        "integration"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/integration/webhooks/remove",
+      "operationId": "webhookRemove",
+      "tags": [
+        "integration"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/integration/webhooks/test",
+      "operationId": "webhookTest",
+      "tags": [
+        "integration"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/albums",
+      "operationId": "musicAlbums",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/artists",
+      "operationId": "musicArtists",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/auto-playlist",
+      "operationId": "musicAutoPlaylist",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/auto-playlists",
+      "operationId": "musicAutoPlaylists",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/cache",
+      "operationId": "musicCacheStats",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/cache/clear",
+      "operationId": "musicCacheClear",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/collections",
+      "operationId": "musicCollectionList",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/collections",
+      "operationId": "musicCollectionCreate",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/collections/items",
+      "operationId": "musicCollectionItems",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/collections/remove",
+      "operationId": "musicCollectionRemove",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/collections/update",
+      "operationId": "musicCollectionUpdate",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/cover",
+      "operationId": "musicCover",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/favorite",
+      "operationId": "musicFavorite",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/favorites",
+      "operationId": "musicFavorites",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/favorites/ids",
+      "operationId": "musicFavoriteIds",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/folders",
+      "operationId": "musicFolders",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/history",
+      "operationId": "musicHistory",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/item",
+      "operationId": "musicItem",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/libraries",
+      "operationId": "musicLibraryList",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/libraries",
+      "operationId": "musicLibraryCreate",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/libraries/remove",
+      "operationId": "musicLibraryRemove",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/list",
+      "operationId": "musicList",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/lyrics",
+      "operationId": "musicLyrics",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/play",
+      "operationId": "musicPlay",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/playlists",
+      "operationId": "musicPlaylistList",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/playlists",
+      "operationId": "musicPlaylistCreate",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/playlists/add",
+      "operationId": "musicPlaylistAdd",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/playlists/delete",
+      "operationId": "musicPlaylistDelete",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/playlists/items",
+      "operationId": "musicPlaylistItems",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/playlists/remove",
+      "operationId": "musicPlaylistRemove",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/playlists/rename",
+      "operationId": "musicPlaylistRename",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/scan",
+      "operationId": "musicScan",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/scan/enqueue",
+      "operationId": "musicScanEnqueue",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/stats",
+      "operationId": "musicStats",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/stream",
+      "operationId": "musicStream",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/stream-url",
+      "operationId": "musicStreamUrl",
+      "tags": [
+        "music"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/offline-downloads/artifacts/{id}",
+      "operationId": "offlineArtifactDelete",
+      "tags": [
+        "offline"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/offline-downloads/artifacts/{id}",
+      "operationId": "offlineArtifactDownload",
+      "tags": [
+        "offline"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/offline-downloads/jobs",
+      "operationId": "offlineJobList",
+      "tags": [
+        "offline"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/offline-downloads/jobs",
+      "operationId": "offlineJobCreate",
+      "tags": [
+        "offline"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/offline-downloads/jobs/{id}",
+      "operationId": "offlineJobGet",
+      "tags": [
+        "offline"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/offline-downloads/jobs/{id}/artifact",
+      "operationId": "offlineJobArtifact",
+      "tags": [
+        "offline"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/offline-downloads/jobs/{id}/cancel",
+      "operationId": "offlineJobCancel",
+      "tags": [
+        "offline"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/offline-downloads/jobs/{id}/release",
+      "operationId": "offlineJobRelease",
+      "tags": [
+        "offline"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/offline-downloads/quote",
+      "operationId": "offlineQuote",
+      "tags": [
+        "offline"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/offline-downloads/storage",
+      "operationId": "offlineStorage",
+      "tags": [
+        "offline"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/offline-downloads/storage/cleanup",
+      "operationId": "offlineStorageCleanup",
+      "tags": [
+        "offline"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/activities",
+      "operationId": "photoActivities",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/activities/summary",
+      "operationId": "photoActivitySummary",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/ai/activities",
+      "operationId": "photoAiActivities",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/ai/analyze",
+      "operationId": "photoAiAnalyze",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/ai/ask",
+      "operationId": "photoAiAsk",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/ai/config",
+      "operationId": "photoAiConfig",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/ai/config",
+      "operationId": "photoAiConfigSet",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/ai/model-api",
+      "operationId": "photoAiModelApi",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/ai/model-api",
+      "operationId": "photoAiModelApiSet",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/ai/model-api/test",
+      "operationId": "photoAiModelApiTest",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/ai/models",
+      "operationId": "photoModels",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/ai/ocr",
+      "operationId": "photoAiOcr",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/ai/queue/pause",
+      "operationId": "photoAiQueuePause",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/ai/rerun",
+      "operationId": "photoAiRerun",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/ai/reset",
+      "operationId": "photoAiReset",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/ai/scan",
+      "operationId": "photoAiScan",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/albums",
+      "operationId": "photoAlbumList",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/albums",
+      "operationId": "photoAlbumCreate",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/albums/add",
+      "operationId": "photoAlbumAdd",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/albums/delete",
+      "operationId": "photoAlbumDelete",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/albums/items",
+      "operationId": "photoAlbumItems",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/albums/reapply",
+      "operationId": "photoAlbumReapply",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/albums/remove",
+      "operationId": "photoAlbumRemove",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/albums/update",
+      "operationId": "photoAlbumUpdate",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/backup/check",
+      "operationId": "photoBackupCheck",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/backup/check_content",
+      "operationId": "photoBackupCheckContent",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/backup/commit",
+      "operationId": "photoBackupCommit",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/backup/status",
+      "operationId": "photoBackupStatus",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/calendar",
+      "operationId": "photoCalendar",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/cleanup/apply",
+      "operationId": "photoCleanupApply",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/cleanup/batches",
+      "operationId": "photoCleanupBatches",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/cleanup/md5",
+      "operationId": "photoCleanupBackfillMd5",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/cleanup/phash/scan",
+      "operationId": "photoPhashScan",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/cleanup/phash/status",
+      "operationId": "photoPhashStatus",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/cleanup/preview",
+      "operationId": "photoCleanupPreview",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/cleanup/undo",
+      "operationId": "photoCleanupUndo",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/delete",
+      "operationId": "photoDelete",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/exif",
+      "operationId": "photoExif",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/face/image",
+      "operationId": "photoFaceImage",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/faces",
+      "operationId": "photoFaces",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/backfill",
+      "operationId": "photoFaceBackfill",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/batch-move",
+      "operationId": "photoFaceBatchMove",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/batch-remove",
+      "operationId": "photoFaceBatchRemove",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/faces/clusters",
+      "operationId": "photoFaceClusters",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/cover",
+      "operationId": "photoFaceCover",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/dissolve",
+      "operationId": "photoFaceDissolve",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/hide",
+      "operationId": "photoFaceHide",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/merge",
+      "operationId": "photoFaceMerge",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/merge-candidates",
+      "operationId": "photoFaceMergeCandidates",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/merge-similar",
+      "operationId": "photoFaceMergeSimilar",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/merge-undo",
+      "operationId": "photoFaceMergeUndo",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/move",
+      "operationId": "photoFaceMove",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/name",
+      "operationId": "photoFaceName",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/purge",
+      "operationId": "photoFacePurge",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/faces/relations",
+      "operationId": "photoFaceRelations",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/rescan-missing",
+      "operationId": "photoFaceRescanMissing",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/rescan/preview",
+      "operationId": "photoFaceRescanPreview",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/reset",
+      "operationId": "photoFaceResetAll",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/sweep",
+      "operationId": "photoFaceSweep",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/faces/tuning",
+      "operationId": "photoFaceTuning",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/favorite",
+      "operationId": "photoFavoriteSet",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/filter",
+      "operationId": "photoFilter",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/folders",
+      "operationId": "photoFolders",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/folders/roots",
+      "operationId": "photoFolderRoots",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/fs/list",
+      "operationId": "photoFsList",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/fs/roots",
+      "operationId": "photoFsRoots",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/geo/missing",
+      "operationId": "photoGeoMissing",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/geo/references",
+      "operationId": "photoGeoReferences",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/geo/set",
+      "operationId": "photoGeoSet",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/geo/vision/apply",
+      "operationId": "photoGeoVisionApply",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/geo/vision/candidates",
+      "operationId": "photoGeoVisionCandidates",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/geo/vision/reject",
+      "operationId": "photoGeoVisionReject",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/geo/vision/scan",
+      "operationId": "photoGeoVisionScan",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/geo/vision/status",
+      "operationId": "photoGeoVisionStatus",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/growth/items",
+      "operationId": "photoGrowthItems",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/growth/persons",
+      "operationId": "photoGrowthPersons",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/growth/rebuild",
+      "operationId": "photoGrowthRebuild",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/growth/stage/candidates",
+      "operationId": "photoGrowthStageCandidates",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/growth/stage/photos",
+      "operationId": "photoGrowthStagePhotos",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/growth/stage/photos/batch",
+      "operationId": "photoGrowthStagePhotosBatch",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/growth/stage/repin",
+      "operationId": "photoGrowthStageRepin",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/home/summary",
+      "operationId": "photoHomeSummary",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/item",
+      "operationId": "photoItem",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/journey/home",
+      "operationId": "photoJourneyHome",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/photo/journey/home",
+      "operationId": "photoJourneySetHome",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/journey/rebuild",
+      "operationId": "photoJourneyRebuild",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/journey/regions",
+      "operationId": "photoJourneyRegions",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/journey/state",
+      "operationId": "photoJourneyState",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/journey/trips",
+      "operationId": "photoJourneyTrips",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/journey/trips/{id}",
+      "operationId": "photoJourneyTrip",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/journey/trips/{id}/dissolve",
+      "operationId": "photoJourneyDissolve",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/journey/trips/{id}/frames",
+      "operationId": "photoJourneyFrames",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/journey/trips/{id}/hide",
+      "operationId": "photoJourneyHide",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/journey/trips/{id}/rename",
+      "operationId": "photoJourneyRename",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/journey/trips/{id}/split",
+      "operationId": "photoJourneySplit",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/journey/trips/{id}/stops/{stopId}/rename",
+      "operationId": "photoJourneyRenameStop",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/journey/trips/merge",
+      "operationId": "photoJourneyMerge",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/libraries",
+      "operationId": "photoLibraryList",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/libraries",
+      "operationId": "photoLibraryCreate",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/libraries/remove",
+      "operationId": "photoLibraryRemove",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/libraries/update",
+      "operationId": "photoLibraryUpdate",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/live",
+      "operationId": "photoLive",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/map/bounds",
+      "operationId": "photoMapBounds",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/map/cells",
+      "operationId": "photoMapCells",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/map/journey",
+      "operationId": "photoMapJourney",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/map/place",
+      "operationId": "photoMapPlace",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/map/tile",
+      "operationId": "photoMapTile",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/map/tile-servers",
+      "operationId": "photoMapTileServers",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/map/tile-servers/current",
+      "operationId": "photoMapTileServerSet",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/memories",
+      "operationId": "photoMemories",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/memories/chapters",
+      "operationId": "photoChapterBook",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/memories/day-frames",
+      "operationId": "photoDayFrames",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/memories/ignore",
+      "operationId": "photoMemoryIgnore",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/memories/remove",
+      "operationId": "photoMemoryRemove",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/memories/restore",
+      "operationId": "photoMemoryRestore",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/memories/save",
+      "operationId": "photoMemorySave",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/memories/tickets",
+      "operationId": "photoTickets",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/memories/year-report",
+      "operationId": "photoYearReport",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/on-this-day",
+      "operationId": "photoOnThisDay",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/operation/recent",
+      "operationId": "photoOperationRecent",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/operation/undo",
+      "operationId": "photoOperationUndo",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/scan",
+      "operationId": "photoScan",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/scan-policy",
+      "operationId": "photoScanPolicy",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/scan-policy",
+      "operationId": "photoScanPolicySet",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/scan/task",
+      "operationId": "photoScanTask",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/scene-tags",
+      "operationId": "photoSceneTags",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/scene-tags/photo",
+      "operationId": "photoSceneTagsOfPhoto",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/scene-tags/summary",
+      "operationId": "photoSceneTagSummary",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/scenes",
+      "operationId": "photoScenes",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/scenes/summary",
+      "operationId": "photoSceneSummary",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/search",
+      "operationId": "photoSearch",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/search/hot",
+      "operationId": "photoSearchHot",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/search/hybrid",
+      "operationId": "photoSearchHybrid",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/search/suggest",
+      "operationId": "photoSearchSuggest",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/semantic/parse",
+      "operationId": "photoSemanticParse",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/semantic/search",
+      "operationId": "photoSemanticSearch",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/similar",
+      "operationId": "photoSimilar",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/smart-rules",
+      "operationId": "photoSmartRuleList",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/smart-rules",
+      "operationId": "photoSmartRuleCreate",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/smart-rules/delete",
+      "operationId": "photoSmartRuleDelete",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/smart-rules/items",
+      "operationId": "photoSmartRuleItems",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/smart-rules/update",
+      "operationId": "photoSmartRuleUpdate",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/stats",
+      "operationId": "photoStats",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/thumbs/cache",
+      "operationId": "photoThumbsCache",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/thumbs/cache",
+      "operationId": "photoThumbsCacheSet",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/thumbs/cache/clear",
+      "operationId": "photoThumbsCacheClear",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/time-contrast",
+      "operationId": "photoTimeContrast",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/timeline",
+      "operationId": "photoTimeline",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/trash",
+      "operationId": "photoTrashList",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/trash/apply",
+      "operationId": "photoTrashApply",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/trash/batches",
+      "operationId": "photoTrashBatches",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/trash/empty",
+      "operationId": "photoTrashEmpty",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/trash/preview",
+      "operationId": "photoTrashPreview",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/trash/restore",
+      "operationId": "photoTrashRestore",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/upload",
+      "operationId": "photoUpload",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/year-covers",
+      "operationId": "photoYearCovers",
+      "tags": [
+        "photo"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/player/sessions",
+      "operationId": "playerSessionGet",
+      "tags": [
+        "player"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/player/sessions",
+      "operationId": "playerSessionCreate",
+      "tags": [
+        "player"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pt/download/settings",
+      "operationId": "ptDownloadSettingsGet",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/download/settings",
+      "operationId": "ptDownloadSettingsSet",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pt/downloads",
+      "operationId": "ptDownloads",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/downloads/action",
+      "operationId": "ptDownloadAction",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/downloads/preview",
+      "operationId": "ptDownloadPreview",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/downloads/submit",
+      "operationId": "ptDownloadSubmit",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/downloads/sync-status",
+      "operationId": "ptDownloadSyncStatus",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pt/favorites",
+      "operationId": "ptFavoriteList",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/favorites/scan",
+      "operationId": "ptFavoriteScan",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pt/limit-rules",
+      "operationId": "ptLimitRules",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/limit-rules",
+      "operationId": "ptLimitRulesSet",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/rules/add",
+      "operationId": "ptRuleAdd",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/rules/delete",
+      "operationId": "ptRuleDelete",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/rules/list",
+      "operationId": "ptRuleList",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/rules/update",
+      "operationId": "ptRuleUpdate",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/search",
+      "operationId": "ptSearch",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/settings",
+      "operationId": "ptSettingsSet",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pt/sites",
+      "operationId": "ptSiteList",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/sites/{id}/test",
+      "operationId": "ptSiteTest",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/sites/delete",
+      "operationId": "ptSiteDelete",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/sites/upsert",
+      "operationId": "ptSiteUpsert",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/speed-limit",
+      "operationId": "ptSpeedLimit",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pt/subscriptions",
+      "operationId": "ptSubscriptionList",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/subscriptions/delete",
+      "operationId": "ptSubscriptionDelete",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/subscriptions/run",
+      "operationId": "ptSubscriptionRun",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/subscriptions/upsert",
+      "operationId": "ptSubscriptionUpsert",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pt/torrents",
+      "operationId": "ptTorrents",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/torrents/action",
+      "operationId": "ptTorrentAction",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/transmission/test",
+      "operationId": "ptTransmissionTest",
+      "tags": [
+        "pt"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/rss/downloaded",
+      "operationId": "rssDownloadedList",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/rss/downloaded/clear",
+      "operationId": "rssDownloadedClear",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/rss/downloaded/delete",
+      "operationId": "rssDownloadedDelete",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/rss/downloaded/redownload",
+      "operationId": "rssDownloadedRedownload",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/rss/entries/action",
+      "operationId": "rssEntryAction",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/rss/feeds",
+      "operationId": "rssListFeeds",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/rss/feeds",
+      "operationId": "rssAddFeed",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/rss/feeds/auto-download",
+      "operationId": "rssFeedAutoDownload",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/rss/feeds/refresh",
+      "operationId": "rssRefresh",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/rss/feeds/remove",
+      "operationId": "rssRemoveFeed",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/rss/feeds/settings",
+      "operationId": "rssFeedSettings",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/rss/items",
+      "operationId": "rssItems",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/rss/rules",
+      "operationId": "rssRuleList",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/rss/rules/delete",
+      "operationId": "rssRuleDelete",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/rss/rules/run",
+      "operationId": "rssRuleRun",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/rss/rules/upsert",
+      "operationId": "rssRuleUpsert",
+      "tags": [
+        "rss"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/security/ip/add",
+      "operationId": "securityIpAdd",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/ip/list",
+      "operationId": "securityIpList",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/security/ip/remove",
+      "operationId": "securityIpRemove",
+      "tags": [
+        "accounts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sync/conflicts",
+      "operationId": "syncConflicts",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/conflicts/resolve",
+      "operationId": "syncResolve",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/deleteRemote",
+      "operationId": "syncDeleteRemote",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/device/claimLegacy",
+      "operationId": "syncClaimLegacy",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sync/diff",
+      "operationId": "syncDiff",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sync/jobs",
+      "operationId": "syncJobs",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/mkdir",
+      "operationId": "syncMkdir",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/plan",
+      "operationId": "syncPlan",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/preview",
+      "operationId": "syncPreview",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/probe",
+      "operationId": "syncProbe",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/report",
+      "operationId": "syncReport",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/run",
+      "operationId": "syncRun",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sync/runs",
+      "operationId": "syncRuns",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/status",
+      "operationId": "syncStatus",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/summary",
+      "operationId": "syncSummary",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sync/tasks",
+      "operationId": "syncTaskList",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sync/tasks/{taskId}/versions",
+      "operationId": "syncVersionList",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/tasks/{taskId}/versions/clear",
+      "operationId": "syncVersionClear",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/tasks/{taskId}/versions/delete",
+      "operationId": "syncVersionDelete",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/tasks/{taskId}/versions/prune",
+      "operationId": "syncVersionPrune",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/tasks/{taskId}/versions/restore",
+      "operationId": "syncVersionRestore",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/tasks/delete",
+      "operationId": "syncTaskDelete",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sync/tasks/upsert",
+      "operationId": "syncTaskUpsert",
+      "tags": [
+        "sync"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/cache/clear",
+      "operationId": "systemCacheClear",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/cache/info",
+      "operationId": "systemCacheInfo",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/cache/stats",
+      "operationId": "systemCacheStats",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/client-log",
+      "operationId": "systemClientLog",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/db/compact",
+      "operationId": "systemDbCompact",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/exec",
+      "operationId": "systemExec",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/lan",
+      "operationId": "systemLanAddresses",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/logs",
+      "operationId": "systemLogs",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/monitor",
+      "operationId": "systemMonitor",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/processes",
+      "operationId": "systemProcesses",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/processes/kill",
+      "operationId": "systemProcessKill",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/restart",
+      "operationId": "systemRestart",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/settings",
+      "operationId": "systemSettingsGet",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/settings",
+      "operationId": "systemSettingsSet",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/tls",
+      "operationId": "systemTlsInfo",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/tls",
+      "operationId": "systemTlsUpload",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/tls/clear",
+      "operationId": "systemTlsClear",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/update/cache/clear",
+      "operationId": "systemUpdateCacheClear",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/update/cancel",
+      "operationId": "systemUpdateCancel",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/update/check",
+      "operationId": "systemUpdateCheck",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/update/config",
+      "operationId": "systemUpdateConfig",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/system/update/config",
+      "operationId": "systemUpdateConfigSave",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/update/install",
+      "operationId": "systemUpdateInstall",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/update/offline",
+      "operationId": "systemUpdateOffline",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/update/restart",
+      "operationId": "systemUpdateRestart",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/update/rollback",
+      "operationId": "systemUpdateRollback",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/update/status",
+      "operationId": "systemUpdateStatus",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/tasks",
+      "operationId": "tasksList",
+      "tags": [
+        "tasks"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/tasks/{id}",
+      "operationId": "tasksGet",
+      "tags": [
+        "tasks"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tasks/cancel",
+      "operationId": "tasksCancel",
+      "tags": [
+        "tasks"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tasks/pause",
+      "operationId": "tasksPause",
+      "tags": [
+        "tasks"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tasks/resume",
+      "operationId": "tasksResume",
+      "tags": [
+        "tasks"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/transfer/begin",
+      "operationId": "transferBegin",
+      "tags": [
+        "transfer"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/transfer/cancel",
+      "operationId": "transferCancel",
+      "tags": [
+        "transfer"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/transfer/finish",
+      "operationId": "transferFinish",
+      "tags": [
+        "transfer"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/transfer/pause",
+      "operationId": "transferPause",
+      "tags": [
+        "transfer"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/transfer/prune",
+      "operationId": "transferPrune",
+      "tags": [
+        "transfer"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/transfer/resume",
+      "operationId": "transferResume",
+      "tags": [
+        "transfer"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/transfer/retention",
+      "operationId": "transferRetentionGet",
+      "tags": [
+        "transfer"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/transfer/retention",
+      "operationId": "transferRetentionSet",
+      "tags": [
+        "transfer"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/transfer/sessions",
+      "operationId": "transferSessions",
+      "tags": [
+        "transfer"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/transfer/sessions/{id}",
+      "operationId": "transferSessionGet",
+      "tags": [
+        "transfer"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/actor/avatar",
+      "operationId": "videoActorAvatar",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/actor/avatars",
+      "operationId": "videoActorAvatars",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/actors",
+      "operationId": "videoActors",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/art",
+      "operationId": "videoArt",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/audio-tracks",
+      "operationId": "videoAudioTracks",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/browse",
+      "operationId": "videoBrowse",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/browse/delete",
+      "operationId": "videoBrowseDelete",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/collections",
+      "operationId": "videoCollectionList",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/collections/delete",
+      "operationId": "videoCollectionDelete",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/collections/items",
+      "operationId": "videoCollectionItems",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/collections/items",
+      "operationId": "videoCollectionItemsSet",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/collections/merge",
+      "operationId": "videoCollectionMerge",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/collections/upsert",
+      "operationId": "videoCollectionUpsert",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/duplicates",
+      "operationId": "videoDuplicates",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/facets",
+      "operationId": "videoFacets",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/favorites",
+      "operationId": "videoFavorites",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/favorites/set",
+      "operationId": "videoFavoriteSet",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/home",
+      "operationId": "videoHome",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/image/folders",
+      "operationId": "videoImageFolders",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/image/folders/delete",
+      "operationId": "videoImageFolderDelete",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/item",
+      "operationId": "videoItem",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/items/delete",
+      "operationId": "videoItemsDelete",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/items/delete-task",
+      "operationId": "videoItemsDeleteTask",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/jp_actor/block",
+      "operationId": "videoJpActorBlock",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/jp_actor/cover",
+      "operationId": "videoJpActorCover",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/jp_actor/favorite",
+      "operationId": "videoJpActorFavorite",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/jp_actor/favorites",
+      "operationId": "videoJpActorFavorites",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/jp_actor/list",
+      "operationId": "videoJpActorList",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/jp_actor/profile",
+      "operationId": "videoJpActorProfile",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/jp_actor/rebuild",
+      "operationId": "videoJpActorRebuild",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/jp_actor/works",
+      "operationId": "videoJpActorWorks",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/jp_rank/actor",
+      "operationId": "videoJpRankActor",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/jp_rank/clear",
+      "operationId": "videoJpRankClear",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/jp_rank/movie",
+      "operationId": "videoJpRankMovie",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/jp_sources/test",
+      "operationId": "videoJpSourceTest",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/libraries",
+      "operationId": "videoLibraryList",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/libraries",
+      "operationId": "videoLibraryCreate",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/libraries/flags",
+      "operationId": "videoLibraryFlags",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/libraries/remove",
+      "operationId": "videoLibraryRemove",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/libraries/update",
+      "operationId": "videoLibraryUpdate",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/library/auto_subtitle",
+      "operationId": "videoAutoSubtitle",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/list",
+      "operationId": "videoList",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/list/count",
+      "operationId": "videoListCount",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/poster",
+      "operationId": "videoPoster",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/progress",
+      "operationId": "videoProgress",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/progress/clear",
+      "operationId": "videoProgressClear",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/progress/list",
+      "operationId": "videoProgressList",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/progress/save",
+      "operationId": "videoProgressSave",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/scan",
+      "operationId": "videoScan",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/scan/enqueue",
+      "operationId": "videoScanEnqueue",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/scrape/batch",
+      "operationId": "videoScrapeBatch",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/scrape/cleanup",
+      "operationId": "videoScrapeCleanup",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/scrape/match",
+      "operationId": "videoScrapeMatch",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/scrape/progress",
+      "operationId": "videoScrapeProgress",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/scrape/progress/refresh",
+      "operationId": "videoScrapeProgressRefresh",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/scrape/start",
+      "operationId": "videoScrapeStart",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/search",
+      "operationId": "videoSearch",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/series",
+      "operationId": "videoSeriesList",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/series/favorites",
+      "operationId": "videoSeriesFavorites",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/series/favorites/set",
+      "operationId": "videoSeriesFavoriteSet",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/series/items",
+      "operationId": "videoSeriesItems",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/settings",
+      "operationId": "videoSettingsGet",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/video/settings",
+      "operationId": "videoSettingsSet",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/smart-albums",
+      "operationId": "videoSmartAlbums",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/smart-albums/items",
+      "operationId": "videoSmartAlbumItems",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/source/list",
+      "operationId": "videoSourceList",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/sources/probe",
+      "operationId": "videoSourceProbe",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/stats",
+      "operationId": "videoStats",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/stream",
+      "operationId": "videoStream",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/stream-url",
+      "operationId": "videoStreamUrl",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/subtitle",
+      "operationId": "videoSubtitle",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/subtitle/fetch",
+      "operationId": "videoSubtitleFetch",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/subtitle/fetch-library",
+      "operationId": "videoSubtitleFetchLibrary",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/subtitle/test-sources",
+      "operationId": "videoSubtitleSourcesTest",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/subtitles",
+      "operationId": "videoSubtitles",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/tmdb/search",
+      "operationId": "videoTmdbSearch",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/tmdb/settings",
+      "operationId": "videoTmdbSettingsGet",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/tmdb/settings",
+      "operationId": "videoTmdbSettingsSet",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/tmdb/test",
+      "operationId": "videoTmdbTest",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/trickplay/index",
+      "operationId": "videoTrickplayIndex",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/trickplay/relocate",
+      "operationId": "videoTrickplayRelocate",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/trickplay/sprite",
+      "operationId": "videoTrickplaySprite",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/video/watch",
+      "operationId": "videoWatchMark",
+      "tags": [
+        "video"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "operationId": "healthCheck",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/openapi.json",
+      "operationId": "openapiJson",
+      "tags": [
+        "system"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/ready",
+      "operationId": "readyCheck",
+      "tags": [
+        "system"
+      ]
+    }
+  ],
+  "hidden": [
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/me",
+      "file": "src/modules/auth/index.ts",
+      "line": 899,
+      "kind": "http"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/album/detail",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 840,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/album/list",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 826,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/artist/detail",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 901,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/artist/list",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 830,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/collection/create",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1536,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/collection/delete",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1581,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/collection/get",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1498,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/collection/list",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1479,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/collection/update",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1557,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/compat/cover",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 2009,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/delete",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 749,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/detail",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 719,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/favorite/batch",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1599,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/history/refresh",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1625,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/lastfm/cache/clear",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1028,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/compat/lastfm/config",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 982,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/lastfm/config",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 998,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/compat/lastfm/link/callback",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1052,
+      "kind": "http"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/lastfm/link/complete",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1100,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/lastfm/link/resume",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1127,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/lastfm/link/start",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1040,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/compat/lastfm/link/status",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1172,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/lastfm/link/unlink",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1167,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/lastfm/now-playing",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1197,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/lastfm/scrobble",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1178,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/lastfm/test",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1019,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/list",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 524,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/list/count",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 698,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/lyric/search",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1651,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/lyric/set",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1665,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/playlist/create",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1267,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/playlist/delete",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1322,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/playlist/index/add",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1339,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/playlist/index/remove",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1390,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/playlist/list",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1215,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/playlist/update",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1293,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/source/add",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1751,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/source/delete",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1886,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/source/list",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1733,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/source/relocate",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1965,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/source/scan",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1907,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/compat/source/update",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 1791,
+      "kind": "http",
+      "scope": "music:write"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/music/compat/stream",
+      "file": "src/modules/music/routes/compat.ts",
+      "line": 2065,
+      "kind": "http",
+      "scope": "music:read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/ai-info",
+      "file": "src/modules/photo/captions.ts",
+      "line": 594,
+      "kind": "http",
+      "scope": "photo:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/captions/export",
+      "file": "src/modules/photo/captions.ts",
+      "line": 571,
+      "kind": "http",
+      "scope": "photo:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/captions/import",
+      "file": "src/modules/photo/captions.ts",
+      "line": 576,
+      "kind": "http",
+      "scope": "photo:write"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/captions/inbox",
+      "file": "src/modules/photo/captions.ts",
+      "line": 581,
+      "kind": "http",
+      "scope": "photo:read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/photo/labels/backups",
+      "file": "src/modules/photo/captions.ts",
+      "line": 667,
+      "kind": "http",
+      "scope": "photo:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/labels/restore",
+      "file": "src/modules/photo/captions.ts",
+      "line": 680,
+      "kind": "http",
+      "scope": "photo:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/labels/unlock",
+      "file": "src/modules/photo/captions.ts",
+      "line": 702,
+      "kind": "http",
+      "scope": "photo:write"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/photo/memories/save-many",
+      "file": "src/modules/photo/memories.ts",
+      "line": 1186,
+      "kind": "http",
+      "scope": "photo:write"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/player/hls/:session/:file",
+      "file": "src/modules/videoPlayer/index.ts",
+      "line": 1335,
+      "kind": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pt/connection",
+      "file": "src/modules/pt/index.ts",
+      "line": 2072,
+      "kind": "http",
+      "scope": "pt:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/pt/connection",
+      "file": "src/modules/pt/index.ts",
+      "line": 2104,
+      "kind": "http",
+      "scope": "pt:write"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pt/torrents/net",
+      "file": "src/modules/pt/index.ts",
+      "line": 2027,
+      "kind": "http",
+      "scope": "pt:read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pt/torrents/peers",
+      "file": "src/modules/pt/index.ts",
+      "line": 1994,
+      "kind": "http",
+      "scope": "pt:read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/dev-log",
+      "file": "src/modules/system/dev-log.ts",
+      "line": 39,
+      "kind": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/perf-report",
+      "file": "src/modules/system/perf-report.ts",
+      "line": 89,
+      "kind": "http"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/perf-report",
+      "file": "src/modules/system/perf-report.ts",
+      "line": 32,
+      "kind": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/speed",
+      "file": "src/modules/system/index.ts",
+      "line": 291,
+      "kind": "http",
+      "scope": "files:read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/terminal/ws",
+      "file": "kernel/index.ts",
+      "line": 819,
+      "kind": "websocket",
+      "scope": "system:write"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/update/asset/:sha/:name",
+      "file": "src/modules/system/update.ts",
+      "line": 610,
+      "kind": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/update/local-apk/:sha/:name",
+      "file": "src/modules/system/update.ts",
+      "line": 649,
+      "kind": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/update/local/*",
+      "file": "src/modules/system/update.ts",
+      "line": 693,
+      "kind": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/video/series/display",
+      "file": "src/modules/video/routes/series-display.ts",
+      "line": 17,
+      "kind": "http",
+      "scope": "video:read"
+    },
+    {
+      "method": "GET",
+      "path": "/device",
+      "file": "src/modules/auth/index.ts",
+      "line": 892,
+      "kind": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/transmission",
+      "file": "src/modules/pt/webui.ts",
+      "line": 177,
+      "kind": "http"
+    },
+    {
+      "method": "ALL",
+      "path": "/transmission/rpc",
+      "file": "src/modules/pt/webui.ts",
+      "line": 236,
+      "kind": "http"
+    },
+    {
+      "method": "ALL",
+      "path": "/transmission/upload",
+      "file": "src/modules/pt/webui.ts",
+      "line": 242,
+      "kind": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/transmission/web",
+      "file": "src/modules/pt/webui.ts",
+      "line": 178,
+      "kind": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/transmission/web/",
+      "file": "src/modules/pt/webui.ts",
+      "line": 179,
+      "kind": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/transmission/web/*",
+      "file": "src/modules/pt/webui.ts",
+      "line": 180,
+      "kind": "http"
+    }
+  ],
+  "hiddenPaths": [
+    "/api/v1/auth/me",
+    "/api/v1/music/compat/album/detail",
+    "/api/v1/music/compat/album/list",
+    "/api/v1/music/compat/artist/detail",
+    "/api/v1/music/compat/artist/list",
+    "/api/v1/music/compat/collection/create",
+    "/api/v1/music/compat/collection/delete",
+    "/api/v1/music/compat/collection/get",
+    "/api/v1/music/compat/collection/list",
+    "/api/v1/music/compat/collection/update",
+    "/api/v1/music/compat/cover",
+    "/api/v1/music/compat/delete",
+    "/api/v1/music/compat/detail",
+    "/api/v1/music/compat/favorite/batch",
+    "/api/v1/music/compat/history/refresh",
+    "/api/v1/music/compat/lastfm/cache/clear",
+    "/api/v1/music/compat/lastfm/config",
+    "/api/v1/music/compat/lastfm/link/callback",
+    "/api/v1/music/compat/lastfm/link/complete",
+    "/api/v1/music/compat/lastfm/link/resume",
+    "/api/v1/music/compat/lastfm/link/start",
+    "/api/v1/music/compat/lastfm/link/status",
+    "/api/v1/music/compat/lastfm/link/unlink",
+    "/api/v1/music/compat/lastfm/now-playing",
+    "/api/v1/music/compat/lastfm/scrobble",
+    "/api/v1/music/compat/lastfm/test",
+    "/api/v1/music/compat/list",
+    "/api/v1/music/compat/list/count",
+    "/api/v1/music/compat/lyric/search",
+    "/api/v1/music/compat/lyric/set",
+    "/api/v1/music/compat/playlist/create",
+    "/api/v1/music/compat/playlist/delete",
+    "/api/v1/music/compat/playlist/index/add",
+    "/api/v1/music/compat/playlist/index/remove",
+    "/api/v1/music/compat/playlist/list",
+    "/api/v1/music/compat/playlist/update",
+    "/api/v1/music/compat/source/add",
+    "/api/v1/music/compat/source/delete",
+    "/api/v1/music/compat/source/list",
+    "/api/v1/music/compat/source/relocate",
+    "/api/v1/music/compat/source/scan",
+    "/api/v1/music/compat/source/update",
+    "/api/v1/music/compat/stream",
+    "/api/v1/photo/ai-info",
+    "/api/v1/photo/captions/export",
+    "/api/v1/photo/captions/import",
+    "/api/v1/photo/captions/inbox",
+    "/api/v1/photo/labels/backups",
+    "/api/v1/photo/labels/restore",
+    "/api/v1/photo/labels/unlock",
+    "/api/v1/photo/memories/save-many",
+    "/api/v1/player/hls/:session/:file",
+    "/api/v1/pt/connection",
+    "/api/v1/pt/torrents/net",
+    "/api/v1/pt/torrents/peers",
+    "/api/v1/system/dev-log",
+    "/api/v1/system/perf-report",
+    "/api/v1/system/speed",
+    "/api/v1/system/terminal/ws",
+    "/api/v1/system/update/asset/:sha/:name",
+    "/api/v1/system/update/local-apk/:sha/:name",
+    "/api/v1/system/update/local/*",
+    "/api/v1/video/series/display",
+    "/device",
+    "/transmission",
+    "/transmission/rpc",
+    "/transmission/upload",
+    "/transmission/web",
+    "/transmission/web/",
+    "/transmission/web/*"
+  ],
+  "staticFallback": {
+    "note": "非 /api 的未匹配路径：GET/HEAD 走静态托管（apps/colanas_os/build/web，预压 br/gz、SPA 回退 index.html no-store）；其余方法 404 notFound；/api/** 未匹配先走鉴权（无 token 401）",
+    "routes": [
+      "GET / (static web)",
+      "GET /<asset> (static web, precompressed br/gz)",
+      "GET /<spa-path> (index.html, no-store)"
+    ]
+  }
+}
