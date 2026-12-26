@@ -421,7 +421,7 @@ pub async fn thumb_response(
     state: &KernelState,
     q: &Map<String, Value>,
     if_none_match: Option<&str>,
-    trace_id: &str,
+    _trace_id: &str,
 ) -> Result<Response, ApiError> {
     let target = thumb_target(&state.data_dir.to_string_lossy(), q)?;
     let etag = format!("\"{}\"", target.key);
@@ -473,7 +473,7 @@ pub async fn thumb_response(
 
     // 未命中：缺 ffmpeg / sidecar → 503 unavailable（与 TS 一致）
     if !media_available() {
-        return Ok(unavailable_response(trace_id));
+        return Ok(with_unavailable(res));
     }
     // 失败负缓存（24h）：坏图不重复起 ffmpeg，直接返回占位图
     if fail_cached(&target.key) {
@@ -544,22 +544,22 @@ fn now_millis() -> i64 {
         .unwrap_or(0)
 }
 
-fn unavailable_response(trace_id: &str) -> Response {
-    let mut out = Response::new(Body::from(
-        serde_json::to_vec(&json!({
-            "error": ErrorCode::Unavailable.as_str(),
-            "message": "缩略图不可用：未找到 ffmpeg 或 media sidecar（npm run ffmpeg:fetch）",
-            "code": ErrorCode::Unavailable.as_str(),
-            "traceId": trace_id,
-        }))
-        .unwrap_or_default(),
-    ));
-    out.headers_mut().insert(
+/// TS `reply.code(503).send({ error, message })`：复用已带 ETag/Cache-Control 的响应，
+/// 只改状态、内容类型与 JSON 正文（不附 code/traceId，Fastify 直接发送该对象）。
+fn with_unavailable(mut res: Response) -> Response {
+    *res.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+    res.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json; charset=utf-8"),
     );
-    *out.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
-    out
+    *res.body_mut() = Body::from(
+        serde_json::to_vec(&json!({
+            "error": ErrorCode::Unavailable.as_str(),
+            "message": "缩略图不可用：未找到 ffmpeg 或 media sidecar（npm run ffmpeg:fetch）",
+        }))
+        .unwrap_or_default(),
+    );
+    res
 }
 
 async fn serve_jpeg(path: &Path) -> Option<(Body, u64)> {
@@ -788,5 +788,36 @@ mod tests {
         assert!(!sub.join("mid.jpg").exists());
         assert!(sub.join("new.jpg").exists());
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn unavailable_keeps_cache_headers_and_shape() {
+        let mut res = Response::new(Body::empty());
+        res.headers_mut()
+            .insert(header::ETAG, HeaderValue::from_static("\"abc\""));
+        res.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, max-age=86400"),
+        );
+        let out = with_unavailable(res);
+        assert_eq!(out.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            out.headers()
+                .get(header::ETAG)
+                .and_then(|v| v.to_str().ok()),
+            Some("\"abc\"")
+        );
+        assert_eq!(
+            out.headers()
+                .get(header::CACHE_CONTROL)
+                .and_then(|v| v.to_str().ok()),
+            Some("private, max-age=86400")
+        );
+        let bytes = axum::body::to_bytes(out.into_body(), 4096).await.unwrap();
+        let v: Value = serde_json::from_slice(&bytes).unwrap();
+        let obj = v.as_object().unwrap();
+        assert_eq!(obj.len(), 2);
+        assert_eq!(obj["error"], "unavailable");
+        assert!(obj["message"].as_str().unwrap().contains("缩略图不可用"));
     }
 }
