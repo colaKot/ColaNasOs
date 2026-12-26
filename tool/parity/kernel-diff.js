@@ -1942,6 +1942,35 @@ const requests = [
   { name: 'video subtitle fetch library enqueue', method: 'POST', url: '/api/v1/video/subtitle/fetch-library', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vlib_subs' }) },
   { name: 'video subtitle fetch library enqueue again', method: 'POST', url: '/api/v1/video/subtitle/fetch-library', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vlib_subs' }) },
 
+  // ---- video 域第十九片（P3-T3s：actor avatar GET + scrape cleanup/match 3 路由）
+  { name: 'video actor avatar schema missing key', method: 'GET', url: '/api/v1/video/actor/avatar', headers: { authorization: A }, before: videoActorAvatarRouteFixtures },
+  { name: 'video actor avatar schema empty key', method: 'GET', url: '/api/v1/video/actor/avatar?key=', headers: { authorization: A } },
+  { name: 'video actor avatar schema spaces key', method: 'GET', url: '/api/v1/video/actor/avatar?key=%20', headers: { authorization: A } },
+  { name: 'video actor avatar schema spaces name', method: 'GET', url: '/api/v1/video/actor/avatar?name=%20%20', headers: { authorization: A } },
+  { name: 'video actor avatar missing actor', method: 'GET', url: '/api/v1/video/actor/avatar?key=nope', headers: { authorization: A }, checkHeaders: ['cache-control'] },
+  { name: 'video actor avatar no image source', method: 'GET', url: '/api/v1/video/actor/avatar?key=' + encodeURIComponent('无图演员'), headers: { authorization: A }, checkHeaders: ['cache-control'] },
+  { name: 'video actor avatar local file missing', method: 'GET', url: '/api/v1/video/actor/avatar?key=' + encodeURIComponent('缺文件演员'), headers: { authorization: A }, checkHeaders: ['cache-control'] },
+  { name: 'video actor avatar cooldown', method: 'GET', url: '/api/v1/video/actor/avatar?key=' + encodeURIComponent('冷却演员'), headers: { authorization: A }, checkHeaders: ['cache-control'] },
+  { name: 'video actor avatar cached jpg', method: 'GET', url: '/api/v1/video/actor/avatar?key=' + encodeURIComponent('缓存演员'), headers: { authorization: A }, checkHeaders: ['content-type', 'etag', 'cache-control'] },
+  { name: 'video actor avatar cached by name', method: 'GET', url: '/api/v1/video/actor/avatar?name=' + encodeURIComponent('缓存演员'), headers: { authorization: A }, checkHeaders: ['content-type', 'etag', 'cache-control'] },
+  { name: 'video actor avatar unknown ext fallback', method: 'GET', url: '/api/v1/video/actor/avatar?key=' + encodeURIComponent('未知格式演员'), headers: { authorization: A }, checkHeaders: ['content-type', 'etag', 'cache-control'] },
+  { name: 'video actor avatar not modified', method: 'GET', url: '/api/v1/video/actor/avatar?key=' + encodeURIComponent('缓存演员'), headers: { authorization: A, 'if-none-match': '"cached.jpg-8-' + SYNC_FIXED_MS + '"' } },
+
+  { name: 'video scrape cleanup schema missing id', method: 'POST', url: '/api/v1/video/scrape/cleanup', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}), before: videoScrapeOpsFixtures },
+  { name: 'video scrape cleanup schema empty id', method: 'POST', url: '/api/v1/video/scrape/cleanup', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '' }) },
+  { name: 'video scrape cleanup spaces id', method: 'POST', url: '/api/v1/video/scrape/cleanup', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '   ' }) },
+  { name: 'video scrape cleanup missing row', method: 'POST', url: '/api/v1/video/scrape/cleanup', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'video scrape cleanup row', method: 'POST', url: '/api/v1/video/scrape/cleanup', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sc1' }) },
+  { name: 'video item after scrape cleanup', method: 'GET', url: '/api/v1/video/item?id=sc1', headers: { authorization: A } },
+  { name: 'video scrape cleanup row again', method: 'POST', url: '/api/v1/video/scrape/cleanup', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sc1' }) },
+  { name: 'video scrape match schema missing id', method: 'POST', url: '/api/v1/video/scrape/match', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ match: false }) },
+  { name: 'video scrape match schema empty id', method: 'POST', url: '/api/v1/video/scrape/match', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '', match: false }) },
+  { name: 'video scrape match schema missing match', method: 'POST', url: '/api/v1/video/scrape/match', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sc1' }) },
+  { name: 'video scrape match schema string match', method: 'POST', url: '/api/v1/video/scrape/match', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sc1', match: 'yes' }) },
+  { name: 'video scrape match missing row', method: 'POST', url: '/api/v1/video/scrape/match', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope', match: false }) },
+  { name: 'video scrape match false', method: 'POST', url: '/api/v1/video/scrape/match', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sc1', match: false }) },
+  { name: 'video scrape match true', method: 'POST', url: '/api/v1/video/scrape/match', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sc1', match: true }) },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -3209,6 +3238,58 @@ function videoSubtitleFixtures() {
     add('sb_big', 'vlib_subs', 'subs/big.mkv');
     add('sb_out', 'vlib_subs', '../outside.mkv');
     add('sb_off', 'vlib_subs_off', 'smboff/movie.mkv');
+    db.close();
+  }
+}
+
+let videoActorAvatarRouteFixturesDone = false;
+function videoActorAvatarRouteFixtures() {
+  if (videoActorAvatarRouteFixturesDone) return;
+  videoActorAvatarRouteFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const avDir = path.join(dd, 'actor-avatars');
+    fs.mkdirSync(avDir, { recursive: true });
+    for (const [name, content] of [['cached.jpg', 'JPEGDATA'], ['cached.bin', 'BINDATA']]) {
+      const p = path.join(avDir, name);
+      fs.writeFileSync(p, content);
+      fs.utimesSync(p, FIXED_MTIME, FIXED_MTIME);
+    }
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare('delete from jp_actor_items').run();
+    db.prepare('delete from jp_actors').run();
+    const ins = db.prepare(`insert or replace into jp_actors
+      (id,name,thumb_path,profile,updated_at,avatar_file,avatar_err) values (?,?,?,?,?,?,?)`);
+    ins.run('缓存演员', '缓存演员', null, null, now, 'cached.jpg', null);
+    ins.run('未知格式演员', '未知格式演员', null, null, now, 'cached.bin', null);
+    ins.run('无图演员', '无图演员', 'https://x/page', null, now, null, null);
+    ins.run('缺文件演员', '缺文件演员', null, null, now, 'missing.jpg', null);
+    ins.run('冷却演员', '冷却演员', 'https://img.example/a.jpg', null, now, null, now);
+    db.close();
+  }
+}
+
+let videoScrapeOpsFixturesDone = false;
+function videoScrapeOpsFixtures() {
+  if (videoScrapeOpsFixturesDone) return;
+  videoScrapeOpsFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,dir_path,
+       nfo_name,nfo_original_name,nfo_year,nfo_score,nfo_overview,nfo_runtime,nfo_release_date,
+       nfo_studio,nfo_genres,nfo_regions,nfo_actors,nfo_directors,nfo_poster,nfo_fanart,nfo_thumb,
+       nfo_imdb_id,nfo_douban_id,nfo_tmdb_id,nfo_source,match_nfo,nfo_updated_at)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run('sc1', 'vlib_subs', 'subs/movie.mkv', 'sc1.mkv', 16, SYNC_FIXED_MS, now - 500, 'video', 'mkv',
+        'subs/', 'Original Name', 'Orig', 2020, 8.5, 'overview', 120, '2020-01-02', 'Studio',
+        '["剧情"]', '["日本"]', '["A"]', '["D"]', 'p.jpg', 'f.jpg', 't.jpg', 'tt123', '123',
+        55, 'nfo', 1, 100);
     db.close();
   }
 }

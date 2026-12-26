@@ -6,6 +6,7 @@
 //!   `series_sql`、`jp_filter`、`actor_avatars`、`cards` 等公共底座。
 //! - 其余 73 条路由与 12 种 `video.*` 任务在 P3-T3b+ 继续拆分迁移。
 
+pub mod actor_avatar_route;
 pub mod actor_avatars;
 pub mod actor_misc;
 pub mod actors;
@@ -30,6 +31,7 @@ pub mod list;
 pub mod list_cache;
 pub mod playback;
 pub mod progress;
+pub mod scrape_ops;
 pub mod scrape_settings;
 pub mod search;
 pub mod series;
@@ -465,6 +467,21 @@ fn register_metas(state: &KernelState) {
         "/api/v1/video/subtitle/fetch-library",
         RouteMeta::new("video:write").schema("video.subtitle_fetch_library_body"),
     );
+    m(
+        "GET",
+        "/api/v1/video/actor/avatar",
+        RouteMeta::new("video:read").schema("video.actor_avatar_query"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/scrape/cleanup",
+        RouteMeta::new("video:write").schema("video.scrape_cleanup_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/scrape/match",
+        RouteMeta::new("video:write").schema("video.match_nfo_body"),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -497,6 +514,8 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(playback::routes())
         .merge(trickplay::routes())
         .merge(subtitles::routes())
+        .merge(actor_avatar_route::routes())
+        .merge(scrape_ops::routes())
         .merge(library_crud::routes())
 }
 

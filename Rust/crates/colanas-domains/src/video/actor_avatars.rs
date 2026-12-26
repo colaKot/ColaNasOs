@@ -20,7 +20,7 @@ pub(crate) fn encode_uri_component(s: &str) -> String {
     out
 }
 
-fn looks_like_image(url: &str) -> bool {
+pub(crate) fn looks_like_image(url: &str) -> bool {
     let lower = url.to_lowercase();
     if !(lower.starts_with("http://") || lower.starts_with("https://")) {
         return false;

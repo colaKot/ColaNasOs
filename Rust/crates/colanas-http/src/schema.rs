@@ -1597,6 +1597,21 @@ const B_VIDEO_LIBRARY_CREATE: Obj = Obj {
     ],
 };
 
+const Q_VIDEO_ACTOR_AVATAR_QUERY: Obj = Obj {
+    required: &[],
+    props: &[("key", TY_STR), ("name", TY_STR)],
+};
+
+const B_VIDEO_SCRAPE_CLEANUP: Obj = Obj {
+    required: &["id"],
+    props: &[("id", Ty::str_len(Some(1), None))],
+};
+
+const B_VIDEO_MATCH_NFO: Obj = Obj {
+    required: &["id", "match"],
+    props: &[("id", Ty::str_len(Some(1), None)), ("match", Ty::Bool)],
+};
+
 const Q_VIDEO_SUBTITLE_QUERY: Obj = Obj {
     required: &["id", "name"],
     props: &[
@@ -2238,6 +2253,9 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.trickplay_relocate_body" => (None, Some(&B_VIDEO_TRICKPLAY_RELOCATE)),
         "video.subtitle_query" => (Some(&Q_VIDEO_SUBTITLE_QUERY), None),
         "video.subtitle_fetch_library_body" => (None, Some(&B_VIDEO_SUBTITLE_FETCH_LIBRARY)),
+        "video.actor_avatar_query" => (Some(&Q_VIDEO_ACTOR_AVATAR_QUERY), None),
+        "video.scrape_cleanup_body" => (None, Some(&B_VIDEO_SCRAPE_CLEANUP)),
+        "video.match_nfo_body" => (None, Some(&B_VIDEO_MATCH_NFO)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),
