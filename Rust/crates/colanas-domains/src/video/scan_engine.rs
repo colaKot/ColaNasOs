@@ -367,6 +367,31 @@ fn jpeg_sof_dims(data: &[u8]) -> (Option<i64>, Option<i64>) {
     (None, None)
 }
 
+fn webp_dimensions(data: &[u8]) -> Option<(i64, i64)> {
+    if data.len() < 30 || &data[..4] != b"RIFF" || &data[8..12] != b"WEBP" {
+        return None;
+    }
+    match &data[12..16] {
+        b"VP8X" => {
+            let w = 1 + (data[24] as i64 | (data[25] as i64) << 8 | (data[26] as i64) << 16);
+            let h = 1 + (data[27] as i64 | (data[28] as i64) << 8 | (data[29] as i64) << 16);
+            Some((w, h))
+        }
+        b"VP8 " if data.len() >= 30 && data[23..26] == [0x9D, 0x01, 0x2A] => {
+            let w = (u16::from_le_bytes([data[26], data[27]]) & 0x3FFF) as i64;
+            let h = (u16::from_le_bytes([data[28], data[29]]) & 0x3FFF) as i64;
+            Some((w, h))
+        }
+        b"VP8L" if data.len() >= 25 && data[20] == 0x2F => {
+            let bits = u32::from_le_bytes([data[21], data[22], data[23], data[24]]);
+            let w = (bits & 0x3FFF) as i64 + 1;
+            let h = ((bits >> 14) & 0x3FFF) as i64 + 1;
+            Some((w, h))
+        }
+        _ => None,
+    }
+}
+
 fn image_dimensions(abs: &str) -> (Option<i64>, Option<i64>) {
     let Ok(data) = fs::read(abs) else {
         return (None, None);
@@ -383,6 +408,14 @@ fn image_dimensions(abs: &str) -> (Option<i64>, Option<i64>) {
     }
     if data.len() >= 4 && data[0] == 0xFF && data[1] == 0xD8 {
         return jpeg_sof_dims(&data);
+    }
+    if let Some((w, h)) = webp_dimensions(&data) {
+        return (Some(w), Some(h));
+    }
+    if data.len() >= 26 && &data[..2] == b"BM" {
+        let w = i32::from_le_bytes([data[18], data[19], data[20], data[21]]).unsigned_abs() as i64;
+        let h = i32::from_le_bytes([data[22], data[23], data[24], data[25]]).unsigned_abs() as i64;
+        return (Some(w), Some(h));
     }
     (None, None)
 }
@@ -927,6 +960,28 @@ mod tests {
         assert_eq!(
             image_dimensions(&jpg_p.to_string_lossy()),
             (Some(40), Some(30))
+        );
+        let mut webp = vec![0u8; 30];
+        webp[..4].copy_from_slice(b"RIFF");
+        webp[8..12].copy_from_slice(b"WEBP");
+        webp[12..16].copy_from_slice(b"VP8X");
+        webp[24..27].copy_from_slice(&[99, 0, 0]);
+        webp[27..30].copy_from_slice(&[49, 0, 0]);
+        let webp_p = dir.join("c.webp");
+        fs::write(&webp_p, &webp).unwrap();
+        assert_eq!(
+            image_dimensions(&webp_p.to_string_lossy()),
+            (Some(100), Some(50))
+        );
+        let mut bmp = vec![0u8; 26];
+        bmp[..2].copy_from_slice(b"BM");
+        bmp[18..22].copy_from_slice(&320i32.to_le_bytes());
+        bmp[22..26].copy_from_slice(&240i32.to_le_bytes());
+        let bmp_p = dir.join("d.bmp");
+        fs::write(&bmp_p, &bmp).unwrap();
+        assert_eq!(
+            image_dimensions(&bmp_p.to_string_lossy()),
+            (Some(320), Some(240))
         );
         let _ = fs::remove_dir_all(&dir);
     }
