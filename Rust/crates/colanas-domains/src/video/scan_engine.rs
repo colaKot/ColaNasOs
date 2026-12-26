@@ -23,8 +23,7 @@ use crate::video::sidecars::find_nfo_file;
 use crate::video::sources::LibraryRow;
 
 const VIDEO_EXTS: &[&str] = &[
-    "mkv", "mp4", "avi", "mov", "wmv", "flv", "ts", "m2ts", "webm", "rmvb", "rm", "mpg", "mpeg",
-    "m4v", "iso",
+    "mp4", "m4v", "mkv", "avi", "mov", "wmv", "flv", "webm", "ts", "mpg", "mpeg", "rmvb", "rm",
 ];
 
 fn video_container(name: &str) -> Option<String> {
@@ -2392,5 +2391,18 @@ mod tests {
         assert_eq!(source_rel_prefix("movies/"), "movies/");
         assert_eq!(source_rel_prefix("movies"), "movies/");
         assert_eq!(source_rel_prefix(""), "/");
+    }
+
+    #[test]
+    fn video_exts_match_ts_scan_set() {
+        assert_eq!(video_container("a.mkv").as_deref(), Some("mkv"));
+        assert_eq!(video_container("a.mp4").as_deref(), Some("mp4"));
+        assert_eq!(video_container("a.m4v").as_deref(), Some("m4v"));
+        assert_eq!(video_container("a.rmvb").as_deref(), Some("rmvb"));
+        assert_eq!(video_container("a.ts").as_deref(), Some("ts"));
+        assert_eq!(video_container("a.m2ts"), None);
+        assert_eq!(video_container("a.iso"), None);
+        assert_eq!(video_container("a.3gp"), None);
+        assert_eq!(video_container("a.ogv"), None);
     }
 }
