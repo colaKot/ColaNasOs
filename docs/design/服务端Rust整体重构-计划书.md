@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v15（2026-12-26 第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v16（2026-12-26 第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -415,7 +415,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 
 **静态 Web / TLS / 代理**：tower-http ServeDir（precompressed br/gz、`vary`）+ 同 `static-web.ts` 的 cache-control / SPA fallback / 开发 CORS；rustls 同证书；`https-proxy` 同语义；reqwest 全局代理对齐 `configureProxy`。
 
-**更新器（colanas-update）**：平移 `kernel/update/*`：版本目录 `versions/D<NNN>`、临时目录→原子 rename、`current.json` 指针、`manifest.json` sha256 + ed25519（键排序 canonicalPayload）、禁降级、`rollback()`、boot 健康标记、断点续传、本地 APK/更新源、`COLANAS_UPDATE_*` 同义；解压只接受 manifest 列出的文件、防 zip-slip / 路径穿越，路径规范化与 `kernel/update/assemble.ts` 逐条对齐。
+**更新器（colanas-update）**：平移 `kernel/update/*`：版本目录 `versions/D<NNN>`、临时目录→原子 rename、`current.json` 指针、`manifest.json` sha256 + ed25519（键排序 `canonicalPayload`，`crypto.verify(null, …)` 验签）、**默认禁降级**（`kernel/updater.ts:196-207` 的 `activate()`：目标版本低于当前且未传 `forceDowngrade` 即抛「拒绝降级」，只有 `rollback()` 传 `forceDowngrade: true`）、`rollback()`、boot 健康标记（`<dataDir>/boot.json` 崩溃自愈记账：`attempts` / `firstBootAt`，健康后清零）、断点续传、本地 APK/更新源、`COLANAS_UPDATE_*` 同义；解压只接受 manifest 列出的文件、防 zip-slip / 路径穿越，路径规范化与 `kernel/update/assemble.ts` 逐条对齐。
 
 **日志 / 看门狗**：tracing JSON → `logs/kernel.log`（10MB×3）+ stdout、`COLANAS_LOG_FILE=0`、`LOG_LEVEL`、`?token=` 脱敏；**日志行必须 pino 兼容**——JSON 字段 `level`（数值 10=trace / 20=debug / 30=info / 40=warn / 50=error / 60=fatal）、`time`（epoch ms 数值）、`msg`（字符串），因为 `/api/v1/system/logs` 的 `parseLogLine`（`src/modules/system/settings.ts:276`）只读这三个字段（非 JSON 行按 info 原样展示）；tracing-subscriber 默认 JSON 输出是 `timestamp` / `level` 字符串 / `fields.message`，**必须自定义 formatter 输出 pino 形状**；watchdog 在 tokio 下无「事件循环阻塞」同构物，改为「调度延迟采样 + 慢请求/慢查询耗时」写同文件 `logs/watchdog.log`，接口字段逐项对照兼容。
 
@@ -529,7 +529,7 @@ pub struct Operation {
 - **P0-T4 工具链**：`Rust/` 与旧仓同根，`node_modules` / `vendor` / `contracts` / `tool` 直接可用（无需 junction）；`npm run build` 可跑 TS oracle；`tool/verify-rust.js`（cargo fmt --check、clippy -D、nextest、parity）；构建产物统一复制到 `dist_installer\`；`tool/verify.js` 的 `MODULE_RULES` 增 `Rust/**` → `verify-rust`（避免退全量）。
 - **判据**：同一套 smoke + 8 个 behavior 用例在 ts 后端全绿；replay ts-vs-ts diff = 0。
 
-依赖顺序：`P0 → P1 → P2a → P2b → P3（media/indexer/llm → video/videoPlayer/music/pt/blog/offline）→ P4（photo + ai）→ P5 → P6`。photo 依赖 files/media/ai；video/offline 依赖 media；blog 依赖 llm；所有域依赖 P1 内核。
+依赖顺序：`P0 → P1 → P2a → P2b → P3（media/indexer/llm → video/videoPlayer/music/pt/blog/offline）→ P4（photo + ai）→ P5 → P6`。实现依赖：photo 需要 files/media/ai，video/offline 需要 media，blog 需要 llm，所有域依赖 P1 内核。**模块注册图的实测 `dependsOn` 只有两条**：`video → ['photo']`（`src/modules/video/index.ts:153`）、`offline-download → ['files','video']`（`src/modules/offline-download/index.ts:74`），其余 14 域为空；`kernel/registry.ts` 的 `mount()` 按 `dependsOn` 拓扑排序、缺依赖直接抛 `missing module dependencies`、上游失败则下游标 `degraded/skipped` —— 因此 Rust `colanas-domains` 的注册拓扑必须满足 `photo` 先于 `video`、`files`+`video` 先于 `offline-download`：P3 做 video/offline 前先让 photo 模块可注册（最小占位模块亦可），否则 mount 直接报错。
 
 ### P1 内核垂直切片
 - **P1-T1** 12 个 crate 骨架 + 依赖版本锁定 + `cargo deny` 许可白名单 + `rust-toolchain.toml`。
@@ -560,7 +560,7 @@ pub struct Operation {
 ### P3 媒体与播放域
 - **P3-T1 `colanas-media`**：`sidecars/media/*` 全量平移（thumb / trickplay / transcode / hls / subtitle / encode / cancel / available）；并发 Semaphore(4)、探测顺序、产物命名与缓存 key 对账。
 - **P3-T2 `colanas-indexer`**：并行 walk + 批事务 + `sinceSeq` 续传（替代 indexer sidecar + IndexerBridge）。
-- **P3-T3 video(83)**：`scan`/`scrape`/`subtitles`/`embedded-subs`/`subtitle-fetch`/`subtitle-normal`/`trickplay`/`series*`/`tmdb`/`nfo`/`jp-*`/`actor-avatars*`/`sources`/`smb`/`routes/*`（items 89KB）+ 9 种 `video.*` 任务。
+- **P3-T3 video(83)**：`scan`/`scrape`/`subtitles`/`embedded-subs`/`subtitle-fetch`/`subtitle-normal`/`trickplay`/`series*`/`tmdb`/`nfo`/`jp-*`/`actor-avatars*`/`sources`/`smb`/`routes/*`（items 89KB）+ 12 种 `video.*` 任务（§3.4：scan / scrape.auto / scrape.progress / subtitle.fetch / trickplay / trickplay.relocate / actor 5 种 / items.delete）。
 - **P3-T4 videoPlayer(2) + music(36)**：HLS 会话/转码选择/字幕烧录（`videoPlayer/index.ts` 71KB）；music 的 `lastfm`/`lyrics`/`scan`/`scrape`/`search`/`state`/`transcode`/`routes/*` + `music.scan`。
 - **P3-T5 pt(29)**：`pt/index.ts` 142KB 平移、`daemon`/`transmission`/`mteam`/`selection`/`search`/`webui`、`/transmission` 反代票据、3 种 `pt.*` 任务。
 - **P3-T6 blog(40) + offline(11) + `colanas-llm`**：`news`/`local`/`script`/`generate`/`translate`/`settings`/`schedule`/`web-fill`；`offline.encode`；`llama-server` 客户端与 `llama-tts` 编排。
@@ -590,7 +590,7 @@ pub struct Operation {
 | 域 | 操作 | TS 关键文件（`src/modules/<域>/`） | 任务 | 迁移注意点 |
 | --- | --- | --- | --- | --- |
 | photo | 156 | `ai/{face,vision}.ts`（83KB/46KB）、`journey/*`、`geo/*`、`routes/*`、`scan.ts`、`exif.ts`、`phash.ts`、`curation.ts`、`memories.ts`、`growth.ts`、`captions.ts`、`backup.ts`、`map.ts`、`retrieval.ts`、`delete.ts`、`live-photo.ts`、`xmp-sidecar.ts`、`label-backup.ts`、`migrations.ts` 65KB | photo.scan、photo.ai.scan | 最大域；30 个 AI 调参 env 逐条对齐；AI golden 对比；`photo_*` 41 表 |
-| video | 83 | `scan.ts`、`scrape.ts`、`subtitles.ts`、`embedded-subs.ts`、`subtitle-fetch.ts`、`subtitle-normal.ts`、`trickplay.ts`、`series*.ts`、`tmdb.ts`、`nfo.ts`、`jp-*.ts`（jp-routes 54KB）、`actor-avatars*.ts`、`sources.ts`、`smb.ts`、`routes/items.ts` 89KB | video.scan、video.scrape.auto/progress、video.subtitle.fetch、video.trickplay(.relocate)、video.actor.*、video.items.delete（9 种） | 路由最碎；字幕/内嵌轨/雪碧图/日本片刮削规则多；SMB 片源 |
+| video | 83 | `scan.ts`、`scrape.ts`、`subtitles.ts`、`embedded-subs.ts`、`subtitle-fetch.ts`、`subtitle-normal.ts`、`trickplay.ts`、`series*.ts`、`tmdb.ts`、`nfo.ts`、`jp-*.ts`（jp-routes 54KB）、`actor-avatars*.ts`、`sources.ts`、`smb.ts`、`routes/items.ts` 89KB | video.scan、video.scrape.auto/progress、video.subtitle.fetch、video.trickplay(.relocate)、video.actor.*（5 种）、video.items.delete（12 种） | 路由最碎；字幕/内嵌轨/雪碧图/日本片刮削规则多；SMB 片源 |
 | blog | 40 | `news.ts` 41KB、`local.ts` 38KB、`script.ts` 38KB、`generate.ts`、`translate.ts`、`settings.ts`、`schedule.ts`、`web-fill.ts` | （LLM/TTS 走 llm 引擎） | 调 `llama-server`/`llama-tts` 与云端 DashScope；音频流 `?token=` |
 | music | 36 | `routes/*`、`lastfm.ts` 25KB、`lyrics.ts` 23KB、`scan.ts`、`scrape.ts`、`search.ts` / `search-equiv.ts` 30KB、`state.ts`、`transcode.ts`、`ffmpeg.ts` | music.scan | Last.fm OAuth 回调匿名放行；歌词抓取；兼容播放器 stream |
 | system | 32 | `index.ts`、`settings.ts` 25KB、`update.ts` 29KB、`pty.ts`、`perf-report.ts`、`dev-log.ts` + `kernel/update/*` | — | 更新器（`colanas-update`）、系统设置、终端 WS（ConPTY） |
@@ -717,6 +717,7 @@ pub struct Operation {
 | 2026-12-26 | 第十轮深核对（v13，§13.15）：37 项映射/生命周期/常量格式核对；§5.1 补 colanas-contract；`ANALYZE` 改为「仅本次启动跑过迁移才执行」；重试退避补上限 5 min 与 env；kernel 56 / sidecars 13 文件映射无遗漏 |
 | 2026-12-26 | 第十一轮结构与契约核对（v14，§13.16）：修 2 处表格竖线未转义（§2.1、§13.13 行被撑裂）、§5.8 补 OpenAPI 顶层结构与 `info.version='v1'`（非应用版本）、结构 lint 全过 |
 | 2026-12-26 | 第十二轮随包清单与运行时参数核对（v15，§13.17）：补 P5 随包清单（extraResources）、`/ready` 字段、Qwen3-TTS 不进安装包、vendor 当前实测体积、version.js 写入目标；crates.io 版本与 LLM/TTS/GPU/端口常量复核通过 |
+| 2026-12-26 | 第十三轮模块依赖图与任务分属核对（v16，§13.18）：`video.*` 任务数 9→12（§7 P3-T3、§8 video 行）；补 TS `dependsOn` 实测两条（`video→photo`、`offline-download→files,video`）与拓扑/降级语义；更新器补默认禁降级与 boot.json 细节 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -917,3 +918,17 @@ pub struct Operation {
 | 安装器目录 | `resources/installer.nsh`：`StrCpy $INSTDIR "$PROGRAMFILES64\ColaNasOsServer"` ✓ | 无 |
 | 端口 / 探测 / 退出常量 | 默认端口 `Number(PORT) \|\| 7788`（`system-settings.ts`）✓；llm `DEFAULT_IDLE_MS = 5*60*1000`、`-ngl 0` 回退 ✓；TTS `splitText(limit=300)` + `atempo` ✓；gpu-probe `IDLE_STOP_MS = 60_000` ✓；`/api/v1/system/logs` 路由存在于 `system/settings.ts` ✓ | 无 |
 | crates.io 版本复核（2026-12-26） | axum 0.8.9、tokio 1.55.0（2026-12-20 更新）、rusqlite 0.44.0、rayon 1.12.0 —— 与 §5.2 表格一致 ✓ | 无 |
+
+### 13.18 第十三轮模块依赖图与任务分属核对（v16，2026-12-26）
+
+对照模块注册代码、`kernel/updater.ts`、`kernel/update/*` 再核一轮（40+ 项）：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| `video.*` 任务数量 | §3.4 的 20 个任务里 `video.*` 共 **12 个**（scan、scrape.auto、scrape.progress、subtitle.fetch、trickplay、trickplay.relocate、actor.* ×5、items.delete），另有 photo 2、pt 3、files/music/offline 各 1；原文 §7 P3-T3 与 §8 video 行写「9 种」 | 两处改为 12 种并列出构成 |
+| 模块 `dependsOn` 实测 | 全仓只有 2 条：`video → ['photo']`（`src/modules/video/index.ts:153`）、`offline-download → ['files','video']`（`src/modules/offline-download/index.ts:74`），其余 14 域为空；`kernel/registry.ts` `mount()` 按拓扑序挂载，缺依赖抛 `missing module dependencies`，上游坏了下游进 `degraded/skipped` | §7 依赖顺序段补 `dependsOn` 实测与拓扑约束：photo 先于 video、files+video 先于 offline-download，P3 前先落 photo 可注册占位 |
+| 更新器降级/回滚 | `kernel/updater.ts:196-233`：`activate()` 默认目标版本低于当前即抛「拒绝降级」，只有 `rollback()` 传 `forceDowngrade: true`；ed25519 用 `crypto.verify(null, data, pem, sig)`；`canonicalPayload` 从 `../updater` 导入；`boot.json` 记 `attempts`/`firstBootAt` | §5.8 更新器条补默认禁降级、`forceDowngrade` 与 `boot.json` 字段 |
+| `pinyin-pro` | `package.json` `pinyin-pro ^3.29.5`；`src/modules/pinyin.ts` 用 `pinyin(text, {toneType:'none', type:'array', nonZh:'consecutive'})` 生成 `pinyinKey` ✓ | 无 |
+| 缩略图 in-flight 合并 | `src/modules/files/thumb.ts` 有 `inflight = new Map<string, Promise<void>>()` 合并同图并发生成 ✓ | 无 |
+| 媒体优先级 | `sidecars/media/main.js`：抽帧子进程在 Windows 经常驻 PowerShell 助手设 `PriorityClass=BelowNormal`（POSIX 用 renice）✓ | 无 |
+| 其他 | `/api/v1/tasks/:id` 路由在 `kernel/index.ts` ✓；`kernel/bus.ts` 有 `seq` ✓；`COLANAS_WATCH`/`COLANAS_WATCH_DEBOUNCE_MS` 在 `kernel/index.ts` ✓；旧版 `C:\Program Files\ColaNasOsServer\ColaNasOs.exe` 仍在 ✓；`Rust/README.md` 与计划口径一致 ✓ | 无 |
