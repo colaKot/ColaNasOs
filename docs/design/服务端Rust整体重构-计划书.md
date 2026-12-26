@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v24（2026-12-26 第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v25（2026-12-26 第二十二轮全量回归与环境变量通配展开，见 §13.27）；v24（第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -163,9 +163,9 @@ Node 24（Electron 44 `utilityProcess`）+ Fastify 5 + TypeBox + Kysely + better
 | 媒体/ffmpeg | `COLANAS_FFMPEG`、`COLANAS_MEDIA_CONCURRENCY`、`COLANAS_MEDIA_SIDECAR*`、`COLANAS_TRICKPLAY_*`、`COLANAS_HLS_*`、`COLANAS_PLAYER_JOBS`、`COLANAS_GPU_PROBE` | 保留同名同义 |
 | 相册人脸/OCR | `COLANAS_FACE_*`（20 个）、`COLANAS_OCR_*`、`COLANAS_PHOTO_AI_*`、`COLANAS_ACTIVITY_THRESHOLD`、`COLANAS_VECTOR_SCAN_LIMIT`、`COLANAS_MD5_BACKFILL` | 模型阈值，**逐条从源码转写** |
 | LLM/TTS | `COLANAS_LLM_*`、`COLANAS_TTS_*`、`DASHSCOPE_API_KEY` | 本地 llama + 云端 |
-| 队列/监控 | `COLANAS_TASK_CONCURRENCY`、`COLANAS_TASK_POLL_MS`、`COLANAS_TASK_RETRY_BASE_MS`、`COLANAS_TASK_RETENTION_DAYS`、`WATCHDOG_*`、`WATCHDOG_AUTO_RESTART` | 队列与看门狗 |
+| 队列/监控 | `COLANAS_TASK_CONCURRENCY`、`COLANAS_TASK_POLL_MS`、`COLANAS_TASK_RETRY_BASE_MS`、`COLANAS_TASK_RETENTION_DAYS`、`WATCHDOG_*`（8 个：`AUTO_RESTART` / `CPU_PCT` / `CPU_WINDOW_MS` / `LOOP_BREAKS` / `LOOP_DELAY_MS` / `LOOP_WARN_MS` / `RSS_MB` / `WORKER_STORM`） | 队列与看门狗 |
 | 文件监控/刷新 | `COLANAS_WATCH*`、`COLANAS_POLL_INTERVAL_MS`、`COLANAS_VERIFY_INTERVAL_MS`、`COLANAS_PARSE_WORKERS`、`COLANAS_PARSE_BATCH` | watch/poll/解析池 |
-| 更新/外壳/第三方 | `COLANAS_UPDATE_*`、`COLANAS_APP_VERSION`、`COLANAS_VERSION_ID`、`COLANAS_VERSIONED_KERNEL`、`COLANAS_LOCAL_*_APK_DIR`、`LASTFM_API_*`、`COLANAS_OPENSUBTITLES_KEY`、`HTTP_PROXY`/`HTTPS_PROXY` | 更新器与外部 API |
+| 更新/外壳/第三方 | `COLANAS_UPDATE_*`、`COLANAS_APP_VERSION`、`COLANAS_VERSION_ID`、`COLANAS_VERSIONED_KERNEL`、`COLANAS_LOCAL_*_APK_DIR`（3 个：`COLANAS_LOCAL_APK_DIR` / `COLANAS_LOCAL_PHOTO_APK_DIR` / `COLANAS_LOCAL_TV_APK_DIR`）、`LASTFM_API_*`、`COLANAS_OPENSUBTITLES_KEY`、`HTTP_PROXY`/`HTTPS_PROXY` | 更新器与外部 API |
 
 ### 3.6 性能基线（`docs/bench/server-bench-latest.json`，2026-12-21，2000 张库）
 
@@ -378,7 +378,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
   - **隐藏路由（`hide: true`，不在 OpenAPI 517 里但都是功能接口，必须实现并单列清点）**：静态扫描共 **71 处路由定义 / 去重约 68 条路径**，分三批：① `src/modules/music/routes/compat.ts` 的 `hidden()` 帮助函数封装的 **music compat 43 条**（`/api/v1/music/compat/*`：list/detail/album/artist/playlist/collection/source/lyric/stream/cover/lastfm/scrobble 等兼容播放器 API）；② `src/modules/pt/webui.ts` 的 `hidden` 常量封装的 **`/transmission*` 4 条**（含通配 `/transmission/web/*` 反代）；③ 其余字面量 `hide: true` 声明约 24 处：`/device`（授权页 HTML）、`/api/v1/auth/me`、`/api/v1/photo/captions/{export,import,inbox}`、`/api/v1/photo/labels/{backups,restore,unlock}`、`photo/ai-info`、`photo/memories/save-many`、`pt/{connection,torrents/peers,torrents/net}`、`system/{speed,perf-report,dev-log}`、`system/update/{asset,local-apk}/:sha/:name`、`video/series/display`、`player/hls/:session/:file`、终端 WS 等。`client-log` 有 operationId 属 517 可见操作。**闭合校验**：517 可见 + 68 隐藏 ≈ 585，与静态扫描到的 583 处路由定义（正则误差）基本闭合。P0-T2 的 `routes_inventory.json` 要拆成三部分：OpenAPI 517 / 隐藏路由 68 / 非 `/api` 与 WS；验收清点 = 517 + 隐藏路由全量。
 
 **鉴权与授权（colanas-core）**
-- secret 来源：`COLANAS_JWT_SECRET` > `<dataDir>/jwt.secret` > 新生成落盘；HS256 用 `hmac`+`sha2` 手写（`kernel/auth.ts` 字节级同格式：b64url 无填充、header `{alg:'HS256',typ:'JWT'}`、payload `{sub,scopes,iat,exp}`、`timingSafeEqual` 比对）。
+- secret 来源：`COLANAS_JWT_SECRET` > `<dataDir>/jwt.secret` > 新生成落盘；HS256 用 `hmac`+`sha2` 手写（`kernel/auth.ts` 字节级同格式：b64url 无填充——`=` 去掉、`+`→`-`、`/`→`_`、header `{alg:'HS256',typ:'JWT'}`、payload `{sub,scopes,iat,exp}`、`timingSafeEqual` 比对）。
 - `secret-box`（`kernel/secret-box.ts`）：`sealSecret(plain, salt)` / `openSecret(sealed, salt)`，salt 由调用方按用途传入；密钥 `scryptSync(secret, salt, 32)`（Node 默认 N=16384,r=8,p=1，派生结果按 salt 缓存）+ `aes-256-gcm`；密文 `v1:<nonce>:<tag>:<cipher>`（base64url，nonce 12 B、tag 16 B）——**必须能解开旧库既有密文**。
 - `cnt_` 访问令牌（`src/modules/auth/api-token.ts`）：前缀 `cnt_` + `randomBytes(24).toString('base64url')`；库内存 `sha256(raw)` hex（`auth_api_tokens.token_hash`）；每次解析校验 revoked / expires / 账号 disabled 并刷新 `last_used_at`，返回 `ownerAdmin`（账号 scopes 含 `*`）供路径 ACL 默认拒绝规则（`effectivePathRules`）使用。
 - scope 匹配（`kernel/auth.ts:77` 的 `hasScope`）：`*` 全通配、精确匹配、或 `<group>:*` 组通配（如 `files:*`）。
@@ -730,6 +730,7 @@ pub struct Operation {
 | 2026-12-26 | 第十九轮 initDataDir 端口与任务注册点核对（v22，§13.24）：`initDataDir` 默认写 `config.json` port 7788 且有高于 opts.port 的优先级 → 过渡期必须写 7789（§1.2 / §11 补警示）；20 个任务注册点逐一归属；工具链实测版本一致 |
 | 2026-12-26 | 第二十轮路径存在性与媒体/鉴权参数核对（v23，§13.25）：全篇 93 个文件路径 token 存在性检查（缺的 4 个全是计划交付物）；hls opts 删掉不存在的 `hwaccel`、`srcCodec` 拆 srcVideoCodec+srcAudioCodec；transcode 预设细节；loadLiveAuth 仅 JWT/退回规则与 403 形态 |
 | 2026-12-26 | 第二十一轮媒体桥方法名与签名核对（v24，§13.26）：`trickplayTile` 是媒体桥方法名（调 sidecar `trickplay`），v17 改动只对 handler 成立 → 改回并分清两层，删不存在的 `frames?`；thumb/transcode/extractSubtitle 默认参数与超时补全 |
+| 2026-12-26 | 第二十二轮全量回归与环境变量通配展开（v25，§13.27）：OpenAPI 483/517/604、实库 131/243/12/1/143/206、隐藏路由 71/68、代码规模四组数字与 60 smoke 全部回归一致；133 env 按组通配展开核对（LOCAL APK 3 个、WATCHDOG 8 个等）；b64url 规则补全 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -1052,3 +1053,15 @@ pub struct Operation {
 | transcode 复用键 | 桥注释：同一 `(src, dst, preset, options)` 的并发请求由 sidecar 合并，后到者 `reused: true`（v23 写成 `(src,dst,preset)` 漏了 options） | §5.8 transcode 行更正 |
 | extractSubtitle / subtitleTracks | 桥：`extractSubtitle(src, index, dst, format = 'srt')` 超时 120 s、图形字幕/轨道不存在抛错；`subtitleTracks(src)` 超时 30 s、不可解析返回空数组 ✓ | §5.8 行补默认值与超时 |
 | 其余桥方法 | `hls(...)`（v23 已核）、`encode(src, dir, opts, onProgress)`、`cancel(dir)`、`available()`（`:165`）✓ | 无 |
+
+### 13.27 第二十二轮全量回归与环境变量通配展开（v25，2026-12-26）
+
+把前二十一轮的核心数字整体回归一遍，并把 §3.5 的 env 通配写法逐个展开核对（40+ 项）：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 核心数字回归 | OpenAPI 483 路径 / 517 操作 / 604 schema ✓；实库 131 业务表 / 243 索引 / 12 触发器 / 1 视图 / 143 迁移 / 最大前缀 206 ✓；隐藏路由扫描 71 处定义 / 68 条路径 ✓；代码规模 kernel 56 文件 12,081 非空行（总 13,116）、modules 220 / 86,693（92,230）、electron 6 / 1,877（1,995）、sidecars JS 11 / 4,745（5,088）✓；`smoke:*` 60 ✓——全部与文档一致，无漂移 | 无 |
+| env 通配展开 | 133 个 env 按组核对：`COLANAS_LOCAL_*_APK_DIR` 实为 **3 个**（`COLANAS_LOCAL_APK_DIR`、`COLANAS_LOCAL_PHOTO_APK_DIR`、`COLANAS_LOCAL_TV_APK_DIR`）；`COLANAS_MEDIA_SIDECAR*` 2 个（`COLANAS_MEDIA_SIDECAR`、`…_DISABLED`）；`WATCHDOG_*` **8 个**（AUTO_RESTART / CPU_PCT / CPU_WINDOW_MS / LOOP_BREAKS / LOOP_DELAY_MS / LOOP_WARN_MS / RSS_MB / WORKER_STORM）；`COLANAS_FFMPEG` 2 个（含 `_ALLOW_PATH`）；`COLANAS_DEV_*` 3 个；`LASTFM_API_*` 2 个；`DASHSCOPE_API_KEY`、`COLANAS_OPENSUBTITLES_KEY`、`HTTP_PROXY`/`HTTPS_PROXY` 各 1 ✓ | §3.5 两行把通配展开成具体清单 |
+| 代理 / TLS 辅助 | `configureProxy`、`readTls`、`startHttpsProxy`（`kernel/index.ts` 与 `kernel/https-proxy.ts`）、`registerDevCors`、`resolveWebDir`（`kernel/static-web.ts`）均存在 ✓ | 无 |
+| 证书文件 | `.devcert/colanas-codesign.pfx` 存在（同目录另有 `colanas-codesign.cer`、`sign.json`、`colanas-android.jks`）✓ | 无 |
+| b64url 实现 | `kernel/auth.ts`：`buf.toString('base64').replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_')` ✓ | §5.8 鉴权条补「`=` 去掉、`+`→`-`、`/`→`_`」 |
