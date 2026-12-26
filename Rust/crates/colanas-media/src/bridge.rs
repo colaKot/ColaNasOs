@@ -40,6 +40,7 @@ pub struct TrickplayTileOpts {
     pub cols: f64,
     pub rows: f64,
     pub hwaccel: Option<bool>,
+    pub frames: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -264,7 +265,7 @@ impl MediaBridge {
                 rows: Some(opts.rows),
                 quality: None,
                 hwaccel: opts.hwaccel,
-                frames: None,
+                frames: opts.frames,
             })
             .await
     }

@@ -2,8 +2,7 @@
 //!
 //! 仅处理 `duration >= 60000ms` 的影片：离线 SMB 前缀跳过、已有 index.json 跳过；否则用
 //! `MediaBridge::trickplay_tile` 抽帧生成 `sNNN.webp/jpg` 到 `<key>.tmp/`，写 index.json 后整目录
-//! rename 到正式缓存目录。已含外部 trickplay_out 导入与孤儿缓存清理；未迁移：历史 key 原地迁移、
-//! 按「文件名+时长」复用旧图，留待后续分片。
+//! rename 到正式缓存目录。已含外部 trickplay_out 导入、孤儿缓存清理、历史 key 迁移与按片长复用旧图。
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -25,6 +24,12 @@ const MIN_DURATION_MS: i64 = 60_000;
 const CELL_W: f64 = 320.0;
 const COLS: f64 = 10.0;
 const ROWS: f64 = 10.0;
+
+/// 本张雪碧图实际要抽几帧（最后一张可能不满 100）；对齐 TS
+/// `Math.max(1, Math.min(cols*rows, frames - n*cols*rows))`。
+fn sprite_frames_for(frames: i64, n: i64, per_sprite: i64) -> i64 {
+    (frames - n * per_sprite).clamp(1, per_sprite)
+}
 
 fn interval_sec(duration_ms: i64) -> i64 {
     let minutes = (duration_ms.max(0) as f64) / 60_000.0;
@@ -443,8 +448,9 @@ async fn generate_one(
     let duration_ms = row.duration.max(0);
     let interval = interval_sec(duration_ms);
     let span = interval * 100;
+    let per_sprite = (COLS * ROWS) as i64;
     let frames = (duration_ms as f64 / 1000.0 / interval as f64).floor() as i64 + 1;
-    let tiles = ((frames + 99) / 100).max(1);
+    let tiles = ((frames + per_sprite - 1) / per_sprite).max(1);
     let tmp = PathBuf::from(format!("{}.tmp", dir.to_string_lossy()));
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
@@ -463,6 +469,7 @@ async fn generate_one(
             cols: COLS,
             rows: ROWS,
             hwaccel: Some(hwaccel),
+            frames: Some(sprite_frames_for(frames, n, per_sprite) as f64),
         };
         let res = bridge
             .trickplay_tile(&abs, &dst.to_string_lossy(), opts)
@@ -490,7 +497,7 @@ async fn generate_one(
         "cellH": cell_h,
         "cols": COLS as u32,
         "rows": ROWS as u32,
-        "count": frames.min(sprites * 100),
+        "count": frames.min(sprites * per_sprite),
         "sprites": sprites,
         "ext": ext,
         "durationMs": duration_ms,
@@ -667,6 +674,15 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sprite_frames_cases() {
+        assert_eq!(sprite_frames_for(1, 0, 100), 1);
+        assert_eq!(sprite_frames_for(100, 0, 100), 100);
+        assert_eq!(sprite_frames_for(101, 0, 100), 100);
+        assert_eq!(sprite_frames_for(101, 1, 100), 1);
+        assert_eq!(sprite_frames_for(250, 2, 100), 50);
+    }
 
     #[test]
     fn interval_and_path() {
