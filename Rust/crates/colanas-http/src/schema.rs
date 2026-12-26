@@ -1350,6 +1350,308 @@ const Q_VIDEO_SEARCH: Obj = Obj {
     ],
 };
 
+const Q_VIDEO_LIST: Obj = Obj {
+    required: &[],
+    props: &[
+        (
+            "libraryId",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+        (
+            "q",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        (
+            "mediaType",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+        (
+            "series",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        (
+            "cursor",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+        (
+            "limit",
+            Ty::Int {
+                min: Some(1),
+                max: Some(200),
+            },
+        ),
+        (
+            "sortBy",
+            Ty::Str {
+                min: None,
+                max: Some(20),
+            },
+        ),
+        (
+            "sortOrder",
+            Ty::Str {
+                min: None,
+                max: Some(8),
+            },
+        ),
+        (
+            "years",
+            Ty::Str {
+                min: None,
+                max: Some(400),
+            },
+        ),
+        (
+            "genres",
+            Ty::Str {
+                min: None,
+                max: Some(600),
+            },
+        ),
+        (
+            "regions",
+            Ty::Str {
+                min: None,
+                max: Some(600),
+            },
+        ),
+        (
+            "actor",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        (
+            "director",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        (
+            "watched",
+            Ty::Str {
+                min: None,
+                max: Some(8),
+            },
+        ),
+        (
+            "scraped",
+            Ty::Str {
+                min: None,
+                max: Some(8),
+            },
+        ),
+        (
+            "flag",
+            Ty::Str {
+                min: None,
+                max: Some(16),
+            },
+        ),
+        (
+            "folderPath",
+            Ty::Str {
+                min: None,
+                max: Some(1024),
+            },
+        ),
+        (
+            "folderMode",
+            Ty::Str {
+                min: None,
+                max: Some(16),
+            },
+        ),
+        (
+            "letter",
+            Ty::Str {
+                min: None,
+                max: Some(2),
+            },
+        ),
+        (
+            "resolution",
+            Ty::Str {
+                min: None,
+                max: Some(8),
+            },
+        ),
+        (
+            "jpTag",
+            Ty::Str {
+                min: None,
+                max: Some(16),
+            },
+        ),
+        (
+            "sourceId",
+            Ty::Str {
+                min: None,
+                max: Some(64),
+            },
+        ),
+    ],
+};
+const Q_VIDEO_PROGRESS: Obj = Obj {
+    required: &["id"],
+    props: &[(
+        "id",
+        Ty::Str {
+            min: Some(1),
+            max: None,
+        },
+    )],
+};
+const B_VIDEO_PROGRESS: Obj = Obj {
+    required: &["id", "percent"],
+    props: &[
+        (
+            "id",
+            Ty::Str {
+                min: Some(1),
+                max: None,
+            },
+        ),
+        (
+            "position",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        (
+            "percent",
+            Ty::Int {
+                min: Some(0),
+                max: Some(100),
+            },
+        ),
+        (
+            "updatedAt",
+            Ty::Int {
+                min: Some(0),
+                max: None,
+            },
+        ),
+    ],
+};
+const Q_VIDEO_PROGRESS_LIST: Obj = Obj {
+    required: &[],
+    props: &[
+        (
+            "series",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        (
+            "libraryId",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+        ("state", Ty::Enum(&["all", "finished", "unfinished"])),
+        (
+            "limit",
+            Ty::Int {
+                min: Some(1),
+                max: Some(500),
+            },
+        ),
+    ],
+};
+const B_VIDEO_PROGRESS_CLEAR: Obj = Obj {
+    required: &[],
+    props: &[
+        ("onlyFinished", Ty::Bool),
+        (
+            "series",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+    ],
+};
+const Q_VIDEO_STATS: Obj = Obj {
+    required: &[],
+    props: &[(
+        "libraryId",
+        Ty::Str {
+            min: None,
+            max: None,
+        },
+    )],
+};
+const B_VIDEO_WATCH: Obj = Obj {
+    required: &["ids", "watched"],
+    props: &[
+        (
+            "ids",
+            Ty::Arr {
+                min_items: Some(1),
+                max_items: Some(500),
+                items: &VID_STR_1,
+            },
+        ),
+        ("watched", Ty::Bool),
+        ("expandSeries", Ty::Bool),
+    ],
+};
+const B_VIDEO_FAVORITE: Obj = Obj {
+    required: &["ids", "favorite"],
+    props: &[
+        (
+            "ids",
+            Ty::Arr {
+                min_items: Some(1),
+                max_items: Some(500),
+                items: &VID_STR_1,
+            },
+        ),
+        ("favorite", Ty::Bool),
+    ],
+};
+const B_VIDEO_SERIES_FAVORITE: Obj = Obj {
+    required: &["series", "favorite"],
+    props: &[
+        (
+            "series",
+            Ty::Str {
+                min: Some(1),
+                max: Some(300),
+            },
+        ),
+        (
+            "libraryId",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+        ("favorite", Ty::Bool),
+    ],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "video.collection_upsert" => (None, Some(&B_VIDEO_COLLECTION_UPSERT)),
@@ -1360,6 +1662,15 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.smart_album_items" => (Some(&Q_VIDEO_SMART_ALBUM_ITEMS), None),
         "video.facets" => (Some(&Q_VIDEO_FACETS), None),
         "video.search" => (Some(&Q_VIDEO_SEARCH), None),
+        "video.list_query" => (Some(&Q_VIDEO_LIST), None),
+        "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
+        "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
+        "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),
+        "video.progress_clear_body" => (None, Some(&B_VIDEO_PROGRESS_CLEAR)),
+        "video.stats_query" => (Some(&Q_VIDEO_STATS), None),
+        "video.watch_body" => (None, Some(&B_VIDEO_WATCH)),
+        "video.favorite_body" => (None, Some(&B_VIDEO_FAVORITE)),
+        "video.series_favorite_body" => (None, Some(&B_VIDEO_SERIES_FAVORITE)),
         "files.list" => (Some(&Q_LIST), None),
         "files.check" => (None, Some(&B_CHECK)),
         "files.merge" => (None, Some(&B_MERGE)),

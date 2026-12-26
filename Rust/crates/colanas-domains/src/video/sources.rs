@@ -2,7 +2,8 @@
 //! `src/modules/files/visibility.ts#pathWhere` 的 P3-T3a 所需子集）。
 
 use rusqlite::types::Value;
-use rusqlite::{Connection, Row};
+use rusqlite::{Connection, Row, params_from_iter};
+use std::collections::HashMap;
 
 use crate::files::visibility::{Visibility, like_prefixes};
 use crate::video::util::{opt_i64, opt_str};
@@ -133,6 +134,34 @@ pub fn sources_of(conn: &Connection, library_id: &str) -> rusqlite::Result<Vec<S
     let mut out = Vec::new();
     while let Some(r) = rows.next()? {
         out.push(SourceRow::from_row(r)?);
+    }
+    Ok(out)
+}
+
+/// `sources.ts#sourcesOfMany`：批量取来源（按库分桶，顺序同 `sourcesOf`）
+pub fn sources_of_many(
+    conn: &Connection,
+    library_ids: &[String],
+) -> rusqlite::Result<HashMap<String, Vec<SourceRow>>> {
+    let mut out: HashMap<String, Vec<SourceRow>> = HashMap::new();
+    if library_ids.is_empty() {
+        return Ok(out);
+    }
+    let placeholders = vec!["?"; library_ids.len()].join(", ");
+    let sql = format!(
+        "select * from video_library_sources
+          where library_id in ({placeholders})
+          order by library_id asc, sort_order asc, created_at asc, id asc"
+    );
+    let params: Vec<Value> = library_ids
+        .iter()
+        .map(|id| Value::Text(id.clone()))
+        .collect();
+    let mut stmt = conn.prepare(&sql)?;
+    let mut rows = stmt.query(params_from_iter(params))?;
+    while let Some(r) = rows.next()? {
+        let row = SourceRow::from_row(r)?;
+        out.entry(row.library_id.clone()).or_default().push(row);
     }
     Ok(out)
 }

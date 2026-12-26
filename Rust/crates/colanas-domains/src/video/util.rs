@@ -66,6 +66,15 @@ pub fn opt_i64(row: &Row<'_>, name: &str) -> rusqlite::Result<Option<i64>> {
     }
 }
 
+/// 与 `opt_i64` 相同，但列不存在时返回 None（对齐 JS 读不到属性 → undefined）
+pub fn opt_i64_maybe(row: &Row<'_>, name: &str) -> rusqlite::Result<Option<i64>> {
+    match row.get_ref(name) {
+        Err(rusqlite::Error::InvalidColumnName(_)) => Ok(None),
+        Err(e) => Err(e),
+        Ok(_) => opt_i64(row, name),
+    }
+}
+
 pub fn opt_f64(row: &Row<'_>, name: &str) -> rusqlite::Result<Option<f64>> {
     match row.get_ref(name)? {
         ValueRef::Null => Ok(None),
@@ -249,7 +258,7 @@ impl MediaRow {
             nfo_douban_id: opt_str(row, "nfo_douban_id")?,
             nfo_tmdb_id: opt_i64(row, "nfo_tmdb_id")?,
             nfo_source: opt_str(row, "nfo_source")?,
-            watched: opt_i64(row, "watched")?,
+            watched: opt_i64_maybe(row, "watched")?,
         })
     }
 }

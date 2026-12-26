@@ -10,7 +10,9 @@ pub mod actor_avatars;
 pub mod cards;
 pub mod collections;
 pub mod facets;
+pub mod favorites;
 pub mod jp_filter;
+pub mod progress;
 pub mod search;
 pub mod series_sql;
 pub mod smart_albums;
@@ -22,7 +24,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::Request;
 use colanas_core::auth::TokenPayload;
-use colanas_core::json_util::js_string;
+use colanas_core::json_util::{js_number, js_string};
 use colanas_http::meta::RouteMeta;
 use colanas_http::state::{AuthUser, KernelState};
 use serde_json::{Map, Value};
@@ -98,6 +100,64 @@ fn register_metas(state: &KernelState) {
         "/api/v1/video/search",
         RouteMeta::new("video:read").schema("video.search"),
     );
+    // progress / stats / watch
+    m(
+        "GET",
+        "/api/v1/video/progress",
+        RouteMeta::new("video:read")
+            .schema("video.progress_query")
+            .error_schemas(ERROR_SCHEMAS_404),
+    );
+    m(
+        "POST",
+        "/api/v1/video/progress/save",
+        RouteMeta::new("video:write")
+            .schema("video.progress_body")
+            .error_schemas(ERROR_SCHEMAS_400_404),
+    );
+    m(
+        "GET",
+        "/api/v1/video/progress/list",
+        RouteMeta::new("video:read").schema("video.progress_list_query"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/progress/clear",
+        RouteMeta::new("video:write").schema("video.progress_clear_body"),
+    );
+    m(
+        "GET",
+        "/api/v1/video/stats",
+        RouteMeta::new("video:read").schema("video.stats_query"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/watch",
+        RouteMeta::new("video:write").schema("video.watch_body"),
+    );
+    // favorites / series favorites
+    m(
+        "POST",
+        "/api/v1/video/favorites/set",
+        RouteMeta::new("video:write").schema("video.favorite_body"),
+    );
+    m(
+        "GET",
+        "/api/v1/video/favorites",
+        RouteMeta::new("video:read").schema("video.list_query"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/series/favorites/set",
+        RouteMeta::new("video:write")
+            .schema("video.series_favorite_body")
+            .error_schemas(ERROR_SCHEMAS_400_404),
+    );
+    m(
+        "GET",
+        "/api/v1/video/series/favorites",
+        RouteMeta::new("video:read"),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -108,6 +168,8 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(smart_albums::routes())
         .merge(facets::routes())
         .merge(search::routes())
+        .merge(progress::routes())
+        .merge(favorites::routes())
 }
 
 pub(crate) fn payload_of(req: &Request) -> TokenPayload {
@@ -138,5 +200,33 @@ pub(crate) fn query_str(query: &Map<String, Value>, key: &str) -> String {
         Some(Value::String(s)) => s.clone(),
         Some(other) => js_string(Some(other)),
         None => String::new(),
+    }
+}
+
+/// `helpers.ts#limitOf`：`Math.max(1, Math.min(Number(raw ?? def) || def, max))`
+pub(crate) fn limit_of(raw: Option<&Value>, def: f64, max: f64) -> i64 {
+    let n = match raw {
+        Some(v) => js_number(Some(v)),
+        None => def,
+    };
+    let n = if n.is_finite() && n != 0.0 { n } else { def };
+    n.min(max).max(1.0).trunc() as i64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn limit_of_matches_helpers_ts() {
+        assert_eq!(limit_of(None, 60.0, 200.0), 60);
+        assert_eq!(limit_of(Some(&json!("")), 60.0, 200.0), 60);
+        assert_eq!(limit_of(Some(&json!("0")), 60.0, 200.0), 60);
+        assert_eq!(limit_of(Some(&json!("abc")), 60.0, 200.0), 60);
+        assert_eq!(limit_of(Some(&json!("-5")), 60.0, 200.0), 1);
+        assert_eq!(limit_of(Some(&json!("999")), 60.0, 200.0), 200);
+        assert_eq!(limit_of(Some(&json!("12.9")), 60.0, 200.0), 12);
+        assert_eq!(limit_of(Some(&json!("50")), 100.0, 500.0), 50);
     }
 }
