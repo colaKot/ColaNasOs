@@ -17,6 +17,7 @@ pub mod delete_ops;
 pub mod duplicates;
 pub mod facets;
 pub mod favorites;
+pub mod ffmpeg_media;
 pub mod home;
 pub mod image_folders;
 pub mod image_scope;
@@ -418,6 +419,18 @@ fn register_metas(state: &KernelState) {
     m(
         "GET",
         "/api/v1/video/stream-url",
+        RouteMeta::new("video:read")
+            .schema("video.id_query")
+            .error_schemas(ERROR_SCHEMAS_404),
+    );
+    m(
+        "GET",
+        "/api/v1/video/poster",
+        RouteMeta::new("video:read").schema("video.id_query"),
+    );
+    m(
+        "GET",
+        "/api/v1/video/audio-tracks",
         RouteMeta::new("video:read")
             .schema("video.id_query")
             .error_schemas(ERROR_SCHEMAS_404),

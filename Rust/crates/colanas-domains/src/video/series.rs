@@ -51,7 +51,7 @@ fn sql_num(f: f64) -> SqlValue {
 }
 
 /// `helpers.ts#loadAnyItem`：先视频表，没有再去图片表（转成同构 MediaRow，media_type=image）
-fn load_any_item(conn: &Connection, id: &str) -> rusqlite::Result<Option<MediaRow>> {
+pub(crate) fn load_any_item(conn: &Connection, id: &str) -> rusqlite::Result<Option<MediaRow>> {
     let mut stmt = conn.prepare("select * from video_items where id = ?1")?;
     let mut rows = stmt.query([id])?;
     if let Some(r) = rows.next()? {

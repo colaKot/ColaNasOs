@@ -1,0 +1,303 @@
+//! 视频域 ffmpeg / ffprobe 子进程辅助（迁移自 `ffmpeg.ts#parseAudioTracks/probeAudioTracks/writePoster`
+//! 与 `media/ffmpeg-run.ts` 的候选二进制定位、超时与抽帧并发上限）。
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
+
+use colanas_core::json_util::{js_number, js_string};
+use serde_json::{Value, json};
+use tokio::process::Command;
+use tokio::sync::Semaphore;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+fn exe_name(base: &str) -> String {
+    if cfg!(windows) {
+        format!("{base}.exe")
+    } else {
+        base.to_string()
+    }
+}
+
+fn candidates() -> Vec<String> {
+    let mut list: Vec<String> = Vec::new();
+    if let Ok(env) = std::env::var("COLANAS_FFMPEG") {
+        let t = env.trim();
+        if !t.is_empty() {
+            list.push(t.to_string());
+        }
+    }
+    let vendor: PathBuf = std::env::current_dir()
+        .unwrap_or_default()
+        .join("vendor")
+        .join("ffmpeg");
+    let exe = exe_name("ffmpeg");
+    list.push(vendor.join(&exe).to_string_lossy().to_string());
+    list.push(vendor.join("bin").join(&exe).to_string_lossy().to_string());
+    if std::env::var("COLANAS_FFMPEG_ALLOW_PATH").as_deref() == Ok("1") {
+        list.push(exe);
+    }
+    list
+}
+
+static RESOLVED_BIN: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
+
+fn get_resolved() -> Option<String> {
+    RESOLVED_BIN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+fn set_resolved(bin: &str) {
+    let mut g = RESOLVED_BIN.lock().unwrap_or_else(|e| e.into_inner());
+    if g.is_none() {
+        *g = Some(bin.to_string());
+    }
+}
+
+struct ProcOutput {
+    code: Option<i32>,
+    stdout: String,
+    stderr: String,
+}
+
+fn build_command(bin: &str, args: &[String], stdout: bool, stderr: bool) -> Command {
+    let mut cmd = Command::new(bin);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(if stdout {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stderr(if stderr {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd
+}
+
+async fn run_once(
+    bin: &str,
+    args: &[String],
+    timeout_ms: u64,
+    want_stdout: bool,
+    want_stderr: bool,
+) -> Result<ProcOutput, ()> {
+    let child = build_command(bin, args, want_stdout, want_stderr)
+        .spawn()
+        .map_err(|_| ())?;
+    let fut = child.wait_with_output();
+    match tokio::time::timeout(Duration::from_millis(timeout_ms), fut).await {
+        Ok(Ok(out)) => Ok(ProcOutput {
+            code: out.status.code(),
+            stdout: String::from_utf8_lossy(&out.stdout).to_string(),
+            stderr: String::from_utf8_lossy(&out.stderr).to_string(),
+        }),
+        _ => Ok(ProcOutput {
+            code: None,
+            stdout: String::new(),
+            stderr: String::new(),
+        }),
+    }
+}
+
+/// `ffmpeg-run.ts#runFfmpeg`：按候选顺序尝试，只有 spawn 失败才换下一个；首次成功即记住。
+async fn run_ffmpeg(args: &[String], timeout_ms: u64) -> (Option<i32>, String) {
+    let bins = match get_resolved() {
+        Some(b) => vec![b],
+        None => candidates(),
+    };
+    for bin in bins {
+        if let Ok(r) = run_once(&bin, args, timeout_ms, false, true).await {
+            set_resolved(&bin);
+            return (r.code, r.stderr);
+        }
+    }
+    (None, String::new())
+}
+
+/// `ffmpeg-run.ts#runFfprobe`：ffprobe 与 ffmpeg 同目录；base 取已记住二进制或候选首项。
+async fn run_ffprobe(args: &[String], timeout_ms: u64) -> String {
+    let base = get_resolved().unwrap_or_else(|| {
+        candidates()
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| exe_name("ffmpeg"))
+    });
+    let dir = Path::new(&base).parent().unwrap_or_else(|| Path::new("."));
+    let bin = dir.join(exe_name("ffprobe")).to_string_lossy().to_string();
+    match run_once(&bin, args, timeout_ms, true, false).await {
+        Ok(r) => r.stdout,
+        Err(()) => String::new(),
+    }
+}
+
+/// `ffmpeg.ts#parseAudioTracks`：`ffprobe -of json` 的 streams → 音轨列表。
+pub(crate) fn parse_audio_tracks(json_str: &str) -> Vec<Value> {
+    let Ok(parsed) = serde_json::from_str::<Value>(json_str) else {
+        return Vec::new();
+    };
+    let Some(streams) = parsed.get("streams").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Value> = Vec::new();
+    for s in streams {
+        let st = s.as_object();
+        let tags = st.and_then(|m| m.get("tags")).and_then(|v| v.as_object());
+        let disp = st
+            .and_then(|m| m.get("disposition"))
+            .and_then(|v| v.as_object());
+        let get = |m: Option<&serde_json::Map<String, Value>>, k: &str| -> Option<Value> {
+            m.and_then(|x| x.get(k)).cloned()
+        };
+        let str_of = |v: Option<&Value>| -> Value {
+            let t = js_string(v).trim().to_string();
+            if t.is_empty() {
+                Value::Null
+            } else {
+                Value::String(t)
+            }
+        };
+        let num_of = |v: Option<&Value>| -> Value {
+            let n = js_number(v);
+            if n.is_finite() && n > 0.0 {
+                if n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 {
+                    json!(n as i64)
+                } else {
+                    json!(n)
+                }
+            } else {
+                Value::Null
+            }
+        };
+        let codec_v = get(st, "codec_name");
+        let lang_v = get(tags, "language");
+        let title_v = get(tags, "title");
+        let channels_v = get(st, "channels");
+        let layout_v = get(st, "channel_layout");
+        let default_v = get(disp, "default");
+        let is_default = js_number(default_v.as_ref()) == 1.0;
+        out.push(json!({
+            "index": out.len(),
+            "codec": str_of(codec_v.as_ref()),
+            "language": str_of(lang_v.as_ref()),
+            "title": str_of(title_v.as_ref()),
+            "channels": num_of(channels_v.as_ref()),
+            "channelLayout": str_of(layout_v.as_ref()),
+            "isDefault": is_default,
+        }));
+    }
+    out
+}
+
+/// `ffmpeg.ts#probeAudioTracks`：失败/超时返回空列表，不抛错。
+pub(crate) async fn probe_audio_tracks(abs: &str, timeout_ms: u64) -> Vec<Value> {
+    let args: Vec<String> = [
+        "-v",
+        "error",
+        "-select_streams",
+        "a",
+        "-show_entries",
+        "stream=codec_name,channels,channel_layout:stream_tags=language,title:stream_disposition=default",
+        "-of",
+        "json",
+        abs,
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let stdout = run_ffprobe(&args, timeout_ms).await;
+    parse_audio_tracks(&stdout)
+}
+
+static POSTER_SLOTS: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(2));
+
+/// `ffmpeg.ts#writePoster`：抽一帧缩放到宽 640 的 JPEG；并发上限 2。
+pub(crate) async fn write_poster(
+    abs: &str,
+    out: &str,
+    duration_ms: Option<i64>,
+    size: u32,
+) -> bool {
+    let seek = if duration_ms.is_some_and(|d| d > 6000) {
+        3
+    } else {
+        0
+    };
+    let _permit = POSTER_SLOTS.acquire().await.ok();
+    let args: Vec<String> = vec![
+        "-hide_banner".to_string(),
+        "-loglevel".to_string(),
+        "error".to_string(),
+        "-y".to_string(),
+        "-ss".to_string(),
+        seek.to_string(),
+        "-i".to_string(),
+        abs.to_string(),
+        "-frames:v".to_string(),
+        "1".to_string(),
+        "-vf".to_string(),
+        format!("scale={size}:-2"),
+        "-q:v".to_string(),
+        "4".to_string(),
+        out.to_string(),
+    ];
+    let (code, _stderr) = run_ffmpeg(&args, 20_000).await;
+    let ok = code == Some(0);
+    drop(_permit);
+    if !ok {
+        return false;
+    }
+    let exists_nonempty = tokio::fs::metadata(out)
+        .await
+        .map(|m| m.len() > 0)
+        .unwrap_or(false);
+    if exists_nonempty {
+        return true;
+    }
+    let _ = tokio::fs::remove_file(out).await;
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_audio_tracks_cases() {
+        assert!(parse_audio_tracks("not json").is_empty());
+        assert!(parse_audio_tracks("{}").is_empty());
+        assert!(parse_audio_tracks("{\"streams\":5}").is_empty());
+        let s = r#"{"streams":[
+          {"codec_name":"aac","channels":2,"channel_layout":"stereo","tags":{"language":"jpn","title":"  Main  "},"disposition":{"default":1}},
+          {"codec_name":" pcm ","channels":"0","channel_layout":"","tags":null,"disposition":{"default":0}},
+          null
+        ]}"#;
+        let out = parse_audio_tracks(s);
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[0]["index"], 0);
+        assert_eq!(out[0]["codec"], "aac");
+        assert_eq!(out[0]["language"], "jpn");
+        assert_eq!(out[0]["title"], "Main");
+        assert_eq!(out[0]["channels"], 2);
+        assert_eq!(out[0]["channelLayout"], "stereo");
+        assert_eq!(out[0]["isDefault"], true);
+        assert_eq!(out[1]["index"], 1);
+        assert_eq!(out[1]["codec"], "pcm");
+        assert_eq!(out[1]["language"], Value::Null);
+        assert_eq!(out[1]["channels"], Value::Null);
+        assert_eq!(out[1]["channelLayout"], Value::Null);
+        assert_eq!(out[1]["isDefault"], false);
+        assert_eq!(out[2]["index"], 2);
+        assert_eq!(out[2]["codec"], Value::Null);
+    }
+}

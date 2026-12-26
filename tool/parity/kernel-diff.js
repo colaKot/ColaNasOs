@@ -1981,6 +1981,22 @@ const requests = [
   { name: 'video jp rank actor weekly', method: 'POST', url: '/api/v1/video/jp_rank/actor', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ period: 'weekly' }) },
   { name: 'video jp rank actor monthly', method: 'POST', url: '/api/v1/video/jp_rank/actor', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ period: 'monthly' }) },
 
+  // ---- video 域第二十一片（P3-T3u：poster / audio-tracks 2 路由）
+  { name: 'video poster schema missing id', method: 'GET', url: '/api/v1/video/poster', headers: { authorization: A }, before: videoPosterFixtures },
+  { name: 'video poster schema empty id', method: 'GET', url: '/api/v1/video/poster?id=', headers: { authorization: A } },
+  { name: 'video poster unknown item', method: 'GET', url: '/api/v1/video/poster?id=nope', headers: { authorization: A } },
+  { name: 'video poster cached jpg', method: 'GET', url: '/api/v1/video/poster?id=vp_vid_cache', headers: { authorization: A }, checkHeaders: ['cache-control'], rawText: true },
+  { name: 'video poster image item', method: 'GET', url: '/api/v1/video/poster?id=vp_img1', headers: { authorization: A }, checkHeaders: ['cache-control'], rawText: true },
+  { name: 'video poster ffmpeg unavailable', method: 'GET', url: '/api/v1/video/poster?id=vp_vid_dummy', headers: { authorization: A } },
+  { name: 'video poster source missing', method: 'GET', url: '/api/v1/video/poster?id=vp_vid_missing', headers: { authorization: A } },
+  { name: 'video poster source offline', method: 'GET', url: '/api/v1/video/poster?id=vp_vid_off', headers: { authorization: A } },
+  { name: 'video audio tracks schema missing id', method: 'GET', url: '/api/v1/video/audio-tracks', headers: { authorization: A } },
+  { name: 'video audio tracks unknown item', method: 'GET', url: '/api/v1/video/audio-tracks?id=nope', headers: { authorization: A } },
+  { name: 'video audio tracks source offline', method: 'GET', url: '/api/v1/video/audio-tracks?id=vp_vid_off', headers: { authorization: A } },
+  { name: 'video audio tracks missing file', method: 'GET', url: '/api/v1/video/audio-tracks?id=vp_vid_missing', headers: { authorization: A } },
+  { name: 'video audio tracks wav', method: 'GET', url: '/api/v1/video/audio-tracks?id=vp_vid_wav', headers: { authorization: A } },
+  { name: 'video audio tracks image item', method: 'GET', url: '/api/v1/video/audio-tracks?id=vp_img1', headers: { authorization: A } },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -3300,6 +3316,57 @@ function videoScrapeOpsFixtures() {
         'subs/', 'Original Name', 'Orig', 2020, 8.5, 'overview', 120, '2020-01-02', 'Studio',
         '["剧情"]', '["日本"]', '["A"]', '["D"]', 'p.jpg', 'f.jpg', 't.jpg', 'tt123', '123',
         55, 'nfo', 1, 100);
+    db.close();
+  }
+}
+
+let videoPosterFixturesDone = false;
+function videoPosterFixtures() {
+  if (videoPosterFixturesDone) return;
+  videoPosterFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const wav = Buffer.alloc(44 + 160);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + 160, 4);
+  wav.write('WAVE', 8);
+  wav.write('fmt ', 12);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(160, 40);
+  for (const fsRoot of [tsFilesDir, rsFilesDir]) {
+    putSyncFile(fsRoot, 'vp/cache.mkv', 'x');
+    putSyncFile(fsRoot, 'vp/dummy.mkv', 'not a media file');
+    putSyncFile(fsRoot, 'vp/pic.png', 'PNGDATA123');
+    putSyncFile(fsRoot, 'vp/audio.wav', wav);
+  }
+  const posterHash = crypto.createHash('sha1').update('vp/cache.mkv:1700000005000').digest('hex').slice(0, 32);
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const pdir = path.join(dd, 'posters');
+    fs.mkdirSync(pdir, { recursive: true });
+    fs.writeFileSync(path.join(pdir, `${posterHash}.jpg`), 'CACHEDPOSTERJPG');
+  }
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const insV = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,duration,container)
+      values (?,?,?,?,?,?,?,?,?,?)`);
+    insV.run('vp_vid_cache', 'vlib_movie', 'vp/cache.mkv', 'Cache Poster', 1, 1700000005000, now, 'video', 12000, 'mkv');
+    insV.run('vp_vid_dummy', 'vlib_movie', 'vp/dummy.mkv', 'Dummy Poster', 17, 1700000006000, now, 'video', 1000, 'mkv');
+    insV.run('vp_vid_missing', 'vlib_movie', 'vp/missing.mkv', 'Missing Poster', 1, 1700000007000, now, 'video', 1000, 'mkv');
+    insV.run('vp_vid_off', 'vlib_smb_off', '//nas/share/offline/x.mkv', 'Offline Poster', 1, 1700000008000, now, 'video', 1000, 'mkv');
+    insV.run('vp_vid_wav', 'vlib_movie', 'vp/audio.wav', 'Audio Wav', 204, 1700000009000, now, 'video', 1000, 'wav');
+    const insImg = db.prepare(`insert or replace into image_items
+      (id,library_id,rel_path,title,taken_at,size,mtime,width,height,mime,created_at,natural_name,dir_path)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insImg.run('vp_img1', 'vlib_mixed', 'vp/pic.png', 'Pic', 1700000010, 10, 1700000010000, 1, 1, 'image/png', now, 'pic', 'vp/');
     db.close();
   }
 }
