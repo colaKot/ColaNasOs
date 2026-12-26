@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v14（2026-12-26 第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v15（2026-12-26 第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -177,7 +177,7 @@ Node 24（Electron 44 `utilityProcess`）+ Fastify 5 + TypeBox + Kysely + better
 | 服务端安装包（v1.12.1 / v1.13.4） | 578.1 MB / 590.6 MB |
 | 解包（`win-unpacked`，合计 ~1.39 GB） | Electron 运行时 ~350 MB、`app.asar` 25.6 MB、`app.asar.unpacked` 274.1 MB（onnxruntime-node 180、better-sqlite3 47.8、@napi-rs 37.9、node-pty 8.4）；resources 1,042 MB（models 291.5、ffmpeg 176、llama 101.1、geo 65.4、web 95.9） |
 
-> 数据来源：`docs/bench/server-bench-latest.json`（2026-12-21，runId `bench-20261221074253`；该文件本次 watchdog `blocked=0`）。历史阻塞峰值 9420 / 5025 ms（客户端 599）出自 `docs/优化执行记录-2026-12-21.md`（当日 watchdog.log `maxMs`）。
+> 数据来源：`docs/bench/server-bench-latest.json`（2026-12-21，runId `bench-20261221074253`；该文件本次 watchdog `blocked=0`）。历史阻塞峰值 9420 / 5025 ms（客户端 599）出自 `docs/优化执行记录-2026-12-21.md`（当日 watchdog.log `maxMs`）。 解包分解为当时安装包快照（v1.12.1 / v1.13.4）；**2026-12-26 仓库实测（十进制 MB）**：`vendor/models` 全量 1,788 MB，但安装包排除 `qwen3-tts/**`（其中 1,482 MB）、`mt/**`、`kokoro/**`、`_*/**` 后随包模型约 306 MB（activity 54.7、clip 91.1、faces 31.1、places365 97.0、ppocrv6 31.8）；`vendor/ffmpeg` 184.6、`vendor/llama` 106.0、`vendor/geo` 68.6（随包仅 `geonames.sqlite` 68.0 + `china-divisions.json` 0.6）、`apps/colanas_os/build/web` 100.6、`vendor/voices` 3 段 wav 共 1.4、`vendor/transmission-win` 10.0 + `vendor/transmission-web` 0.8。
 
 ### 3.7 为什么必须换并发模型
 
@@ -341,7 +341,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | 13 | 构造 KernelApi（tasks/events/config/i18n/contract/paths/cache/watchdog/media/indexer/watch/poll） | `colanas-core::Kernel` |
 | 14 | 认证 preHandler（PUBLIC_PATHS → update 资源 → /transmission → HLS token → Bearer/query → JWT/API token → live auth → scope → app ACL → path ACL → req.user） | `colanas-http::auth_mw` |
 | 15 | onSend 信封（`code` / `traceId` / `details`） | `colanas-http::envelope` |
-| 16 | `/openapi.json`、`/health`、`/ready`、dev-token、`/api/v1/tasks`、`/api/v1/events/recent`、`/api/v1/tasks/:id` | `colanas-server::kernel_routes` |
+| 16 | `/openapi.json`、`/health`、`/ready`、dev-token、`/api/v1/tasks`、`/api/v1/events/recent`、`/api/v1/tasks/:id`（`/ready` 字段：`ok/db/integrity/modules/degraded/skipped/tasksRecovered/locales/watch/poll/background`，`locales`=启用语言数=2） | `colanas-server::kernel_routes` |
 | 17 | `registry.mount(app, k, migrator, MIGRATION_ORDER)`（拓扑排序、逐模块 register、失败降级） | `colanas-domains::mount` |
 | 18 | 404 / 静态托管兜底 | `colanas-http::static_web` |
 | 19 | 业务后台（watch/poll 订阅、域启动任务） | 各域 `register` |
@@ -419,12 +419,12 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 
 **日志 / 看门狗**：tracing JSON → `logs/kernel.log`（10MB×3）+ stdout、`COLANAS_LOG_FILE=0`、`LOG_LEVEL`、`?token=` 脱敏；**日志行必须 pino 兼容**——JSON 字段 `level`（数值 10=trace / 20=debug / 30=info / 40=warn / 50=error / 60=fatal）、`time`（epoch ms 数值）、`msg`（字符串），因为 `/api/v1/system/logs` 的 `parseLogLine`（`src/modules/system/settings.ts:276`）只读这三个字段（非 JSON 行按 info 原样展示）；tracing-subscriber 默认 JSON 输出是 `timestamp` / `level` 字符串 / `fields.message`，**必须自定义 formatter 输出 pino 形状**；watchdog 在 tokio 下无「事件循环阻塞」同构物，改为「调度延迟采样 + 慢请求/慢查询耗时」写同文件 `logs/watchdog.log`，接口字段逐项对照兼容。
 
-**LLM / TTS**：仍外呼 `llama-server`（OpenAI 兼容、空闲 5 分钟退出、串行队列、GPU 失败退 `-ngl 0`）与 `llama-tts`（300 字块、wav 拼接、ffmpeg `atempo` 语速校准）；`COLANAS_LLM_*` / `COLANAS_TTS_*` 同义。
+**LLM / TTS**：仍外呼 `llama-server`（OpenAI 兼容、空闲 5 分钟退出、串行队列、GPU 失败退 `-ngl 0`）与 `llama-tts`（300 字块、wav 拼接、ffmpeg `atempo` 语速校准）；`COLANAS_LLM_*` / `COLANAS_TTS_*` 同义。 TTS 模型为 **Qwen3-TTS**（`vendor/models/qwen3-tts`，约 1.48 GB，**不进安装包**——`electron-builder.js` 的 models filter 排除 `qwen3-tts/**`、`mt/**`、`kokoro/**`、`_*/**`；由随包脚本 `tool/tts-model.js` / `tool/mt-model.js` 按需下载，这两个脚本在 `extraResources` 的 `tool` 条目里随包）。
 
 **外壳（P5）**
 - P5a：`electron/kernel-host.ts` 保留，按 `COLANAS_KERNEL=ts|rust` 启动 `colanas-server_Rust.exe`；托盘、单实例、自启、更新 UI、`shell-session.json` / `lifecycle.log` 不变 —— 一键回退。
 - P5b（默认做）：Rust 托盘壳（`tray-icon` + 系统浏览器/`wry` WebView2）：托盘菜单、命名互斥 + 探活、开机自启注册表、更新提示；之后移除 Electron。
-- 安装器：打包脚本把 `colanas-server_Rust.exe` 放进 resources（sidecars 目录删除）；P5b 后换 NSIS / cargo-packager；签名（自签 pfx / signtool / SignPath）流程不变。
+- 安装器：打包脚本把 `colanas-server_Rust.exe` 放进 resources（sidecars 目录删除）；P5b 后换 NSIS / cargo-packager；签名（自签 pfx / signtool / SignPath）流程不变。 **P5 随包清单以 `electron-builder.js` 的 `extraResources` 为准**：`contracts` 只带 `locales.json`；`tool` 只带 `tts-model.js`、`mt-model.js`；`tool/cli`→`cli`；`vendor/transmission-win`→`transmission-daemon`；`vendor/transmission-web`→`transmission-web`；`vendor/geo` 只带 `geonames.sqlite`、`china-divisions.json`；`apps/colanas_os/build/web`→`web`；`resources` 只带 tray/icon 4 张图；非 LITE 再带 models（排除 `kokoro/**`、`qwen3-tts/**`、`mt/**`、`_*/**`）、`vendor/llama`、`vendor/voices/*.wav`、`vendor/ffmpeg`；Rust 版只需把 sidecars 那条换成 `colanas-server_Rust.exe`（+ ORT 动态库），其余照抄。
 
 ### 5.9 关键接口草图（给实现者的契约）
 
@@ -643,7 +643,7 @@ pub struct Operation {
 
 - **构建**：在 `G:\work\ColaNasOs\Rust` 下 `cargo build --release` → `Rust/target/release/colanas-server_Rust.exe`（lto=fat、strip、panic=abort）；**复制到以前的生成目录 `G:\work\ColaNasOs\dist_installer\`**（内核 exe 与安装器都放这，文件名带 `_Rust`）。构建脚本先定位 cargo：`%USERPROFILE%\.cargo\bin\cargo.exe`（未入 PATH 时显式用全路径）。
 - **安装器**：产出到原目录 `G:\work\ColaNasOs\dist_installer\ColaNasOs-Server-<版本>_Rust-Setup.exe`；`resources/installer.nsh` 的 `$INSTDIR` 固定为 `...\ColaNasOsServer_Rust`（ASCII；旧版为 `ColaNasOsServer`）；productName / shortcutName / uninstallDisplayName 用 `ColaNasOs 服务端_Rust`；appId 过渡期用 `com.colanas.os.rust` 避免与旧版升级/卸载注册表冲突（稳定后改回 `com.colanas.os`）。
-- **版本号**：仍由 `tool/version.js` 单一真源驱动；需扩展 `tool/version.js` 把版本号同步写入 `Rust/Cargo.toml` 的 `workspace.package.version`（或生成 `Rust/version.gen.toml` 由 build.rs 读取），build.rs 注入 `COLANAS_VERSION`。
+- **版本号**：仍由 `tool/version.js` 真源（`package.json.version`）驱动，当前写入目标只有 `package.json`、`apps/*/pubspec.yaml`、`apps/colanas_os/ohos/AppScope/app.json5`、`apps/colanas_os/ohos/entry/oh-package.json5`（尚无 Cargo）；需扩展 `tool/version.js` 把版本号同步写入 `Rust/Cargo.toml` 的 `workspace.package.version`（或生成 `Rust/version.gen.toml` 由 build.rs 读取），build.rs 注入 `COLANAS_VERSION`。
 - **更新源**：过渡期更新清单走 `update_rust/`，避免与旧版 `update/` 混用；本地 APK 目录同名后缀。
 - **签名**：沿用自签 pfx（`.devcert/colanas-codesign.pfx`）与 SignPath 流程，签名对象是 `_Rust` 安装包。
 - **文档**：每个域的结论同步写回本计划书附录「进度记录」。
@@ -716,6 +716,7 @@ pub struct Operation {
 | 2026-12-26 | 第九轮全面核对（v12，§13.14）：约 100 项自动核对；**运行时契约文件口径更正（内核只读 locales.json；errors / play-quality / messages 是构建期代码生成输入，messages 仅 2 启用语言）**、调参 env 30 个、域目录名差异（offline-download / integrations / auth）、sidecar 实际拉起 3 个、行列与体积口径、§13.7 提交记录更新 |
 | 2026-12-26 | 第十轮深核对（v13，§13.15）：37 项映射/生命周期/常量格式核对；§5.1 补 colanas-contract；`ANALYZE` 改为「仅本次启动跑过迁移才执行」；重试退避补上限 5 min 与 env；kernel 56 / sidecars 13 文件映射无遗漏 |
 | 2026-12-26 | 第十一轮结构与契约核对（v14，§13.16）：修 2 处表格竖线未转义（§2.1、§13.13 行被撑裂）、§5.8 补 OpenAPI 顶层结构与 `info.version='v1'`（非应用版本）、结构 lint 全过 |
+| 2026-12-26 | 第十二轮随包清单与运行时参数核对（v15，§13.17）：补 P5 随包清单（extraResources）、`/ready` 字段、Qwen3-TTS 不进安装包、vendor 当前实测体积、version.js 写入目标；crates.io 版本与 LLM/TTS/GPU/端口常量复核通过 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -892,7 +893,7 @@ pub struct Operation {
 
 | 核对项 | 实测结果 | 处理 |
 | --- | --- | --- |
-| Markdown 表格列数一致性（全篇 40+ 张表） | §2.1「数据目录与缓存」行（`sha1(rel\|size\|fileSize\|mtimeMs)`）与 §13.13「进程退出顺序」行（`min(COLANAS_TASK_CONCURRENCY\|\|apiConcurrency\|\|1, 8)`）的代码片段里原含未转义 `|`，把表格行撑成 6 列 / 7 列（表头 3 列）→ 渲染错位 | 两处代码内竖线改为 `\|` 转义；复跑 lint：全篇表格列数一致 ✓ |
+| Markdown 表格列数一致性（全篇 40+ 张表） | §2.1「数据目录与缓存」行（`sha1(rel\|size\|fileSize\|mtimeMs)`）与 §13.13「进程退出顺序」行（`min(COLANAS_TASK_CONCURRENCY\|\|apiConcurrency\|\|1, 8)`）的代码片段里原含未转义 `\|`，把表格行撑成 6 列 / 7 列（表头 3 列）→ 渲染错位 | 两处代码内竖线改为 `\|` 转义；复跑 lint：全篇表格列数一致 ✓ |
 | OpenAPI 顶层结构 | `contracts/openapi.json` 顶层键只有 `openapi`/`info`/`components`/`paths`（无 `servers`/`tags`/`security`）；`info = {title:'ColaNasOs API', version:'v1'}`——`v1` 是 API 主版本，**不是**应用版本 1.15.0 | §5.8 契约层补注 `info` 结构与 `/openapi.json` 须原样保持 `v1` |
 | §13.4 表清单逐组计数 | photo 41、FTS5 4 组×5=20、video 13、jp 2、music 10、blog 8、sync 6、rss 5、pt 5、auth 3、douban 2、offline 2、其余 14，合计 131 ✓；与 §3.3 分组表（41/20/15/10/8/6/13/4/14）一致 ✓ | 无 |
 | §3.5 环境变量示例 | 表格里出现的每个 `COLANAS_*` / `WATCHDOG_*` / `LOG_LEVEL` / `PORT` 等（含前缀通配）都能在 133 个真实 env 中找到 ✓ | 无 |
@@ -901,3 +902,18 @@ pub struct Operation {
 | 章节结构 | §13.1–§13.16 连续无重复；P0–P6 七个阶段章节齐全；全篇 `§x.y` 交叉引用目标全部存在 ✓ | 无 |
 | 正文残留扫描 | §1–§13.4 正文无「4 个 sidecar / 60+ 调参 / 58 个 / 约 22 个 / 13 种语言文案 / 2.83 GB：」等旧口径（仅复核记录里作历史引用保留）✓ | 无 |
 | 其他事实 | `electron/kernel-host.ts` 用 `utilityProcess` ✓；日志目录 `logs/`、`logs/kernel.log`、`logs/watchdog.log` ✓；`/api/v1/events/recent`、`/api/v1/tasks` 在 `kernel/index.ts` ✓ | 无 |
+
+### 13.17 第十二轮随包清单与运行时参数核对（v15，2026-12-26）
+
+对照 `electron-builder.js`、`resources/installer.nsh`、`vendor/` 与运行时常量再核一轮（40+ 项）：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| P5 随包清单（`extraResources`） | `electron-builder.js`：`contracts` filter 仅 `locales.json` ✓；`tool` 仅 `tts-model.js`/`mt-model.js`；`tool/cli`→`cli`；`vendor/transmission-win`→`transmission-daemon`；`vendor/transmission-web`→`transmission-web`；`vendor/geo` 仅 `geonames.sqlite`+`china-divisions.json`；`build/web`→`web`；`sidecars`；`resources` 仅 4 张图；非 LITE 追加 models filter（排除 `kokoro/**`、`qwen3-tts/**`、`mt/**`、`_*/**`）、`llama`、`voices/*.wav`、`ffmpeg` | §5.8 外壳「安装器」条补完整随包清单与 Rust 版替换点（sidecars 换 exe + ORT 动态库） |
+| 模型体积 / Qwen3-TTS | `vendor/models` 全量 1,788 MB，其中 `qwen3-tts` 1,482 MB **不进安装包**（另有 `mt`、`kokoro` 排除）；随包模型约 306 MB；`vendor/models` 各子目录：activity 54.7、clip 91.1、faces 31.1、places365 97.0、ppocrv6 31.8 | §3.6 注补当前仓库实测体积；§5.8 LLM/TTS 注明 Qwen3-TTS 模型与 `tool/tts-model.js`/`mt-model.js` 按需下载 |
+| `/ready` 返回字段 | `kernel/index.ts`：`ok/db/integrity/modules/degraded/skipped/tasksRecovered/locales/watch/poll/background`（`locales` = `i18n.enabledCodes().length` = 2） | §5.7 步骤 16 补字段清单 |
+| `version.js` 现状 | 只写 `package.json`、`apps/*/pubspec.yaml`、`ohos/AppScope/app.json5`、`ohos/entry/oh-package.json5`，无 Cargo ✓（与计划一致） | §10 版本号条补现状写入目标 |
+| `verify.js` 现状 | `MODULE_RULES` 尚无 `Rust/**` 规则 ✓（P0-T4 待加，与原计划一致） | 无 |
+| 安装器目录 | `resources/installer.nsh`：`StrCpy $INSTDIR "$PROGRAMFILES64\ColaNasOsServer"` ✓ | 无 |
+| 端口 / 探测 / 退出常量 | 默认端口 `Number(PORT) \|\| 7788`（`system-settings.ts`）✓；llm `DEFAULT_IDLE_MS = 5*60*1000`、`-ngl 0` 回退 ✓；TTS `splitText(limit=300)` + `atempo` ✓；gpu-probe `IDLE_STOP_MS = 60_000` ✓；`/api/v1/system/logs` 路由存在于 `system/settings.ts` ✓ | 无 |
+| crates.io 版本复核（2026-12-26） | axum 0.8.9、tokio 1.55.0（2026-12-20 更新）、rusqlite 0.44.0、rayon 1.12.0 —— 与 §5.2 表格一致 ✓ | 无 |
