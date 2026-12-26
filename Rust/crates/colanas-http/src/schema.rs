@@ -1597,6 +1597,11 @@ const B_VIDEO_LIBRARY_CREATE: Obj = Obj {
     ],
 };
 
+const B_VIDEO_JP_RANK: Obj = Obj {
+    required: &[],
+    props: &[("period", Ty::Enum(&["daily", "weekly", "monthly"]))],
+};
+
 const Q_VIDEO_ACTOR_AVATAR_QUERY: Obj = Obj {
     required: &[],
     props: &[("key", TY_STR), ("name", TY_STR)],
@@ -2256,6 +2261,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.actor_avatar_query" => (Some(&Q_VIDEO_ACTOR_AVATAR_QUERY), None),
         "video.scrape_cleanup_body" => (None, Some(&B_VIDEO_SCRAPE_CLEANUP)),
         "video.match_nfo_body" => (None, Some(&B_VIDEO_MATCH_NFO)),
+        "video.jp_rank_body" => (None, Some(&B_VIDEO_JP_RANK)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),

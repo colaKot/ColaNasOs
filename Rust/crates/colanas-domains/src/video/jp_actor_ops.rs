@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::video::actors::actor_key;
 use crate::video::jp_rank::clear_rank_cache;
+use crate::video::jp_rank_routes::clear_rank_list_cache;
 use crate::video::uid_of;
 use crate::video::util::now_secs;
 
@@ -182,6 +183,7 @@ async fn actor_favorites(State(state): State<Arc<KernelState>>, req: Request) ->
 async fn rank_clear(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     let rid = request_id_of(&req);
     clear_rank_cache();
+    clear_rank_list_cache();
     let res = state
         .db
         .write(|tx| {

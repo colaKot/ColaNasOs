@@ -1971,6 +1971,16 @@ const requests = [
   { name: 'video scrape match false', method: 'POST', url: '/api/v1/video/scrape/match', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sc1', match: false }) },
   { name: 'video scrape match true', method: 'POST', url: '/api/v1/video/scrape/match', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sc1', match: true }) },
 
+  // ---- video 域第二十片（P3-T3t：jp_rank movie/actor 2 路由）
+  { name: 'video jp rank movie schema bad period', method: 'POST', url: '/api/v1/video/jp_rank/movie', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ period: 'yearly' }), before: videoJpRankFixtures },
+  { name: 'video jp rank movie daily snapshot', method: 'POST', url: '/api/v1/video/jp_rank/movie', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'video jp rank movie daily cached', method: 'POST', url: '/api/v1/video/jp_rank/movie', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}), normKeys: ['snapshotAt'] },
+  { name: 'video jp rank movie weekly', method: 'POST', url: '/api/v1/video/jp_rank/movie', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ period: 'weekly' }) },
+  { name: 'video jp rank movie monthly', method: 'POST', url: '/api/v1/video/jp_rank/movie', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ period: 'monthly' }) },
+  { name: 'video jp rank actor daily nested payload', method: 'POST', url: '/api/v1/video/jp_rank/actor', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'video jp rank actor weekly', method: 'POST', url: '/api/v1/video/jp_rank/actor', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ period: 'weekly' }) },
+  { name: 'video jp rank actor monthly', method: 'POST', url: '/api/v1/video/jp_rank/actor', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ period: 'monthly' }) },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -3290,6 +3300,40 @@ function videoScrapeOpsFixtures() {
         'subs/', 'Original Name', 'Orig', 2020, 8.5, 'overview', 120, '2020-01-02', 'Studio',
         '["剧情"]', '["日本"]', '["A"]', '["D"]', 'p.jpg', 'f.jpg', 't.jpg', 'tt123', '123',
         55, 'nfo', 1, 100);
+    db.close();
+  }
+}
+
+let videoJpRankFixturesDone = false;
+function videoJpRankFixtures() {
+  if (videoJpRankFixturesDone) return;
+  videoJpRankFixturesDone = true;
+  const snapAt = Math.floor(Date.now() / 1000) - 100;
+  const movieDaily = [
+    { rank: 1, code: 'ABF-017', title: 'Movie A', coverUrl: 'https://img/a.jpg', url: 'https://javdb.com/v/a', score: 8.5, votes: 10, extra: 'x' },
+    { rank: 2, code: 'XYZ-001', title: 'Movie B', coverUrl: null, url: null, score: null, votes: null },
+    { rank: 3, code: 'NOPE-999', title: 'Movie C', coverUrl: 'http://img/c.jpg', url: 'https://javdb.com/v/c' },
+    { rank: 4, code: null, title: 'Movie D', coverUrl: null, url: null },
+  ];
+  const movieWeekly = [{ rank: 1, code: 'ABF-017', title: 'Weekly A', coverUrl: null, url: null }];
+  const movieMonthly = [{ rank: 1, code: null, title: 'Monthly A', coverUrl: null, url: null }];
+  const actorDaily = { items: [{ rank: 1, code: 'ACT-1', title: 'Actor A', coverUrl: 'https://img/act.jpg', url: 'https://javdb.com/actors/1', score: null, votes: null }] };
+  const actorWeekly = [{ rank: 1, code: 'ABF-017', title: 'Actor Weekly', coverUrl: null, url: null }];
+  const actorMonthly = [{ rank: 1, code: 'XYZ-001', title: 'Actor Monthly', coverUrl: null, url: null }];
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const ins = db.prepare(`insert or replace into media_catalog
+      (catalog_type, key, payload, item_count, snapshot_at) values (?,?,?,?,?)`);
+    const put = (kind, period, payload, count) =>
+      ins.run('jp_rank', `${kind}:${period}:https://javdb.com`, JSON.stringify(payload), count, snapAt);
+    put('movie', 'daily', movieDaily, movieDaily.length);
+    put('movie', 'weekly', movieWeekly, movieWeekly.length);
+    put('movie', 'monthly', movieMonthly, movieMonthly.length);
+    put('actor', 'daily', actorDaily, actorDaily.items.length);
+    put('actor', 'weekly', actorWeekly, actorWeekly.length);
+    put('actor', 'monthly', actorMonthly, actorMonthly.length);
     db.close();
   }
 }

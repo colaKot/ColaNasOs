@@ -24,6 +24,7 @@ pub mod jp_actor_ops;
 pub mod jp_actor_routes;
 pub mod jp_filter;
 pub mod jp_rank;
+pub mod jp_rank_routes;
 pub mod library;
 pub mod library_crud;
 pub mod library_ops;
@@ -482,6 +483,16 @@ fn register_metas(state: &KernelState) {
         "/api/v1/video/scrape/match",
         RouteMeta::new("video:write").schema("video.match_nfo_body"),
     );
+    m(
+        "POST",
+        "/api/v1/video/jp_rank/movie",
+        RouteMeta::new("video:read").schema("video.jp_rank_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/jp_rank/actor",
+        RouteMeta::new("video:read").schema("video.jp_rank_body"),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -516,6 +527,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(subtitles::routes())
         .merge(actor_avatar_route::routes())
         .merge(scrape_ops::routes())
+        .merge(jp_rank_routes::routes())
         .merge(library_crud::routes())
 }
 
