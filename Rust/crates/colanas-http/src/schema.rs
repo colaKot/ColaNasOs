@@ -1387,6 +1387,31 @@ const B_VIDEO_SETTINGS: Obj = Obj {
     ],
 };
 
+const Q_VIDEO_IMAGE_FOLDER: Obj = Obj {
+    required: &["libraryId"],
+    props: &[
+        ("libraryId", Ty::str_len(Some(1), None)),
+        ("folderPath", Ty::str_len(None, Some(1024))),
+    ],
+};
+
+const B_VIDEO_IMAGE_FOLDER_DELETE: Obj = Obj {
+    required: &["libraryId", "path"],
+    props: &[
+        ("libraryId", Ty::str_len(None, None)),
+        ("path", Ty::str_len(Some(1), None)),
+    ],
+};
+
+const Q_VIDEO_BROWSE: Obj = Obj {
+    required: &["libraryId"],
+    props: &[
+        ("libraryId", Ty::str_len(Some(1), None)),
+        ("sourceId", Ty::str_len(None, Some(128))),
+        ("path", Ty::str_len(None, Some(1024))),
+    ],
+};
+
 const B_VIDEO_LIBRARY_FLAGS: Obj = Obj {
     required: &["id"],
     props: &[
@@ -1899,6 +1924,9 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.home_query" => (Some(&Q_VIDEO_HOME), None),
         "video.settings_body" => (None, Some(&B_VIDEO_SETTINGS)),
         "video.library_flags_body" => (None, Some(&B_VIDEO_LIBRARY_FLAGS)),
+        "video.image_folder_query" => (Some(&Q_VIDEO_IMAGE_FOLDER), None),
+        "video.image_folder_delete_body" => (None, Some(&B_VIDEO_IMAGE_FOLDER_DELETE)),
+        "video.browse_query" => (Some(&Q_VIDEO_BROWSE), None),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),

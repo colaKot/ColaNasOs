@@ -101,6 +101,48 @@ fn dir_slash_expr(alias: &str) -> String {
     format!("replace({alias}.dir_path, '\\', '/')")
 }
 
+/// 面包屑：来源根 → 当前目录逐级路径
+pub fn folder_segments(folder_path: &str, root: Option<&str>) -> Vec<(String, String)> {
+    let full = fold_slashes(folder_path);
+    let Some(root) = root else {
+        return Vec::new();
+    };
+    if full.is_empty() || root.is_empty() {
+        return Vec::new();
+    }
+    let rel = full
+        .strip_prefix(root)
+        .unwrap_or("")
+        .trim_start_matches('/');
+    if rel.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut acc = root.to_string();
+    for seg in rel.split('/').filter(|s| !s.is_empty()) {
+        acc = format!("{acc}/{seg}");
+        out.push((seg.to_string(), acc.clone()));
+    }
+    out
+}
+
+/// 上一级目录；根目录或越界返回 None
+pub fn parent_folder_of(folder_path: &str, root: Option<&str>) -> Option<String> {
+    let full = fold_slashes(folder_path);
+    let root = root?;
+    if full.is_empty() || root.is_empty() || full == root {
+        return None;
+    }
+    let trimmed = full.trim_end_matches('/');
+    let idx = trimmed.rfind('/')?;
+    let parent = &trimmed[..idx];
+    if !parent.is_empty() && parent.len() >= root.len() {
+        Some(parent.to_string())
+    } else {
+        None
+    }
+}
+
 /// `scopeCond`
 pub fn scope_cond(
     alias: &str,
@@ -226,5 +268,23 @@ mod tests {
         );
         assert!(normalize_rel_path(Some("movies/../a")).is_err());
         assert!(normalize_rel_path(Some("movies/./a")).is_err());
+    }
+
+    #[test]
+    fn folder_segments_and_parent() {
+        let segs = folder_segments("mix/sub/deep", Some("mix"));
+        assert_eq!(
+            segs,
+            vec![
+                ("sub".to_string(), "mix/sub".to_string()),
+                ("deep".to_string(), "mix/sub/deep".to_string())
+            ]
+        );
+        assert_eq!(
+            parent_folder_of("mix/sub", Some("mix")).as_deref(),
+            Some("mix")
+        );
+        assert_eq!(parent_folder_of("mix", Some("mix")), None);
+        assert_eq!(folder_segments("mix", Some("mix")), Vec::new());
     }
 }

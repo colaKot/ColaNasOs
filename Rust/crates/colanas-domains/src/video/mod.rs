@@ -7,11 +7,13 @@
 //! - 其余 73 条路由与 12 种 `video.*` 任务在 P3-T3b+ 继续拆分迁移。
 
 pub mod actor_avatars;
+pub mod browse;
 pub mod cards;
 pub mod collections;
 pub mod facets;
 pub mod favorites;
 pub mod home;
+pub mod image_folders;
 pub mod image_scope;
 pub mod jp_filter;
 pub mod jp_rank;
@@ -40,8 +42,10 @@ use colanas_http::state::{AuthUser, KernelState};
 use serde_json::{Map, Value};
 
 const ERROR_SCHEMAS_400: &[u16] = &[400];
+const ERROR_SCHEMAS_403: &[u16] = &[403];
 const ERROR_SCHEMAS_404: &[u16] = &[404];
 const ERROR_SCHEMAS_400_404: &[u16] = &[400, 404];
+const ERROR_SCHEMAS_BROWSE: &[u16] = &[400, 404, 503];
 
 fn register_metas(state: &KernelState) {
     let m = |method: &str, path: &str, meta: RouteMeta| state.register_meta(method, path, meta);
@@ -237,6 +241,28 @@ fn register_metas(state: &KernelState) {
             .schema("video.library_flags_body")
             .error_schemas(ERROR_SCHEMAS_404),
     );
+    // browse / image folders
+    m(
+        "GET",
+        "/api/v1/video/browse",
+        RouteMeta::new("video:read")
+            .schema("video.browse_query")
+            .error_schemas(ERROR_SCHEMAS_BROWSE),
+    );
+    m(
+        "GET",
+        "/api/v1/video/image/folders",
+        RouteMeta::new("video:read")
+            .schema("video.image_folder_query")
+            .error_schemas(ERROR_SCHEMAS_403),
+    );
+    m(
+        "POST",
+        "/api/v1/video/image/folders/delete",
+        RouteMeta::new("video:write")
+            .schema("video.image_folder_delete_body")
+            .error_schemas(ERROR_SCHEMAS_404),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -255,6 +281,8 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(home::routes())
         .merge(settings::routes())
         .merge(library::routes())
+        .merge(browse::routes())
+        .merge(image_folders::routes())
 }
 
 pub(crate) fn payload_of(req: &Request) -> TokenPayload {

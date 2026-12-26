@@ -242,6 +242,95 @@ pub fn offline_cond(prefixes: &[String], column: &str) -> (String, Vec<Value>) {
 }
 
 /// `sources.ts#sourceRootCond`
+/// `sources.ts#sourceLabelOf`
+pub fn source_label_of(src: &SourceRow) -> String {
+    if normalize_conn_type(Some(&src.conn_type)) == "smb" {
+        let host = src.host.as_deref().unwrap_or("").trim().to_string();
+        let share = src.share.as_deref().unwrap_or("").trim().to_string();
+        let sub = src
+            .sub_path
+            .as_deref()
+            .unwrap_or("")
+            .replace('\\', "/")
+            .trim_matches('/')
+            .to_string();
+        let base = [host, share]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("/");
+        return if !sub.is_empty() {
+            format!("{base}/{sub}")
+        } else if !base.is_empty() {
+            base
+        } else {
+            src.root_path.clone()
+        };
+    }
+    let norm = src.root_path.replace('\\', "/");
+    let trimmed = norm.trim_end_matches('/');
+    let segs: Vec<&str> = trimmed.split('/').filter(|s| !s.is_empty()).collect();
+    let start = segs.len().saturating_sub(2);
+    let tail = segs[start..].join("/");
+    if tail.is_empty() {
+        src.root_path.clone()
+    } else {
+        tail
+    }
+}
+
+/// `smb.ts#uncPathOf`
+pub fn unc_path_of(src: &SourceRow) -> Option<String> {
+    if normalize_conn_type(Some(&src.conn_type)) != "smb" {
+        return None;
+    }
+    if let Some(u) = src.unc_path.as_deref()
+        && !u.is_empty()
+    {
+        return Some(u.to_string());
+    }
+    let host = src
+        .host
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .trim_matches(|c| c == '/' || c == '\\');
+    let share = src
+        .share
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .trim_matches(|c| c == '/' || c == '\\');
+    if host.is_empty() || share.is_empty() {
+        return None;
+    }
+    let sub = src
+        .sub_path
+        .as_deref()
+        .unwrap_or("")
+        .replace('\\', "/")
+        .trim_matches('/')
+        .to_string();
+    Some(if sub.is_empty() {
+        format!("\\\\{host}\\{share}")
+    } else {
+        format!(
+            "\\\\{host}\\{share}\\{}",
+            sub.split('/').collect::<Vec<_>>().join("\\")
+        )
+    })
+}
+
+/// `image-folders.ts#sourceLabelOfRoot`
+pub fn source_label_of_root(root: &str, sources: &[SourceRow]) -> String {
+    let fold = |s: &str| s.replace('\\', "/").trim_end_matches('/').to_string();
+    let target = fold(root);
+    match sources.iter().find(|s| fold(&s.root_path) == target) {
+        Some(src) => source_label_of(src),
+        None => root.to_string(),
+    }
+}
+
 pub fn source_root_cond(root: &str, column: &str) -> (String, Vec<Value>) {
     let p = format!("{}/", root.replace('\\', "/").trim_end_matches('/'));
     let len = p.encode_utf16().count() as i64;

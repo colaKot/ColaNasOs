@@ -147,7 +147,7 @@ fn copy_recursive(src: &Path, dest: &Path) -> std::io::Result<()> {
     }
 }
 
-fn move_path_sync(src: &Path, dest: &Path) -> std::io::Result<()> {
+pub(crate) fn move_path_sync(src: &Path, dest: &Path) -> std::io::Result<()> {
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)?;
     }

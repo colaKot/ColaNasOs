@@ -1626,6 +1626,37 @@ const requests = [
   { name: 'video library flags sortOrder negative schema', method: 'POST', url: '/api/v1/video/libraries/flags', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'vlib_mixed', sortOrder: -1 }) },
   { name: 'video libraries list final', method: 'GET', url: '/api/v1/video/libraries', headers: { authorization: A } },
 
+  // ---- video 域第七片（P3-T3g：图片文件夹 / 浏览 3 路由）
+  { name: 'video image folders mixed root', method: 'GET', url: '/api/v1/video/image/folders?libraryId=vlib_mixed', headers: { authorization: A } },
+  { name: 'video image folders mixed at mix', method: 'GET', url: '/api/v1/video/image/folders?libraryId=vlib_mixed&folderPath=mix', headers: { authorization: A } },
+  { name: 'video image folders mixed at sub', method: 'GET', url: '/api/v1/video/image/folders?libraryId=vlib_mixed&folderPath=mix%2Fsub', headers: { authorization: A } },
+  { name: 'video image folders mixed at sub cached', method: 'GET', url: '/api/v1/video/image/folders?libraryId=vlib_mixed&folderPath=mix%2Fsub', headers: { authorization: A } },
+  { name: 'video image folders mixed deleted dir', method: 'GET', url: '/api/v1/video/image/folders?libraryId=vlib_mixed&folderPath=mix%2Fdeleted', headers: { authorization: A } },
+  { name: 'video image folders mixed outside', method: 'GET', url: '/api/v1/video/image/folders?libraryId=vlib_mixed&folderPath=outside', headers: { authorization: A } },
+  { name: 'video image folders mixed dotdot', method: 'GET', url: '/api/v1/video/image/folders?libraryId=vlib_mixed&folderPath=mix%2F..%2Fx', headers: { authorization: A } },
+  { name: 'video image folders missing lib', method: 'GET', url: '/api/v1/video/image/folders?libraryId=nope', headers: { authorization: A } },
+  { name: 'video image folders missing libraryId schema', method: 'GET', url: '/api/v1/video/image/folders', headers: { authorization: A } },
+  { name: 'video image folders movie lib empty', method: 'GET', url: '/api/v1/video/image/folders?libraryId=vlib_movie', headers: { authorization: A } },
+  { name: 'video image folders slash normalized', method: 'GET', url: '/api/v1/video/image/folders?libraryId=vlib_mixed&folderPath=%2Fmix%2F', headers: { authorization: A } },
+  { name: 'video browse root', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_browse', headers: { authorization: A }, before: videoBrowseFixtures },
+  { name: 'video browse sub1', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_browse&path=sub1', headers: { authorization: A } },
+  { name: 'video browse file path', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_browse&path=sub1%2Fextra.txt', headers: { authorization: A } },
+  { name: 'video browse dotdot invalid', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_browse&path=..%2Fx', headers: { authorization: A } },
+  { name: 'video browse dot segment invalid', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_browse&path=sub1%2F..', headers: { authorization: A } },
+  { name: 'video browse source explicit', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_browse&sourceId=vsrc_browse', headers: { authorization: A } },
+  { name: 'video browse source missing', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_browse&sourceId=nope', headers: { authorization: A } },
+  { name: 'video browse lib missing', method: 'GET', url: '/api/v1/video/browse?libraryId=nope', headers: { authorization: A } },
+  { name: 'video browse libraryId missing schema', method: 'GET', url: '/api/v1/video/browse', headers: { authorization: A } },
+  { name: 'video browse path missing', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_browse&path=nope', headers: { authorization: A } },
+  { name: 'video image folders delete sub', method: 'POST', url: '/api/v1/video/image/folders/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_mixed', path: 'mix/sub' }), normKeys: ['trashedTo'] },
+  { name: 'video image folders mixed root after delete', method: 'GET', url: '/api/v1/video/image/folders?libraryId=vlib_mixed', headers: { authorization: A } },
+  { name: 'video image folders deleted sub after delete', method: 'GET', url: '/api/v1/video/image/folders?libraryId=vlib_mixed&folderPath=mix%2Fsub', headers: { authorization: A } },
+  { name: 'video image folders delete missing lib', method: 'POST', url: '/api/v1/video/image/folders/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'nope', path: 'mix/sub' }) },
+  { name: 'video image folders delete root forbidden', method: 'POST', url: '/api/v1/video/image/folders/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_mixed', path: 'mix' }) },
+  { name: 'video image folders delete outside forbidden', method: 'POST', url: '/api/v1/video/image/folders/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_mixed', path: 'outside' }) },
+  { name: 'video image folders delete dotdot forbidden', method: 'POST', url: '/api/v1/video/image/folders/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_mixed', path: 'mix/../x' }) },
+  { name: 'video image folders delete empty path schema', method: 'POST', url: '/api/v1/video/image/folders/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_mixed', path: '' }) },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -2344,6 +2375,40 @@ function videoHomeFixtures() {
     cat.run('series_poster', 'Alpha.Show', JSON.stringify('https://img/alpha.jpg'), 1, now);
     cat.run('series_poster', 'Gap.Show', JSON.stringify('https://img/gap.jpg'), 1, now);
     cat.run('series_poster', 'The.Last.of.Us', JSON.stringify('https://img/last.jpg'), 1, now);
+    db.close();
+  }
+}
+
+let videoBrowseFixturesDone = false;
+function videoBrowseFixtures() {
+  if (videoBrowseFixturesDone) return;
+  videoBrowseFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const fsRoot of [tsFilesDir, rsFilesDir]) {
+    const files = [
+      'br/a.mkv', 'br/pic.jpg', 'br/note.txt',
+      'br/sub1/one.mkv', 'br/sub1/extra.txt', 'br/sub2/two.jpg', 'br/onlydir/only.mkv',
+    ];
+    for (const rel of files) putSyncFile(fsRoot, rel, 'x');
+    fs.mkdirSync(path.join(fsRoot, 'br', 'empty'), { recursive: true });
+  }
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(`insert or replace into video_libraries
+      (id,name,root_path,created_at,items,lib_type,jp_movie,conn_type,online_state,show_in_home,scrape_enabled)
+      values (?,?,?,?,?,?,?,?,?,?,?)`)
+      .run('vlib_browse', '浏览库', 'br', now, 3, 'mixed', 0, 'local', 1, 1, 1);
+    db.prepare(`insert or replace into video_library_sources
+      (id,library_id,root_path,created_at,conn_type,online_state,sort_order) values (?,?,?,?,?,?,?)`)
+      .run('vsrc_browse', 'vlib_browse', 'br', now, 'local', 0, 0);
+    const ins = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,dir_path,nfo_name)
+      values (?,?,?,?,?,?,?,?,?,?,?)`);
+    ins.run('bra1', 'vlib_browse', 'br/a.mkv', 'a.mkv', 11, now - 10, now - 1000, 'video', 'mkv', 'br/', '浏览片A');
+    ins.run('brsub1', 'vlib_browse', 'br/sub1/one.mkv', 'one.mkv', 12, now - 20, now - 1000, 'video', 'mkv', 'br/sub1/', null);
+    ins.run('bronly', 'vlib_browse', 'br/onlydir/only.mkv', 'only.mkv', 13, now - 30, now - 1000, 'video', 'mkv', 'br/onlydir/', null);
     db.close();
   }
 }
