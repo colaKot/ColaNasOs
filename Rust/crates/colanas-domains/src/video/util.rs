@@ -4,7 +4,7 @@
 //! JSON 数组列解析与 LIKE / FTS 辅助；分页游标与其余辅助留给后续分片按需补。
 
 use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD};
 use colanas_core::json_util::js_string;
 use rusqlite::Row;
 use rusqlite::types::ValueRef;
@@ -180,6 +180,7 @@ pub struct MediaRow {
     pub season: Option<i64>,
     pub episode: Option<i64>,
     pub media_type: Option<String>,
+    pub taken_at: Option<i64>,
     pub code: Option<String>,
     pub uncensored: i64,
     pub chinese_sub: i64,
@@ -231,6 +232,7 @@ impl MediaRow {
             season: opt_i64(row, "season")?,
             episode: opt_i64(row, "episode")?,
             media_type: opt_str(row, "media_type")?,
+            taken_at: opt_i64_maybe(row, "taken_at")?,
             code: opt_str(row, "code")?,
             uncensored: opt_i64(row, "uncensored")?.unwrap_or(0),
             chinese_sub: opt_i64(row, "chinese_sub")?.unwrap_or(0),
@@ -347,7 +349,7 @@ pub fn to_item(r: &MediaRow) -> Value {
     m.insert("series".into(), json!(r.series));
     m.insert("season".into(), json!(r.season));
     m.insert("episode".into(), json!(r.episode));
-    m.insert("takenAt".into(), Value::Null);
+    m.insert("takenAt".into(), json!(r.taken_at));
     m.insert("code".into(), json!(r.code));
     m.insert("uncensored".into(), json!(r.uncensored == 1));
     m.insert("chineseSub".into(), json!(r.chinese_sub == 1));
@@ -381,6 +383,100 @@ pub fn to_item(r: &MediaRow) -> Value {
     m.insert("nfoSource".into(), json!(r.nfo_source));
     m.insert("watched".into(), json!(r.watched == Some(1)));
     Value::Object(m)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SortValue {
+    Str(String),
+    Num(f64),
+}
+
+impl SortValue {
+    /// `Number(v) || 0`
+    pub fn number_or_zero(&self) -> f64 {
+        let n = match self {
+            SortValue::Num(f) => *f,
+            SortValue::Str(s) => {
+                let t = s.trim();
+                if t.is_empty() {
+                    0.0
+                } else {
+                    t.parse::<f64>().unwrap_or(f64::NAN)
+                }
+            }
+        };
+        if n.is_finite() && n != 0.0 { n } else { 0.0 }
+    }
+
+    /// JS `String(v)`
+    pub fn js_string(&self) -> String {
+        match self {
+            SortValue::Str(s) => s.clone(),
+            SortValue::Num(f) => fmt_js_num(*f),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SortCursor {
+    pub value: SortValue,
+    pub id: String,
+    pub tiebreak: f64,
+}
+
+/// `util.ts#encodeSortCursor`：`{v, i, m?}` JSON → base64url
+///
+/// 注意：serde_json 的 Map 默认按 key 排序，会输出 `{"i":...,"v":...}`，与 TS
+/// `JSON.stringify({ v, i, m? })` 的插入顺序不同，进而 base64url 字符串对不上；
+/// 因此这里手工按 `v` → `i` → `m?` 顺序拼 JSON 文本。
+pub fn encode_sort_cursor(value: &Value, id: &str, tiebreak: Option<f64>) -> String {
+    let v_json = serde_json::to_string(value).unwrap_or_else(|_| "null".to_string());
+    let i_json = serde_json::to_string(id).unwrap_or_else(|_| "\"\"".to_string());
+    let text = match tiebreak.filter(|m| m.is_finite() && *m != 0.0) {
+        Some(m) => {
+            let m_json = if m.fract() == 0.0 && m.abs() < 9_007_199_254_740_992.0 {
+                format!("{}", m as i64)
+            } else {
+                format!("{m}")
+            };
+            format!("{{\"v\":{v_json},\"i\":{i_json},\"m\":{m_json}}}")
+        }
+        None => format!("{{\"v\":{v_json},\"i\":{i_json}}}"),
+    };
+    URL_SAFE_NO_PAD.encode(text.as_bytes())
+}
+
+/// `util.ts#decodeSortCursor`
+pub fn decode_sort_cursor(cursor: Option<&str>) -> Option<SortCursor> {
+    let cursor = cursor?;
+    if cursor.is_empty() {
+        return None;
+    }
+    let bytes = URL_SAFE_NO_PAD
+        .decode(cursor)
+        .or_else(|_| URL_SAFE.decode(cursor))
+        .ok()?;
+    let text = String::from_utf8(bytes).ok()?;
+    let parsed: Value = serde_json::from_str(&text).ok()?;
+    let obj = parsed.as_object()?;
+    let id = obj.get("i")?.as_str()?;
+    if id.is_empty() {
+        return None;
+    }
+    let tiebreak = match obj.get("m") {
+        Some(Value::Number(n)) => n.as_f64().filter(|f| f.is_finite()).unwrap_or(0.0),
+        _ => 0.0,
+    };
+    let value = match obj.get("v") {
+        Some(Value::String(s)) => SortValue::Str(s.clone()),
+        Some(Value::Number(n)) => SortValue::Num(n.as_f64().unwrap_or(0.0)),
+        _ => SortValue::Str(String::new()),
+    };
+    Some(SortCursor {
+        value,
+        id: id.to_string(),
+        tiebreak,
+    })
 }
 
 /// `util.ts#likePattern`：转义 `\\ % _` 再包 `%...%`
@@ -447,5 +543,33 @@ mod tests {
         assert_eq!(like_pattern("a%b_c\\d"), "%a\\%b\\_c\\\\d%");
         assert_eq!(fts_phrase("ab"), None);
         assert_eq!(fts_phrase("a\"bc"), Some("\"a\"\"bc\"".into()));
+    }
+
+    #[test]
+    fn sort_cursor_matches_ts_json_order() {
+        let cur = encode_sort_cursor(&json!("Alpha.Show"), "id1", None);
+        let raw = URL_SAFE_NO_PAD.decode(cur.as_bytes()).unwrap();
+        assert_eq!(
+            String::from_utf8(raw).unwrap(),
+            r#"{"v":"Alpha.Show","i":"id1"}"#
+        );
+        let decoded = decode_sort_cursor(Some(&cur)).unwrap();
+        assert_eq!(decoded.value, SortValue::Str("Alpha.Show".into()));
+        assert_eq!(decoded.id, "id1");
+        assert_eq!(decoded.tiebreak, 0.0);
+
+        let cur2 = encode_sort_cursor(&json!(12), "s1", Some(1700000000000.0));
+        let raw2 = URL_SAFE_NO_PAD.decode(cur2.as_bytes()).unwrap();
+        assert_eq!(
+            String::from_utf8(raw2).unwrap(),
+            r#"{"v":12,"i":"s1","m":1700000000000}"#
+        );
+        let d2 = decode_sort_cursor(Some(&cur2)).unwrap();
+        assert_eq!(d2.value, SortValue::Num(12.0));
+        assert_eq!(d2.tiebreak, 1700000000000.0);
+        assert_eq!(d2.value.number_or_zero(), 12.0);
+        assert_eq!(d2.value.js_string(), "12");
+        assert!(decode_sort_cursor(Some("")).is_none());
+        assert!(decode_sort_cursor(Some("not-base64!!")).is_none());
     }
 }

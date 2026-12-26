@@ -1382,6 +1382,55 @@ const requests = [
   { name: 'video series favorites list empty', method: 'GET', url: '/api/v1/video/series/favorites', headers: { authorization: A } },
   { name: 'video series favorites set missing favorite schema', method: 'POST', url: '/api/v1/video/series/favorites/set', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ series: 'The.Last.of.Us' }) },
 
+  // ---- video 域第三片（P3-T3c：影片详情 / 剧集选集 / 剧集列表 3 路由）
+  { name: 'video item vm1', method: 'GET', url: '/api/v1/video/item?id=vm1', headers: { authorization: A }, before: videoSeriesFixtures },
+  { name: 'video item vm2 unscraped', method: 'GET', url: '/api/v1/video/item?id=vm2', headers: { authorization: A } },
+  { name: 'video item image fallback', method: 'GET', url: '/api/v1/video/item?id=vimg1', headers: { authorization: A } },
+  { name: 'video item missing', method: 'GET', url: '/api/v1/video/item?id=nope', headers: { authorization: A } },
+  { name: 'video item whitespace id', method: 'GET', url: '/api/v1/video/item?id=%20', headers: { authorization: A } },
+  { name: 'video item empty id schema', method: 'GET', url: '/api/v1/video/item?id=', headers: { authorization: A } },
+  { name: 'video item missing id schema', method: 'GET', url: '/api/v1/video/item', headers: { authorization: A } },
+  { name: 'video series items last three', method: 'GET', url: '/api/v1/video/series/items?name=The.Last.of.Us', headers: { authorization: A } },
+  { name: 'video series items gap missing', method: 'GET', url: '/api/v1/video/series/items?name=Gap.Show', headers: { authorization: A } },
+  { name: 'video series items gap limit2', method: 'GET', url: '/api/v1/video/series/items?name=Gap.Show&limit=2', headers: { authorization: A } },
+  { name: 'video series items wrong lib', method: 'GET', url: '/api/v1/video/series/items?name=Gap.Show&libraryId=vlib_movie', headers: { authorization: A } },
+  { name: 'video series items missing series', method: 'GET', url: '/api/v1/video/series/items?name=No.Such', headers: { authorization: A } },
+  { name: 'video series items whitespace name', method: 'GET', url: '/api/v1/video/series/items?name=%20%20', headers: { authorization: A } },
+  { name: 'video series items missing name schema', method: 'GET', url: '/api/v1/video/series/items', headers: { authorization: A } },
+  { name: 'video series items limit0 schema', method: 'GET', url: '/api/v1/video/series/items?name=Gap.Show&limit=0', headers: { authorization: A } },
+  { name: 'video watch series two eps for list', method: 'POST', url: '/api/v1/video/watch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['vtv1', 'vtv2'], watched: true }) },
+  { name: 'video series list default name asc', method: 'GET', url: '/api/v1/video/series', headers: { authorization: A } },
+  { name: 'video series list updated desc', method: 'GET', url: '/api/v1/video/series?sortBy=updated', headers: { authorization: A } },
+  { name: 'video series list episodes desc', method: 'GET', url: '/api/v1/video/series?sortBy=episodes', headers: { authorization: A } },
+  { name: 'video series list seasons desc', method: 'GET', url: '/api/v1/video/series?sortBy=seasons', headers: { authorization: A } },
+  { name: 'video series list updated asc', method: 'GET', url: '/api/v1/video/series?sortBy=updated&sortOrder=asc', headers: { authorization: A } },
+  { name: 'video series list name desc', method: 'GET', url: '/api/v1/video/series?sortBy=name&sortOrder=desc', headers: { authorization: A } },
+  { name: 'video series list unwatched', method: 'GET', url: '/api/v1/video/series?watched=unwatched', headers: { authorization: A } },
+  { name: 'video series list watching', method: 'GET', url: '/api/v1/video/series?watched=watching', headers: { authorization: A } },
+  { name: 'video series list watched none yet', method: 'GET', url: '/api/v1/video/series?watched=watched', headers: { authorization: A } },
+  { name: 'video watch series third ep for list', method: 'POST', url: '/api/v1/video/watch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['vtv3'], watched: true }) },
+  { name: 'video series list watched all', method: 'GET', url: '/api/v1/video/series?watched=watched', headers: { authorization: A } },
+  { name: 'video series list watching after all', method: 'GET', url: '/api/v1/video/series?watched=watching', headers: { authorization: A } },
+  { name: 'video watch series unmark all for list', method: 'POST', url: '/api/v1/video/watch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['vtv1', 'vtv2', 'vtv3'], watched: false }) },
+  { name: 'video series list unwatched again', method: 'GET', url: '/api/v1/video/series?watched=unwatched', headers: { authorization: A } },
+  { name: 'video series list search gap', method: 'GET', url: '/api/v1/video/series?q=gap', headers: { authorization: A } },
+  { name: 'video series list search pinyin', method: 'GET', url: '/api/v1/video/series?q=zui', headers: { authorization: A } },
+  { name: 'video series list search upper', method: 'GET', url: '/api/v1/video/series?q=ALPHA', headers: { authorization: A } },
+  { name: 'video series list tv lib', method: 'GET', url: '/api/v1/video/series?libraryId=vlib_tv', headers: { authorization: A } },
+  { name: 'video series list movie lib empty', method: 'GET', url: '/api/v1/video/series?libraryId=vlib_movie', headers: { authorization: A } },
+  { name: 'video series list invalid watched passthrough', method: 'GET', url: '/api/v1/video/series?watched=bogus', headers: { authorization: A } },
+  { name: 'video series list cursor page1', method: 'GET', url: '/api/v1/video/series?limit=1', headers: { authorization: A }, capture: { seriesCur1: 'nextCursor' } },
+  { name: 'video series list cursor page2', method: 'GET', url: '/api/v1/video/series?limit=1&cursor={{cap:seriesCur1}}', headers: { authorization: A }, capture: { seriesCur2: 'nextCursor' } },
+  { name: 'video series list cursor page3', method: 'GET', url: '/api/v1/video/series?limit=1&cursor={{cap:seriesCur2}}', headers: { authorization: A } },
+  { name: 'video series list episodes cursor page1', method: 'GET', url: '/api/v1/video/series?limit=1&sortBy=episodes', headers: { authorization: A }, capture: { seriesEpCur1: 'nextCursor' } },
+  { name: 'video series list episodes cursor page2', method: 'GET', url: '/api/v1/video/series?limit=1&sortBy=episodes&cursor={{cap:seriesEpCur1}}', headers: { authorization: A }, capture: { seriesEpCur2: 'nextCursor' } },
+  { name: 'video series list episodes cursor page3', method: 'GET', url: '/api/v1/video/series?limit=1&sortBy=episodes&cursor={{cap:seriesEpCur2}}', headers: { authorization: A } },
+  { name: 'video series list updated cursor page1', method: 'GET', url: '/api/v1/video/series?limit=2&sortBy=updated', headers: { authorization: A }, capture: { seriesUpdCur1: 'nextCursor' } },
+  { name: 'video series list updated cursor page2', method: 'GET', url: '/api/v1/video/series?limit=2&sortBy=updated&cursor={{cap:seriesUpdCur1}}', headers: { authorization: A } },
+  { name: 'video series list invalid cursor', method: 'GET', url: '/api/v1/video/series?cursor=not-base64!!', headers: { authorization: A } },
+  { name: 'video series list empty cursor', method: 'GET', url: '/api/v1/video/series?cursor=', headers: { authorization: A } },
+  { name: 'video series list limit0 schema', method: 'GET', url: '/api/v1/video/series?limit=0', headers: { authorization: A } },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -1979,6 +2028,37 @@ function videoQueryFixtures() {
     insCI.run('vcol1', 'voff1', 50);
     insCI.run('vcol2', 'vm1', 999);
     insCI.run('vcol2', 'vm3', 500);
+    db.close();
+  }
+}
+
+let videoSeriesFixturesDone = false;
+function videoSeriesFixtures() {
+  if (videoSeriesFixturesDone) return;
+  videoSeriesFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(`insert or replace into image_items
+      (id,library_id,rel_path,title,taken_at,size,mtime,width,height,mime,created_at)
+      values (?,?,?,?,?,?,?,?,?,?,?)`)
+      .run('vimg1', 'vlib_movie', 'movies/cover.jpg', 'cover', 1700000000, 111, 1700000000000, 800, 1200, 'image/jpeg', now);
+    const ins = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,duration,width,height,
+       series,season,episode,container,nfo_name,search_pinyin)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const add = (id, rel, title, size, mtime, series, season, episode, pinyin) =>
+      ins.run(id, 'vlib_tv', rel, title, size, mtime, now, 'video', null, 1920, 1080,
+        series, season, episode, 'mkv', null, pinyin);
+    add('vgap11', 'tv/gap/s01e01.mkv', 'Gap.Show.S01E01.mkv', 7001, now - 90, 'Gap.Show', 1, 1, 'gap show');
+    add('vgap13', 'tv/gap/s01e03.mkv', 'Gap.Show.S01E03.mkv', 7003, now - 91, 'Gap.Show', 1, 3, 'gap show');
+    add('vgap15', 'tv/gap/s01e05.mkv', 'Gap.Show.S01E05.mkv', 7005, now - 92, 'Gap.Show', 1, 5, 'gap show');
+    add('vgap21', 'tv/gap/s02e01.mkv', 'Gap.Show.S02E01.mkv', 7006, now - 80, 'Gap.Show', 2, 1, 'gap show');
+    add('vgap22', 'tv/gap/s02e02.mkv', 'Gap.Show.S02E02.mkv', 7007, now - 81, 'Gap.Show', 2, 2, 'gap show');
+    add('valpha11', 'tv/alpha/s01e01.mkv', 'Alpha.Show.S01E01.mkv', 7101, now - 150, 'Alpha.Show', 1, 1, 'alpha show');
+    add('valpha12', 'tv/alpha/s01e02.mkv', 'Alpha.Show.S01E02.mkv', 7102, now - 140, 'Alpha.Show', 1, 2, 'alpha show');
     db.close();
   }
 }

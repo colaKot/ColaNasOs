@@ -1652,6 +1652,106 @@ const B_VIDEO_SERIES_FAVORITE: Obj = Obj {
     ],
 };
 
+const Q_VIDEO_ID: Obj = Obj {
+    required: &["id"],
+    props: &[
+        (
+            "id",
+            Ty::Str {
+                min: Some(1),
+                max: None,
+            },
+        ),
+        (
+            "token",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+    ],
+};
+const Q_VIDEO_SERIES_ITEMS: Obj = Obj {
+    required: &["name"],
+    props: &[
+        (
+            "name",
+            Ty::Str {
+                min: Some(1),
+                max: None,
+            },
+        ),
+        (
+            "libraryId",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+        (
+            "limit",
+            Ty::Int {
+                min: Some(1),
+                max: Some(2000),
+            },
+        ),
+    ],
+};
+const Q_VIDEO_SERIES_LIST: Obj = Obj {
+    required: &[],
+    props: &[
+        (
+            "libraryId",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+        (
+            "q",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        (
+            "cursor",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+        (
+            "limit",
+            Ty::Int {
+                min: Some(1),
+                max: Some(200),
+            },
+        ),
+        (
+            "sortBy",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+        (
+            "sortOrder",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+        (
+            "watched",
+            Ty::Str {
+                min: None,
+                max: None,
+            },
+        ),
+    ],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "video.collection_upsert" => (None, Some(&B_VIDEO_COLLECTION_UPSERT)),
@@ -1671,6 +1771,9 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.watch_body" => (None, Some(&B_VIDEO_WATCH)),
         "video.favorite_body" => (None, Some(&B_VIDEO_FAVORITE)),
         "video.series_favorite_body" => (None, Some(&B_VIDEO_SERIES_FAVORITE)),
+        "video.id_query" => (Some(&Q_VIDEO_ID), None),
+        "video.series_items_query" => (Some(&Q_VIDEO_SERIES_ITEMS), None),
+        "video.series_list_query" => (Some(&Q_VIDEO_SERIES_LIST), None),
         "files.list" => (Some(&Q_LIST), None),
         "files.check" => (None, Some(&B_CHECK)),
         "files.merge" => (None, Some(&B_MERGE)),

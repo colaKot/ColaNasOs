@@ -12,8 +12,10 @@ pub mod collections;
 pub mod facets;
 pub mod favorites;
 pub mod jp_filter;
+pub mod jp_rank;
 pub mod progress;
 pub mod search;
+pub mod series;
 pub mod series_sql;
 pub mod smart_albums;
 pub mod sources;
@@ -158,6 +160,28 @@ fn register_metas(state: &KernelState) {
         "/api/v1/video/series/favorites",
         RouteMeta::new("video:read"),
     );
+    // item / series items / series list
+    m(
+        "GET",
+        "/api/v1/video/item",
+        RouteMeta::new("video:read")
+            .schema("video.id_query")
+            .error_schemas(ERROR_SCHEMAS_404),
+    );
+    m(
+        "GET",
+        "/api/v1/video/series/items",
+        RouteMeta::new("video:read")
+            .schema("video.series_items_query")
+            .error_schemas(ERROR_SCHEMAS_400_404),
+    );
+    m(
+        "GET",
+        "/api/v1/video/series",
+        RouteMeta::new("video:read")
+            .schema("video.series_list_query")
+            .error_schemas(ERROR_SCHEMAS_400),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -170,6 +194,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(search::routes())
         .merge(progress::routes())
         .merge(favorites::routes())
+        .merge(series::routes())
 }
 
 pub(crate) fn payload_of(req: &Request) -> TokenPayload {

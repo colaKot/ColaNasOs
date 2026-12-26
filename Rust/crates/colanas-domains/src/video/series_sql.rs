@@ -13,3 +13,8 @@ pub fn series_cover_id_sql(alias: &str) -> String {
 pub fn series_poster_id_sql(alias: &str) -> String {
     format!("min(case when nullif({alias}.nfo_poster, '') is not null then {alias}.id end)")
 }
+
+/// 当前用户已看集数（`sum(case when w.item_id is not null then 1 else 0 end)`）
+pub fn watched_episodes_sql(watch_alias: &str) -> String {
+    format!("sum(case when {watch_alias}.item_id is not null then 1 else 0 end)")
+}
