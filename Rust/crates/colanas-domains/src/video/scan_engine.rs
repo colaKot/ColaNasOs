@@ -82,6 +82,20 @@ fn walk_video_files(root: &Path, rel_base: &str, out: &mut Vec<(String, PathBuf)
     }
 }
 
+fn should_backfill_nfo(
+    nfo_source: Option<&str>,
+    nfo_mtime: Option<i64>,
+    nfo_updated_at: Option<i64>,
+    local_meta: bool,
+) -> bool {
+    let never_checked = nfo_source.is_none();
+    let had_no_nfo = nfo_source == Some("none");
+    let edited = nfo_mtime
+        .map(|m| m > nfo_updated_at.unwrap_or(0))
+        .unwrap_or(false);
+    never_checked || (had_no_nfo && local_meta) || edited
+}
+
 fn nfo_mtime_secs(abs: &str) -> Option<i64> {
     let p = find_nfo_file(abs)?;
     let m = fs::metadata(&p).ok()?.modified().ok()?;
@@ -512,13 +526,13 @@ pub(crate) async fn scan_library_basic(
             sum.skipped += 1;
             let abs_s = abs.to_string_lossy();
             let nfo_mtime = nfo_mtime_secs(&abs_s);
-            let never_checked = prev.nfo_source.is_none();
-            let had_no_nfo = prev.nfo_source.as_deref() == Some("none");
-            let edited = nfo_mtime
-                .map(|m| m > prev.nfo_updated_at.unwrap_or(0))
-                .unwrap_or(false);
             let local_meta = nfo_mtime.is_some() || find_local_poster(&abs_s).is_some();
-            if never_checked || (had_no_nfo && local_meta) || edited {
+            if should_backfill_nfo(
+                prev.nfo_source.as_deref(),
+                nfo_mtime,
+                prev.nfo_updated_at,
+                local_meta,
+            ) {
                 let ing = ingest_nfo_file(&abs_s).unwrap_or_else(|| NfoIngest {
                     meta: crate::video::nfo_ingest::NfoMeta::default(),
                     mtime_sec: 0,
@@ -994,5 +1008,32 @@ mod tests {
             (Some(320), Some(240))
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn nfo_backfill_condition_cases() {
+        assert!(should_backfill_nfo(None, None, None, false));
+        assert!(!should_backfill_nfo(Some("nfo"), None, Some(100), false));
+        assert!(should_backfill_nfo(Some("none"), None, None, true));
+        assert!(!should_backfill_nfo(Some("none"), None, None, false));
+        assert!(should_backfill_nfo(
+            Some("nfo"),
+            Some(101),
+            Some(100),
+            false
+        ));
+        assert!(!should_backfill_nfo(
+            Some("nfo"),
+            Some(100),
+            Some(100),
+            false
+        ));
+        assert!(should_backfill_nfo(
+            Some("none"),
+            Some(101),
+            Some(100),
+            false
+        ));
+        assert!(!should_backfill_nfo(Some(""), None, None, true));
     }
 }
