@@ -42,6 +42,45 @@ const WEB_DIR = path.join(root, 'apps', 'colanas_os', 'build', 'web');
 // files 域夹具：固定 mtime（整秒，避免 ETag 十六进制取整差异）
 const FIXED_MTIME = new Date('2026-01-02T03:04:05.000Z');
 const SYNC_FIXED_MS = FIXED_MTIME.getTime();
+const RSS_XML_A = `<?xml version="1.0"?>
+<rss version="2.0"><channel>
+<title>测试源 A &amp; 剧集</title>
+<link>https://example.com/rss</link>
+<item>
+  <title><![CDATA[Show S01E01 1080p &amp; 4K]]></title>
+  <link>https://example.com/post/1</link>
+  <guid>g-1</guid>
+  <pubDate>Mon, 02 Jan 2026 03:04:05 GMT</pubDate>
+  <description><![CDATA[<p>简介 <b>一</b>&#39;quoted&#39;</p>]]></description>
+</item>
+<item>
+  <title>Movie 2024 720p</title>
+  <link>https://example.com/dl/2.torrent</link>
+  <guid>g-2</guid>
+  <pubDate>2026-01-03T04:05:06Z</pubDate>
+  <description>Plain &lt;b&gt;text&lt;/b&gt;</description>
+  <enclosure url="https://example.com/torrent/2?token=a&amp;b=c" length="123456" type="application/x-bittorrent"/>
+</item>
+<item>
+  <title>No Link Item</title>
+  <pubDate>not a date</pubDate>
+</item>
+<item>
+  <title>Magnet Item S02E03</title>
+  <guid>g-4</guid>
+  <link>magnet:?xt=urn:btih:abc123</link>
+</item>
+</channel></rss>`;
+const RSS_XML_B = `<?xml version="1.0"?><rss><channel><title>B</title>
+<item><title><![CDATA[Show S01E01 1080p &amp; 4K]]></title><guid>g-1</guid><link>https://example.com/post/1</link><enclosure url="https://example.com/torrent/1" length="99"/></item>
+<item><title>New Episode S01E02</title><guid>g-5</guid><link>https://example.com/post/5</link><pubDate>2026-01-04T00:00:00Z</pubDate></item>
+</channel></rss>`;
+const RSS_XML_C = `<rss><channel><title>C</title><item><title>C Item</title><guid>c-1</guid><link>https://example.com/c</link><pubDate>2026-01-05T00:00:00Z</pubDate></item></channel></rss>`;
+function busyWait(ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {}
+}
+
 const PNG_1X1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64',
@@ -1022,6 +1061,76 @@ const requests = [
   { name: 'sync overwrite hook chunk', method: 'POST', url: '/api/v1/files/chunk?path=syncver%2Fdoc.txt&index=0&total=1', headers: { authorization: A, 'content-type': 'application/octet-stream' }, body: Buffer.from('X') },
   { name: 'sync overwrite hook merge', method: 'POST', url: '/api/v1/files/merge', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'syncver/doc.txt', total: 1, size: 1, hash: require('crypto').createHash('sha256').update('X').digest('hex') }) },  { name: 'sync overwrite hook versions', method: 'GET', url: '/api/v1/sync/tasks/{{cap:syncTaskId}}/versions', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['id', 'createdAt', 'mtimeMs'] },
   { name: 'sync summary', method: 'POST', url: '/api/v1/sync/summary', headers: { authorization: A, 'x-colanas-client': 'client-A' }, normKeys: ['lastRunAt'] },
+// ------------------------------------------------------------------ P2b-T8 rss
+  { name: 'rss feeds list empty', method: 'GET', url: '/api/v1/rss/feeds', headers: { authorization: A } },
+  { name: 'rss add missing url xml', method: 'POST', url: '/api/v1/rss/feeds', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'rss add invalid url', method: 'POST', url: '/api/v1/rss/feeds', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: 'not a url' }) },
+  { name: 'rss add url feed', method: 'POST', url: '/api/v1/rss/feeds', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: 'https://rss.example.com:8080/path/verylongpathname1234567890?token=secret', savePath: ' /media/dl ', immediate: false }), normKeys: ['id', 'createdAt'], capture: { rssFeedUrlId: 'id' } },
+  { name: 'rss feeds list one', method: 'GET', url: '/api/v1/rss/feeds', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'lastFetch'] },
+  { name: 'rss add inline xml feed', method: 'POST', url: '/api/v1/rss/feeds', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ xml: RSS_XML_A }), before: () => busyWait(1100), normKeys: ['id', 'createdAt'], capture: { rssFeedXmlId: 'id' } },
+  { name: 'rss items all feedA', method: 'GET', url: '/api/v1/rss/items', headers: { authorization: A }, normKeys: ['feedId'] },
+  { name: 'rss items by feed pending limit', method: 'GET', url: '/api/v1/rss/items?feedId={{cap:rssFeedXmlId}}&state=Pending&limit=2', headers: { authorization: A }, normKeys: ['feedId'] },
+  { name: 'rss items confirmed empty', method: 'GET', url: '/api/v1/rss/items?feedId={{cap:rssFeedXmlId}}&state=Confirmed', headers: { authorization: A }, normKeys: ['feedId'] },
+  { name: 'rss refresh inline feed no url', method: 'POST', url: '/api/v1/rss/feeds/refresh', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssFeedXmlId}}' }) },
+  { name: 'rss refresh shared xml backfill', method: 'POST', url: '/api/v1/rss/feeds/refresh', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssFeedXmlId}}', xml: RSS_XML_B }) },
+  { name: 'rss items after backfill', method: 'GET', url: '/api/v1/rss/items?feedId={{cap:rssFeedXmlId}}&limit=5', headers: { authorization: A }, normKeys: ['feedId'] },
+  { name: 'rss feeds list two', method: 'GET', url: '/api/v1/rss/feeds', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'lastFetch'] },
+
+  // ---- entry action / downloaded ledger
+  { name: 'rss entry reject', method: 'POST', url: '/api/v1/rss/entries/action', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'g-1', action: 'reject' }) },
+  { name: 'rss items rejected', method: 'GET', url: '/api/v1/rss/items?feedId={{cap:rssFeedXmlId}}&state=Rejected', headers: { authorization: A }, normKeys: ['feedId'] },
+  { name: 'rss entry confirm composite', method: 'POST', url: '/api/v1/rss/entries/action', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssFeedXmlId}}:No Link Item', action: 'confirm' }) },
+  { name: 'rss entry confirm duplicate', method: 'POST', url: '/api/v1/rss/entries/action', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssFeedXmlId}}:No Link Item', action: 'confirm' }) },
+  { name: 'rss entry confirm unknown', method: 'POST', url: '/api/v1/rss/entries/action', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'no-such-guid', action: 'confirm' }) },
+  { name: 'rss downloaded list', method: 'GET', url: '/api/v1/rss/downloaded', headers: { authorization: A }, normKeys: ['id', 'feedId', 'createTime'], capture: { rssDlId: 'items.0.id' } },
+  { name: 'rss downloaded keyword hit', method: 'GET', url: '/api/v1/rss/downloaded?keyword=No%20Link', headers: { authorization: A }, normKeys: ['id', 'feedId', 'createTime'] },
+  { name: 'rss downloaded keyword miss', method: 'GET', url: '/api/v1/rss/downloaded?keyword=nomatch', headers: { authorization: A } },
+  { name: 'rss downloaded by feed offset', method: 'GET', url: '/api/v1/rss/downloaded?feedId={{cap:rssFeedXmlId}}&limit=1&offset=1', headers: { authorization: A }, normKeys: ['id', 'feedId', 'createTime'] },
+  { name: 'rss redownload no seed', method: 'POST', url: '/api/v1/rss/downloaded/redownload', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssDlId}}' }) },
+  { name: 'rss downloaded delete', method: 'POST', url: '/api/v1/rss/downloaded/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssDlId}}' }) },
+  { name: 'rss downloaded delete again', method: 'POST', url: '/api/v1/rss/downloaded/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssDlId}}' }) },
+  { name: 'rss entry confirm again', method: 'POST', url: '/api/v1/rss/entries/action', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssFeedXmlId}}:No Link Item', action: 'confirm' }) },
+  { name: 'rss downloaded clear', method: 'POST', url: '/api/v1/rss/downloaded/clear', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'rss downloaded list empty', method: 'GET', url: '/api/v1/rss/downloaded', headers: { authorization: A } },
+
+  // ---- feed auto-download / settings
+  { name: 'rss feed auto-download off', method: 'POST', url: '/api/v1/rss/feeds/auto-download', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssFeedUrlId}}', enabled: false }) },
+  { name: 'rss feeds list after auto off', method: 'GET', url: '/api/v1/rss/feeds', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'lastFetch'] },
+  { name: 'rss add empty xml feed', method: 'POST', url: '/api/v1/rss/feeds', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ xml: '<rss><channel><title>空源</title></channel></rss>' }), before: () => busyWait(1100), normKeys: ['id', 'createdAt'], capture: { rssFeedEmptyId: 'id' } },
+  { name: 'rss settings unknown feed', method: 'POST', url: '/api/v1/rss/feeds/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'no-such-feed', autoDownload: true }) },
+  { name: 'rss settings autoDownload true empty', method: 'POST', url: '/api/v1/rss/feeds/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssFeedEmptyId}}', autoDownload: true }) },
+  { name: 'rss settings immediate false', method: 'POST', url: '/api/v1/rss/feeds/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssFeedEmptyId}}', immediate: false }) },
+  { name: 'rss refresh shared xml into empty feed', method: 'POST', url: '/api/v1/rss/feeds/refresh', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssFeedEmptyId}}', xml: RSS_XML_C }) },
+  { name: 'rss refresh same xml skipped', method: 'POST', url: '/api/v1/rss/feeds/refresh', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssFeedEmptyId}}', xml: RSS_XML_C }) },
+  { name: 'rss items empty feed now one', method: 'GET', url: '/api/v1/rss/items?feedId={{cap:rssFeedEmptyId}}', headers: { authorization: A }, normKeys: ['feedId'] },
+  { name: 'rss feeds list three', method: 'GET', url: '/api/v1/rss/feeds', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'lastFetch'] },
+  { name: 'rss refresh unknown feed', method: 'POST', url: '/api/v1/rss/feeds/refresh', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'no-such-feed', xml: RSS_XML_C }) },
+  { name: 'rss refresh invalid url', method: 'POST', url: '/api/v1/rss/feeds/refresh', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: 'not a url' }) },
+  { name: 'rss refresh ftp url', method: 'POST', url: '/api/v1/rss/feeds/refresh', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: 'ftp://example.com/rss' }) },
+
+  // ---- rules
+  { name: 'rss rules list empty', method: 'GET', url: '/api/v1/rss/rules', headers: { authorization: A } },
+  { name: 'rss rule invalid regex', method: 'POST', url: '/api/v1/rss/rules/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ feedId: '{{cap:rssFeedXmlId}}', titleRegex: '[' }) },
+  { name: 'rss rule unknown feed', method: 'POST', url: '/api/v1/rss/rules/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ feedId: 'no-such-feed', titleRegex: '.*' }) },
+  { name: 'rss rule create', method: 'POST', url: '/api/v1/rss/rules/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ feedId: '{{cap:rssFeedXmlId}}', titleRegex: 'show|movie' }) },
+  { name: 'rss rules list one', method: 'GET', url: '/api/v1/rss/rules', headers: { authorization: A }, normKeys: ['id', 'feedId', 'createdAt', 'lastRunAt'], capture: { rssRuleId: 'items.0.id' } },
+  { name: 'rss rule update unknown', method: 'POST', url: '/api/v1/rss/rules/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'no-such-rule', feedId: '{{cap:rssFeedXmlId}}', titleRegex: 'x' }) },
+  { name: 'rss rule update disable', method: 'POST', url: '/api/v1/rss/rules/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssRuleId}}', feedId: '{{cap:rssFeedXmlId}}', titleRegex: 'show|movie', enabled: false }) },
+  { name: 'rss rules list disabled', method: 'GET', url: '/api/v1/rss/rules', headers: { authorization: A }, normKeys: ['id', 'feedId', 'createdAt', 'lastRunAt'] },
+  { name: 'rss rule enable again', method: 'POST', url: '/api/v1/rss/rules/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssRuleId}}', feedId: '{{cap:rssFeedXmlId}}', titleRegex: 'show|movie', enabled: true }) },
+  { name: 'rss rule run first', method: 'POST', url: '/api/v1/rss/rules/run', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssRuleId}}' }) },
+  { name: 'rss rule run again', method: 'POST', url: '/api/v1/rss/rules/run', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssRuleId}}' }) },
+  { name: 'rss rules list after run', method: 'GET', url: '/api/v1/rss/rules', headers: { authorization: A }, normKeys: ['id', 'feedId', 'createdAt', 'lastRunAt'] },
+  { name: 'rss rule run unknown', method: 'POST', url: '/api/v1/rss/rules/run', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'no-such-rule' }) },
+
+  // ---- remove feeds / rule delete
+  { name: 'rss remove url feed', method: 'POST', url: '/api/v1/rss/feeds/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssFeedUrlId}}' }) },
+  { name: 'rss remove empty feed cascade', method: 'POST', url: '/api/v1/rss/feeds/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssFeedEmptyId}}' }) },
+  { name: 'rss items removed feed empty', method: 'GET', url: '/api/v1/rss/items?feedId={{cap:rssFeedEmptyId}}', headers: { authorization: A } },
+  { name: 'rss rule delete', method: 'POST', url: '/api/v1/rss/rules/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssRuleId}}' }) },
+  { name: 'rss rule run deleted', method: 'POST', url: '/api/v1/rss/rules/run', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:rssRuleId}}' }) },
+  { name: 'rss rules list empty final', method: 'GET', url: '/api/v1/rss/rules', headers: { authorization: A } },
+  { name: 'rss feeds list final', method: 'GET', url: '/api/v1/rss/feeds', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'lastFetch'] },
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];

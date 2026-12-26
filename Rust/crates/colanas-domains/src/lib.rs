@@ -22,6 +22,7 @@ pub mod files;
 pub mod integrations;
 pub mod monitor;
 pub mod pty;
+pub mod rss;
 pub mod sync;
 pub mod sync_plan;
 pub mod sync_versions;
@@ -39,6 +40,7 @@ pub fn routers(state: &Arc<KernelState>) -> Vec<Router<Arc<KernelState>>> {
         ai_access::router(state),
         accounts::router(state),
         sync::router(state),
+        rss::router(state),
     ]
 }
 

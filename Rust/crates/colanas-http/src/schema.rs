@@ -998,6 +998,75 @@ const B_SYNC_VERSION_DELETE: Obj = Obj {
         },
     )],
 };
+// ==== rss 域（src/modules/rss/index.ts 内联 schema）====
+const RSS_ENTRY_ACTION_VALUES: &[&str] = &["confirm", "reject"];
+const B_RSS_ADD_FEED: Obj = Obj {
+    required: &[],
+    props: &[
+        ("url", Ty::str_len(None, Some(2048))),
+        ("xml", Ty::str_len(None, Some(8388608))),
+        ("title", Ty::str_len(None, Some(200))),
+        ("savePath", Ty::str_len(None, Some(512))),
+        ("immediate", Ty::Bool),
+    ],
+};
+const B_RSS_REFRESH: Obj = Obj {
+    required: &[],
+    props: &[
+        ("id", Ty::str_plain()),
+        ("url", Ty::str_len(None, Some(2048))),
+        ("xml", Ty::str_len(None, Some(8388608))),
+    ],
+};
+const Q_RSS_ITEMS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("feedId", Ty::str_plain()),
+        ("state", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(500))),
+    ],
+};
+const B_RSS_ID: Obj = Obj {
+    required: &["id"],
+    props: &[("id", Ty::str_len(Some(1), None))],
+};
+const B_RSS_ENTRY_ACTION: Obj = Obj {
+    required: &["id", "action"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("action", Ty::Enum(RSS_ENTRY_ACTION_VALUES)),
+    ],
+};
+const Q_RSS_DOWNLOADED: Obj = Obj {
+    required: &[],
+    props: &[
+        ("keyword", Ty::str_plain()),
+        ("feedId", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+        ("offset", Ty::int(Some(0), Some(1000000))),
+    ],
+};
+const B_RSS_FEED_AUTO_DOWNLOAD: Obj = Obj {
+    required: &["id", "enabled"],
+    props: &[("id", Ty::str_len(Some(1), None)), ("enabled", Ty::Bool)],
+};
+const B_RSS_FEED_SETTINGS: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("autoDownload", Ty::Bool),
+        ("immediate", Ty::Bool),
+    ],
+};
+const B_RSS_RULE_UPSERT: Obj = Obj {
+    required: &["feedId", "titleRegex"],
+    props: &[
+        ("id", Ty::str_plain()),
+        ("feedId", Ty::str_len(Some(1), Some(64))),
+        ("titleRegex", Ty::str_len(Some(1), Some(200))),
+        ("enabled", Ty::Bool),
+    ],
+};
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "files.list" => (Some(&Q_LIST), None),
@@ -1069,6 +1138,15 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "sync.versions_query" => (Some(&Q_SYNC_VERSIONS), None),
         "sync.version_restore" => (None, Some(&B_SYNC_VERSION_RESTORE)),
         "sync.version_delete" => (None, Some(&B_SYNC_VERSION_DELETE)),
+        "rss.add_feed" => (None, Some(&B_RSS_ADD_FEED)),
+        "rss.refresh" => (None, Some(&B_RSS_REFRESH)),
+        "rss.items_query" => (Some(&Q_RSS_ITEMS), None),
+        "rss.id" => (None, Some(&B_RSS_ID)),
+        "rss.entry_action" => (None, Some(&B_RSS_ENTRY_ACTION)),
+        "rss.downloaded_query" => (Some(&Q_RSS_DOWNLOADED), None),
+        "rss.feed_auto_download" => (None, Some(&B_RSS_FEED_AUTO_DOWNLOAD)),
+        "rss.feed_settings" => (None, Some(&B_RSS_FEED_SETTINGS)),
+        "rss.rule_upsert" => (None, Some(&B_RSS_RULE_UPSERT)),
         _ => return None,
     };
     Some(Spec { query, body })
