@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v25（2026-12-26 第二十二轮全量回归与环境变量通配展开，见 §13.27）；v24（第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v26（2026-12-26 第二十三轮 system 标签与域操作数归属核对，见 §13.28）；v25（第二十二轮全量回归与环境变量通配展开，见 §13.27）；v24（第二十一轮媒体桥方法名与签名核对，见 §13.26）；v23（第二十轮路径存在性与媒体/鉴权参数核对，见 §13.25）；v22（第十九轮 initDataDir 端口与任务注册点核对，见 §13.24）；v21（第十八轮域清单与标签归属核对，见 §13.23）；v20（第十七轮 crates 预发布依赖与实现细节核对，见 §13.22）；v19（第十六轮基线与数据来源核对，见 §13.21）；v18（第十五轮依赖版本与日志/编解码细节核对，见 §13.20）；v17（第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -128,7 +128,7 @@ Node 24（Electron 44 `utilityProcess`）+ Fastify 5 + TypeBox + Kysely + better
 | system | 32 | tasks（内核） | 5 | player / auth / events | 2 / 1 / 1 |
 | pt | 29 | | | **合计** | **517** |
 
-> 标签归属：`player`（2 个操作：`POST/GET /api/v1/player/sessions`）属于 **videoPlayer 域**（`src/modules/videoPlayer/index.ts`，`const TAG = ['player']`）；`tasks`（5）、`events`（1）、`auth`（1，dev-token）才是内核路由。
+> 标签归属：`player`（2 个操作：`POST/GET /api/v1/player/sessions`）属于 **videoPlayer 域**（`src/modules/videoPlayer/index.ts`，`const TAG = ['player']`）；`tasks`（5）、`events`（1）、`auth`（1，dev-token）才是内核路由。**`system` 标签 32 个操作 = system 域 27（`/api/v1/system/*`）+ 内核 3（`/openapi.json`、`/health`、`/ready`，tag 也是 `system`）+ ai-access 2（`/api/v1/ai-access/{status,install}`，tag 也是 `system`）**；按域归属点算：16 域 507 + 内核 10 = 517（与 tag 口径合计 517 一致）。
 
 ### 3.3 数据库结构（实库只读统计）
 
@@ -550,7 +550,7 @@ pub struct Operation {
 - **P2a**
   - **T1 files(18)**：`fs-root`/`list`/`ops`/`upload`/`download`/`thumb`/`thumbs-cache`/`fts`/`ignore`/`oplog`/`visibility`/`walk` + `files.index` 任务；路径 ACL 基准、Range/ETag、缩略图 key/并发合并、FTS5。
   - **T2 transfer(10)**：`transfer_sessions` 断点续传 + `kernel/transfer-store.ts`。
-  - **T3 system(32)**：`settings`/`index`/`perf-report`/`dev-log` + PTY 终端 WS（portable-pty / ConPTY）。
+  - **T3 system(27)**（OpenAPI tag `system` 32 = system 27 + 内核 `/openapi.json`、`/health`、`/ready` 3 + ai-access 2）：`settings`/`index`/`perf-report`/`dev-log` + PTY 终端 WS（portable-pty / ConPTY）。
   - **T4 update**：`colanas-update` 平移 `kernel/update/*`（版本目录、manifest/ed25519、下载/续传、本地 APK/更新源、boot/rollback）+ `system/update` 29KB 路由。
   - **T5 integrations(6) + ai-access(2)**：Webhook 签名投递/重试；CLI 接入状态与安装。
 - **P2b**
@@ -596,7 +596,7 @@ pub struct Operation {
 | video | 83 | `scan.ts`、`scrape.ts`、`subtitles.ts`、`embedded-subs.ts`、`subtitle-fetch.ts`、`subtitle-normal.ts`、`trickplay.ts`、`series*.ts`、`tmdb.ts`、`nfo.ts`、`jp-*.ts`（jp-routes 54KB）、`actor-avatars*.ts`、`sources.ts`、`smb.ts`、`routes/items.ts` 89KB | video.scan、video.scrape.auto/progress、video.subtitle.fetch、video.trickplay(.relocate)、video.actor.*（5 种）、video.items.delete（12 种） | 路由最碎；字幕/内嵌轨/雪碧图/日本片刮削规则多；SMB 片源 |
 | blog | 40 | `news.ts` 41KB、`local.ts` 38KB、`script.ts` 38KB、`generate.ts`、`translate.ts`、`settings.ts`、`schedule.ts`、`web-fill.ts` | （LLM/TTS 走 llm 引擎） | 调 `llama-server`/`llama-tts` 与云端 DashScope；音频流 `?token=` |
 | music | 36 | `routes/*`、`lastfm.ts` 25KB、`lyrics.ts` 23KB、`scan.ts`、`scrape.ts`、`search.ts` / `search-equiv.ts` 30KB、`state.ts`、`transcode.ts`、`ffmpeg.ts` | music.scan | Last.fm OAuth 回调匿名放行；歌词抓取；兼容播放器 stream |
-| system | 32 | `index.ts`、`settings.ts` 25KB、`update.ts` 29KB、`pty.ts`、`perf-report.ts`、`dev-log.ts` + `kernel/update/*` | — | 更新器（`colanas-update`）、系统设置、终端 WS（ConPTY） |
+| system | 27 | `index.ts`、`settings.ts` 25KB、`update.ts` 29KB、`pty.ts`、`perf-report.ts`、`dev-log.ts` + `kernel/update/*` | — | 更新器（`colanas-update`）、系统设置、终端 WS（ConPTY） |
 | pt | 29 | `index.ts` 142KB（全项目最大单文件）、`daemon.ts`、`transmission.ts`、`mteam.ts`、`selection.ts`、`search.ts`、`webui.ts` | pt.download-sync、pt.favorite-scan、pt.subscription | 外部 transmission-daemon 与 `/transmission` 反代票据；选种规则 |
 | accounts | 25 | `index.ts` 58KB、`api-token.ts`、`live-auth.ts`、`device-authorize-page.ts`（+ `kernel/auth.ts`） | — | JWT、设备码登录、账号切换、实时授权、API 令牌 |
 | discover | 23 | `api.ts` 51KB、`douban*.ts`、`tmdb.ts`、`rating.ts` | — | 豆瓣/TMDB 抓取与缓存表 |
@@ -608,9 +608,9 @@ pub struct Operation {
 | integration | 6 | `index.ts` | — | Webhook 签名投递与重试（`webhook_deliveries`） |
 | ai-access | 2 | `index.ts` 9KB | — | CLI 接入状态/安装 |
 | videoPlayer | 2 | `index.ts` 73KB（HLS 会话/转码选择/字幕烧录，`const TAG = ['player']`）、`playlist.ts` 3.9KB、`schemas.ts` 6.2KB、`play-quality.generated.ts` 2.8KB | — | OpenAPI 标签 `player`；P3-T4 与 music 同批平移 |
-| 内核 | 5/1/1 | `kernel/index.ts`（tasks 5 / events 1 / auth dev-token 1） | — | `tasks`、`events`、`auth` 标签的核内路由（`player` 2 个操作归 videoPlayer 域） |
+| 内核 | 5/1/1/3 = 10 | `kernel/index.ts`（tasks 5 / events 1 / auth dev-token 1 / system 标签下的 `/openapi.json`、`/health`、`/ready` 3） | — | `tasks`、`events`、`auth` 标签的核内路由 + `system` 标签的 3 条非 `/api` 内核路由（`player` 2 归 videoPlayer，ai-access 2 归 ai-access） |
 
-> 目录名 ≠ 域名：`accounts` 在 `src/modules/auth/`、`integration` 在 `src/modules/integrations/`、`offline` 在 `src/modules/offline-download/`，其余同名；`src/modules/media/` 是共享工具（非域模块），`library-watch.ts`、`pinyin.ts` 为共享文件。
+> 目录名 ≠ 域名：`accounts` 在 `src/modules/auth/`、`integration` 在 `src/modules/integrations/`、`offline` 在 `src/modules/offline-download/`，其余同名；`src/modules/media/` 是共享工具（非域模块），`library-watch.ts`、`pinyin.ts` 为共享文件。按域归属点算：16 域 507 + 内核 10 = 517（与 §3.2 tag 口径一致；`system` tag 32 = system 27 + 内核 3 + ai-access 2）。
 
 ---
 
@@ -731,6 +731,7 @@ pub struct Operation {
 | 2026-12-26 | 第二十轮路径存在性与媒体/鉴权参数核对（v23，§13.25）：全篇 93 个文件路径 token 存在性检查（缺的 4 个全是计划交付物）；hls opts 删掉不存在的 `hwaccel`、`srcCodec` 拆 srcVideoCodec+srcAudioCodec；transcode 预设细节；loadLiveAuth 仅 JWT/退回规则与 403 形态 |
 | 2026-12-26 | 第二十一轮媒体桥方法名与签名核对（v24，§13.26）：`trickplayTile` 是媒体桥方法名（调 sidecar `trickplay`），v17 改动只对 handler 成立 → 改回并分清两层，删不存在的 `frames?`；thumb/transcode/extractSubtitle 默认参数与超时补全 |
 | 2026-12-26 | 第二十二轮全量回归与环境变量通配展开（v25，§13.27）：OpenAPI 483/517/604、实库 131/243/12/1/143/206、隐藏路由 71/68、代码规模四组数字与 60 smoke 全部回归一致；133 env 按组通配展开核对（LOCAL APK 3 个、WATCHDOG 8 个等）；b64url 规则补全 |
+| 2026-12-26 | 第二十三轮 system 标签与域操作数归属核对（v26，§13.28）：system tag 32 = system 27 + 内核 /openapi.json·/health·/ready 3 + ai-access 2（原 §8 system 32 与 ai-access 2 重复计数、内核漏 3）→ §3.2 注、§7 P2a T3、§8 system/内核行与表后注全部改为按域归属 507+10=517 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -1065,3 +1066,14 @@ pub struct Operation {
 | 代理 / TLS 辅助 | `configureProxy`、`readTls`、`startHttpsProxy`（`kernel/index.ts` 与 `kernel/https-proxy.ts`）、`registerDevCors`、`resolveWebDir`（`kernel/static-web.ts`）均存在 ✓ | 无 |
 | 证书文件 | `.devcert/colanas-codesign.pfx` 存在（同目录另有 `colanas-codesign.cer`、`sign.json`、`colanas-android.jks`）✓ | 无 |
 | b64url 实现 | `kernel/auth.ts`：`buf.toString('base64').replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_')` ✓ | §5.8 鉴权条补「`=` 去掉、`+`→`-`、`/`→`_`」 |
+
+### 13.28 第二十三轮 system 标签与域操作数归属核对（v26，2026-12-26）
+
+逐个点算 OpenAPI 18 个 tag 下的操作与 16 个域模块的真实归属（40+ 项）：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| **`system` 标签混装三类操作** | tag `system` 的 32 个操作 = `system` 域 27 条（`/api/v1/system/*`）+ 内核 3 条（`GET /openapi.json` `openapiJson`、`GET /health` `healthCheck`、`GET /ready` `readyCheck`）+ **ai-access 2 条**（`GET /api/v1/ai-access/status`、`POST /api/v1/ai-access/install`）——原文 §8 把 `system` 写 32、又单列 `ai-access 2`，重复计数；内核行 `5/1/1` 漏掉 `/openapi.json`、`/health`、`/ready` 3 条内核路由 | §3.2 表后注写明 `system` tag 拆分；§7 P2a T3 改 `system(27)`；§8 `system` 行 32→27、内核行改 `5/1/1/3 = 10`、表后注补「16 域 507 + 内核 10 = 517」 |
+| 按域归属点算 | photo 156 + video 83 + blog 40 + music 36 + pt 29 + system 27 + accounts 25 + discover 23 + sync 23 + files 18 + rss 16 + offline 11 + transfer 10 + integration 6 + ai-access 2 + videoPlayer 2 = **507**；内核 10（tasks 5、events 1、auth 1、system-tag 3）；507 + 10 = **517** ✓ 与 OpenAPI 操作总数一致 | 已写入 §3.2 / §8 注 |
+| `integration` 标签 | 6 个操作：`/api/v1/integration/webhooks`（GET/POST 同路径 2）、`/webhooks/remove`、`/webhooks/test`、`/emit`、`/deliveries` ✓ 与 §3.2、§8 的 6 一致 | 无 |
+| 其他 tag | photo 156、video 83、blog 40、music 36、pt 29、accounts 25、discover 23、sync 23、files 18、rss 16、offline 11、transfer 10、player 2、tasks 5、events 1、auth 1 均与 §3.2 一致 ✓ | 无 |
