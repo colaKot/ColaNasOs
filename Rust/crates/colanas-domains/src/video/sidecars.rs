@@ -23,7 +23,14 @@ pub struct ArtRefRow {
 
 pub fn js_basename(input: &str) -> String {
     let s = input.replace('\\', "/");
-    let t = s.trim_end_matches('/');
+    let b = s.as_bytes();
+    // Node path.win32.basename 把开头盘符 `C:` 当作根前缀：`C:`/`C:/` 返回空串，`C:foo` 返回 foo
+    let s2 = if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+        &s[2..]
+    } else {
+        &s[..]
+    };
+    let t = s2.trim_end_matches('/');
     t.rsplit('/').next().unwrap_or("").to_string()
 }
 
@@ -182,6 +189,12 @@ mod tests {
     #[test]
     fn node_path_helpers() {
         assert_eq!(js_basename("dir/a.b.mkv"), "a.b.mkv");
+        assert_eq!(js_basename("C:"), "");
+        assert_eq!(js_basename("C:/"), "");
+        assert_eq!(js_basename("C:\\"), "");
+        assert_eq!(js_basename("C:foo"), "foo");
+        assert_eq!(js_basename("C:dir\\foo.txt"), "foo.txt");
+        assert_eq!(js_extname("C:foo.txt"), ".txt");
         assert_eq!(js_extname("a.b.mkv"), ".mkv");
         assert_eq!(js_extname(".hidden"), "");
         assert_eq!(js_extname(".."), "");

@@ -60,11 +60,16 @@ const MIME: &[(&str, &str)] = &[
 ];
 
 pub fn basename_of(p: &str) -> String {
-    let trimmed = p.trim_end_matches(['/', '\\']);
-    match trimmed.rfind(['/', '\\']) {
-        Some(cut) => trimmed[cut + 1..].to_string(),
-        None => trimmed.to_string(),
-    }
+    let norm = p.replace('\\', "/");
+    let b = norm.as_bytes();
+    // Node path.win32.basename 把开头盘符 `C:` 当根前缀：`C:`/`C:/` 为空串，`C:foo` 为 foo
+    let s = if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+        &norm[2..]
+    } else {
+        &norm[..]
+    };
+    let trimmed = s.trim_end_matches('/');
+    trimmed.rsplit('/').next().unwrap_or("").to_string()
 }
 
 pub fn ext_lower(file: &str) -> String {
@@ -501,5 +506,11 @@ mod tests {
         assert_eq!(ext_lower("..."), ".");
         assert_eq!(ext_lower("a."), ".");
         assert_eq!(ext_lower("noext"), "");
+        assert_eq!(basename_of("C:"), "");
+        assert_eq!(basename_of("C:\\"), "");
+        assert_eq!(basename_of("C:/"), "");
+        assert_eq!(basename_of("C:foo"), "foo");
+        assert_eq!(basename_of("C:dir\\foo.MKV"), "foo.MKV");
+        assert_eq!(ext_lower("C:foo.MKV"), ".mkv");
     }
 }
