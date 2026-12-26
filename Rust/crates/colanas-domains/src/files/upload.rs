@@ -102,14 +102,24 @@ fn query_str(q: &Map<String, Value>, key: &str) -> Option<String> {
     val_str(q.get(key))
 }
 
+/// TS `st.size === (body.size ?? st.size)`：缺失或 null 回落现有文件大小（视为存在）；
+/// 只有 JSON Number 且精确等于文件字节数才算秒传命中（小数/字符串/布尔等严格不等）。
+fn existing_size_matches(len: u64, raw: Option<&Value>) -> bool {
+    match raw {
+        None | Some(Value::Null) => true,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|v| v == len as f64),
+        _ => false,
+    }
+}
+
 /// POST /files/check：秒传判定 + 已上传分片列表（断点续传）
 pub async fn check(data_dir: &str, body: &Value) -> Result<Value, ApiError> {
     let path_in = body_path(body);
     let (abs, rel) = resolve_write_target(path_in.as_deref())?;
-    let size_opt = body_num(body, "size").map(|f| f as i64);
+    let size_raw = body.as_object().and_then(|o| o.get("size"));
 
     let exists = match tokio::fs::metadata(&abs).await {
-        Ok(st) => !st.is_dir() && st.len() as i64 == size_opt.unwrap_or(st.len() as i64),
+        Ok(st) => !st.is_dir() && existing_size_matches(st.len(), size_raw),
         Err(_) => false,
     };
 
@@ -330,8 +340,8 @@ pub async fn merge(
         run_overwrite_hook(state, &abs, uid).await;
     }
     if let Err(e) = tokio::fs::rename(&merged, &abs).await {
-        if e.raw_os_error() == Some(17) || e.kind() == std::io::ErrorKind::CrossesDevices {
-            // EXDEV：跨卷回退 copy + rm
+        if e.kind() == std::io::ErrorKind::CrossesDevices {
+            // 跨卷（Node EXDEV）：跨卷回退 copy + rm；不能把其它平台同号错误（如 Unix EEXIST 17）当跨盘
             tokio::fs::copy(&merged, &abs)
                 .await
                 .map_err(|e| ApiError::internal(e.to_string()))?;
@@ -343,4 +353,22 @@ pub async fn merge(
     let _ = tokio::fs::remove_dir_all(&dir).await;
     apply_mtime(&abs, mtime_ms).await;
     Ok(json!({"ok": true, "path": rel, "size": merged_len, "skipped": false}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn existing_size_matches_cases() {
+        let len = 1024u64;
+        assert!(existing_size_matches(len, None));
+        assert!(existing_size_matches(len, Some(&Value::Null)));
+        assert!(existing_size_matches(len, Some(&json!(1024))));
+        assert!(!existing_size_matches(len, Some(&json!(1024.5))));
+        assert!(!existing_size_matches(len, Some(&json!(1025))));
+        assert!(!existing_size_matches(len, Some(&json!("1024"))));
+        assert!(!existing_size_matches(len, Some(&json!(true))));
+    }
 }

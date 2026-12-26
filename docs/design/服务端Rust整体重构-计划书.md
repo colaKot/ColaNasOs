@@ -4209,3 +4209,18 @@ TS files/download.ts#contentTypeOf 用 path.extname 取扩展名；Node path.ext
 | 已知偏差（诚实记录） | ① files/download 目前仅此 1 项单测，Range/ETag 等仍主要靠 kernel-diff 覆盖；② 未新增 content_type_of 直接断言（通过 ext_lower 间接覆盖）；③ 其它剩余迁移项仍待推进 | 记录在案 |
 | 累计 | **P3-T5cy 完成**（download ext_lower("..") 对齐 Node path.extname + 单测；files::download 单测 1 项；kernel-diff 1385/1385；verify-rust 6/6 85.9 s） | 完成 |
 | 下一步 | 继续核对 files 下载/上传路径与边界语义，或推进其它剩余任务 | 待开始 |
+
+### 13.256 第二百五十一轮 P3-T5cz：files/upload 秒传 size 精确比较与 merge 跨卷判断（v254，2026-12-28）
+
+TS files/upload.ts#checkHandler：`exists = !st.isDirectory() && st.size === (body.size ?? st.size)`——缺省或 null 用现有文件大小（视为已存在）；有值时 JS 严格相等，body.size 为小数、字符串 "1024"、布尔等都不等于 number 类型的 st.size（除非 schema 拦截）。Rust check 原用 `body_num(...).map(|f| f as i64)`：1.5 截成 1 可能与 1 字节文件误判存在；null 经 js_number→0 会被当 size=0 导致非空文件误判不存在。另 merge 的 rename 跨卷回退原判断 `raw_os_error == Some(17) 或 kind == CrossesDevices`，在 Unix 上 17 是 EEXIST（非 EXDEV），会被误当跨盘改走复制。
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| size 匹配 helper | 新增 existing_size_matches(len, raw)：None 或 Value::Null -> true（回落 st.size）；Value::Number(n) 且 as_f64 == Some(len as f64) -> true；其它 Number 小数/不同值/字符串/布尔/对象/数组 -> false（严格 === 语义） | 完成 |
+| check 接入 | check 改取 body 对象 size 原始 Value，st.is_dir() 为 false 后调用 existing_size_matches(st.len(), size_raw)；不再截断为 i64，也不再让 null 经 js_number 变 0 | 完成 |
+| merge 跨卷 | rename 失败仅在 e.kind() == std::io::ErrorKind::CrossesDevices（Rust 标准库跨平台映射 Windows ERROR_NOT_SAME_DEVICE / Unix EXDEV）时回退 copy + rm；其它错误直接返回 internal | 完成 |
+| 单测 | 新增 files::upload::tests::existing_size_matches_cases：None/null 真；1024 真；1024.5/1025/"1024"/true 假 | 通过 |
+| 门禁 | files::upload 单测 **1 项通过**；video 域单测保持 107 项；kernel-diff **1385/1385**；verify-rust **6/6 通过，81.1 s** | 通过 |
+| 已知偏差（诚实记录） | ① 未新增 HTTP 层 files/check 集成测试（helper 级覆盖；原路由 schema 可能已把非整数 size 拒在入口）；② merge 跨卷回退未在真实跨盘卷触发；③ 其它剩余迁移项仍待推进 | 记录在案 |
+| 累计 | **P3-T5cz 完成**（upload check size 严格比较与 merge 跨卷错误判断对齐 + 单测；files::upload 单测 1 项；kernel-diff 1385/1385；verify-rust 6/6 81.1 s） | 完成 |
+| 下一步 | 继续核对 upload merge/check 其它字段与错误路径，或推进其它剩余任务 | 待开始 |
