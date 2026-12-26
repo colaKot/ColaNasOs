@@ -177,6 +177,10 @@ pub(crate) fn trickplay_enabled(state: &KernelState) -> bool {
     trickplay_conf(state).enabled
 }
 
+pub(crate) fn trickplay_hwaccel_enabled(state: &KernelState) -> bool {
+    trickplay_conf(state).hwaccel
+}
+
 /// 一次性迁移 hwaccel 语义（TS 在服务启动时执行）：旧版没有 `hwMode=2` 的配置统一归为新语义。
 async fn ensure_trickplay_migration(state: &Arc<KernelState>) -> Result<(), String> {
     let raw_val = state.config.get(TRICK_CFG);
