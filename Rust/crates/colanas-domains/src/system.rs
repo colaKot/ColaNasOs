@@ -138,6 +138,11 @@ fn register_metas(state: &KernelState) {
     // update.ts 第一片（status/cancel/config/cache clear/restart；check/install/rollback/offline/资产待后续片）
     m(
         "GET",
+        "/api/v1/system/update/check",
+        RouteMeta::null().schema("system.update_check"),
+    );
+    m(
+        "GET",
         "/api/v1/system/update/status",
         RouteMeta::new("system:read"),
     );
@@ -219,6 +224,10 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .route(
             "/api/v1/system/update/status",
             get(super::update::update_status),
+        )
+        .route(
+            "/api/v1/system/update/check",
+            get(super::update::update_check),
         )
         .route(
             "/api/v1/system/update/cancel",

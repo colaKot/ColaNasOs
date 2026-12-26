@@ -569,6 +569,19 @@ const B_UPDATE_CONFIG: Obj = Obj {
         ("autoCheck", Ty::Bool),
     ],
 };
+const UPDATE_CHECK_COMPONENT: &[&str] = &["server", "client_pc", "client_android"];
+const UPDATE_CHECK_BUILD: &[&str] = &["phone", "tv", "photo"];
+const UPDATE_CHECK_FORCE: &[&str] = &["1", "0"];
+const Q_UPDATE_CHECK: Obj = Obj {
+    required: &[],
+    props: &[
+        ("component", Ty::Enum(UPDATE_CHECK_COMPONENT)),
+        ("current", Ty::str_len(None, Some(32))),
+        ("currentCode", Ty::int(Some(0), None)),
+        ("build", Ty::Enum(UPDATE_CHECK_BUILD)),
+        ("force", Ty::Enum(UPDATE_CHECK_FORCE)),
+    ],
+};
 const B_UPDATE_OFFLINE: Obj = Obj {
     required: &["name"],
     props: &[("name", Ty::str_len(None, Some(200)))],
@@ -607,6 +620,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "system.tls_upload" => (None, Some(&B_SYSTEM_TLS_UPLOAD)),
         "system.update_config" => (None, Some(&B_UPDATE_CONFIG)),
         "system.update_offline" => (None, Some(&B_UPDATE_OFFLINE)),
+        "system.update_check" => (Some(&Q_UPDATE_CHECK), None),
         _ => return None,
     };
     Some(Spec { query, body })

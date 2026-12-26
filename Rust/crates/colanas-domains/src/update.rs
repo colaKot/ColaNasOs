@@ -11,10 +11,12 @@ use axum::body::Body;
 use axum::extract::{Path as AxumPath, Request, State};
 use axum::http::{StatusCode, header};
 use axum::response::Response;
+use colanas_core::auth::has_scope;
 use colanas_core::error::{ApiError, ErrorCode};
 use colanas_core::json_util::{js_number, js_string};
+use colanas_http::query::parse_query;
 use colanas_http::response::{empty_response, error_response, json_ok};
-use colanas_http::state::KernelState;
+use colanas_http::state::{AuthUser, KernelState};
 use colanas_http::{body_json, request_id_of};
 use serde_json::{Map, Value, json};
 
@@ -174,6 +176,7 @@ fn version_to_semver(version: i64) -> String {
     format!("{major}.{minor}.{patch}")
 }
 
+#[derive(Clone)]
 #[allow(dead_code)]
 struct CurrentVersion {
     id: Option<String>,
@@ -463,11 +466,19 @@ fn local_apk_dir(data_dir: &Path, kind: u8) -> PathBuf {
     update_dir(data_dir).join(sub)
 }
 
-/// 目录里最新的 .apk（按 mtime，必须为普通文件）
-fn apk_candidate(data_dir: &Path, kind: u8) -> Option<PathBuf> {
+struct ApkCand {
+    file: PathBuf,
+    name: String,
+    size: i64,
+    sha256: String,
+    meta: Value,
+}
+
+/// 目录里最新的 .apk（按 mtime，必须为普通文件），附 meta（`<apk>.json` 或目录 `local-update.json`）
+fn apk_candidate_full(data_dir: &Path, kind: u8) -> Option<ApkCand> {
     let dir = local_apk_dir(data_dir, kind);
     let rd = std::fs::read_dir(&dir).ok()?;
-    let mut best: Option<(PathBuf, std::time::SystemTime)> = None;
+    let mut best: Option<(PathBuf, String, i64, std::time::SystemTime)> = None;
     for ent in rd.flatten() {
         let name = ent.file_name().to_string_lossy().to_string();
         if !name.to_ascii_lowercase().ends_with(".apk") {
@@ -481,11 +492,32 @@ fn apk_candidate(data_dir: &Path, kind: u8) -> Option<PathBuf> {
             continue;
         }
         let mtime = md.modified().unwrap_or(std::time::UNIX_EPOCH);
-        if best.as_ref().map(|(_, t)| mtime > *t).unwrap_or(true) {
-            best = Some((file, mtime));
+        if best.as_ref().map(|(_, _, _, t)| mtime > *t).unwrap_or(true) {
+            best = Some((file, name, md.len() as i64, mtime));
         }
     }
-    best.map(|(f, _)| f)
+    let (file, name, size, _) = best?;
+    let sha256 = sha256_file(&file);
+    let meta = read_json_file(&PathBuf::from(format!("{}.json", file.to_string_lossy())))
+        .or_else(|| read_json_file(&dir.join("local-update.json")))
+        .unwrap_or_else(|| json!({}));
+    Some(ApkCand {
+        file,
+        name,
+        size,
+        sha256,
+        meta,
+    })
+}
+
+/// 目录里最新的 .apk（按 mtime，必须为普通文件）
+fn apk_candidate(data_dir: &Path, kind: u8) -> Option<PathBuf> {
+    apk_candidate_full(data_dir, kind).map(|c| c.file)
+}
+
+fn read_json_file(file: &Path) -> Option<Value> {
+    let text = std::fs::read_to_string(file).ok()?;
+    serde_json::from_str(&text).ok()
 }
 
 fn local_asset_path(data_dir: &Path, sha: &str) -> Option<PathBuf> {
@@ -1382,4 +1414,1021 @@ pub async fn update_offline(State(state): State<Arc<KernelState>>, req: Request)
         Ok(id) => json_ok(json!({"ok": true, "id": id})),
         Err(msg) => error_response(&ApiError::code(ErrorCode::BadRequest, msg), &rid),
     }
+}
+
+// ---------------------------------------------------------------------------
+// /system/update/check（清单拉取/验签/缓存 + checkServer + checkClient + localClientCheck）
+// ---------------------------------------------------------------------------
+
+use std::io::Read as _;
+
+struct SvcState {
+    last_failure_at: i64,
+    last_failure: String,
+    #[allow(dead_code)]
+    last_checked_at: i64,
+}
+
+static SVC: OnceLock<Mutex<SvcState>> = OnceLock::new();
+
+fn svc_cell() -> &'static Mutex<SvcState> {
+    SVC.get_or_init(|| {
+        Mutex::new(SvcState {
+            last_failure_at: 0,
+            last_failure: String::new(),
+            last_checked_at: 0,
+        })
+    })
+}
+
+const FAILURE_TTL_MS: i64 = 5 * 60 * 1000;
+const MANIFEST_MAX_AGE_MS: i64 = 6 * 60 * 60 * 1000;
+
+fn cmp_semver(a: &str, b: &str) -> i32 {
+    fn parts(s: &str) -> Vec<f64> {
+        s.split('.')
+            .take(3)
+            .map(|p| match p.trim().parse::<f64>() {
+                Ok(n) if n.is_finite() => n,
+                _ => 0.0,
+            })
+            .collect()
+    }
+    let pa = parts(a);
+    let pb = parts(b);
+    for i in 0..3 {
+        let x = pa.get(i).copied().unwrap_or(0.0);
+        let y = pb.get(i).copied().unwrap_or(0.0);
+        if x - y != 0.0 {
+            return if x > y { 1 } else { -1 };
+        }
+    }
+    0
+}
+
+fn mtime_ms(path: &Path) -> Option<i64> {
+    let md = std::fs::metadata(path).ok()?;
+    let t = md.modified().ok()?;
+    t.duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_millis() as i64)
+}
+
+/// 按通道换清单地址：pre 通道把 `update.json`（后面是结尾/`?`/`&`/`#`）换成 `update-pre.json`
+fn manifest_urls_for_channel(urls: &[String], channel: &str) -> Vec<String> {
+    if channel != "pre" {
+        return urls.to_vec();
+    }
+    urls.iter()
+        .map(|u| {
+            let needle = "update.json";
+            let mut search = 0usize;
+            while let Some(rel) = u[search..].find(needle) {
+                let idx = search + rel;
+                let after = &u[idx + needle.len()..];
+                let ok = after.is_empty()
+                    || after.starts_with('?')
+                    || after.starts_with('&')
+                    || after.starts_with('#');
+                if ok {
+                    return format!("{}update-pre.json{}", &u[..idx], after);
+                }
+                search = idx + needle.len();
+            }
+            u.clone()
+        })
+        .collect()
+}
+
+fn sig_spec_of(spec: &str) -> String {
+    match spec.find(".json") {
+        Some(i) => format!("{}.sig.json{}", &spec[..i + 5], &spec[i + 5..]),
+        None => format!("{spec}.sig.json"),
+    }
+}
+
+fn legacy_sig_spec_of(sig_spec: &str) -> String {
+    if let Some(idx) = sig_spec.find(".sig.json") {
+        let after = &sig_spec[idx + 9..];
+        if after.is_empty() || after.starts_with('?') {
+            return format!("{}.sig{}", &sig_spec[..idx], after);
+        }
+    }
+    sig_spec.to_string()
+}
+
+fn parse_signature(raw: &str) -> String {
+    let t = raw.trim();
+    if t.is_empty() {
+        return String::new();
+    }
+    if t.starts_with('{') {
+        return match serde_json::from_str::<Value>(t).ok().and_then(|v| {
+            v.get("sig")
+                .filter(|s| js_truthy(Some(s)))
+                .map(|s| js_to_string(Some(s)))
+        }) {
+            Some(s) => s.trim().to_string(),
+            None => String::new(),
+        };
+    }
+    t.to_string()
+}
+
+fn fetch_text_single(url: &str) -> Result<String, String> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(8))
+        .timeout(std::time::Duration::from_secs(20))
+        .build();
+    let resp = agent
+        .get(url)
+        .call()
+        .map_err(|_| "全部更新源失败".to_string())?;
+    let mut buf: Vec<u8> = Vec::new();
+    let mut reader = resp.into_reader().take(1024 * 1024 + 1);
+    reader
+        .read_to_end(&mut buf)
+        .map_err(|_| "全部更新源失败".to_string())?;
+    if buf.len() > 1024 * 1024 {
+        return Err("全部更新源失败".to_string());
+    }
+    Ok(String::from_utf8_lossy(&buf).to_string())
+}
+
+fn fetch_repo_text(spec: &str) -> Result<String, String> {
+    if let Some(at) = spec.find("@@") {
+        let root = spec[..at].trim_end_matches('/');
+        let path = spec[at + 2..].trim_start_matches('/');
+        let url = format!("{root}/{path}");
+        let text = fetch_text_single(&url)?;
+        let body: Value =
+            serde_json::from_str(&text).map_err(|_| "contents API 返回的不是 JSON".to_string())?;
+        let enc = js_to_string(body.get("encoding"));
+        let content = body.get("content").and_then(Value::as_str).unwrap_or("");
+        if enc != "base64" || content.is_empty() {
+            return Err("contents API 返回格式不符（缺 content）".to_string());
+        }
+        use base64::Engine as _;
+        let cleaned: String = content.chars().filter(|c| !c.is_whitespace()).collect();
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(&cleaned)
+            .or_else(|_| base64::engine::general_purpose::STANDARD_NO_PAD.decode(&cleaned))
+            .unwrap_or_default();
+        return Ok(String::from_utf8_lossy(&bytes).to_string());
+    }
+    fetch_text_single(spec)
+}
+
+fn fetch_manifest_signature(spec: &str) -> Result<String, String> {
+    let sig_spec = sig_spec_of(spec);
+    let mut errors: Vec<String> = Vec::new();
+    match fetch_repo_text(&sig_spec) {
+        Ok(raw) => {
+            let sig = parse_signature(&raw);
+            if !sig.is_empty() {
+                return Ok(sig);
+            }
+            errors.push(".sig.json 里没有 sig 字段".to_string());
+        }
+        Err(e) => errors.push(format!(".sig.json: {e}")),
+    }
+    let legacy = legacy_sig_spec_of(&sig_spec);
+    match fetch_repo_text(&legacy) {
+        Ok(raw) => {
+            let sig = parse_signature(&raw);
+            if !sig.is_empty() {
+                return Ok(sig);
+            }
+            errors.push(".sig 内容为空".to_string());
+        }
+        Err(e) => errors.push(format!(".sig: {e}")),
+    }
+    Err(format!("取清单签名失败（{}）", errors.join("；")))
+}
+
+fn load_manifest(data_dir: &Path, force: bool) -> Result<Value, String> {
+    let channel = settings_of(data_dir).channel;
+    match load_manifest_once(data_dir, force, &channel) {
+        Ok(m) => Ok(m),
+        Err(e) => {
+            if channel != "pre" {
+                return Err(e);
+            }
+            if let Ok(mut st) = svc_cell().lock() {
+                st.last_failure_at = 0;
+                st.last_failure.clear();
+            }
+            load_manifest_once(data_dir, true, "stable")
+        }
+    }
+}
+
+fn load_manifest_once(data_dir: &Path, force: bool, channel: &str) -> Result<Value, String> {
+    let cache_dir = update_dir(data_dir).join("cache");
+    let name = if channel == "pre" {
+        "update-pre"
+    } else {
+        "update"
+    };
+    let json_path = cache_dir.join(format!("{name}.json"));
+    let sig_path = cache_dir.join(format!("{name}.json.sig"));
+    // 刚失败过：直接抛同一个错误（force 才算「我再试一次」）
+    if !force
+        && let Ok(st) = svc_cell().lock()
+        && st.last_failure_at > 0
+        && now_ms() - st.last_failure_at < FAILURE_TTL_MS
+    {
+        let msg = if st.last_failure.is_empty() {
+            "拉取更新清单失败".to_string()
+        } else {
+            st.last_failure.clone()
+        };
+        return Err(msg);
+    }
+    let fresh = !force
+        && json_path.exists()
+        && sig_path.exists()
+        && mtime_ms(&json_path)
+            .map(|m| now_ms() - m < MANIFEST_MAX_AGE_MS)
+            .unwrap_or(false);
+    if fresh
+        && let (Ok(data), Ok(sig)) = (
+            std::fs::read(&json_path),
+            std::fs::read_to_string(&sig_path),
+        )
+        && let Ok(m) = parse_new_manifest(&data, &sig)
+    {
+        return Ok(m);
+    }
+    let urls = manifest_urls_for_channel(&settings_of(data_dir).manifest_urls, channel);
+    let mut errors: Vec<String> = Vec::new();
+    for base in &urls {
+        let attempt: Result<(Vec<u8>, String, Value), (bool, String)> = (|| {
+            let raw = fetch_repo_text(base).map_err(|e| (false, e))?;
+            let sig_text = fetch_manifest_signature(base).map_err(|e| (false, e))?;
+            let data = raw.into_bytes();
+            match parse_new_manifest(&data, &sig_text) {
+                Ok(m) => Ok((data, sig_text, m)),
+                Err(e) => Err((true, e)),
+            }
+        })();
+        match attempt {
+            Ok((data, sig_text, manifest)) => {
+                let _ = std::fs::create_dir_all(&cache_dir);
+                let _ = std::fs::write(&json_path, &data);
+                let _ = std::fs::write(&sig_path, &sig_text);
+                if let Ok(mut st) = svc_cell().lock() {
+                    st.last_checked_at = now_ms();
+                    st.last_failure_at = 0;
+                    st.last_failure.clear();
+                }
+                return Ok(manifest);
+            }
+            Err((is_verify, msg)) => {
+                errors.push(format!("{base}: {msg}"));
+                if is_verify {
+                    break;
+                }
+            }
+        }
+    }
+    let first = errors
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "无可用源".to_string());
+    let last_failure = format!("拉取更新清单失败（{first}）");
+    if let Ok(mut st) = svc_cell().lock() {
+        st.last_failure_at = now_ms();
+        st.last_failure = last_failure.clone();
+    }
+    Err(last_failure)
+}
+
+fn count_versions(data_dir: &Path) -> usize {
+    let Ok(rd) = std::fs::read_dir(data_dir.join("versions")) else {
+        return 0;
+    };
+    rd.flatten()
+        .filter(|ent| {
+            ent.file_type().map(|t| t.is_dir()).unwrap_or(false)
+                && parse_version_id(&ent.file_name().to_string_lossy()).is_some()
+        })
+        .count()
+}
+
+fn resolve_package_version_semver() -> String {
+    let from_env = std::env::var("COLANAS_APP_VERSION").unwrap_or_default();
+    let t = from_env.trim();
+    if semver_to_version(t).is_some() && t.split('.').count() == 3 && t.matches('.').count() == 2 {
+        return t.to_string();
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        for rel in [
+            "../version.json",
+            "../package.json",
+            "../../package.json",
+            "../../../package.json",
+        ] {
+            if let Some(v) = read_json(&dir.join(rel))
+                && let Some(ver) = v.get("version").map(|x| js_to_string(Some(x)))
+            {
+                let t = ver.trim();
+                if t.split('.').count() == 3 && semver_to_version(t).is_some() {
+                    return t.to_string();
+                }
+            }
+        }
+    }
+    "0.0.0".to_string()
+}
+
+#[derive(Clone)]
+struct CheckServerOut {
+    cur: CurrentVersion,
+    has_update: bool,
+    latest_id: Option<String>,
+    latest_version: Option<i64>,
+    latest_semver: String,
+    released_at: String,
+    notes: Value,
+    mode: String,
+    delta_bytes: i64,
+    delta_available: bool,
+    full_bytes: i64,
+    needs_reshell: bool,
+    min_shell: String,
+}
+
+fn view_num(v: Option<&Value>) -> f64 {
+    match v {
+        Some(Value::Number(_)) => {
+            let n = js_number(v);
+            if n.is_finite() { n } else { 0.0 }
+        }
+        Some(Value::String(s)) if !s.is_empty() => {
+            let n = js_number(Some(&Value::String(s.clone())));
+            if n.is_finite() { n } else { 0.0 }
+        }
+        _ => 0.0,
+    }
+}
+
+fn check_server(data_dir: &Path, force: bool) -> Result<CheckServerOut, String> {
+    let cur = current_version(data_dir);
+    let manifest = load_manifest(data_dir, force)?;
+    let none_out = |min_shell: String| CheckServerOut {
+        cur: cur.clone(),
+        has_update: false,
+        latest_id: None,
+        latest_version: None,
+        latest_semver: String::new(),
+        released_at: String::new(),
+        notes: json!({}),
+        mode: "none".to_string(),
+        delta_bytes: 0,
+        delta_available: false,
+        full_bytes: 0,
+        needs_reshell: false,
+        min_shell,
+    };
+    let min_shell_raw = manifest.get("minShell").cloned().unwrap_or(Value::Null);
+    let min_shell_str = if js_truthy(Some(&min_shell_raw)) {
+        js_to_string(Some(&min_shell_raw))
+    } else {
+        String::new()
+    };
+    let server = match manifest
+        .get("components")
+        .and_then(|c| c.get("server"))
+        .filter(|v| js_truthy(Some(v)))
+    {
+        Some(s) => s.clone(),
+        None => return Ok(none_out(String::new())),
+    };
+    let server_semver = match server.get("semver") {
+        Some(v) if js_truthy(Some(v)) => js_to_string(Some(v)),
+        _ => String::new(),
+    };
+    let raw_version = server.get("version").cloned().unwrap_or(Value::Null);
+    let mut latest_version = view_num(Some(&raw_version));
+    if latest_version == 0.0 {
+        latest_version = match semver_to_version(&server_semver) {
+            Some(n) => n as f64,
+            None => 0.0,
+        };
+    }
+    if latest_version < 1.0 {
+        return Ok(none_out(min_shell_str));
+    }
+    let latest_version_i = latest_version as i64;
+    let newer = cmp_semver(&server_semver, &cur.semver) > 0
+        && (cur.version.is_none() || latest_version_i > cur.version.unwrap_or(0));
+    let delta = server.get("delta").filter(|v| js_truthy(Some(v)));
+    let delta_from_has = delta
+        .and_then(|d| d.get("from").and_then(Value::as_array))
+        .map(|arr| arr.iter().any(|x| js_to_string(Some(x)) == cur.semver))
+        .unwrap_or(false);
+    let can_delta = newer && cur.dir.is_some() && delta.is_some() && delta_from_has && cur.managed;
+    let full = server.get("full").filter(|v| js_truthy(Some(v)));
+    let mode_raw = if !newer {
+        "none"
+    } else if can_delta {
+        "delta"
+    } else if full.is_some() {
+        "full"
+    } else {
+        "none"
+    };
+    let shell_version = std::env::var("COLANAS_SHELL_VERSION").unwrap_or_default();
+    let shell_version = shell_version.trim();
+    let needs_reshell = !min_shell_str.is_empty()
+        && !shell_version.is_empty()
+        && cmp_semver(&min_shell_str, shell_version) > 0;
+    let mut delta_bytes = 0i64;
+    if can_delta && let Some(d) = delta {
+        if let Some(files) = d.get("files").and_then(Value::as_array) {
+            for f in files {
+                let size = f
+                    .get("br")
+                    .and_then(|b| b.get("size"))
+                    .filter(|v| !v.is_null())
+                    .cloned();
+                let n = match size {
+                    Some(v) => view_num(Some(&v)),
+                    None => view_num(f.get("size")),
+                };
+                delta_bytes += n as i64;
+            }
+        }
+        if let Some(bundles) = d.get("bundles").and_then(Value::as_array) {
+            for b in bundles {
+                delta_bytes += view_num(b.get("size")) as i64;
+            }
+        }
+    }
+    let full_bytes = match full {
+        Some(f) => view_num(f.get("size")) as i64,
+        None => 0,
+    };
+    let mut notes = manifest.get("notes").cloned().unwrap_or(json!({}));
+    if notes.is_null() {
+        notes = json!({});
+    }
+    Ok(CheckServerOut {
+        cur,
+        has_update: newer,
+        latest_id: Some(version_id(latest_version_i)),
+        latest_version: Some(latest_version_i),
+        latest_semver: server_semver,
+        released_at: js_to_string(manifest.get("releasedAt")),
+        notes,
+        mode: if needs_reshell {
+            "full".to_string()
+        } else {
+            mode_raw.to_string()
+        },
+        delta_bytes,
+        delta_available: can_delta,
+        full_bytes,
+        needs_reshell,
+        min_shell: min_shell_str,
+    })
+}
+
+struct AssetOut {
+    kind: String,
+    size: i64,
+    sha256: String,
+    urls: Vec<String>,
+}
+
+struct ClientCheckOut {
+    component: String,
+    has_update: bool,
+    latest_semver: String,
+    latest_version_code: i64,
+    assets: Vec<AssetOut>,
+}
+
+const URI_COMPONENT: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'!')
+    .remove(b'~')
+    .remove(b'*')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')');
+
+fn encode_uri_component(s: &str) -> String {
+    percent_encoding::utf8_percent_encode(s, URI_COMPONENT).to_string()
+}
+
+fn find_semver_in_name(name: &str) -> String {
+    let b = name.as_bytes();
+    let mut i = 0usize;
+    while i + 5 <= b.len() {
+        if b[i].is_ascii_digit() {
+            let mut j = i;
+            let mut dots = 0;
+            while j < b.len() && (b[j].is_ascii_digit() || b[j] == b'.') {
+                if b[j] == b'.' {
+                    if dots < 2 && j + 1 < b.len() && b[j + 1].is_ascii_digit() {
+                        dots += 1;
+                    } else {
+                        break;
+                    }
+                }
+                j += 1;
+            }
+            if dots == 2 {
+                return name[i..j].to_string();
+            }
+        }
+        i += 1;
+    }
+    String::new()
+}
+
+fn regex_three_part(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+}
+
+fn local_apk_is_newer(cand: &ApkCand, current_semver: &str, current_version_code: i64) -> bool {
+    let vc = view_num(cand.meta.get("versionCode"));
+    if vc > 0.0 && current_version_code > 0 {
+        return vc > current_version_code as f64;
+    }
+    let meta_sem: String = match cand.meta.get("semver") {
+        Some(v) if js_truthy(Some(v)) => js_to_string(Some(v)),
+        _ => String::new(),
+    };
+    let from_name = find_semver_in_name(&cand.name);
+    let mut sv = if !meta_sem.is_empty() {
+        meta_sem
+    } else {
+        from_name
+    };
+    sv = sv.trim().to_string();
+    if regex_three_part(&sv) && regex_three_part(current_semver.trim()) {
+        return cmp_semver(&sv, current_semver.trim()) > 0;
+    }
+    true
+}
+
+fn build_local_client_check(
+    component: &str,
+    data_dir: &Path,
+    lan_base: &str,
+    current_semver: &str,
+    current_version_code: i64,
+    build: Option<&str>,
+) -> Option<ClientCheckOut> {
+    if component != "client_android" {
+        return None;
+    }
+    let phone = apk_candidate_full(data_dir, 0);
+    let tv = apk_candidate_full(data_dir, 1);
+    let photo = apk_candidate_full(data_dir, 2);
+    if phone.is_none() && tv.is_none() && photo.is_none() {
+        return None;
+    }
+    match build {
+        Some("photo") if photo.is_none() => return None,
+        Some("tv") if tv.is_none() => return None,
+        Some("phone") if phone.is_none() => return None,
+        _ => {}
+    }
+    let base = lan_base.trim_end_matches('/').to_string();
+    if base.is_empty() {
+        return None;
+    }
+    let cur_semver = current_semver.trim().to_string();
+    let picked: Vec<(ApkCand, &'static str)> = match build {
+        Some("tv") => tv.map(|c| vec![(c, "apk_tv")]).unwrap_or_default(),
+        Some("photo") => photo.map(|c| vec![(c, "apk_photo")]).unwrap_or_default(),
+        Some("phone") => phone.map(|c| vec![(c, "apk")]).unwrap_or_default(),
+        _ => {
+            let mut v: Vec<(ApkCand, &'static str)> = Vec::new();
+            if let Some(c) = phone {
+                v.push((c, "apk"));
+            }
+            if let Some(c) = tv {
+                v.push((c, "apk_tv"));
+            }
+            if let Some(c) = photo {
+                v.push((c, "apk_photo"));
+            }
+            v
+        }
+    };
+    if picked.is_empty() {
+        return Some(ClientCheckOut {
+            component: component.to_string(),
+            has_update: false,
+            latest_semver: String::new(),
+            latest_version_code: 0,
+            assets: Vec::new(),
+        });
+    }
+    let fresh: Vec<(ApkCand, &'static str)> = picked
+        .into_iter()
+        .filter(|(c, _)| local_apk_is_newer(c, &cur_semver, current_version_code))
+        .collect();
+    if fresh.is_empty() {
+        return None;
+    }
+    let main = &fresh[0].0;
+    let from_name = find_semver_in_name(&main.name);
+    let meta_sem = match main.meta.get("semver") {
+        Some(v) if js_truthy(Some(v)) => js_to_string(Some(v)),
+        _ => String::new(),
+    };
+    let semver_raw = if !meta_sem.is_empty() {
+        meta_sem
+    } else if !from_name.is_empty() {
+        from_name
+    } else {
+        "local".to_string()
+    };
+    let semver = {
+        let t = semver_raw.trim().to_string();
+        if t.is_empty() { "local".to_string() } else { t }
+    };
+    let version_code = view_num(main.meta.get("versionCode")) as i64;
+    let notes_raw = match main.meta.get("notes") {
+        Some(v) if js_truthy(Some(v)) => js_to_string(Some(v)),
+        _ => String::new(),
+    };
+    let _notes = {
+        let t = notes_raw.trim().to_string();
+        if t.is_empty() {
+            format!("本地调试包：{}", main.name)
+        } else {
+            t
+        }
+    };
+    let assets: Vec<AssetOut> = fresh
+        .iter()
+        .map(|(c, kind)| AssetOut {
+            kind: (*kind).to_string(),
+            size: c.size,
+            sha256: c.sha256.clone(),
+            urls: vec![format!(
+                "{base}/api/v1/system/update/local-apk/{}/{}",
+                c.sha256,
+                encode_uri_component(&c.name)
+            )],
+        })
+        .collect();
+    Some(ClientCheckOut {
+        component: component.to_string(),
+        has_update: true,
+        latest_semver: semver,
+        latest_version_code: version_code,
+        assets,
+    })
+}
+
+fn has_local_apk(data_dir: &Path, build: Option<&str>) -> bool {
+    let kinds: &[u8] = match build {
+        Some("photo") => &[2],
+        Some("tv") => &[1],
+        Some("phone") => &[0],
+        _ => &[0, 1, 2],
+    };
+    for k in kinds {
+        if let Ok(rd) = std::fs::read_dir(local_apk_dir(data_dir, *k))
+            && rd.flatten().any(|ent| {
+                ent.file_name()
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .ends_with(".apk")
+            })
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn with_lan_urls(
+    data_dir: &Path,
+    ref_urls: &[String],
+    sha256: &str,
+    lan_base: &str,
+) -> Vec<String> {
+    let mut urls: Vec<String> = ref_urls.to_vec();
+    if lan_base.is_empty() {
+        return urls;
+    }
+    let Some(file) = cached_asset_path(data_dir, sha256) else {
+        return urls;
+    };
+    let name = file
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let base = lan_base.trim_end_matches('/');
+    urls.insert(
+        0,
+        format!(
+            "{base}/api/v1/system/update/asset/{}/{}",
+            sha256,
+            encode_uri_component(&name)
+        ),
+    );
+    urls
+}
+
+fn check_client(
+    data_dir: &Path,
+    component: &str,
+    current_semver: Option<&str>,
+    current_version_code: Option<i64>,
+    lan_base: &str,
+    force: bool,
+    build: Option<&str>,
+) -> Result<ClientCheckOut, String> {
+    if let Some(local) = build_local_client_check(
+        component,
+        data_dir,
+        lan_base,
+        current_semver.unwrap_or(""),
+        current_version_code.unwrap_or(0),
+        build,
+    ) {
+        return Ok(local);
+    }
+    let manifest = load_manifest(data_dir, force)?;
+    let c = match manifest
+        .get("components")
+        .and_then(|x| x.get(component))
+        .filter(|v| js_truthy(Some(v)))
+        .and_then(|v| v.as_object())
+    {
+        Some(c) => c,
+        None => {
+            return Ok(ClientCheckOut {
+                component: component.to_string(),
+                has_update: false,
+                latest_semver: String::new(),
+                latest_version_code: 0,
+                assets: Vec::new(),
+            });
+        }
+    };
+    let c_semver = match c.get("semver") {
+        Some(v) if js_truthy(Some(v)) => js_to_string(Some(v)),
+        _ => String::new(),
+    };
+    let cur_semver = current_semver.unwrap_or("");
+    let newer_semver = if cur_semver.is_empty() {
+        true
+    } else {
+        cmp_semver(&c_semver, cur_semver) > 0
+    };
+    let newer_code = match (current_version_code, c.get("versionCode")) {
+        (Some(cc), Some(Value::Number(_))) => view_num(c.get("versionCode")) > cc as f64,
+        _ => true,
+    };
+    let want_kind: &str = if component != "client_android" {
+        ""
+    } else {
+        match build {
+            Some("tv") => "apk_tv",
+            Some("photo") => "apk_photo",
+            Some("phone") => "apk",
+            _ => "",
+        }
+    };
+    let mut assets: Vec<AssetOut> = Vec::new();
+    if let Some(assets_obj) = c.get("assets").and_then(Value::as_object) {
+        for (kind, refv) in assets_obj {
+            if !want_kind.is_empty() && kind != want_kind {
+                continue;
+            }
+            let Some(refo) = refv.as_object() else {
+                continue;
+            };
+            let size = view_num(refo.get("size")) as i64;
+            let sha256 = match refo.get("sha256") {
+                Some(v) if js_truthy(Some(v)) => js_to_string(Some(v)),
+                _ => String::new(),
+            };
+            let ref_urls: Vec<String> = refo
+                .get("urls")
+                .and_then(Value::as_array)
+                .map(|arr| arr.iter().map(|u| js_to_string(Some(u))).collect())
+                .unwrap_or_default();
+            let urls = with_lan_urls(data_dir, &ref_urls, &sha256, lan_base);
+            assets.push(AssetOut {
+                kind: kind.clone(),
+                size,
+                sha256,
+                urls,
+            });
+        }
+    }
+    let has_own_apk = want_kind.is_empty() || assets.iter().any(|a| a.kind == want_kind);
+    let has_update = if component == "client_android" {
+        (newer_code || newer_semver) && has_own_apk
+    } else {
+        newer_semver
+    };
+    let latest_version_code = view_num(c.get("versionCode")) as i64;
+    Ok(ClientCheckOut {
+        component: component.to_string(),
+        has_update,
+        latest_semver: c_semver,
+        latest_version_code,
+        assets: if has_own_apk { assets } else { Vec::new() },
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_check_payload(
+    data_dir: &Path,
+    component: Option<&str>,
+    current: Option<&str>,
+    current_code: Option<i64>,
+    build: Option<&str>,
+    can_see_system: bool,
+    force: bool,
+    lan_base: &str,
+) -> Value {
+    let is_client = matches!(component, Some("client_pc") | Some("client_android"));
+    let use_local_apk = component == Some("client_android") && has_local_apk(data_dir, build);
+    let mut server_out: Option<CheckServerOut> = None;
+    let mut failure = String::new();
+    if can_see_system && !use_local_apk {
+        match check_server(data_dir, force) {
+            Ok(s) => server_out = Some(s),
+            Err(e) => failure = e,
+        }
+    }
+    let cur = match &server_out {
+        Some(s) => s.cur.clone(),
+        None => current_version(data_dir),
+    };
+    let cur_semver = if !cur.semver.is_empty() {
+        cur.semver.clone()
+    } else {
+        resolve_package_version_semver()
+    };
+    let mut payload = json!({
+        "currentId": cur.id,
+        "currentVersion": cur.version,
+        "latestId": server_out.as_ref().and_then(|s| s.latest_id.clone()),
+        "latestVersion": server_out.as_ref().and_then(|s| s.latest_version),
+        "hasUpdate": server_out.as_ref().map(|s| s.has_update).unwrap_or(false),
+        "versions": count_versions(data_dir),
+        "currentSemver": cur_semver,
+        "latestSemver": server_out.as_ref().map(|s| s.latest_semver.clone()).unwrap_or_default(),
+        "releasedAt": server_out.as_ref().map(|s| s.released_at.clone()).unwrap_or_default(),
+        "notes": server_out.as_ref().map(|s| s.notes.clone()).unwrap_or_else(|| json!({})),
+        "mode": server_out.as_ref().map(|s| s.mode.clone()).unwrap_or_else(|| "none".to_string()),
+        "deltaBytes": server_out.as_ref().map(|s| s.delta_bytes).unwrap_or(0),
+        "deltaAvailable": server_out.as_ref().map(|s| s.delta_available).unwrap_or(false),
+        "fullBytes": server_out.as_ref().map(|s| s.full_bytes).unwrap_or(0),
+        "needsReshell": server_out.as_ref().map(|s| s.needs_reshell).unwrap_or(false),
+        "managed": cur.managed,
+        "minShell": server_out.as_ref().map(|s| s.min_shell.clone()).unwrap_or_default(),
+        "cached": if server_out.is_some() { !force } else { false },
+        "checkedAt": now_ms(),
+        "error": failure,
+    });
+    if is_client {
+        let comp = component.unwrap_or("");
+        match check_client(
+            data_dir,
+            comp,
+            current,
+            current_code,
+            lan_base,
+            force,
+            build,
+        ) {
+            Ok(cl) => {
+                if cl.has_update {
+                    // TS: if (!useLocalApk) void svc.prefetchClientAsset(component)（后台预热缓存，Rust 侧暂未实现）
+                    let _ = use_local_apk;
+                    if let Some(o) = payload.as_object_mut() {
+                        o.insert("error".to_string(), json!(""));
+                    }
+                }
+                let assets: Vec<Value> = cl
+                    .assets
+                    .iter()
+                    .map(|a| {
+                        json!({
+                            "kind": a.kind,
+                            "size": a.size,
+                            "sha256": a.sha256,
+                            "urls": a.urls,
+                        })
+                    })
+                    .collect();
+                if let Some(o) = payload.as_object_mut() {
+                    o.insert(
+                        "client".to_string(),
+                        json!({
+                            "component": cl.component,
+                            "hasUpdate": cl.has_update,
+                            "latestSemver": cl.latest_semver,
+                            "latestVersionCode": cl.latest_version_code,
+                            "assets": assets,
+                        }),
+                    );
+                }
+            }
+            Err(msg) => {
+                let empty = payload
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .map(|s| s.is_empty())
+                    .unwrap_or(true);
+                if empty && let Some(o) = payload.as_object_mut() {
+                    o.insert("error".to_string(), json!(msg));
+                }
+            }
+        }
+    }
+    payload
+}
+
+pub async fn update_check(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let q = parse_query(req.uri().query());
+    let q_str = |key: &str| -> Option<String> {
+        match q.get(key) {
+            Some(Value::String(s)) => Some(s.clone()),
+            _ => None,
+        }
+    };
+    let component = q_str("component");
+    let is_client = matches!(
+        component.as_deref(),
+        Some("client_pc") | Some("client_android")
+    );
+    let can_see_system = req
+        .extensions()
+        .get::<AuthUser>()
+        .map(|u| has_scope(&u.0, "system:read"))
+        .unwrap_or(false);
+    if !is_client && !can_see_system {
+        let err = ApiError::forbidden("需要 system:read")
+            .with_extra("required", json!("system:read"))
+            .with_extra("details", json!({"required": "system:read"}));
+        return error_response(&err, &rid);
+    }
+    let force = can_see_system && q_str("force").as_deref() == Some("1");
+    let build = q_str("build").filter(|b| matches!(b.as_str(), "tv" | "photo" | "phone"));
+    let current = q_str("current");
+    let current_code: Option<i64> = q.get("currentCode").and_then(|v| {
+        let n = js_number(Some(v));
+        if n.is_finite() { Some(n as i64) } else { None }
+    });
+    let lan_base = {
+        let host = req
+            .headers()
+            .get(axum::http::header::HOST)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        if host.is_empty() {
+            String::new()
+        } else {
+            let proto = req
+                .headers()
+                .get("x-forwarded-proto")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("http")
+                .to_string();
+            format!("{proto}://{host}")
+        }
+    };
+    let data_dir = state.data_dir.clone();
+    let out = tokio::task::spawn_blocking(move || {
+        build_check_payload(
+            &data_dir,
+            component.as_deref(),
+            current.as_deref(),
+            current_code,
+            build.as_deref(),
+            can_see_system,
+            force,
+            &lan_base,
+        )
+    })
+    .await
+    .unwrap_or_else(|_| json!({}));
+    json_ok(out)
 }

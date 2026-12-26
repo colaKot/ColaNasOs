@@ -240,6 +240,140 @@ function writeOfflineFixtures() {
     writeOfflinePkg(dir, 'pkg-reserved', { updateText: goodUpdate, manifestVersion: 9, manifestFiles: { 'con.txt': sha256Hex(Buffer.from('x')) } });
   }
 }
+// ---------------------------------------------------------------------------
+// /update/check 用的本地 HTTP mock（固定端口 45917）：提供 update.json 及其签名/contents API/badsig/legacy/404
+// ---------------------------------------------------------------------------
+const MOCK_PORT = 45917;
+const MOCK_ORIGIN = 'http://127.0.0.1:' + MOCK_PORT;
+let mockManifestText = '';
+let mockServerStarted = null;
+function mockSignature() {
+  return offlineSignB64(Buffer.from(mockManifestText, 'utf8'));
+}
+function mockManifest1() {
+  mockManifestText = JSON.stringify({
+    schema: 1,
+    channel: 'stable',
+    releasedAt: '2026-01-03T00:00:00.000Z',
+    keyId: 'k2026a',
+    notes: { zh: '新版本', en: 'new' },
+    components: {
+      server: {
+        semver: '0.0.10',
+        version: 10,
+        critical: true,
+        full: { size: 12345, sha256: 'aa', urls: [MOCK_ORIGIN + '/full.bin'] },
+        delta: {
+          from: ['0.0.9'],
+          files: [
+            { path: 'a.js', size: 100, sha256: 'bb' },
+            { path: 'b.js', size: 50, sha256: 'cc', br: { size: 20 } },
+          ],
+          bundles: [{ name: 'small.tar', size: 30, sha256: 'dd', members: [] }],
+          urlBase: [],
+          manifest: { size: 1, sha256: 'ee', urls: [] },
+        },
+      },
+      client_pc: {
+        semver: '2.0.0',
+        version: 20000,
+        assets: {
+          setup: {
+            size: 1000,
+            sha256: '0123456789abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
+            urls: [MOCK_ORIGIN + '/asset-404'],
+          },
+        },
+      },
+      client_android: {
+        semver: '1.5.0',
+        version: 10500,
+        versionCode: 1500,
+        assets: { apk: { size: 500, sha256: 'aaaaaaaaaaaaaaaa1111', urls: [MOCK_ORIGIN + '/asset-404'] } },
+      },
+    },
+  });
+}
+function mockManifest2() {
+  mockManifestText = JSON.stringify({
+    schema: 1,
+    channel: 'stable',
+    releasedAt: '2026-01-04T00:00:00.000Z',
+    keyId: 'k2026a',
+    minShell: '1.0.0',
+    notes: { zh: '第二版' },
+    components: {
+      server: { semver: '0.0.11', version: 11, full: { size: 222, sha256: 'ab', urls: [MOCK_ORIGIN + '/full.bin'] } },
+      client_pc: {
+        semver: '2.0.0',
+        version: 20000,
+        assets: {
+          setup: {
+            size: 1000,
+            sha256: '0123456789abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
+            urls: [MOCK_ORIGIN + '/asset-404'],
+          },
+        },
+      },
+      client_android: {
+        semver: '1.6.0',
+        version: 10600,
+        versionCode: 1600,
+        assets: {
+          apk_tv: { size: 600, sha256: 'bbbb', urls: [MOCK_ORIGIN + '/asset-404'] },
+          apk_photo: { size: 700, sha256: 'cccc', urls: [MOCK_ORIGIN + '/asset-404'] },
+        },
+      },
+    },
+  });
+}
+function mockPhase1Init() {
+  mockManifest1();
+}
+function mockPhase2() {
+  mockManifest2();
+}
+function ensureMockServer() {
+  if (mockServerStarted) return mockServerStarted;
+  mockServerStarted = new Promise((resolve, reject) => {
+    const srv = require('http').createServer((req, res) => {
+      try {
+        const p = new URL(req.url, 'http://x').pathname;
+        const send = (code, body, ct) => {
+          res.writeHead(code, { 'content-type': ct || 'text/plain; charset=utf-8' });
+          res.end(body);
+        };
+        if (p.startsWith('/bad404/')) return send(404, 'nope');
+        if (p.startsWith('/contents/')) {
+          const sigObj = JSON.stringify({ keyId: 'k2026a', sig: mockSignature() });
+          if (p.endsWith('.sig.json')) return send(200, JSON.stringify({ encoding: 'base64', content: Buffer.from(sigObj, 'utf8').toString('base64') }), 'application/json');
+          if (p.endsWith('update.json')) return send(200, JSON.stringify({ encoding: 'base64', content: Buffer.from(mockManifestText, 'utf8').toString('base64') }), 'application/json');
+          return send(404, 'nope');
+        }
+        if (p.startsWith('/badsig/')) {
+          if (p.endsWith('.sig.json')) return send(200, JSON.stringify({ keyId: 'k2026a', sig: Buffer.alloc(64).toString('base64') }), 'application/json');
+          if (p.endsWith('update.json')) return send(200, mockManifestText, 'text/plain');
+          return send(404, 'nope');
+        }
+        if (p.startsWith('/legacy/')) {
+          if (p.endsWith('.sig.json')) return send(404, 'nope');
+          if (p.endsWith('update.json.sig')) return send(200, mockSignature(), 'text/plain');
+          if (p.endsWith('update.json')) return send(200, mockManifestText, 'text/plain');
+          return send(404, 'nope');
+        }
+        if (p === '/update.json') return send(200, mockManifestText, 'text/plain; charset=utf-8');
+        if (p === '/update.json.sig.json') return send(200, JSON.stringify({ keyId: 'k2026a', sig: mockSignature() }), 'application/json');
+        return send(404, 'nope');
+      } catch (e) {
+        res.writeHead(500);
+        res.end('err');
+      }
+    });
+    srv.on('error', reject);
+    srv.listen(MOCK_PORT, '127.0.0.1', () => resolve(srv));
+  });
+  return mockServerStarted;
+}
 function harmonizeTrash() {
   for (const dir of [tsFilesDir, rsFilesDir]) {
     const base = path.join(dir, '.colanas-trash');
@@ -580,6 +714,32 @@ const requests = [
   { name: 'update offline ok', method: 'POST', url: '/api/v1/system/update/offline', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'pkg-good' }) },
   { name: 'update status after offline', method: 'GET', url: '/api/v1/system/update/status', headers: { authorization: A }, normKeys: ['updatedAt'] },
   { name: 'update config after offline', method: 'GET', url: '/api/v1/system/update/config', headers: { authorization: A }, normKeys: ['mtime'] },
+
+  // ------------------------------------------------------------------ P2a-T4 第五片（/update/check：mock HTTP 45917 + 缓存/失败 memo/双通道/本地 APK）
+  { name: 'update check restricted server 403', method: 'GET', url: '/api/v1/system/update/check', headers: { authorization: FR } },
+  { name: 'update check bad component', method: 'GET', url: '/api/v1/system/update/check?component=web', headers: { authorization: A } },
+  { name: 'update check bad force', method: 'GET', url: '/api/v1/system/update/check?force=2', headers: { authorization: A } },
+  { name: 'update check bad build', method: 'GET', url: '/api/v1/system/update/check?build=pad', headers: { authorization: A } },
+  { name: 'update check set mock config', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ channel: 'stable', manifestUrls: ['http://127.0.0.1:45917/update.json'] }), before: mockPhase1Init, normKeys: ['mtime'] },
+  { name: 'update check server phase1 delta', method: 'GET', url: '/api/v1/system/update/check', headers: { authorization: A }, normKeys: ['checkedAt'] },
+  { name: 'update check server phase1 cached', method: 'GET', url: '/api/v1/system/update/check', headers: { authorization: A }, normKeys: ['checkedAt'] },
+  { name: 'update check server force phase2 full', method: 'GET', url: '/api/v1/system/update/check?force=1', headers: { authorization: A }, normKeys: ['checkedAt'], before: mockPhase2 },
+  { name: 'update check server phase2 cached', method: 'GET', url: '/api/v1/system/update/check', headers: { authorization: A }, normKeys: ['checkedAt'] },
+  { name: 'update check client pc has update', method: 'GET', url: '/api/v1/system/update/check?component=client_pc&current=1.0.0', headers: { authorization: A }, normKeys: ['checkedAt'] },
+  { name: 'update check client pc up to date', method: 'GET', url: '/api/v1/system/update/check?component=client_pc&current=2.0.0', headers: { authorization: A }, normKeys: ['checkedAt'] },
+  { name: 'update check client pc restricted account', method: 'GET', url: '/api/v1/system/update/check?component=client_pc&current=1.0.0', headers: { authorization: FR }, normKeys: ['checkedAt'] },
+  { name: 'update check client android local apk', method: 'GET', url: '/api/v1/system/update/check?component=client_android&current=1.0.0', headers: { authorization: A }, normKeys: ['checkedAt'] },
+  { name: 'update check client android tv fallback manifest', method: 'GET', url: '/api/v1/system/update/check?component=client_android&build=tv&current=1.0.0', headers: { authorization: A }, normKeys: ['checkedAt'] },
+  { name: 'update check client android photo current 2', method: 'GET', url: '/api/v1/system/update/check?component=client_android&build=photo&current=2.0.0', headers: { authorization: A }, normKeys: ['checkedAt'] },
+  { name: 'update check config bad404', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ manifestUrls: ['http://127.0.0.1:45917/bad404/update.json'] }), normKeys: ['mtime'] },
+  { name: 'update check server bad source', method: 'GET', url: '/api/v1/system/update/check?force=1', headers: { authorization: A }, normKeys: ['checkedAt'] },
+  { name: 'update check server failure memo', method: 'GET', url: '/api/v1/system/update/check', headers: { authorization: A }, normKeys: ['checkedAt'] },
+  { name: 'update check config badsig then good', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ manifestUrls: ['http://127.0.0.1:45917/badsig/update.json', 'http://127.0.0.1:45917/update.json'] }), normKeys: ['mtime'] },
+  { name: 'update check server verify error breaks', method: 'GET', url: '/api/v1/system/update/check?force=1', headers: { authorization: A }, normKeys: ['checkedAt'] },
+  { name: 'update check config contents api', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ manifestUrls: ['http://127.0.0.1:45917/contents@@release/update.json?ref=main'] }), normKeys: ['mtime'] },
+  { name: 'update check server contents api', method: 'GET', url: '/api/v1/system/update/check?force=1', headers: { authorization: A }, normKeys: ['checkedAt'] },
+  { name: 'update check config legacy sig', method: 'PUT', url: '/api/v1/system/update/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ manifestUrls: ['http://127.0.0.1:45917/legacy/update.json'] }), normKeys: ['mtime'] },
+  { name: 'update check server legacy sig', method: 'GET', url: '/api/v1/system/update/check?force=1', headers: { authorization: A }, normKeys: ['checkedAt'] },
 ];
 
 function normStr(s, side) {
@@ -587,6 +747,7 @@ function normStr(s, side) {
   for (const from of side.repl) {
     if (from) out = out.split(from).join('<FILES_ROOT>');
   }
+  out = out.replace(/https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/g, '<LAN>');
   out = out.replace(/tf_\d+_[a-z0-9]+/g, 'tf_X');
   out = out.replace(/\b\d{8}-\d{6}\b/g, '<BATCH>');
   return out;
@@ -845,6 +1006,7 @@ function setupFiles(dir) {
   }
   let failed = 0;
   const verbose = process.argv.includes('--verbose');
+  await ensureMockServer();
   for (const spec of requests) {
     if (spec.before) spec.before();
     let a, b;
