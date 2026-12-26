@@ -1830,6 +1830,23 @@ const requests = [
   { name: 'video library update add second source', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', sources: [{ path: 'newlib' }, { path: 'newlib2' }] }), normKeys: ['id', 'createdAt'] },
   { name: 'video library update smb same source no password', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:smbLibId}}', connType: 'smb', host: 'nas', share: 'media', subPath: 'movies' }), normKeys: ['id', 'createdAt'] },
 
+  // ---- video 域第十五片（P3-T3o：演员重建 + 批量演员头像 2 路由）
+  { name: 'video actor rebuild schema limit 0', method: 'POST', url: '/api/v1/video/jp_actor/rebuild', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_arb', limit: 0 }), before: videoActorRebuildFixtures },
+  { name: 'video actor rebuild schema limit too large', method: 'POST', url: '/api/v1/video/jp_actor/rebuild', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_arb', limit: 200001 }) },
+  { name: 'video actor rebuild schema limit string', method: 'POST', url: '/api/v1/video/jp_actor/rebuild', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_arb', limit: 'x' }) },
+  { name: 'video actor rebuild schema libraryId number', method: 'POST', url: '/api/v1/video/jp_actor/rebuild', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 123 }) },
+  { name: 'video actor rebuild limit 2', method: 'POST', url: '/api/v1/video/jp_actor/rebuild', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_arb', limit: 2 }) },
+  { name: 'video actor rebuild full library', method: 'POST', url: '/api/v1/video/jp_actor/rebuild', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_arb' }) },
+  { name: 'video actor rebuild no body', method: 'POST', url: '/api/v1/video/jp_actor/rebuild', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'video actor rebuild empty libraryId', method: 'POST', url: '/api/v1/video/jp_actor/rebuild', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: '' }) },
+  { name: 'video actor avatars schema missing names', method: 'POST', url: '/api/v1/video/actor/avatars', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}), before: videoActorAvatarFixtures },
+  { name: 'video actor avatars schema too many names', method: 'POST', url: '/api/v1/video/actor/avatars', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ names: Array.from({ length: 65 }, (_, i) => 'n' + i) }) },
+  { name: 'video actor avatars schema null name', method: 'POST', url: '/api/v1/video/actor/avatars', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ names: [null] }) },
+  { name: 'video actor avatars empty names', method: 'POST', url: '/api/v1/video/actor/avatars', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ names: [] }) },
+  { name: 'video actor avatars whitespace names', method: 'POST', url: '/api/v1/video/actor/avatars', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ names: ['   ', ''] }) },
+  { name: 'video actor avatars batch', method: 'POST', url: '/api/v1/video/actor/avatars', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_arb', names: ['三上悠亜', '  三上 悠亜  ', 'Aya Ueto', ' aya  ueto ', '无图演员', '不存在的人', '!!!', '...'] }) },
+  { name: 'video actor avatars single', method: 'POST', url: '/api/v1/video/actor/avatars', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ names: ['三上悠亜'] }) },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -2869,6 +2886,77 @@ function videoLibraryCrudFixtures() {
   for (const fsRoot of [tsFilesDir, rsFilesDir]) {
     fs.mkdirSync(path.join(fsRoot, 'newlib'), { recursive: true });
     fs.mkdirSync(path.join(fsRoot, 'newlib2'), { recursive: true });
+  }
+}
+
+let videoActorRebuildFixturesDone = false;
+function videoActorRebuildFixtures() {
+  if (videoActorRebuildFixturesDone) return;
+  videoActorRebuildFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare('delete from jp_actor_items').run();
+    db.prepare('delete from jp_actors').run();
+    db.prepare('delete from video_actor_favorite').run();
+    db.prepare('delete from video_actor_block').run();
+    const lib = db.prepare(`insert or replace into video_libraries
+      (id,name,root_path,created_at,items,lib_type,jp_movie,conn_type,online_state,show_in_home,scrape_enabled)
+      values (?,?,?,?,?,?,?,?,?,?,?)`);
+    lib.run('vlib_arb', '演员重建库', 'arb', now, 0, 'movie', 0, 'local', 1, 0, 0);
+    lib.run('vlib_other', '其他库', 'other', now, 0, 'movie', 0, 'local', 1, 0, 0);
+    const insV = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,dir_path,nfo_name,nfo_actors)
+      values (?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insV.run('arb1', 'vlib_arb', 'arb/a1.mkv', 'a1.mkv', 1, now - 5, now - 100, 'video', 'mkv', 'arb/', null,
+      JSON.stringify(['三上悠亜', 'aya ueto', ' 三上悠亚 ', '髙橋', 'Ａｙａ']));
+    insV.run('arb2', 'vlib_arb', 'arb/a2.mkv', 'a2.mkv', 1, now - 5, now - 200, 'video', 'mkv', 'arb/', null,
+      '山田太郎, 花子｜aya ueto / 山田太郎');
+    insV.run('arb3', 'vlib_arb', 'arb/a3.mkv', 'a3.mkv', 1, now - 5, now - 300, 'video', 'mkv', 'arb/', null, '[bad json');
+    insV.run('arb4', 'vlib_arb', 'arb/a4.mkv', 'a4.mkv', 1, now - 5, now - 400, 'video', 'mkv', 'arb/', null, null);
+    insV.run('arb5', 'vlib_arb', 'arb/a5.mkv', 'a5.mkv', 1, now - 5, now - 500, 'video', 'mkv', 'arb/', null, '   ');
+    insV.run('arb_other', 'vlib_other', 'other/o1.mkv', 'o1.mkv', 1, now - 5, now - 600, 'video', 'mkv', 'other/', null,
+      JSON.stringify(['其他演员']));
+    insV.run('arb_img', 'vlib_arb', 'arb/i1.jpg', 'i1.jpg', 1, now - 5, now - 50, 'image', 'jpg', 'arb/', null,
+      JSON.stringify(['图像演员']));
+    const insA = db.prepare(`insert or replace into jp_actors
+      (id,name,thumb_path,profile,updated_at,avatar_file) values (?,?,?,?,?,?)`);
+    insA.run('收藏演员', '收藏演员', null, null, now, null);
+    insA.run('档案演员', '档案演员', null, JSON.stringify({ heightCm: 170 }), now, null);
+    insA.run('孤儿演员', '孤儿演员', null, null, now, null);
+    db.prepare('insert or replace into video_actor_favorite (uid,actor_key,actor_name,created_at) values (?,?,?,?)')
+      .run('admin', '收藏演员', '收藏演员', now - 100);
+    db.close();
+  }
+}
+
+let videoActorAvatarFixturesDone = false;
+function videoActorAvatarFixtures() {
+  if (videoActorAvatarFixturesDone) return;
+  videoActorAvatarFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare('delete from jp_actor_items').run();
+    db.prepare('delete from jp_actors').run();
+    db.prepare('delete from video_actor_favorite').run();
+    db.prepare('delete from video_actor_block').run();
+    const insA = db.prepare(`insert or replace into jp_actors
+      (id,name,thumb_path,profile,updated_at,avatar_file) values (?,?,?,?,?,?)`);
+    insA.run('三上悠亚', '三上 悠亜', 'https://img/a1.jpg',
+      JSON.stringify({ heightCm: 165.6, birthday: '1990-01-02', birthplace: '东京' }), now, null);
+    insA.run('ayaueto', 'Aya Ueto', null, 'not json', now, 'a2.jpg');
+    insA.run('无图演员', '无图演员', 'https://x/actor_unknow.jpg',
+      JSON.stringify({ avatarUrl: 'https://cdn/p.png', heightCm: '0', birthday: null, birthplace: 123 }), now, null);
+    const link = db.prepare('insert or replace into jp_actor_items (actor_id,item_id) values (?,?)');
+    link.run('三上悠亚', 'arb1');
+    link.run('三上悠亚', 'arb2');
+    link.run('ayaueto', 'arb1');
+    db.close();
   }
 }
 

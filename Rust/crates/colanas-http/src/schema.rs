@@ -1597,6 +1597,37 @@ const B_VIDEO_LIBRARY_CREATE: Obj = Obj {
     ],
 };
 
+const B_VIDEO_ACTOR_REBUILD: Obj = Obj {
+    required: &[],
+    props: &[
+        ("libraryId", TY_STR),
+        (
+            "limit",
+            Ty::Int {
+                min: Some(1),
+                max: Some(200_000),
+            },
+        ),
+    ],
+};
+
+const ACTOR_AVATAR_NAME: Ty = Ty::Nullable(&TY_STR);
+
+const B_VIDEO_ACTOR_AVATARS: Obj = Obj {
+    required: &["names"],
+    props: &[
+        (
+            "names",
+            Ty::Arr {
+                min_items: None,
+                max_items: Some(64),
+                items: &ACTOR_AVATAR_NAME,
+            },
+        ),
+        ("libraryId", TY_STR),
+    ],
+};
+
 const B_VIDEO_LIBRARY_UPDATE: Obj = Obj {
     required: &["id"],
     props: &[
@@ -2152,6 +2183,8 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.duplicates_query" => (Some(&Q_VIDEO_DUPLICATES), None),
         "video.library_create_body" => (None, Some(&B_VIDEO_LIBRARY_CREATE)),
         "video.library_update_body" => (None, Some(&B_VIDEO_LIBRARY_UPDATE)),
+        "video.actor_rebuild_body" => (None, Some(&B_VIDEO_ACTOR_REBUILD)),
+        "video.actor_avatars_body" => (None, Some(&B_VIDEO_ACTOR_AVATARS)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),

@@ -7,6 +7,7 @@
 //! - 其余 73 条路由与 12 种 `video.*` 任务在 P3-T3b+ 继续拆分迁移。
 
 pub mod actor_avatars;
+pub mod actor_misc;
 pub mod actors;
 pub mod browse;
 pub mod cards;
@@ -395,6 +396,17 @@ fn register_metas(state: &KernelState) {
             .schema("video.library_update_body")
             .error_schemas(ERROR_SCHEMAS_400_404_409),
     );
+    // actor rebuild / batch avatars
+    m(
+        "POST",
+        "/api/v1/video/jp_actor/rebuild",
+        RouteMeta::new("video:write").schema("video.actor_rebuild_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/actor/avatars",
+        RouteMeta::new("video:read").schema("video.actor_avatars_body"),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -422,6 +434,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(jp_actor_ops::routes())
         .merge(jp_actor_routes::routes())
         .merge(duplicates::routes())
+        .merge(actor_misc::routes())
         .merge(library_crud::routes())
 }
 
