@@ -124,6 +124,16 @@ struct Stats {
     failed: i64,
 }
 
+fn select_auto_subtitle_ids(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = conn.prepare("select id from video_libraries where auto_subtitle = 1")?;
+    let mut rs = stmt.query([])?;
+    let mut out = Vec::new();
+    while let Some(r) = rs.next()? {
+        out.push(r.get::<_, String>(0)?);
+    }
+    Ok(out)
+}
+
 /// 启动时把 auto_subtitle=1 的库逐个入队 video.subtitle.fetch（对齐 TS index.ts 启动逻辑）。
 pub(crate) fn enqueue_startup(state: &Arc<KernelState>) {
     let Ok(handle) = tokio::runtime::Handle::try_current() else {
@@ -133,16 +143,7 @@ pub(crate) fn enqueue_startup(state: &Arc<KernelState>) {
     handle.spawn(async move {
         let ids: Vec<String> = match st
             .db
-            .read(|conn| {
-                let mut stmt =
-                    conn.prepare("select id from video_libraries where auto_subtitle = 1")?;
-                let mut rs = stmt.query([])?;
-                let mut out = Vec::new();
-                while let Some(r) = rs.next()? {
-                    out.push(r.get::<_, String>(0)?);
-                }
-                Ok(out)
-            })
+            .read(|conn| select_auto_subtitle_ids(conn).map_err(colanas_db::DbError::from))
             .await
         {
             Ok(v) => v,
@@ -521,5 +522,17 @@ mod tests {
             .collect();
         ids.sort();
         assert_eq!(ids, vec!["fail1_old", "nf_old", "nochinese_old", "p"]);
+    }
+
+    #[test]
+    fn auto_subtitle_startup_selection_cases() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "create table video_libraries (id text primary key, auto_subtitle integer); \
+             insert into video_libraries values ('a', 1), ('b', 0), ('c', null), ('d', 1);",
+        )
+        .unwrap();
+        let ids = select_auto_subtitle_ids(&conn).unwrap();
+        assert_eq!(ids, vec!["a", "d"]);
     }
 }
