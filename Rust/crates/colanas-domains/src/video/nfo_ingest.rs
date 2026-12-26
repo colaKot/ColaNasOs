@@ -427,11 +427,13 @@ pub(crate) fn parse_nfo(xml: &str) -> Option<NfoMeta> {
     let imdb_id = unique_id(xml, "imdb");
     let douban_id = unique_id(xml, "douban");
     let tmdb_id = to_number(unique_id(xml, "tmdb"));
-    if title.is_none()
-        && year.is_none()
-        && imdb_id.is_none()
-        && tmdb_id.is_none()
-        && douban_id.is_none()
+    let truthy_str = |v: &Option<String>| v.as_ref().is_some_and(|s| !s.is_empty());
+    let truthy_num = |v: Option<i64>| v.is_some_and(|n| n != 0);
+    if !truthy_str(&title)
+        && !truthy_num(year)
+        && !truthy_str(&imdb_id)
+        && !truthy_num(tmdb_id)
+        && !truthy_str(&douban_id)
     {
         return None;
     }
@@ -710,6 +712,11 @@ mod tests {
     fn parse_none_and_art_aspects() {
         assert!(parse_nfo("").is_none());
         assert!(parse_nfo("<movie><plot>x</plot></movie>").is_none());
+        assert!(parse_nfo("<movie><year>0</year><tmdbid>0</tmdbid></movie>").is_none());
+        let zero_year =
+            parse_nfo("<movie><title>T</title><year>0</year><tmdbid>0</tmdbid></movie>").unwrap();
+        assert_eq!(zero_year.year, Some(0));
+        assert_eq!(zero_year.tmdb_id, Some(0));
         let xml = "<movie><title>T</title><thumb aspect=\"poster\">p.jpg</thumb><fanart>f.jpg</fanart><thumb aspect=\"fanart\">ignored.jpg</thumb></movie>";
         let m = parse_nfo(xml).unwrap();
         assert_eq!(m.poster.as_deref(), Some("p.jpg"));
