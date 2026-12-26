@@ -2,12 +2,12 @@
 //!
 //! 仅处理 `duration >= 60000ms` 的影片：离线 SMB 前缀跳过、已有 index.json 跳过；否则用
 //! `MediaBridge::trickplay_tile` 抽帧生成 `sNNN.webp/jpg` 到 `<key>.tmp/`，写 index.json 后整目录
-//! rename 到正式缓存目录。未迁移：历史 key 原地迁移、按「文件名+时长」复用旧图、导入外部 trickplay_out、
-//! 清理孤儿缓存；这些留待后续分片，当前生成结果可与客户端 index/sprite 读取兼容。
+//! rename 到正式缓存目录。已含外部 trickplay_out 导入与孤儿缓存清理；未迁移：历史 key 原地迁移、
+//! 按「文件名+时长」复用旧图，留待后续分片。
 
 use std::collections::HashSet;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use colanas_core::json_util::js_string;
@@ -65,6 +65,30 @@ fn valid_trickplay_index(path: &std::path::Path) -> Option<Value> {
         return None;
     }
     Some(v)
+}
+
+/// `trickplay.ts#purgeLibraryTrickplay`：删除库目录下不在 `keep` 集合中的缓存子项，返回删除项数。
+pub(crate) fn purge_library_trickplay(root: &Path, keep: &HashSet<String>) -> usize {
+    let Ok(rd) = fs::read_dir(root) else {
+        return 0;
+    };
+    let mut purged = 0usize;
+    for ent in rd.flatten() {
+        let name = ent.file_name().to_string_lossy().to_string();
+        if keep.contains(&name) {
+            continue;
+        }
+        let p = ent.path();
+        let ok = if p.is_dir() {
+            fs::remove_dir_all(&p)
+        } else {
+            fs::remove_file(&p)
+        };
+        if ok.is_ok() {
+            purged += 1;
+        }
+    }
+    purged
 }
 
 /// 导入外部生成好的 trickplay_out/<32位hex>/ 到正式缓存（仅扫指定库；导入即搬走）。
@@ -386,6 +410,7 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                     ctx.progress(pct, Some(finished), Some(total as i64)).await;
                     let _ = i;
                 }
+                let purged = purge_library_trickplay(&root, &valid);
                 ctx.log(
                     "info",
                     "video.trickplay",
@@ -394,6 +419,7 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                         "generated": generated,
                         "skipped": skipped,
                         "failed": failed,
+                        "purged": purged,
                     })),
                 );
                 Ok(json!(generated))
@@ -417,5 +443,22 @@ mod tests {
         assert!(is_net_path("\\\\nas\\share\\a.mkv"));
         assert!(is_net_path("//nas/share/a.mkv"));
         assert!(!is_net_path("a/b.mkv"));
+    }
+
+    #[test]
+    fn purge_removes_stale_entries_only() {
+        let base = std::env::temp_dir().join(format!("colanas_tp_purge_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("keep")).unwrap();
+        fs::create_dir_all(base.join("stale_dir")).unwrap();
+        fs::write(base.join("stale_file"), b"x").unwrap();
+        let mut keep = HashSet::new();
+        keep.insert("keep".to_string());
+        let n = purge_library_trickplay(&base, &keep);
+        assert_eq!(n, 2);
+        assert!(base.join("keep").exists());
+        assert!(!base.join("stale_dir").exists());
+        assert!(!base.join("stale_file").exists());
+        let _ = fs::remove_dir_all(&base);
     }
 }
