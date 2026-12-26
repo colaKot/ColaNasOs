@@ -35,6 +35,7 @@ pub mod library_crud;
 pub mod library_ops;
 pub mod list;
 pub mod list_cache;
+pub mod misc_tasks;
 pub mod playback;
 pub mod progress;
 pub mod scan_routes;
@@ -577,6 +578,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     list::bind_cache(state);
     scrape_stats::register_tasks(state);
     auto_scrape::register_tasks(state);
+    misc_tasks::register_tasks(state);
     Router::new()
         .merge(collections::routes())
         .merge(smart_albums::routes())

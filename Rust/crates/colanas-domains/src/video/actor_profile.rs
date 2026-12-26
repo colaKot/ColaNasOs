@@ -481,6 +481,15 @@ fn prof_str(prof: &Map<String, Value>, key: &str) -> Value {
 }
 
 async fn fetch_actor_profile(data_dir: &str, name: &str) -> Option<Value> {
+    fetch_actor_profile_opts(data_dir, name, true, 8000).await
+}
+
+pub(crate) async fn fetch_actor_profile_opts(
+    data_dir: &str,
+    name: &str,
+    with_javdb: bool,
+    timeout: u64,
+) -> Option<Value> {
     let key = actor_key(name);
     if key.is_empty() {
         return None;
@@ -488,7 +497,6 @@ async fn fetch_actor_profile(data_dir: &str, name: &str) -> Option<Value> {
     if let Some(cached) = read_cache(data_dir, &key).await {
         return Some(cached);
     }
-    let timeout = 8000u64;
     let search_url = format!(
         "https://javdb.com/search?f=actor&q={}",
         encode_uri_component(name)
@@ -500,7 +508,11 @@ async fn fetch_actor_profile(data_dir: &str, name: &str) -> Option<Value> {
     let su = search_url.clone();
     let wu = wiki_url.clone();
     let (search, wiki) = tokio::task::spawn_blocking(move || {
-        let s = fetch_text(&su, timeout);
+        let s = if with_javdb {
+            fetch_text(&su, timeout)
+        } else {
+            None
+        };
         let w = fetch_text(&wu, timeout);
         (s, w)
     })
