@@ -54,14 +54,28 @@ fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result
     Ok(())
 }
 
+fn json_truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|x| x != 0.0 && !x.is_nan()),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(_)) | Some(Value::Object(_)) => true,
+    }
+}
+
+fn trickplay_index_obj_ok(obj: &serde_json::Map<String, Value>) -> bool {
+    obj.get("v").and_then(|x| x.as_f64()) == Some(1.0)
+        && ["sprites", "count", "cellW", "cellH"]
+            .iter()
+            .all(|k| json_truthy(obj.get(*k)))
+}
+
 fn valid_trickplay_index(path: &std::path::Path) -> Option<Value> {
     let text = fs::read_to_string(path).ok()?;
     let v: Value = serde_json::from_str(&text).ok()?;
-    if v.get("v").and_then(|x| x.as_i64()) != Some(1) {
-        return None;
-    }
-    let nonzero = |k: &str| v.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0) > 0.0;
-    if !nonzero("sprites") || !nonzero("count") || !nonzero("cellW") || !nonzero("cellH") {
+    let obj = v.as_object()?;
+    if !trickplay_index_obj_ok(obj) {
         return None;
     }
     Some(v)
@@ -88,23 +102,7 @@ fn read_index_obj(dir: &Path) -> Option<serde_json::Map<String, Value>> {
     let Value::Object(obj) = serde_json::from_str::<Value>(&raw).ok()? else {
         return None;
     };
-    let v_ok = obj.get("v").and_then(|v| v.as_i64()) == Some(1);
-    let truthy = |k: &str| {
-        obj.get(k)
-            .map(|v| match v {
-                Value::Null => false,
-                Value::Bool(b) => *b,
-                Value::Number(n) => n.as_f64().unwrap_or(0.0) != 0.0,
-                Value::String(s) => !s.is_empty(),
-                _ => true,
-            })
-            .unwrap_or(false)
-    };
-    if !v_ok
-        || !["sprites", "count", "cellW", "cellH"]
-            .iter()
-            .all(|k| truthy(k))
-    {
+    if !trickplay_index_obj_ok(&obj) {
         return None;
     }
     Some(obj)
@@ -793,6 +791,28 @@ mod tests {
             ..row.clone()
         };
         assert!(pick_reusable_dir(&index, &other, &dst).is_none());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn index_version_accepts_float_one_and_truthy_fields() {
+        let base = std::env::temp_dir().join(format!("colanas_tp_idx_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        fs::write(
+            base.join("index.json"),
+            r#"{"v":1.0,"sprites":"3","count":5,"cellW":320,"cellH":180}"#,
+        )
+        .unwrap();
+        assert!(valid_trickplay_index(&base.join("index.json")).is_some());
+        assert!(read_index_obj(&base).is_some());
+        fs::write(
+            base.join("index.json"),
+            r#"{"v":2,"sprites":3,"count":5,"cellW":320,"cellH":180}"#,
+        )
+        .unwrap();
+        assert!(valid_trickplay_index(&base.join("index.json")).is_none());
+        assert!(read_index_obj(&base).is_none());
         let _ = fs::remove_dir_all(&base);
     }
 }
