@@ -421,6 +421,43 @@ const Q_OPLOGS: Obj = Obj {
     ],
 };
 
+// transfer 域（`src/modules/transfer/schemas.ts` + retention/prune 内联 schema）
+const Q_TRANSFER_SESSIONS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("state", Ty::str_plain()),
+        ("direction", Ty::str_plain()),
+        ("owner", Ty::str_plain()),
+        ("q", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+        ("offset", Ty::int(Some(0), None)),
+    ],
+};
+const B_TRANSFER_BEGIN: Obj = Obj {
+    required: &["path"],
+    props: &[
+        ("id", Ty::str_plain()),
+        ("direction", Ty::str_plain()),
+        ("path", FILES_PATH_MIN1),
+        ("size", Ty::int(Some(0), None)),
+        ("totalChunks", Ty::int(Some(0), None)),
+        ("origin", Ty::str_plain()),
+        ("device", Ty::str_plain()),
+    ],
+};
+const B_TRANSFER_ID: Obj = Obj {
+    required: &["id"],
+    props: &[("id", FILES_PATH_MIN1)],
+};
+const B_TRANSFER_PRUNE: Obj = Obj {
+    required: &[],
+    props: &[("days", Ty::int(Some(0), Some(3650)))],
+};
+const B_TRANSFER_RETENTION: Obj = Obj {
+    required: &["days"],
+    props: &[("days", Ty::int(Some(0), Some(3650)))],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "files.list" => (Some(&Q_LIST), None),
@@ -436,6 +473,11 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "files.trash_restore" => (None, Some(&B_TRASH_RESTORE)),
         "files.trash_empty" => (None, Some(&B_TRASH_EMPTY)),
         "files.oplogs" => (Some(&Q_OPLOGS), None),
+        "transfer.sessions" => (Some(&Q_TRANSFER_SESSIONS), None),
+        "transfer.begin" => (None, Some(&B_TRANSFER_BEGIN)),
+        "transfer.id" => (None, Some(&B_TRANSFER_ID)),
+        "transfer.prune" => (None, Some(&B_TRANSFER_PRUNE)),
+        "transfer.retention" => (None, Some(&B_TRANSFER_RETENTION)),
         _ => return None,
     };
     Some(Spec { query, body })

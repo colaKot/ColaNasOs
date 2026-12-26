@@ -440,6 +440,265 @@ impl TransferStore {
             .await
             .map_err(dbe)
     }
+
+    /// 批量补用户名（`fillOwnerNames`）：返回带 `ownerName` 字段的 JSON 对象数组
+    pub async fn fill_owner_names(&self, items: Vec<TransferSession>) -> Vec<Value> {
+        let mut owners: Vec<String> = Vec::new();
+        for s in &items {
+            if !s.owner.is_empty() && !owners.contains(&s.owner) {
+                owners.push(s.owner.clone());
+            }
+        }
+        let mut names: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        if !owners.is_empty() {
+            let db = self.db.clone();
+            let rows = db
+                .read(move |conn| {
+                    let mut stmt = conn.prepare("select id, username from auth_users")?;
+                    let mapped = stmt.query_map([], |r| {
+                        Ok((
+                            r.get::<_, Option<String>>(0)?.unwrap_or_default(),
+                            r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                        ))
+                    })?;
+                    let mut out: Vec<(String, String)> = Vec::new();
+                    for row in mapped {
+                        out.push(row?);
+                    }
+                    Ok(out)
+                })
+                .await;
+            if let Ok(rows) = rows {
+                for (id, username) in rows {
+                    names.insert(id, username);
+                }
+            }
+        }
+        items
+            .into_iter()
+            .map(|s| {
+                let mut v = serde_json::to_value(&s).unwrap_or(Value::Null);
+                if let Some(m) = v.as_object_mut() {
+                    m.insert(
+                        "ownerName".into(),
+                        Value::String(names.get(&s.owner).cloned().unwrap_or_default()),
+                    );
+                }
+                v
+            })
+            .collect()
+    }
+
+    /// 列出会话（默认只列 user 桶、90 天窗口由 prune 负责；支持 state/direction/owner/q 过滤）
+    pub async fn list(&self, opts: ListOpts) -> Result<(Vec<TransferSession>, i64), String> {
+        let ListOpts {
+            state,
+            direction,
+            owner,
+            q,
+            include_background,
+            limit,
+            offset,
+        } = opts;
+        let limit_raw = limit.filter(|v| v.is_finite()).unwrap_or(0.0);
+        let limit = if limit_raw == 0.0 { 50.0 } else { limit_raw }.clamp(1.0, 200.0) as i64;
+        let offset_raw = offset.filter(|v| v.is_finite()).unwrap_or(0.0);
+        let offset = offset_raw.max(0.0) as i64;
+
+        let db = self.db.clone();
+        db.read(move |conn| {
+            let mut conds: Vec<&str> = Vec::new();
+            if !include_background {
+                conds.push("scope <> 'background'");
+            }
+            if let Some(st) = &state
+                && st != "all"
+            {
+                conds.push("state = ?");
+            }
+            if direction.is_some() {
+                conds.push("direction = ?");
+            }
+            if owner.is_some() {
+                conds.push("owner = ?");
+            }
+            if q.is_some() {
+                conds.push("(path like ? or name like ?)");
+            }
+            let filter_sql = if conds.is_empty() {
+                String::new()
+            } else {
+                format!("where {}", conds.join(" and "))
+            };
+            let mut binds: Vec<String> = Vec::new();
+            if let Some(st) = &state
+                && st != "all"
+            {
+                binds.push(st.clone());
+            }
+            if let Some(d) = &direction {
+                binds.push(d.clone());
+            }
+            if let Some(o) = &owner {
+                binds.push(o.clone());
+            }
+            if let Some(kw) = &q {
+                let pat = format!("%{kw}%");
+                binds.push(pat.clone());
+                binds.push(pat);
+            }
+            let sql = format!(
+                "select {SELECT_COLS} from transfer_sessions {filter_sql} order by updated_at desc limit ? offset ?"
+            );
+            let mut stmt = conn.prepare(&sql)?;
+            let mut all: Vec<rusqlite::types::Value> = binds
+                .iter()
+                .map(|s| rusqlite::types::Value::Text(s.clone()))
+                .collect();
+            all.push(rusqlite::types::Value::Integer(limit));
+            all.push(rusqlite::types::Value::Integer(offset));
+            let refs: Vec<&dyn rusqlite::ToSql> =
+                all.iter().map(|v| v as &dyn rusqlite::ToSql).collect();
+            let items = stmt
+                .query_map(refs.as_slice(), row_to_session)?
+                .collect::<Result<Vec<_>, _>>()?;
+
+            let count_sql = format!("select count(*) from transfer_sessions {filter_sql}");
+            let mut cstmt = conn.prepare(&count_sql)?;
+            let cbinds: Vec<&dyn rusqlite::ToSql> = binds
+                .iter()
+                .map(|s| s as &dyn rusqlite::ToSql)
+                .collect();
+            let total: i64 = cstmt.query_row(cbinds.as_slice(), |r| r.get(0))?;
+            Ok((items, total))
+        })
+        .await
+        .map_err(dbe)
+    }
+
+    /// 面板顶部小结：进行中 / 完成 / 失败 / 暂停 数量 + 活跃字节 + 最近 30s 平均吞吐
+    pub async fn stats(&self, include_background: bool) -> Result<TransferStats, String> {
+        let at = now_sec();
+        let db = self.db.clone();
+        db.read(move |conn| {
+            let scope_where = if include_background {
+                "1 = 1"
+            } else {
+                "scope <> 'background'"
+            };
+            let group_sql = format!(
+                "select state, count(*) as c, coalesce(sum(transferred), 0) as bytes \
+                 from transfer_sessions where {scope_where} group by state"
+            );
+            let mut active = 0i64;
+            let mut done = 0i64;
+            let mut failed = 0i64;
+            let mut paused = 0i64;
+            let mut active_bytes = 0i64;
+            let mut stmt = conn.prepare(&group_sql)?;
+            let mut rows = stmt.query([])?;
+            while let Some(row) = rows.next()? {
+                let st: String = row.get(0)?;
+                let c: i64 = row.get(1)?;
+                let bytes: i64 = row.get(2)?;
+                match st.as_str() {
+                    "active" | "pending" => {
+                        active += c;
+                        active_bytes += bytes;
+                    }
+                    "done" => done += c,
+                    "failed" => failed += c,
+                    "paused" => paused += c,
+                    _ => {}
+                }
+            }
+            let recent_sql = format!(
+                "select coalesce(sum(transferred), 0) from transfer_sessions \
+                 where state in ('active','pending') and updated_at >= ?1 and {scope_where}"
+            );
+            let recent: i64 = conn.query_row(&recent_sql, params![at - 30], |r| r.get(0))?;
+            Ok(TransferStats {
+                active,
+                done,
+                failed,
+                paused,
+                active_bytes,
+                speed_bps: ((recent as f64) / 30.0).round() as i64,
+            })
+        })
+        .await
+        .map_err(dbe)
+    }
+
+    /// 清理已结束（done / failed / canceled）的会话记录，不碰磁盘文件。
+    /// `days <= 0` = 立刻清空全部已结束记录；`days > 0` = 只删更老的。
+    pub async fn prune(&self, days: f64) -> Result<usize, String> {
+        let now = now_sec();
+        let cutoff = if days > 0.0 {
+            let d = days.max(1.0);
+            now - (d * 86400.0) as i64
+        } else {
+            now + 1
+        };
+        let db = self.db.clone();
+        let deleted = db
+            .write(move |tx| {
+                let n = tx.execute(
+                    "delete from transfer_sessions where state in ('done', 'failed', 'canceled') and updated_at < ?1",
+                    params![cutoff],
+                )?;
+                Ok(n)
+            })
+            .await
+            .map_err(dbe)?;
+        // 与 TS 保持可观测一致：`kernel/transfer-store.ts` 取的是 `res.numDeletedRows`，而 Kysely SQLite
+        // 的 DELETE 结果是 `numAffectedRows` → `affected` 恒为 0（删除本身照常生效）。详见计划书 §13.67。
+        tracing::debug!(deleted, "transfer store prune");
+        Ok(0)
+    }
+
+    /// 失败记录去洪：user 桶最多保留最近 `keep` 条失败记录（默认 300，钳制 20..5000）
+    pub async fn prune_failed_excess(&self, keep: Option<i64>) -> Result<usize, String> {
+        let n = keep.filter(|k| *k != 0).unwrap_or(300).clamp(20, 5000);
+        let db = self.db.clone();
+        let deleted = db
+            .write(move |tx| {
+                let n = tx.execute(
+                    "delete from transfer_sessions where state = 'failed' and scope <> 'background' \
+                     and id not in (select id from transfer_sessions where state = 'failed' and scope <> 'background' \
+                     order by updated_at desc limit ?1)",
+                    params![n],
+                )?;
+                Ok(n)
+            })
+            .await
+            .map_err(dbe)?;
+        // 同上：TS 取 `res.numDeletedRows` → 恒 0（删除照常生效）
+        tracing::debug!(deleted, "transfer failed-excess pruned");
+        Ok(0)
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ListOpts {
+    pub state: Option<String>,
+    pub direction: Option<String>,
+    pub owner: Option<String>,
+    pub q: Option<String>,
+    pub include_background: bool,
+    pub limit: Option<f64>,
+    pub offset: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferStats {
+    pub active: i64,
+    pub done: i64,
+    pub failed: i64,
+    pub paused: i64,
+    pub active_bytes: i64,
+    pub speed_bps: i64,
 }
 
 pub fn create_transfer_store(db: Arc<Db>) -> TransferStore {

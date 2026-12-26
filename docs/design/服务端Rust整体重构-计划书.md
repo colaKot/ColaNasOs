@@ -590,7 +590,7 @@ pub struct Operation {
 
 ### P2 基础域
 - **P2a**
-  > 进度（2026-12-26）：T1 files 已迁移到 Rust（18 路由 + 校验/体积前置 + transfer_store + 125 项对照全绿，见 §13.66）；T2..T5 待做。
+  > 进度（2026-12-26）：T1 files、T2 transfer 已迁移到 Rust（18+10 条路由 + 校验/体积前置 + transfer_store 全量 + 164 项对照全绿，见 §13.66/§13.67）；T3..T5 待做。
   - **T1 files(18)**：`fs-root`/`list`/`ops`/`upload`/`download`/`thumb`/`thumbs-cache`/`fts`/`ignore`/`oplog`/`visibility`/`walk` + `files.index` 任务；路径 ACL 基准、Range/ETag、缩略图 key/并发合并、FTS5。
   - **T2 transfer(10)**：`transfer_sessions` 断点续传 + `kernel/transfer-store.ts`。
   - **T3 system(27)**（OpenAPI tag `system` 32 = system 27 + 内核 `/openapi.json`、`/health`、`/ready` 3 + ai-access 2）：`settings`/`index`/`perf-report`/`dev-log` + PTY 终端 WS（portable-pty / ConPTY）。
@@ -1535,3 +1535,17 @@ P2a-T1（files 域）落地，实测结果：
 | TS↔Rust 对照 | `tool/parity/kernel-diff.js` 扩为 **125 个请求**（原 38 内核 + 87 files 域：列表/根/权限/校验/压缩包上传合并/幂等/零字节/下载 Range·ETag·304·If-Range·unicode 名/缩略图 ffmpeg 生成/mkdir·rename·move·copy·delete·回收站全流程/永久删除/搜索/索引/op-logs），TS 与 Rust 各用独立 dataDir + 内容一致、固定 mtime（整秒）的 COLANAS_FILES_ROOT，归一化 traceId/pid/token/sessionId/批次名/taskId/文件根路径 + 可选响应头比对 → **125/125 一致**（含 ffmpeg 缩略图 JPEG 字节一致） | 通过 |
 | 门禁 | `tool/verify-rust.js` 改为默认用**最新 debug** 二进制跑对照（曾踩坑：`target/release` 留着 P1 旧 exe，verify 优先 release 导致 files 路由全 404）；现 6 步（parity --check / fmt / clippy / test / cargo build / kernel-diff）**6/6 通过，11.8 s**；cargo 测试 45 项（http 11、domains 5、core 24、db 4、contract 3…） | 通过 |
 | P2a-T1 未做/待续（诚实记录） | ① `files.index` 任务尚未注册处理器（enqueue 成功、worker 会以未注册处理器失败收口；索引扫描属 P3-T2 colanas-indexer）；② thumb 的并发合并（inflight 去重）/配额淘汰（scheduleEvict）/legacy 迁移函数未移植（单请求生成与缓存键已对齐）；③ 覆盖留底钩子为占位（P5 sync 域接入）；④ `photo` 域 extraRoots 白名单未接入（`resolveAnyPath` 暂等同 `resolveInRoot`）；⑤ 44 个 smoke 的 `_backend.js` 适配、`replay.js` 全量回放、`bench-server.js --backend` 仍属 P0-T3，随域补齐；⑥ files/transfer 的 smoke（files-op / files-index / upload / download）尚未切到 Rust 后端跑 | 记入待办 |
+
+### 13.67 第六十二轮 P2a-T2 transfer 域迁移实测（v65，2026-12-26）
+
+P2a-T2（transfer 域，10 条路由）落地，实测结果：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| `colanas-core::transfer_store` 补全 | `fill_owner_names`（查 auth_users 补 ownerName，查不到留空）、`list`（`ListOpts{state,direction,owner,q,include_background,limit,offset}`：默认排除 background、state='all' 忽略、path/name LIKE 过滤、updated_at DESC 真分页 + count）、`stats`（按 state 分组计数 + 活跃字节 + 最近 30s 平均吞吐）、`prune`、`prune_failed_excess` | 通过 |
+| transfer 域 10 条路由 | `GET /transfer/sessions`（过滤+分页+fillOwnerNames+stats，顺手触发按小时节流的自动清理）、`GET /transfer/sessions/{id}`、`POST begin`（客户端 id 续传/复用、direction 非法回落 upload、origin/device header 与 body 覆盖、发 `transfer.session` 事件）、`POST finish`（按 session.size 收口）、`cancel/pause/resume`（setState）、`POST prune`、`GET/POST retention`（config 键 `transfer.retentionDays`，默认 7、0=永久、保存即清） | 通过 |
+| TS 怪癖（oracle 实测） | `kernel/transfer-store.ts` 的 `prune` / `pruneFailedExcess` 读的是 `res.numDeletedRows`，而 Kysely SQLite 的 DELETE 结果字段是 `numAffectedRows` → **`affected` 恒为 0（删除照常生效）**。Rust 按可观测一致实现：照常删除、返回 0（debug 日志记录真实删除数）。若日后要修，需 TS+Rust 同步改 | 写入实现 |
+| 校验 schema | `colanas-http::schema` 增 `transfer.sessions` / `transfer.begin` / `transfer.id` / `transfer.prune` / `transfer.retention`（BeginBody.path minLength 1、id minLength 1、days 整数 0..3650、limit 1..200 等，文案已对齐 oracle） | 通过 |
+| TS↔Rust 对照 | `kernel-diff.js` 由 125 → **164 个请求**（新增 39 条 transfer：清场 prune → begin/get/finish/cancel/pause/resume/复用已有活跃会话/非法 direction/校验错误/按 q·state 过滤列表（含 stats）/保留策略读写与上下界/清场后 404），会话时间戳按 `normKeys` 归一化（createdAt/updatedAt/finishedAt → `<ts>`），**164/164 一致** | 通过 |
+| 门禁 | `node tool/verify-rust.js` **6/6 通过，19.1 s**（fmt / clippy -D warnings / cargo test / debug build / kernel-diff） | 通过 |
+| 待续/边角 | ① 启动时的那次自动清理（TS `void maybeAutoPrune()`）未在 Rust 启动阶段触发，目前仅由列表接口首次调用触发；② transfer 的 smoke 尚未切 Rust 后端（同 §13.66 待办⑤⑥）；③ 下一个任务 P2a-T3 system(27) | 记入待办 |

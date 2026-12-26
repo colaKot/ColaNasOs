@@ -222,6 +222,47 @@ const requests = [
   { name: 'files index start', method: 'POST', url: '/api/v1/files/index', headers: { authorization: A } },
   { name: 'files index start reused', method: 'POST', url: '/api/v1/files/index', headers: { authorization: A } },
   { name: 'files index status', method: 'GET', url: '/api/v1/files/index/status', headers: { authorization: A }, statusOnly: true },
+
+  // ------------------------------------------------------------------ transfer 域（P2a-T2）
+  { name: 'transfer prune clear', method: 'POST', url: '/api/v1/transfer/prune', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ days: 0 }) },
+  { name: 'transfer sessions no match', method: 'GET', url: '/api/v1/transfer/sessions?q=zzz-no-match', headers: { authorization: A } },
+  { name: 'transfer begin id1', method: 'POST', url: '/api/v1/transfer/begin', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'tr-test-1', path: 'tf-test/one.bin', size: 100, totalChunks: 4 }), normKeys: ['createdAt', 'updatedAt', 'finishedAt'] },
+  { name: 'transfer get id1', method: 'GET', url: '/api/v1/transfer/sessions/tr-test-1', headers: { authorization: A }, normKeys: ['createdAt', 'updatedAt', 'finishedAt'] },
+  { name: 'transfer get missing', method: 'GET', url: '/api/v1/transfer/sessions/nope', headers: { authorization: A } },
+  { name: 'transfer finish id1', method: 'POST', url: '/api/v1/transfer/finish', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'tr-test-1' }) },
+  { name: 'transfer get id1 done', method: 'GET', url: '/api/v1/transfer/sessions/tr-test-1', headers: { authorization: A }, normKeys: ['createdAt', 'updatedAt', 'finishedAt'] },
+  { name: 'transfer finish missing', method: 'POST', url: '/api/v1/transfer/finish', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'transfer finish empty body', method: 'POST', url: '/api/v1/transfer/finish', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'transfer finish empty id', method: 'POST', url: '/api/v1/transfer/finish', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '' }) },
+  { name: 'transfer begin id2 download', method: 'POST', url: '/api/v1/transfer/begin', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'tr-test-2', direction: 'download', path: 'tf-test/two.bin', size: 50 }), normKeys: ['createdAt', 'updatedAt', 'finishedAt'] },
+  { name: 'transfer pause id2', method: 'POST', url: '/api/v1/transfer/pause', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'tr-test-2' }) },
+  { name: 'transfer get id2 paused', method: 'GET', url: '/api/v1/transfer/sessions/tr-test-2', headers: { authorization: A }, normKeys: ['createdAt', 'updatedAt', 'finishedAt'] },
+  { name: 'transfer resume id2', method: 'POST', url: '/api/v1/transfer/resume', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'tr-test-2' }) },
+  { name: 'transfer cancel id2', method: 'POST', url: '/api/v1/transfer/cancel', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'tr-test-2' }) },
+  { name: 'transfer get id2 canceled', method: 'GET', url: '/api/v1/transfer/sessions/tr-test-2', headers: { authorization: A }, normKeys: ['createdAt', 'updatedAt', 'finishedAt'] },
+  { name: 'transfer begin id3', method: 'POST', url: '/api/v1/transfer/begin', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'tr-test-3', path: 'tf-test/three.bin', size: 10, totalChunks: 2, origin: 'desktop', device: 'PC' }), normKeys: ['createdAt', 'updatedAt', 'finishedAt'] },
+  { name: 'transfer begin reuse id3', method: 'POST', url: '/api/v1/transfer/begin', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'tr-test-4', path: 'tf-test/three.bin', size: 10 }), normKeys: ['createdAt', 'updatedAt', 'finishedAt'] },
+  { name: 'transfer begin invalid direction', method: 'POST', url: '/api/v1/transfer/begin', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'tr-test-5', direction: 'sideways', path: 'tf-test/five.bin' }), normKeys: ['createdAt', 'updatedAt', 'finishedAt'] },
+  { name: 'transfer begin missing path', method: 'POST', url: '/api/v1/transfer/begin', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'transfer begin empty path', method: 'POST', url: '/api/v1/transfer/begin', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: '' }) },
+  { name: 'transfer begin no body', method: 'POST', url: '/api/v1/transfer/begin', headers: { authorization: A } },
+  { name: 'transfer list one', method: 'GET', url: '/api/v1/transfer/sessions?q=tf-test/one.bin', headers: { authorization: A }, normKeys: ['createdAt', 'updatedAt', 'finishedAt'] },
+  { name: 'transfer list three', method: 'GET', url: '/api/v1/transfer/sessions?q=tf-test/three.bin', headers: { authorization: A }, normKeys: ['createdAt', 'updatedAt', 'finishedAt'] },
+  { name: 'transfer list canceled', method: 'GET', url: '/api/v1/transfer/sessions?state=canceled&q=tf-test/two.bin', headers: { authorization: A }, normKeys: ['createdAt', 'updatedAt', 'finishedAt'] },
+  { name: 'transfer list limit=0', method: 'GET', url: '/api/v1/transfer/sessions?limit=0', headers: { authorization: A } },
+  { name: 'transfer list wrong scope', method: 'GET', url: '/api/v1/transfer/sessions', headers: { authorization: 'Bearer ' + tokTasksRead } },
+  { name: 'transfer retention get default', method: 'GET', url: '/api/v1/transfer/retention', headers: { authorization: A } },
+  { name: 'transfer retention set missing', method: 'POST', url: '/api/v1/transfer/retention', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'transfer retention set too big', method: 'POST', url: '/api/v1/transfer/retention', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ days: 4000 }) },
+  { name: 'transfer retention set 3', method: 'POST', url: '/api/v1/transfer/retention', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ days: 3 }) },
+  { name: 'transfer retention get 3', method: 'GET', url: '/api/v1/transfer/retention', headers: { authorization: A } },
+  { name: 'transfer retention set 0', method: 'POST', url: '/api/v1/transfer/retention', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ days: 0 }) },
+  { name: 'transfer retention set 7', method: 'POST', url: '/api/v1/transfer/retention', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ days: 7 }) },
+  { name: 'transfer prune no body', method: 'POST', url: '/api/v1/transfer/prune', headers: { authorization: A } },
+  { name: 'transfer prune bad days', method: 'POST', url: '/api/v1/transfer/prune', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ days: -1 }) },
+  { name: 'transfer prune after', method: 'POST', url: '/api/v1/transfer/prune', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ days: 0 }) },
+  { name: 'transfer list two after prune', method: 'GET', url: '/api/v1/transfer/sessions?q=tf-test/two.bin', headers: { authorization: A } },
+  { name: 'transfer get pruned', method: 'GET', url: '/api/v1/transfer/sessions/tr-test-1', headers: { authorization: A } },
 ];
 
 function normStr(s, side) {
@@ -243,6 +284,7 @@ function norm(value, side) {
       else if (k === 'pid') out[k] = '<pid>';
       else if (k === 'taskId') out[k] = '<taskId>';
       else if (k === 'sessionId') out[k] = normStr(String(value[k]), side);
+      else if (side.normKeys && side.normKeys.includes(k)) out[k] = '<ts>';
       else out[k] = norm(value[k], side);
     }
     return out;
@@ -495,6 +537,8 @@ function setupFiles(dir) {
       console.log(`[ERR ] ${spec.name}: ${e.message}`);
       continue;
     }
+    sides.ts.normKeys = spec.normKeys || [];
+    sides.rs.normKeys = spec.normKeys || [];
     const diffs = compareOne(spec, a, b, sides);
     if (diffs.length === 0) {
       console.log(`[OK  ] ${spec.name}`);
