@@ -355,6 +355,11 @@ fn register_metas(state: &KernelState) {
     );
     m(
         "POST",
+        "/api/v1/video/scrape/batch",
+        RouteMeta::new("video:write").schema("video.scrape_batch_body"),
+    );
+    m(
+        "POST",
         "/api/v1/video/tmdb/search",
         RouteMeta::new("video:read").schema("video.tmdb_search_body"),
     );

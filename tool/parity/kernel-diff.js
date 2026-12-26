@@ -2064,6 +2064,12 @@ const requests = [
   { name: 'video scrape start unknown item', method: 'POST', url: '/api/v1/video/scrape/start', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'scrape_missing' }) },
   { name: 'video scrape start excluded', method: 'POST', url: '/api/v1/video/scrape/start', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf_excluded' }) },
   { name: 'video scrape start library disabled', method: 'POST', url: '/api/v1/video/scrape/start', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'sf1' }) },
+  { name: 'video scrape batch schema limit low', method: 'POST', url: '/api/v1/video/scrape/batch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 0 }) },
+  { name: 'video scrape batch schema id empty', method: 'POST', url: '/api/v1/video/scrape/batch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: [''] }) },
+  { name: 'video scrape batch empty library', method: 'POST', url: '/api/v1/video/scrape/batch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_nonexistent' }) },
+  { name: 'video scrape batch excluded', method: 'POST', url: '/api/v1/video/scrape/batch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['sf_excluded'] }) },
+  { name: 'video scrape batch library disabled', method: 'POST', url: '/api/v1/video/scrape/batch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['sf1'] }) },
+  { name: 'video scrape batch unknown item', method: 'POST', url: '/api/v1/video/scrape/batch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['scrape_missing'] }) },
 
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
