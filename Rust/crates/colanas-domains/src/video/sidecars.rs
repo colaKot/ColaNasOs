@@ -51,21 +51,46 @@ pub fn js_stem(name: &str) -> String {
 }
 
 /// Windows 路径大小写不敏感；保护集合统一用小写斜杠绝对路径比较。
+/// 对齐 TS `path.resolve(p).replace('\\','/').toLowerCase()`：相对路径基于当前目录
+/// 绝对化，并做 `.` / `..` / 重复斜杠的词法归一（不解析符号链接）。
 pub fn norm_abs(p: &str) -> String {
-    let s = p.replace('\\', "/").to_lowercase();
-    // 清理重复斜杠与 `.`（不解析符号链接）
-    let mut out: Vec<&str> = Vec::new();
-    for seg in s.split('/') {
-        if seg.is_empty() && out.is_empty() {
-            out.push("");
-            continue;
+    use std::path::{Component, PathBuf};
+    let raw = Path::new(p);
+    let abs: PathBuf = std::path::absolute(raw).unwrap_or_else(|_| raw.to_path_buf());
+    let mut prefix = String::new();
+    let mut parts: Vec<String> = Vec::new();
+    for comp in abs.components() {
+        match comp {
+            Component::Prefix(pf) => {
+                prefix = pf
+                    .as_os_str()
+                    .to_string_lossy()
+                    .replace('\\', "/")
+                    .to_lowercase();
+            }
+            Component::RootDir => {
+                if !prefix.ends_with('/') {
+                    prefix.push('/');
+                }
+            }
+            Component::CurDir => {}
+            Component::ParentDir => {
+                // 绝对路径 rooted：.. 弹出一层普通目录，到根则忽略（同 path.resolve）
+                let _ = parts.pop();
+            }
+            Component::Normal(seg) => parts.push(seg.to_string_lossy().to_lowercase()),
         }
-        if seg == "." {
-            continue;
-        }
-        out.push(seg);
     }
-    out.join("/")
+    let body = parts.join("/");
+    if prefix.is_empty() {
+        body
+    } else if prefix == "/" {
+        format!("/{body}")
+    } else if body.is_empty() {
+        prefix
+    } else {
+        format!("{prefix}{body}")
+    }
 }
 
 /// NFO 里登记的图片可能是相对 filesRoot / 绝对路径 / 远端 URL。
@@ -164,5 +189,20 @@ mod tests {
         assert_eq!(js_stem(".."), "..");
         assert_eq!(js_stem("a.b.mkv"), "a.b");
         assert_eq!(norm_abs("C:\\Foo\\Bar"), "c:/foo/bar");
+        if cfg!(windows) {
+            assert_eq!(norm_abs("C:\\Foo\\Bar\\..\\Baz\\."), "c:/foo/baz");
+            assert_eq!(norm_abs("C:/foo//bar/"), "c:/foo/bar");
+            assert_eq!(norm_abs("C:\\"), "c:/");
+            assert_eq!(norm_abs("\\\\Server\\Share\\A\\..\\B"), "//server/share/b");
+            let cwd = std::path::absolute(".")
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+                .to_lowercase();
+            assert_eq!(
+                norm_abs("foo\\bar"),
+                format!("{}/foo/bar", cwd.trim_end_matches('/'))
+            );
+        }
     }
 }

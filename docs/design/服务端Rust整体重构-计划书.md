@@ -4181,3 +4181,17 @@ Node path.posix/win32.extname 源码扫描最后一个点并维护 preDotState�
 | 已知偏差（诚实记录） | ① 仅补 `..` 特例，未在此轮复核其余 Node path 函数所有非 ASCII/Windows 边界；② norm_abs 仍未实现 path.resolve 的绝对化与 `..` 归一（既有偏差，后续单独切片）；③ 其它剩余迁移项仍待推进 | 记录在案 |
 | 累计 | **P3-T5cw 完成**（js_extname("..")/js_stem("..") 对齐 Node path + 断言扩展；video 单测 107 项；kernel-diff 1385/1385；verify-rust 6/6 89.0 s） | 完成 |
 | 下一步 | 可继续对齐 sidecars::norm_abs 与 path.resolve（`..`/相对路径），或推进其它剩余任务 | 待开始 |
+
+### 13.254 第二百四十九轮 P3-T5cx：norm_abs 对齐 Node path.resolve（v252，2026-12-28）
+
+TS sidecars.ts#normAbs：`path.resolve(p).replace(/\\/g, '/').toLowerCase()`——相对路径先按当前工作目录绝对化，再词法归一 `.`、`..`、重复斜杠与尾斜杠，不解析符号链接。Rust sidecars::norm_abs 原实现仅把反斜杠换正斜杠、小写、去掉 `.` 段并合并前导斜杠，不绝对化、不处理 `..`；delete_ops 用它构造 protected/moved 集合比较视频主文件、侧车与 NFO art ref 规范化路径，当绝对 NFO 路径含 `..`、相对路径或多余分隔符时会与 TS 的路径键不一致（可能误删受保护侧车或漏判已移动）。
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 绝对化 | 先 std::path::absolute(Path::new(p))（不访问文件系统、不解析符号链接），失败回退原 PathBuf；相对路径变成基于 cwd 的绝对路径 | 完成 |
+| 词法归一 | 遍历 abs.components()：Prefix 盘符/UNC 转字符串 replace 反斜杠为 / 并小写；RootDir 确保前缀以 / 结尾；CurDir 跳过；ParentDir 对普通段列表 pop（到根忽略，同 path.resolve）；Normal 小写入段；最后按 prefix/body 拼出小写正斜杠路径 | 完成 |
+| 单测扩展 | node_path_helpers 在 Windows 下断言：C:\Foo\Bar -> c:/foo/bar；C:\Foo\Bar\..\Baz\. -> c:/foo/baz；C:/foo//bar/ -> c:/foo/bar；C:\ -> c:/；\\Server\Share\A\..\B -> //server/share/b；相对 foo\bar -> <cwd>/foo/bar；以上期望已用本机 Node path.resolve 核对 | 通过 |
+| 门禁 | video::sidecars 单测 1 项通过；video 域单测保持 **107 项**；kernel-diff **1385/1385**；verify-rust **6/6 通过，81.3 s** | 通过 |
+| 已知偏差（诚实记录） | ① 仅在 Windows 断言盘符/UNC/相对路径（Linux 测试分支未加）；② std::path::absolute 对极少见 Windows 设备路径/verbatim 前缀可能与 Node path.resolve 不同（NAS 常见盘符与 UNC 已覆盖）；③ 其它剩余迁移项仍待推进 | 记录在案 |
+| 累计 | **P3-T5cx 完成**（norm_abs 绝对化/`..`/重复斜杠/UNC 词法归一与 path.resolve 对齐 + 断言；video 单测 107 项；kernel-diff 1385/1385；verify-rust 6/6 81.3 s） | 完成 |
+| 下一步 | 继续核对 sidecars 侧车扫描/清理路径边界，或推进其它剩余任务 | 待开始 |
