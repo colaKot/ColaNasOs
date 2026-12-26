@@ -69,8 +69,12 @@ pub fn basename_of(p: &str) -> String {
 
 pub fn ext_lower(file: &str) -> String {
     let name = basename_of(file);
+    // Node path.extname("..") 为空串（首尾双点特判）；其余按最后一个非首字符点截取
+    if name == ".." {
+        return String::new();
+    }
     match name.rfind('.') {
-        Some(cut) if cut > 0 || !name.starts_with('.') => name[cut..].to_lowercase(),
+        Some(cut) if cut > 0 => name[cut..].to_lowercase(),
         _ => String::new(),
     }
 }
@@ -482,4 +486,20 @@ pub async fn download_response(
     };
     *res.body_mut() = body;
     Ok(res)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ext_lower_matches_node_extname_edges() {
+        assert_eq!(ext_lower("dir/a.b.MKV"), ".mkv");
+        assert_eq!(ext_lower(".hidden"), "");
+        assert_eq!(ext_lower(".."), "");
+        assert_eq!(ext_lower("dir/.."), "");
+        assert_eq!(ext_lower("..."), ".");
+        assert_eq!(ext_lower("a."), ".");
+        assert_eq!(ext_lower("noext"), "");
+    }
 }

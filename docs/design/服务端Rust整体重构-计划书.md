@@ -4195,3 +4195,17 @@ TS sidecars.ts#normAbs：`path.resolve(p).replace(/\\/g, '/').toLowerCase()`—�
 | 已知偏差（诚实记录） | ① 仅在 Windows 断言盘符/UNC/相对路径（Linux 测试分支未加）；② std::path::absolute 对极少见 Windows 设备路径/verbatim 前缀可能与 Node path.resolve 不同（NAS 常见盘符与 UNC 已覆盖）；③ 其它剩余迁移项仍待推进 | 记录在案 |
 | 累计 | **P3-T5cx 完成**（norm_abs 绝对化/`..`/重复斜杠/UNC 词法归一与 path.resolve 对齐 + 断言；video 单测 107 项；kernel-diff 1385/1385；verify-rust 6/6 81.3 s） | 完成 |
 | 下一步 | 继续核对 sidecars 侧车扫描/清理路径边界，或推进其它剩余任务 | 待开始 |
+
+### 13.255 第二百五十轮 P3-T5cy：files/download ext_lower("..") 对齐 Node path.extname（v253，2026-12-28）
+
+TS files/download.ts#contentTypeOf 用 path.extname 取扩展名；Node path.extname 对基名 `..` 返回空串，对 `...` 返回 "."，对 `.hidden` 返回空串，对 `a.` 返回 "."。Rust files/download.rs#ext_lower 原条件 `Some(cut) if cut > 0 或 !name.starts_with('.')` 在首字符点情况下若 cut>0 仍会截取，对 `..`（cut=1>0）返回 "."；虽然 contentTypeOf 未知扩展最终同样是 application/octet-stream，但扩展名判定本身与 Node 不一致，且与刚修正的 sidecars::js_extname 口径分叉。
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| ext_lower | 新增 name == ".." 直接返回空串；其余保持 rfind('.') 且 cut > 0（不再需要 或 !starts_with('.') 的等价冗余判断）；结果小写 | 完成 |
+| content_type_of 连带 | 对 ".."/"..."/".hidden"/"a."/"dir/a.b.MKV" 等输入扩展判定与 Node 对齐；未知仍回落 application/octet-stream | 完成 |
+| 单测 | 新增 files::download::tests::ext_lower_matches_node_extname_edges：dir/a.b.MKV -> .mkv；.hidden -> 空；.. -> 空；dir/.. -> 空；... -> .；a. -> .；noext -> 空 | 通过 |
+| 门禁 | files::download 单测 **1 项通过**；video 域单测保持 107 项；kernel-diff **1385/1385**；verify-rust **6/6 通过，85.9 s** | 通过 |
+| 已知偏差（诚实记录） | ① files/download 目前仅此 1 项单测，Range/ETag 等仍主要靠 kernel-diff 覆盖；② 未新增 content_type_of 直接断言（通过 ext_lower 间接覆盖）；③ 其它剩余迁移项仍待推进 | 记录在案 |
+| 累计 | **P3-T5cy 完成**（download ext_lower("..") 对齐 Node path.extname + 单测；files::download 单测 1 项；kernel-diff 1385/1385；verify-rust 6/6 85.9 s） | 完成 |
+| 下一步 | 继续核对 files 下载/上传路径与边界语义，或推进其它剩余任务 | 待开始 |
