@@ -36,6 +36,7 @@ pub mod list;
 pub mod list_cache;
 pub mod playback;
 pub mod progress;
+pub mod scan_routes;
 pub mod scrape_ops;
 pub mod scrape_routes;
 pub mod scrape_settings;
@@ -366,6 +367,11 @@ fn register_metas(state: &KernelState) {
     );
     m(
         "POST",
+        "/api/v1/video/scan",
+        RouteMeta::new("video:write").schema("video.scan_body"),
+    );
+    m(
+        "POST",
         "/api/v1/video/tmdb/search",
         RouteMeta::new("video:read").schema("video.tmdb_search_body"),
     );
@@ -598,6 +604,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(tmdb_routes::routes())
         .merge(scrape_routes::routes())
         .merge(jp_sources_route::routes())
+        .merge(scan_routes::routes())
         .merge(art::routes())
         .merge(actor_profile::routes())
         .merge(subtitle_sources_test::routes())

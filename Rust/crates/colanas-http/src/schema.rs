@@ -1676,6 +1676,15 @@ const B_VIDEO_JP_SOURCES_TEST_BODY: Obj = Obj {
     props: &[("code", Ty::str_len(None, Some(40)))],
 };
 
+const B_VIDEO_SCAN_BODY: Obj = Obj {
+    required: &[],
+    props: &[
+        ("libraryId", Ty::str_len(None, None)),
+        ("limit", Ty::int(Some(1), Some(200000))),
+        ("prune", Ty::Bool),
+    ],
+};
+
 const B_VIDEO_JP_RANK: Obj = Obj {
     required: &[],
     props: &[("period", Ty::Enum(&["daily", "weekly", "monthly"]))],
@@ -2346,6 +2355,7 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.scrape_body" => (None, Some(&B_VIDEO_SCRAPE_BODY)),
         "video.scrape_batch_body" => (None, Some(&B_VIDEO_SCRAPE_BATCH_BODY)),
         "video.jp_sources_test_body" => (None, Some(&B_VIDEO_JP_SOURCES_TEST_BODY)),
+        "video.scan_body" => (None, Some(&B_VIDEO_SCAN_BODY)),
         "video.art_query" => (Some(&Q_VIDEO_ART), None),
         "video.actor_name_body" => (None, Some(&B_VIDEO_ACTOR_NAME)),
         "video.subtitle_test_sources_body" => (None, Some(&B_VIDEO_SUBTITLE_TEST_SOURCES)),

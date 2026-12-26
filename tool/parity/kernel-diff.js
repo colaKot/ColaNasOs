@@ -2071,6 +2071,9 @@ const requests = [
   { name: 'video scrape batch library disabled', method: 'POST', url: '/api/v1/video/scrape/batch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['sf1'] }) },
   { name: 'video scrape batch unknown item', method: 'POST', url: '/api/v1/video/scrape/batch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['scrape_missing'] }) },
   { name: 'video jp sources test schema code too long', method: 'POST', url: '/api/v1/video/jp_sources/test', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ code: 'X'.repeat(41) }) },
+  { name: 'video scan schema limit low', method: 'POST', url: '/api/v1/video/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 0 }) },
+  { name: 'video scan schema limit high', method: 'POST', url: '/api/v1/video/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 200001 }) },
+  { name: 'video scan library not found', method: 'POST', url: '/api/v1/video/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_nonexistent' }) },
   
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
