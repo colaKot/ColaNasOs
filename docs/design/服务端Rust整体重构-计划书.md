@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + 4 个 sidecar 工作负载 + Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v7（2026-12-26 第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v8（2026-12-26 第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -128,7 +128,7 @@ Node 24（Electron 44 `utilityProcess`）+ Fastify 5 + TypeBox + Kysely + better
 
 ### 3.3 数据库结构（实库只读统计）
 
-`colanas.sqlite` 2.83 GB；131 表、143 条迁移已应用、243 索引、12 触发器、1 视图。
+`colanas.sqlite` 2.83 GB；131 表、143 条迁移已应用、243 索引、12 触发器、1 视图（2026-12-26 只读实测；活库随写入浮动，体量约 2.8 GB）。
 
 | 分组 | 表数 | 代表表 |
 | --- | --- | --- |
@@ -231,7 +231,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | HTTP | axum + hyper 1 + tower-http 0.6 | axum 0.8.9（0.9 开发中不追） | tower 中间件一对一映射 Fastify hooks；tower-http 自带 precompressed 静态文件与 range |
 | 序列化 | serde / serde_json | 最新 | 与 OpenAPI 生成类型天然对齐 |
 | 契约 | `typify`（OpenAPI→Rust 类型）+ `jsonschema`（按路由编译校验器） | 最新 | 契约文件即源码，不手抄 604 schema |
-| 数据库 | `rusqlite`（`bundled-full`，含 FTS5）+ 自建薄池 | 最新；内置 SQLite ≥ 3.53 | 不用 sqlx：SQLite 单写者要显式 actor；rusqlite 可控 pragma / `prepare_cached`，无隐藏线程 |
+| 数据库 | `rusqlite` 0.44.0（`bundled-full`，含 FTS5）+ 自建薄池 | 0.44.0（2026-12-26 最新）；内置 SQLite ≥ 3.53 | 不用 sqlx：SQLite 单写者要显式 actor；rusqlite 可控 pragma / `prepare_cached`，无隐藏线程 |
 | 并行批处理 | rayon | 1.12 | 扫描/phash/聚类/AI 预处理铺满 8C16T |
 | ONNX | `ort`（绑定 ONNX Runtime 1.20，对齐 onnxruntime-node 1.20.0） | 最新 | DirectML/CUDA EP 行为一致；`tract` 无 GPU EP，算力不够 |
 | 图像/EXIF | `image` + `kamadak-exif` + `fast_image_resize` | 最新 | 预处理与现算法逐数值对齐 |
@@ -256,7 +256,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | SQLite 读 | 专用读线程池 `min(逻辑核, 8)`，`query_only=ON` | 长查询不拖 runtime |
 | SQLite 写 | **单写者 actor**（1 OS 线程 + mpsc），事务批量提交 | SQLite 单写者本质；消除 `SQLITE_BUSY` 与锁风暴；`tasks.progress` 高频写按 200 ms 合并 |
 | CPU 批处理 | rayon 全局池（16 线程） | 真并行，替代 Node 单线程 |
-| 媒体 | async 编排 + `tokio::process` ffmpeg + `Semaphore(4)`（`COLANAS_MEDIA_CONCURRENCY`） | 保留并发闸门与取消语义；BelowNormal 优先级 |
+| 媒体 | async 编排 + `tokio::process` ffmpeg + `Semaphore(4)`（`COLANAS_MEDIA_CONCURRENCY`，`sidecars/media/main.js:90`：默认 4、上限 16） | 保留并发闸门与取消语义；BelowNormal 优先级 |
 | AI | 专用推理线程持有 `ort::Session`，会话创建全局串行 | ONNX Runtime 创建非线程安全；EP 白名单 |
 | 监控 / 轮询 / 队列调度 | tokio task + `Notify`（500 ms 兜底） | 事件驱动，不逐 worker 轮询 DB |
 | 大文件上传/下载/播放 | `ReaderStream` → `Body::from_stream`，Range 分片 | 不整块进内存 |
@@ -405,7 +405,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 
 **静态 Web / TLS / 代理**：tower-http ServeDir（precompressed br/gz、`vary`）+ 同 `static-web.ts` 的 cache-control / SPA fallback / 开发 CORS；rustls 同证书；`https-proxy` 同语义；reqwest 全局代理对齐 `configureProxy`。
 
-**更新器（colanas-update）**：平移 `kernel/update/*`：版本目录 `versions/D<NNN>`、临时目录→原子 rename、`current.json` 指针、`manifest.json` sha256 + ed25519（键排序 canonicalPayload）、禁降级、`rollback()`、boot 健康标记、断点续传、本地 APK/更新源、`COLANAS_UPDATE_*` 同义。
+**更新器（colanas-update）**：平移 `kernel/update/*`：版本目录 `versions/D<NNN>`、临时目录→原子 rename、`current.json` 指针、`manifest.json` sha256 + ed25519（键排序 canonicalPayload）、禁降级、`rollback()`、boot 健康标记、断点续传、本地 APK/更新源、`COLANAS_UPDATE_*` 同义；解压只接受 manifest 列出的文件、防 zip-slip / 路径穿越，路径规范化与 `kernel/update/assemble.ts` 逐条对齐。
 
 **日志 / 看门狗**：tracing JSON → `logs/kernel.log`（10MB×3）+ stdout、`COLANAS_LOG_FILE=0`、`LOG_LEVEL`、`?token=` 脱敏；watchdog 在 tokio 下无「事件循环阻塞」同构物，改为「调度延迟采样 + 慢请求/慢查询耗时」写同文件 `logs/watchdog.log`，接口字段逐项对照兼容。
 
@@ -505,7 +505,7 @@ pub struct Operation {
 
 ### P0 基线与对照设施（进行中）
 - **P0-T1（已完成）**：`G:\work\ColaNasOs\Rust\` 工作区骨架（`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`crates/colanas-server`，bin `colanas-server_Rust.exe`）；Rust 1.101.0 + rustfmt + clippy；`cargo build/test` 通过（MSVC 18.10.3）；`.gitignore` 忽略 `/Rust/target/`；主仓库提交 `5e53cfb`。工具链装在 `%USERPROFILE%\.cargo\bin`（rustup 用了 `--no-modify-path`，**不在 PATH**，脚本需走全路径或自行加入 PATH）。早先建在仓库外的 `G:\work\_Rust` 已按用户要求删除。
-- **P0-T2 冻结基线**：`parity/openapi.v1.15.0.json`（483/517/604 清点）、`parity/schema_v143.sql` + `parity/migrations_v143.txt`（从干净 v1.15.0 库导出）、`parity/env_vars.txt`（133）、`parity/task_types.txt`（20）、`parity/routes_inventory.json`、`parity/golden/`（AI/媒体样本清单）。全部冻结文件写 sha256 进 `parity/SHA256SUMS`；过渡期旧仓若升级（如 1.15.1）须重跑 freeze 脚本生成差异单，再决定是否重新冻结（防止实现照着旧版走、快照停在 v1.15.0）。
+- **P0-T2 冻结基线**：`parity/openapi.v1.15.0.json`（483/517/604 清点）、`parity/schema_v143.sql` + `parity/migrations_v143.txt`（从干净 v1.15.0 库导出）、`parity/env_vars.txt`（133）、`parity/task_types.txt`（20）、`parity/routes_inventory.json`、`parity/golden/`（AI/媒体样本清单）。全部冻结文件写 sha256 进 `parity/SHA256SUMS`；过渡期旧仓若升级（如 1.15.1）须重跑 freeze 脚本生成差异单，再决定是否重新冻结（防止实现照着旧版走、快照停在 v1.15.0）。`env_vars.txt` 生成规则：对 `src/`、`kernel/`、`sidecars/`、`electron/` 全部 `.ts/.js` grep `process\.env\.([A-Z0-9_]+)` 去重（133 个）。
 - **P0-T3 对照设施**：`tool/check/_backend.js`（ts=`startKernel+inject` / rust=HTTP 同一接口面），按 §9.1 只把 44 个内核 HTTP `smoke:*` 脚本改取内核入口（不改断言）；7 个组件 smoke 迁成对应 crate 集成测试；4 个契约/静态共用；3 个打包留 P5；2 个旧内核专属 P6 删；`tool/qa/bench-server.js --backend=ts|rust`；`tool/parity/replay.js`（录制/回放/易变字段归一化白名单：时间戳、id、traceId）。
 - **P0-T4 工具链**：`Rust/` 与旧仓同根，`node_modules` / `vendor` / `contracts` / `tool` 直接可用（无需 junction）；`npm run build` 可跑 TS oracle；`tool/verify-rust.js`（cargo fmt --check、clippy -D、nextest、parity）；构建产物统一复制到 `dist_installer\`；`tool/verify.js` 的 `MODULE_RULES` 增 `Rust/**` → `verify-rust`（避免退全量）。
 - **判据**：同一套 smoke + 8 个 behavior 用例在 ts 后端全绿；replay ts-vs-ts diff = 0。
@@ -596,7 +596,7 @@ pub struct Operation {
 3. **smoke 双后端**：按 §9.1 分类，44 个内核 HTTP `smoke:*` 脚本通过 `_backend.js` 同时跑 ts 与 rust、断言不改；7 个组件脚本迁成 Rust crate 集成测试（colanas-db/indexer/ai/auth-secret/media/update/updater）；4 个契约/静态共用继续跑；3 个打包/安装留 P5；2 个旧内核专属（abi/sidecar）随 P6 删除。
 4. **behavior 矩阵**：8 个域用例（auth/music/photo/rss/sync/system/video/webhook）在 rust 后端通过。
 5. **差异回放**：同一请求序列打两套内核（克隆的同一 dataDir 快照），归一化易变字段后 JSON diff = 0；抽样底线：全部 483 path 至少 1 条只读 200 样本、20 类任务各 1 条、400/401/403/404/409 错误分支各 ≥10 条。
-6. **Golden AI / 媒体对账**：AI 输出容差对比（§5.8）；缩略图/trickplay/HLS 产物尺寸、时长、命名、缓存键一致。
+6. **Golden AI / 媒体对账**：AI 输出容差对比（§5.8）；缩略图/trickplay/HLS 产物尺寸、时长、命名、缓存键一致。Golden 样本本身不入 git（体积 + 隐私）：只入库 manifest（相对路径、sha256、采样环境 env 快照），数据放本机 `.devdata/golden/` 并附获取脚本，无样本机器标 SKIP。
 7. **实库兼容**：2.83 GB 实库副本：迁移幂等、`quick_check` ok、全部读接口 200、关键写流程在副本上跑通。
 8. **基准阈值**：§6 全表达标（`bench-server.js --backend=rust`）。
 9. **安装/更新/回滚演练 + 72 h soak**。
@@ -688,6 +688,7 @@ pub struct Operation {
 | 2026-12-26 | 第二轮复核（v5，§13.6）：rusqlite 0.44.0 `bundled-full` 确认、Fastify 默认 Ajv 与 5 处 bodyLimit 覆写确认、非 /api 路由清单、冻结基线 SHA256SUMS 与重冻结规则、`_backend.js` 接口草图、测量前置条件、双内核启动护栏、`Rust/README.md` |
 | 2026-12-26 | 第三轮复核（v6，§13.8）：模型目录修正为 `vendor/models`、§9.1 60 个 smoke 分类表、WebSocket 唯一路由、P5 打包改动点、version.js 同源、verify 规则 |
 | 2026-12-26 | 第四轮复核（v7，§13.9）：sidecars 13 文件口径、smoke 口径三处统一为 44 双后端、§5.5 补 updater.ts 与 update/* 全名、补运行时契约文件清单 |
+| 2026-12-26 | 第五轮复核（v8，§13.10）：附录 131 表与实库集合比对一致、§3.2 合计 517、媒体并发 4/上限 16、rusqlite 0.44.0、更新器解压安全、env_vars/golden 口径、§13.7 提交记录更新 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -748,7 +749,7 @@ pub struct Operation {
 | 工具链 | rustc 1.101.0 / cargo 1.101.0 / rustfmt 1.12.0-stable / clippy 0.1.101（`%USERPROFILE%\.cargo\bin`，未入 PATH） |
 | 链接器 | Visual Studio 18.10.3（MSVC） |
 | 工作区 | `G:\work\ColaNasOs\Rust`（`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`crates/colanas-server`、`README.md`） |
-| 已提交 | `5e53cfb`（Rust/ 骨架 + 计划书 v3）→ `d86f080` / `15fe28c`（计划书 v4）→ 本次（计划书 v5 + `Rust/README.md`） |
+| 已提交 | `5e53cfb`（Rust/ 骨架 + 计划书 v3）→ `d86f080` / `15fe28c`（v4）→ `7fe1eac`（v5 + `Rust/README.md`）→ `329a7fa`（v6）→ `9fba89b`（v7）→ 本次（v8） |
 | 服务端基线 | v1.15.0，`main` 上紧接 `8f87fe3` |
 | 旧服务端运行中 | `C:\Program Files\ColaNasOsServer\ColaNasOs.exe`（未动），数据目录 `%APPDATA%\colanas_os_server` |
 
@@ -774,6 +775,22 @@ pub struct Operation {
 | 运行时契约文件 | 未列清单 | §5.8 契约层补：locales.json + messages/*.json + errors.json + play-quality.json（`COLANAS_CONTRACTS_DIR` 可覆盖） |
 | 任务注册 | 21 处 `tasks.register(` 中 1 处是注释 → 实际 20 个类型 ✓ | 无 |
 | kernel 56 文件 / modules 220 文件 | 与 §3.1 一致 ✓ | 无 |
+
+### 13.10 第五轮复核（v8，2026-12-26）
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 附录 13.4 表清单 vs 实库 | 脚本集合比对：实库 131 张表与文档清单 131 个名字**完全一致**（无多无缺） | ✓ 无需改 |
+| §3.2 操作数表 | 数字格合计 513 + 末格「2 / 1 / 1」= 517 ✓ | 无 |
+| 日志轮转 | `kernel/index.ts`：`rotateLog(logFile, 10 * 1024 * 1024, 3)` → 10 MB×3 ✓ | 无 |
+| 媒体并发 | `sidecars/media/main.js:90`：`Math.min(COLANAS_MEDIA_CONCURRENCY \|\| 4, 16)` → 默认 4、上限 16 | §5.3 补来源与上限 |
+| rusqlite | crates.io 最新 0.44.0 | §5.2 写明版本号 |
+| 更新器解压安全 | — | §5.8 补：只接受 manifest 列出的文件、防 zip-slip，对齐 `assemble.ts` |
+| env_vars 冻结口径 | — | P0-T2 补生成规则（grep `process.env`，133 个） |
+| golden 样本入库策略 | — | §9 #6 补：只入 manifest、不入样本数据（本机 `.devdata/golden/`） |
+| §13.7 提交记录 | 原文停在 v5，落后 | 更新到 v8 本次 |
+| 实库体量 | 活库随写入浮动（2.83 GB → 约 2.86 GB） | §3.3 注明「活库，数值随写入浮动」 |
+
 
 
 
