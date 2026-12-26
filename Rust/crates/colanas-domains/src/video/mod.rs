@@ -594,6 +594,7 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     auto_scrape::register_tasks(state);
     misc_tasks::register_tasks(state);
     subtitle_library_task::register_tasks(state);
+    subtitle_library_task::enqueue_startup(state);
     avatar_cache_task::register_tasks(state);
     actor_thumbs_task::register_tasks(state);
     trickplay_relocate_task::register_tasks(state);

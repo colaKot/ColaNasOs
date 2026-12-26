@@ -124,6 +124,44 @@ struct Stats {
     failed: i64,
 }
 
+/// 启动时把 auto_subtitle=1 的库逐个入队 video.subtitle.fetch（对齐 TS index.ts 启动逻辑）。
+pub(crate) fn enqueue_startup(state: &Arc<KernelState>) {
+    let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let st = state.clone();
+    handle.spawn(async move {
+        let ids: Vec<String> = st
+            .db
+            .read(|conn| {
+                let mut stmt =
+                    conn.prepare("select id from video_libraries where auto_subtitle = 1")?;
+                let mut rs = stmt.query([])?;
+                let mut out = Vec::new();
+                while let Some(r) = rs.next()? {
+                    out.push(r.get::<_, String>(0)?);
+                }
+                Ok(out)
+            })
+            .await
+            .unwrap_or_default();
+        for id in &ids {
+            let _ = st
+                .queue
+                .enqueue_if_idle(
+                    "video.subtitle.fetch",
+                    &json!({"libraryId": id}),
+                    None,
+                    Some(2),
+                )
+                .await;
+        }
+        if !ids.is_empty() {
+            tracing::info!(libs = ids.len(), "video.subtitle.fetch enqueued on startup");
+        }
+    });
+}
+
 pub(crate) fn register_tasks(state: &Arc<KernelState>) {
     let st = state.clone();
     let st_task = st.clone();
