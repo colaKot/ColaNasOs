@@ -675,6 +675,25 @@ fn png_exif_taken_at(data: &[u8]) -> Option<i64> {
     None
 }
 
+/// HEIF/AVIF 的 EXIF 位于 meta/iinf/iloc 指向的 Exif 项，这里先近似为扫描文件前 8MB
+/// 查找裸 TIFF 头（II*\0 / MM\0*）；对常见由手机生成的 HEIC 往往可直接命中。
+fn scan_tiff_exif_taken_at(data: &[u8]) -> Option<i64> {
+    let limit = data.len().min(8 * 1024 * 1024);
+    if limit < 8 {
+        return None;
+    }
+    let mut i = 0;
+    while i + 8 <= limit {
+        if (&data[i..i + 4] == b"II*\0" || &data[i..i + 4] == b"MM\0*")
+            && let Some(ts) = parse_tiff_exif_datetime(&data[i..], 0)
+        {
+            return Some(ts);
+        }
+        i += 1;
+    }
+    None
+}
+
 fn image_taken_at(abs: &str, rel: &str) -> Option<i64> {
     if let Ok(data) = fs::read(abs) {
         if image_mime_of(rel) == Some("image/tiff")
@@ -689,6 +708,13 @@ fn image_taken_at(abs: &str, rel: &str) -> Option<i64> {
         }
         if image_mime_of(rel) == Some("image/webp")
             && let Some(ts) = webp_exif_taken_at(&data)
+        {
+            return Some(ts);
+        }
+        if matches!(
+            image_mime_of(rel),
+            Some("image/heic" | "image/heif" | "image/avif")
+        ) && let Some(ts) = scan_tiff_exif_taken_at(&data)
         {
             return Some(ts);
         }
@@ -1710,6 +1736,18 @@ mod tests {
         fs::write(&p, &jpeg).unwrap();
         assert_eq!(
             image_taken_at(&p.to_string_lossy(), "IMG_20240102_123456.jpg"),
+            Some(expected)
+        );
+        // HEIF/AVIF：简化处理为在文件前 8MB 内扫描 TIFF 头（不解析 meta/iinf/iloc 盒子）。
+        let mut heic = vec![0u8; 12];
+        heic[4..8].copy_from_slice(b"ftyp");
+        heic.extend_from_slice(b"Exif\0\0");
+        heic.extend_from_slice(&tiff);
+        assert_eq!(scan_tiff_exif_taken_at(&heic), Some(expected));
+        let heic_p = dir.join("no_date.heic");
+        fs::write(&heic_p, &heic).unwrap();
+        assert_eq!(
+            image_taken_at(&heic_p.to_string_lossy(), "no_date.heic"),
             Some(expected)
         );
         let mut tiff_img = [0u8; 38];
