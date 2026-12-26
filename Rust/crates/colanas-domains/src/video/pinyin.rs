@@ -83,6 +83,41 @@ pub(crate) fn pinyin_key(parts: &[Option<&str>]) -> String {
     words.join(" ")
 }
 
+type PendingPinyinRow = (
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
+fn select_backfill_batch(
+    conn: &rusqlite::Connection,
+    after: &str,
+) -> rusqlite::Result<Vec<PendingPinyinRow>> {
+    let mut stmt = conn.prepare(
+        "select id, nfo_name, nfo_original_name, title, series, code from video_items \
+         where (search_pinyin is null \
+           or (trim(coalesce(nfo_name, '')) <> '' and instr(search_pinyin, lower(trim(nfo_name))) = 0) \
+           or (trim(coalesce(nfo_original_name, '')) <> '' and instr(search_pinyin, lower(trim(nfo_original_name))) = 0)) \
+           and id > ?1 order by id limit 200",
+    )?;
+    let mut rs = stmt.query([after])?;
+    let mut out = Vec::new();
+    while let Some(r) = rs.next()? {
+        out.push((
+            r.get::<_, String>(0)?,
+            r.get::<_, Option<String>>(1)?,
+            r.get::<_, Option<String>>(2)?,
+            r.get::<_, Option<String>>(3)?,
+            r.get::<_, Option<String>>(4)?,
+            r.get::<_, Option<String>>(5)?,
+        ));
+    }
+    Ok(out)
+}
+
 /// 启动后后台回填 video_items.search_pinyin（对齐 TS `index.ts` 的 `backfillTablePinyin`）。
 /// 按 id 游标每批 200 条，避免一次性把所有老数据加载进内存；不阻塞启动。
 pub(crate) fn start_video_backfill(state: &Arc<KernelState>) {
@@ -100,32 +135,19 @@ async fn backfill_video_pinyin(state: &Arc<KernelState>) {
     let mut done = 0usize;
     for _ in 0..2000 {
         let a = after.clone();
-        let rows = state
+        let rows = match state
             .db
-            .read(move |conn| {
-                let mut stmt = conn.prepare(
-                    "select id, nfo_name, nfo_original_name, title, series, code from video_items \
-                     where (search_pinyin is null \
-                       or (trim(coalesce(nfo_name, '')) <> '' and instr(search_pinyin, lower(trim(nfo_name))) = 0) \
-                       or (trim(coalesce(nfo_original_name, '')) <> '' and instr(search_pinyin, lower(trim(nfo_original_name))) = 0)) \
-                       and id > ?1 order by id limit 200",
-                )?;
-                let mut rs = stmt.query([&a])?;
-                let mut out = Vec::new();
-                while let Some(r) = rs.next()? {
-                    out.push((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, Option<String>>(1)?,
-                        r.get::<_, Option<String>>(2)?,
-                        r.get::<_, Option<String>>(3)?,
-                        r.get::<_, Option<String>>(4)?,
-                        r.get::<_, Option<String>>(5)?,
-                    ));
-                }
-                Ok(out)
-            })
+            .read(move |conn| select_backfill_batch(conn, &a).map_err(colanas_db::DbError::from))
             .await
-            .unwrap_or_default();
+        {
+            Ok(v) => v,
+            Err(e) => {
+                if done > 0 {
+                    tracing::warn!("[video] 拼音回填中断（已补 {done} 条）：{e}");
+                }
+                return;
+            }
+        };
         if rows.is_empty() {
             break;
         }
@@ -147,7 +169,7 @@ async fn backfill_video_pinyin(state: &Arc<KernelState>) {
             })
             .collect();
         let nrows = rows.len();
-        let _ = state
+        if let Err(e) = state
             .db
             .write(move |tx| {
                 for (id, key) in &updates {
@@ -158,7 +180,13 @@ async fn backfill_video_pinyin(state: &Arc<KernelState>) {
                 }
                 Ok(())
             })
-            .await;
+            .await
+        {
+            if done > 0 {
+                tracing::warn!("[video] 拼音回填中断（已补 {done} 条）：{e}");
+            }
+            return;
+        }
         done += nrows;
         after = last;
         if nrows < 200 {
@@ -188,5 +216,38 @@ mod tests {
         assert!(mixed.contains("ceshi2024"));
         assert!(mixed.contains("cs2024"));
         assert_eq!(pinyin_key(&[Some("Hello"), Some("HELLO")]), "hello");
+    }
+
+    #[test]
+    fn backfill_batch_selection_cases() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "create table video_items (id text primary key, nfo_name text, nfo_original_name text, title text, series text, code text, search_pinyin text); \
+             insert into video_items (id, nfo_name, nfo_original_name, title, search_pinyin) values \
+               ('a', '奥德赛', null, 'Odyssey', null), \
+               ('b', '奥德赛', null, 'Odyssey', 'odyssey'), \
+               ('c', '奥德赛', null, 'Odyssey', 'odyssey 奥德赛 aodesai ads'), \
+               ('d', null, null, 'Long Title', 'long title');",
+        )
+        .unwrap();
+        let rows = select_backfill_batch(&conn, "").unwrap();
+        let ids: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
+        assert_eq!(ids, vec!["a", "b"]);
+        for (id, n, o, t, s, c) in &rows {
+            let key = pinyin_key(&[
+                n.as_deref(),
+                o.as_deref(),
+                t.as_deref(),
+                s.as_deref(),
+                c.as_deref(),
+            ]);
+            conn.execute(
+                "update video_items set search_pinyin = ?1 where id = ?2",
+                rusqlite::params![key, id],
+            )
+            .unwrap();
+        }
+        assert!(select_backfill_batch(&conn, "").unwrap().is_empty());
+        assert!(select_backfill_batch(&conn, "z").unwrap().is_empty());
     }
 }
