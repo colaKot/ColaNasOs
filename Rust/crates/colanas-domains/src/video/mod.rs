@@ -7,6 +7,7 @@
 //! - 其余 73 条路由与 12 种 `video.*` 任务在 P3-T3b+ 继续拆分迁移。
 
 pub mod actor_avatars;
+pub mod actors;
 pub mod browse;
 pub mod cards;
 pub mod collections;
@@ -23,6 +24,7 @@ pub mod library_ops;
 pub mod list;
 pub mod list_cache;
 pub mod progress;
+pub mod scrape_settings;
 pub mod search;
 pub mod series;
 pub mod series_sql;
@@ -307,6 +309,22 @@ fn register_metas(state: &KernelState) {
             .schema("video.browse_delete_body")
             .error_schemas(ERROR_SCHEMAS_BROWSE),
     );
+    // actors / tmdb settings
+    m(
+        "GET",
+        "/api/v1/video/actors",
+        RouteMeta::new("video:read").schema("video.actors_query"),
+    );
+    m(
+        "GET",
+        "/api/v1/video/tmdb/settings",
+        RouteMeta::new("video:read"),
+    );
+    m(
+        "POST",
+        "/api/v1/video/tmdb/settings",
+        RouteMeta::new("video:write").schema("video.tmdb_settings_body"),
+    );
 }
 
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
@@ -329,6 +347,8 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .merge(image_folders::routes())
         .merge(library_ops::routes())
         .merge(delete_ops::routes())
+        .merge(actors::routes())
+        .merge(scrape_settings::routes())
 }
 
 pub(crate) fn payload_of(req: &Request) -> TokenPayload {

@@ -1458,6 +1458,36 @@ const B_VIDEO_BROWSE_DELETE: Obj = Obj {
     ],
 };
 
+const Q_VIDEO_ACTORS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("q", Ty::str_len(None, Some(80))),
+        (
+            "limit",
+            Ty::Int {
+                min: Some(1),
+                max: Some(200),
+            },
+        ),
+    ],
+};
+
+const B_VIDEO_TMDB_SETTINGS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("apiKey", Ty::str_len(None, Some(200))),
+        ("language", Ty::str_len(None, Some(16))),
+        ("writeSidecar", Ty::Bool),
+        (
+            "minScore",
+            Ty::Num {
+                min: Some(0.0),
+                max: Some(20.0),
+            },
+        ),
+    ],
+};
+
 const B_VIDEO_LIBRARY_FLAGS: Obj = Obj {
     required: &["id"],
     props: &[
@@ -1978,6 +2008,8 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.scrape_progress_query" => (Some(&Q_VIDEO_SCRAPE_PROGRESS), None),
         "video.delete_items_body" => (None, Some(&B_VIDEO_DELETE_ITEMS)),
         "video.browse_delete_body" => (None, Some(&B_VIDEO_BROWSE_DELETE)),
+        "video.actors_query" => (Some(&Q_VIDEO_ACTORS), None),
+        "video.tmdb_settings_body" => (None, Some(&B_VIDEO_TMDB_SETTINGS)),
         "video.progress_query" => (Some(&Q_VIDEO_PROGRESS), None),
         "video.progress_body" => (None, Some(&B_VIDEO_PROGRESS)),
         "video.progress_list_query" => (Some(&Q_VIDEO_PROGRESS_LIST), None),

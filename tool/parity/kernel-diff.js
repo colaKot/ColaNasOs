@@ -1704,6 +1704,29 @@ const requests = [
   { name: 'video browse delete unindexed permanent', method: 'POST', url: '/api/v1/video/browse/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'vlib_bdel', path: 'perm.txt', permanent: true }) },
   { name: 'video browse bdel root final', method: 'GET', url: '/api/v1/video/browse?libraryId=vlib_bdel', headers: { authorization: A } },
 
+  // ---- video 域第十片（P3-T3j：演员候选 / TMDB 设置读写 3 路由）
+  { name: 'video actors default limit 1', method: 'GET', url: '/api/v1/video/actors?limit=1', headers: { authorization: A }, before: videoActorFixtures },
+  { name: 'video actors q aya', method: 'GET', url: '/api/v1/video/actors?q=aya', headers: { authorization: A } },
+  { name: 'video actors q yamada', method: 'GET', url: '/api/v1/video/actors?q=' + encodeURIComponent('山田'), headers: { authorization: A } },
+  { name: 'video actors q hiragana', method: 'GET', url: '/api/v1/video/actors?q=' + encodeURIComponent('あい'), headers: { authorization: A } },
+  { name: 'video actors q variant', method: 'GET', url: '/api/v1/video/actors?q=' + encodeURIComponent('髙'), headers: { authorization: A } },
+  { name: 'video actors q no match', method: 'GET', url: '/api/v1/video/actors?q=zzz', headers: { authorization: A } },
+  { name: 'video actors q aya limit 1', method: 'GET', url: '/api/v1/video/actors?q=aya&limit=1', headers: { authorization: A } },
+  { name: 'video actors limit zero schema', method: 'GET', url: '/api/v1/video/actors?limit=0', headers: { authorization: A } },
+  { name: 'video actors limit 201 schema', method: 'GET', url: '/api/v1/video/actors?limit=201', headers: { authorization: A } },
+  { name: 'video actors q too long schema', method: 'GET', url: '/api/v1/video/actors?q=' + 'a'.repeat(81), headers: { authorization: A } },
+  { name: 'video tmdb settings get default', method: 'GET', url: '/api/v1/video/tmdb/settings', headers: { authorization: A } },
+  { name: 'video tmdb settings set full', method: 'POST', url: '/api/v1/video/tmdb/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: '  key-456  ', language: '  en-US  ', writeSidecar: true, minScore: 3.5 }) },
+  { name: 'video tmdb settings get after full', method: 'GET', url: '/api/v1/video/tmdb/settings', headers: { authorization: A } },
+  { name: 'video tmdb settings set reset', method: 'POST', url: '/api/v1/video/tmdb/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: '', language: '   ', writeSidecar: false, minScore: 0 }) },
+  { name: 'video tmdb settings get after reset', method: 'GET', url: '/api/v1/video/tmdb/settings', headers: { authorization: A } },
+  { name: 'video tmdb settings set partial', method: 'POST', url: '/api/v1/video/tmdb/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ language: ' ja-JP ', minScore: 4 }) },
+  { name: 'video tmdb settings get after partial', method: 'GET', url: '/api/v1/video/tmdb/settings', headers: { authorization: A } },
+  { name: 'video tmdb settings minScore 21 schema', method: 'POST', url: '/api/v1/video/tmdb/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ minScore: 21 }) },
+  { name: 'video tmdb settings minScore negative schema', method: 'POST', url: '/api/v1/video/tmdb/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ minScore: -1 }) },
+  { name: 'video tmdb settings apiKey too long schema', method: 'POST', url: '/api/v1/video/tmdb/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: 'k'.repeat(201) }) },
+  { name: 'video tmdb settings language too long schema', method: 'POST', url: '/api/v1/video/tmdb/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ language: 'x'.repeat(17) }) },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -2558,6 +2581,32 @@ function videoDeleteFixtures() {
     insI.run('idimg1', 'vlib_del', 'del/movie.jpg', 'movie.jpg', now, 2, now, 'image/jpeg', now - 500, 0, 'del/');
     insI.run('idimg2', 'vlib_del', 'del/perm.jpg', 'perm.jpg', now, 2, now, 'image/jpeg', now - 500, 0, 'del/');
     insI.run('idimg3', 'vlib_bdel', 'bdel/folder1/two.jpg', 'two.jpg', now, 2, now, 'image/jpeg', now - 500, 0, 'bdel/folder1/');
+    db.close();
+  }
+}
+
+let videoActorFixturesDone = false;
+function videoActorFixtures() {
+  if (videoActorFixturesDone) return;
+  videoActorFixturesDone = true;
+  const now = Math.floor(Date.now() / 1000);
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const ins = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,size,mtime,created_at,media_type,container,dir_path,nfo_name,nfo_actors)
+      values (?,?,?,?,?,?,?,?,?,?,?,?)`);
+    ins.run('va1', 'vlib_del', 'actors/a1.mkv', 'a1.mkv', 1, now - 5, now - 500, 'video', 'mkv', 'actors/', null,
+      JSON.stringify(['三上悠亜', 'aya ueto', 'あい', '髙橋', 'Ａｙａ']));
+    ins.run('va2', 'vlib_del', 'actors/a2.mkv', 'a2.mkv', 1, now - 5, now - 500, 'video', 'mkv', 'actors/', null,
+      JSON.stringify(['三上悠亚', 'Aya Ueto', '山田太郎', 'アイ', '高橋', 'aya']));
+    ins.run('va3', 'vlib_del', 'actors/a3.mkv', 'a3.mkv', 1, now - 5, now - 500, 'video', 'mkv', 'actors/', null,
+      '山田太郎, 花子｜aya ueto / 山田太郎');
+    ins.run('va4', 'vlib_del', 'actors/a4.mkv', 'a4.mkv', 1, now - 5, now - 500, 'video', 'mkv', 'actors/', null, '[bad json');
+    ins.run('va5', 'vlib_del', 'actors/a5.mkv', 'a5.mkv', 1, now - 5, now - 500, 'video', 'mkv', 'actors/', null, '   ');
+    ins.run('va6', 'vlib_del', 'actors/a6.mkv', 'a6.mkv', 1, now - 5, now - 500, 'video', 'mkv', 'actors/', null,
+      JSON.stringify(['heihei', '  ', '']));
     db.close();
   }
 }
