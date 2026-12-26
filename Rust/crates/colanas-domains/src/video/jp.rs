@@ -224,9 +224,25 @@ pub(crate) fn has_chinese_sub_name(rel_path: &str) -> bool {
     {
         return true;
     }
-    lower
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .any(|tok| matches!(tok, "chs" | "cht" | "c" | "ch"))
+    // 对齐 TS `/chs|cht|-c\b|ch\b/`：chs/cht 直接子串匹配；ch 与 -c 需右侧为词边界。
+    if lower.contains("chs") || lower.contains("cht") {
+        return true;
+    }
+    let chars: Vec<char> = lower.chars().collect();
+    let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    for (needle, marker) in [("ch", 2usize), ("-c", 2usize)] {
+        let nchars: Vec<char> = needle.chars().collect();
+        let mut i = 0;
+        while i + marker <= chars.len() {
+            if chars[i..i + marker] == nchars[..]
+                && (i + marker == chars.len() || !is_word(chars[i + marker]))
+            {
+                return true;
+            }
+            i += 1;
+        }
+    }
+    false
 }
 
 fn strip_tag_suffix(mut s: &str) -> Option<(usize, String)> {
@@ -358,5 +374,10 @@ mod tests {
         assert!(is_uncensored_name("無修正.mp4"));
         assert!(has_chinese_sub_name("movie.chs.mp4"));
         assert!(!has_chinese_sub_name("movie.mp4"));
+        assert!(has_chinese_sub_name("moviech.mp4"));
+        assert!(!has_chinese_sub_name("chow.mp4"));
+        assert!(!has_chinese_sub_name("abc_c.mp4"));
+        assert!(has_chinese_sub_name("movie -c.mp4"));
+        assert!(has_chinese_sub_name("moviechs.mp4"));
     }
 }
