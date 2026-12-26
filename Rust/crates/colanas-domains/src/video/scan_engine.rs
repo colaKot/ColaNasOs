@@ -584,6 +584,34 @@ fn jpeg_exif_taken_at(data: &[u8]) -> Option<i64> {
     None
 }
 
+fn webp_exif_taken_at(data: &[u8]) -> Option<i64> {
+    if data.len() < 20 || &data[..4] != b"RIFF" || &data[8..12] != b"WEBP" {
+        return None;
+    }
+    let mut i = 12usize;
+    while i + 8 <= data.len() {
+        let fourcc = &data[i..i + 4];
+        let sz = u32::from_le_bytes([data[i + 4], data[i + 5], data[i + 6], data[i + 7]]) as usize;
+        let start = i + 8;
+        if start + sz > data.len() {
+            break;
+        }
+        if fourcc == b"EXIF" {
+            let d = &data[start..start + sz];
+            let tiff_start = if d.len() >= 6 && &d[..6] == b"Exif\0\0" {
+                6
+            } else {
+                0
+            };
+            if let Some(ts) = parse_tiff_exif_datetime(d, tiff_start) {
+                return Some(ts);
+            }
+        }
+        i = start + sz + (sz & 1);
+    }
+    None
+}
+
 fn png_exif_taken_at(data: &[u8]) -> Option<i64> {
     if data.len() < 20 || data[..8] != [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] {
         return None;
@@ -614,6 +642,11 @@ fn image_taken_at(abs: &str, rel: &str) -> Option<i64> {
         }
         if image_mime_of(rel) == Some("image/png")
             && let Some(ts) = png_exif_taken_at(&data)
+        {
+            return Some(ts);
+        }
+        if image_mime_of(rel) == Some("image/webp")
+            && let Some(ts) = webp_exif_taken_at(&data)
         {
             return Some(ts);
         }
@@ -1612,6 +1645,22 @@ mod tests {
         fs::write(&exif_png, &png_exif).unwrap();
         assert_eq!(
             image_taken_at(&exif_png.to_string_lossy(), "x.png"),
+            Some(expected)
+        );
+        let mut webp_exif = Vec::new();
+        webp_exif.extend_from_slice(b"RIFF");
+        webp_exif.extend_from_slice(&0u32.to_le_bytes());
+        webp_exif.extend_from_slice(b"WEBP");
+        webp_exif.extend_from_slice(b"EXIF");
+        webp_exif.extend_from_slice(&70u32.to_le_bytes());
+        webp_exif.extend_from_slice(b"Exif\0\0");
+        webp_exif.extend_from_slice(&tiff);
+        let riff_len = (webp_exif.len() - 8) as u32;
+        webp_exif[4..8].copy_from_slice(&riff_len.to_le_bytes());
+        let exif_webp = dir.join("x.webp");
+        fs::write(&exif_webp, &webp_exif).unwrap();
+        assert_eq!(
+            image_taken_at(&exif_webp.to_string_lossy(), "x.webp"),
             Some(expected)
         );
         let _ = fs::remove_dir_all(&dir);
