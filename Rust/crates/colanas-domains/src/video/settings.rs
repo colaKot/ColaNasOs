@@ -38,21 +38,21 @@ fn js_truthy(v: Option<&Value>) -> bool {
 
 fn bool_field(raw: &Map<String, Value>, key: &str, default: bool) -> bool {
     match raw.get(key) {
-        None => default,
+        None | Some(Value::Null) => default,
         Some(v) => js_truthy(Some(v)),
     }
 }
 
 fn str_field(raw: &Map<String, Value>, key: &str, default: &str) -> String {
     match raw.get(key) {
-        None => default.to_string(),
+        None | Some(Value::Null) => default.to_string(),
         Some(v) => js_string(Some(v)),
     }
 }
 
 fn int_field(raw: &Map<String, Value>, key: &str, default: i64) -> i64 {
     match raw.get(key) {
-        None => default,
+        None | Some(Value::Null) => default,
         Some(v) => {
             let n = js_number(Some(v));
             if n.is_finite() {
@@ -407,6 +407,12 @@ mod tests {
         assert!(!js_truthy(Some(&Value::Null)));
         assert_eq!(str_field(&Map::new(), "a", "d"), "d");
         assert_eq!(int_field(&Map::new(), "a", 4), 4);
+        let mut nulls = Map::new();
+        nulls.insert("s".to_string(), Value::Null);
+        assert_eq!(str_field(&nulls, "s", "d"), "d");
+        assert_eq!(int_field(&nulls, "s", 4), 4);
+        assert!(bool_field(&nulls, "s", true));
+        assert!(!bool_field(&nulls, "s", false));
         assert!(!HWACCELS.contains(&"NVENC"));
     }
 }
