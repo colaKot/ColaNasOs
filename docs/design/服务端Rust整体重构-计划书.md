@@ -5,7 +5,7 @@
 > 范围：服务端内核 `kernel/` + 16 个域模块 `src/modules/` + sidecar 工作负载（内核实际拉起 3 个：media / photo-ai / indexer）+ Electron 外壳（收尾阶段）
 > 硬要求：**功能完全一致**（HTTP 契约 / 数据库 / 数据目录 / 更新器格式 / 客户端零改动）；架构可重构；运行时更快、更省、更稳
 > 状态：**已批准（2026-12-26，按方案 A 实施）**。Rust 工作区在 **`G:\work\ColaNasOs\Rust`**（主仓库内子目录，保持在 `G:\work\ColaNasOs`）：Rust 1.101.0 工具链、workspace 骨架 `cargo build/test` 通过；早先建的仓库外 `G:\work\_Rust` 已按用户要求撤回删除
-> 修订：v16（2026-12-26 第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
+> 修订：v17（2026-12-26 第十四轮导出符号/媒体能力/AI 模型清单核对，见 §13.19）；v16（第十三轮模块依赖图与任务分属核对，见 §13.18）；v15（第十二轮随包清单与运行时参数核对，见 §13.17）；v14（第十一轮结构与契约核对，见 §13.16）；v13（第十轮深核对，见 §13.15）；v12（第九轮全面核对，见 §13.14）；v11（第八轮复核，见 §13.13）；v10（第七轮复核，见 §13.12）；v9（第六轮复核，见 §13.11）；v8（第五轮复核，见 §13.10）；v7（第四轮复核，见 §13.9）；v6（第三轮复核，见 §13.8）；v5（第二轮复核，见 §13.6）；v4（复核校正，见 §13.5）；v3（Rust 代码全部放仓库内 `G:\work\ColaNasOs\Rust`，保持在 `G:\work\ColaNasOs`，生成 exe 仍落原 `dist_installer\`）；v2（增补 `_Rust` 后缀命名与并存约定、文件去向、域级手册、阶段任务清单、切换日清单）；v1 初稿
 
 ---
 
@@ -335,7 +335,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | 7 | Migrator：BASE_MIGRATIONS + 各模块 migrations（按 MIGRATION_ORDER） | `colanas-db::migrator`（v143 基线快照） |
 | 8 | config → migrateDeprecatedLlmModel → systemSettings → configureProxy | `colanas-core::config` |
 | 9 | i18n 从 `contracts/locales.json` | `colanas-core::i18n` |
-| 10 | 重叠模式（peer 命中 → 仅界面与接口，跳过后台任务/recover） | `colanas-core::dev_instance` |
+| 10 | 重叠模式（peer 命中 → 仅界面与接口，跳过 `SKIPPED_BACKGROUND_TASKS` 13 项：队列 recover/worker、自动入队、watch/poll 订阅、媒体周期校验、SMB 探测、字幕/刮削定时器、音乐启动扫描、相册 AI 续跑、博客 AI 新闻、RSS 15min、PT 定时器、HLS 清理、榜单快照清理；标记文件 `dev-overlap.marker`） | `colanas-core::dev_instance` |
 | 11 | TaskQueue.create + recover（resetting running→pending） | `colanas-core::queue` |
 | 12 | secret（`jwt.secret` 读取或生成） | `colanas-core::auth` |
 | 13 | 构造 KernelApi（tasks/events/config/i18n/contract/paths/cache/watchdog/media/indexer/watch/poll） | `colanas-core::Kernel` |
@@ -380,7 +380,7 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 - `secret-box`：`scrypt`（Node `scryptSync(secret, salt, 32)` 默认参数 N=16384,r=8,p=1，按用途 salt 缓存）+ `aes-256-gcm`；密文 `v1:<nonce>:<tag>:<cipher>`（base64url，nonce 12 B、tag 16 B）——**必须能解开旧库既有密文**。
 - `cnt_` 访问令牌（`src/modules/auth/api-token.ts`）：前缀 `cnt_` + `randomBytes(24).toString('base64url')`；库内存 `sha256(raw)` hex（`auth_api_tokens.token_hash`）；每次解析校验 revoked / expires / 账号 disabled 并刷新 `last_used_at`，返回 `ownerAdmin`（账号 scopes 含 `*`）供路径 ACL 默认拒绝规则（`effectivePathRules`）使用。
 - scope 匹配（`kernel/auth.ts:77` 的 `hasScope`）：`*` 全通配、精确匹配、或 `<group>:*` 组通配（如 `files:*`）。
-- `loadLiveAuth` 账号实时授权（disabled→403，scopes 并入 `SESSION_BASE_SCOPES`）；`checkAppAccess`；`checkPathAccess` / `effectivePathRules` / `isFullAccess` / `requestPathsOf`；`QUERY_TOKEN_PATHS` 13 条；HLS `?t=` 签名（`sub = hls:<session>`，兼容 `player:read` 旧值）；`PUBLIC_PATHS` 13 条（`kernel/index.ts:69-90`，含已下线模块遗留的 `/api/v1/share/info`、`/api/v1/share/download` 2 条，照抄）+ 放行前缀 `/api/v1/system/update/{asset,local-apk,local}/`、`/transmission*`。
+- `loadLiveAuth` 账号实时授权（disabled→403，scopes 并入 `SESSION_BASE_SCOPES`——该常量定义在 `kernel/auth.ts`，合并点在 `src/modules/auth/index.ts` 与 `kernel/index.ts`）；`checkAppAccess`；`checkPathAccess` / `effectivePathRules` / `isFullAccess` / `requestPathsOf`；`QUERY_TOKEN_PATHS` 13 条；HLS `?t=` 签名（`sub = hls:<session>`，兼容 `player:read` 旧值）；`PUBLIC_PATHS` 13 条（`kernel/index.ts:69-90`，含已下线模块遗留的 `/api/v1/share/info`、`/api/v1/share/download` 2 条，照抄）+ 放行前缀 `/api/v1/system/update/{asset,local-apk,local}/`、`/transmission*`。
 - 全部写成表驱动测试（每条第 401/403/200 断言）。
 
 **任务队列与事件（colanas-core）**
@@ -393,19 +393,20 @@ colanas-server_Rust.exe（单进程，稳定后改名 colanas-server.exe）
 | 能力 | 输入/参数（与 TS 一致） | 产物/行为 |
 | --- | --- | --- |
 | `thumb(src, dst, size?, atSec?)` | 尺寸、抽帧秒（视频） | 并发闸门 4 + 同图 in-flight 合并（路由层）；缓存 key 不变 |
-| `trickplayTile(src, dst, {startSec, spanSec, stepSec?, frames?, thumbW, cols, rows, hwaccel?})` | 10×10 雪碧图 | 逐帧 seek 或解码采样，扩展名由算法决定（webp/jpg） |
+| `trickplay(src, dst, {startSec, spanSec, stepSec?, frames?, thumbW, cols, rows, hwaccel?})`（TS handler 名就是 `trickplay`，不是 trickplayTile） | 10×10 雪碧图 | 逐帧 seek 或解码采样，扩展名由算法决定（webp/jpg） |
 | `transcode(src, dst, preset, options)` | `audio` / `web720` / `copy` + 参数化编码 | 复用判定同现逻辑 |
 | `hls(src, dir, opts)` | preset/codec/subtitle/audioFilter/hwaccel/audioIndex/hdrToSdr/toneMap/passthrough/srcCodec/seekMs/limitMs/timeoutMs | `index.m3u8` + 分片；分段续转 |
 | `extractSubtitle(src, index, dst, format)` / `subtitleTracks(src)` | 内嵌字幕 | 同 `#embedded:<index>` 伪文件名语义 |
 | `encode(src, dir, opts, onProgress)` | 离线下载转码 | 进度回调；`cancel(dir)` |
-| `available()` | ffmpeg + 脚本探测 | 缺依赖 → `E_MEDIA_UNAVAILABLE` → 503 |
+| `available()`（**媒体桥方法**，`kernel/sidecar/media-bridge.ts:165`，不是 sidecar handler） | ffmpeg + 脚本探测 | 缺依赖 → `E_MEDIA_UNAVAILABLE`（`media-bridge.ts:30`）→ 503 |
 
+- TS 媒体 sidecar 实际 `handlers` 键（`sidecars/media/main.js`）：`thumb / trickplay / transcode / hls / encode / cancel / subtitleTracks / extractSubtitle / bench / stats`（`bench`、`stats` 一并保留）。
 - 硬解/编码器探测顺序 nvenc→qsv→amf→cpu；Windows BelowNormal 进程优先级；取消用按 `dir` 的 `CancellationToken` → kill 进程树。
 - 搬运源：`sidecars/media/main.js`（88.5KB）+ `gpu-pipeline.js` + `source-probe.js` + `kernel/sidecar/media-bridge.ts`。
 
 **AI 引擎（colanas-ai）**
 - ONNX Runtime 1.20（与 onnxruntime-node 1.20.0 同版本）、模型文件不动、EP 白名单 `dml/cuda/cpu`、**永不启用 webgpu**、会话创建串行。
-- 模型清单（均在 `vendor/models/`，安装态 `resources/models/`；`COLANAS_MODEL_DIR` 可覆盖）：`faces/faceLandMark/faceLandMark.onnx`（22.7 MB，检测 + 106 点 + 224² 对齐）、`faces/edgeface/model.onnx`（6.9 MB，112² RGB、(x−127.5)/127.5 → 512 维）、`places365/resnet50_places365.onnx`（92.5 MB → 365 类）、`clip/vision_model.onnx`（85 MB → 512 维；配套 `text_embeds.bin` / lexicon / scene head）、`ppocrv6/{det,rec,cls}`、`activity/siglip2_vision_q4f16.onnx`（52 MB）。`onnx_models/mnist-8` 只是 ai-infer 冒烟模型。
+- 模型清单（均在 `vendor/models/`，安装态 `resources/models/`；`COLANAS_MODEL_DIR` 可覆盖）：`faces/faceLandMark/faceLandMark.onnx`（22.7 MB，检测 + 106 点 + 224² 对齐）、`faces/edgeface/model.onnx`（6.9 MB，112² RGB、(x−127.5)/127.5 → 512 维）、`places365/resnet50_places365.onnx`（92.5 MB → 365 类）、`clip/vision_model.onnx`（85 MB → 512 维；同目录配套 `text_embeds.bin` + `text_embeds.json`、`query_embeds.bin` + `query_lexicon.json`、`scene_scorable_head.json`、`scene_tags.txt`）、`ppocrv6/{det,rec,cls}` + `ppocrv6_dict.txt`、`activity/siglip2_vision_q4f16.onnx`（52 MB）。`onnx_models/mnist-8` 只是 ai-infer 冒烟模型。
 - 30 个调参 env（`COLANAS_FACE_*` 20、`COLANAS_OCR_*` 5、`COLANAS_PHOTO_AI_*` 5）同名同义。
 - **风险闸门**：先通过原 NDJSON 协议桥接 Node `photo-ai` sidecar 把相册域跑通；再用 `ort` 同进程实现并过 golden 对比（≥200 张真实样本：embedding 余弦 ≥0.999、标签全等、bbox IoU ≥0.99、OCR 文本一致）后才删 sidecar。
 
@@ -641,7 +642,7 @@ pub struct Operation {
 
 ## 10. 发布与交付管道（过渡期）
 
-- **构建**：在 `G:\work\ColaNasOs\Rust` 下 `cargo build --release` → `Rust/target/release/colanas-server_Rust.exe`（lto=fat、strip、panic=abort）；**复制到以前的生成目录 `G:\work\ColaNasOs\dist_installer\`**（内核 exe 与安装器都放这，文件名带 `_Rust`）。构建脚本先定位 cargo：`%USERPROFILE%\.cargo\bin\cargo.exe`（未入 PATH 时显式用全路径）。
+- **构建**：在 `G:\work\ColaNasOs\Rust` 下 `cargo build --release` → `Rust/target/release/colanas-server_Rust.exe`（lto=fat、strip、panic=abort）；**复制到以前的生成目录 `G:\work\ColaNasOs\dist_installer\`**（内核 exe 与安装器都放这，文件名带 `_Rust`）。构建脚本先定位 cargo：`%USERPROFILE%\.cargo\bin\cargo.exe`（未入 PATH 时显式用全路径）。`dist_installer\` 目前已有 94 个历史产物（含 Client 各版本与 Server 安装器 `ColaNasOs-Server-1.15.0-Setup.exe` + `.blockmap`），新产物直接落此目录、不清理旧文件。
 - **安装器**：产出到原目录 `G:\work\ColaNasOs\dist_installer\ColaNasOs-Server-<版本>_Rust-Setup.exe`；`resources/installer.nsh` 的 `$INSTDIR` 固定为 `...\ColaNasOsServer_Rust`（ASCII；旧版为 `ColaNasOsServer`）；productName / shortcutName / uninstallDisplayName 用 `ColaNasOs 服务端_Rust`；appId 过渡期用 `com.colanas.os.rust` 避免与旧版升级/卸载注册表冲突（稳定后改回 `com.colanas.os`）。
 - **版本号**：仍由 `tool/version.js` 真源（`package.json.version`）驱动，当前写入目标只有 `package.json`、`apps/*/pubspec.yaml`、`apps/colanas_os/ohos/AppScope/app.json5`、`apps/colanas_os/ohos/entry/oh-package.json5`（尚无 Cargo）；需扩展 `tool/version.js` 把版本号同步写入 `Rust/Cargo.toml` 的 `workspace.package.version`（或生成 `Rust/version.gen.toml` 由 build.rs 读取），build.rs 注入 `COLANAS_VERSION`。
 - **更新源**：过渡期更新清单走 `update_rust/`，避免与旧版 `update/` 混用；本地 APK 目录同名后缀。
@@ -718,6 +719,7 @@ pub struct Operation {
 | 2026-12-26 | 第十一轮结构与契约核对（v14，§13.16）：修 2 处表格竖线未转义（§2.1、§13.13 行被撑裂）、§5.8 补 OpenAPI 顶层结构与 `info.version='v1'`（非应用版本）、结构 lint 全过 |
 | 2026-12-26 | 第十二轮随包清单与运行时参数核对（v15，§13.17）：补 P5 随包清单（extraResources）、`/ready` 字段、Qwen3-TTS 不进安装包、vendor 当前实测体积、version.js 写入目标；crates.io 版本与 LLM/TTS/GPU/端口常量复核通过 |
 | 2026-12-26 | 第十三轮模块依赖图与任务分属核对（v16，§13.18）：`video.*` 任务数 9→12（§7 P3-T3、§8 video 行）；补 TS `dependsOn` 实测两条（`video→photo`、`offline-download→files,video`）与拓扑/降级语义；更新器补默认禁降级与 boot.json 细节 |
+| 2026-12-26 | 第十四轮导出符号/媒体能力/AI 模型清单核对（v17，§13.19）：媒体能力 `trickplayTile`→`trickplay`、`available()` 归媒体桥、补 handlers 全表；dev 重叠模式 13 项跳过清单与 `dev-overlap.marker`；`SESSION_BASE_SCOPES` 出处；clip 配套文件与 ppocrv6 字典；dist_installer 现状 |
 
 ### 13.4 实库 131 表销账清单（2026-12-26 只读导出）
 
@@ -932,3 +934,17 @@ pub struct Operation {
 | 缩略图 in-flight 合并 | `src/modules/files/thumb.ts` 有 `inflight = new Map<string, Promise<void>>()` 合并同图并发生成 ✓ | 无 |
 | 媒体优先级 | `sidecars/media/main.js`：抽帧子进程在 Windows 经常驻 PowerShell 助手设 `PriorityClass=BelowNormal`（POSIX 用 renice）✓ | 无 |
 | 其他 | `/api/v1/tasks/:id` 路由在 `kernel/index.ts` ✓；`kernel/bus.ts` 有 `seq` ✓；`COLANAS_WATCH`/`COLANAS_WATCH_DEBOUNCE_MS` 在 `kernel/index.ts` ✓；旧版 `C:\Program Files\ColaNasOsServer\ColaNasOs.exe` 仍在 ✓；`Rust/README.md` 与计划口径一致 ✓ | 无 |
+
+### 13.19 第十四轮导出符号/媒体能力/AI 模型清单核对（v17，2026-12-26）
+
+对照 `kernel/*` 导出符号、`sidecars/media/main.js` 的 handlers、`vendor/models` 实际文件再核一轮（40+ 项）：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 媒体 sidecar 能力名 | `sidecars/media/main.js` 的 `handlers` 实际键为 `thumb / trickplay / transcode / hls / encode / cancel / subtitleTracks / extractSubtitle / bench / stats` —— **没有 `trickplayTile`，也没有 `available` handler**；`available()` 是 `kernel/sidecar/media-bridge.ts:165` 的方法，`E_MEDIA_UNAVAILABLE` 定义在 `media-bridge.ts:30` | §5.8 媒体表：`trickplayTile`→`trickplay`，`available()` 标注为桥方法；表后补 handlers 全表（含 `bench`/`stats`） |
+| 鉴权导出符号 | `kernel/auth.ts`：`hasScope` ✓（`SESSION_BASE_SCOPES` 也在此定义，不在 `live-auth.ts`）；`src/modules/auth/live-auth.ts`：`loadLiveAuth` ✓；`kernel/access-policy.ts`：`checkAppAccess`/`checkPathAccess`/`effectivePathRules`/`isFullAccess`/`requestPathsOf`/`readPolicy` ✓；`kernel/queue.ts`：`enqueueIfIdle`/`isCanceled`/`recover`/`progress(` ✓ | §5.8 鉴权条注明 `SESSION_BASE_SCOPES` 定义处 |
+| dev 重叠模式跳过清单 | `kernel/dev-instance.ts`：`SKIPPED_BACKGROUND_TASKS` 共 13 项（队列 recover/worker、自动入队、watch/poll 订阅、媒体周期校验、SMB 探测、字幕/刮削定时器、音乐启动扫描、相册 AI 续跑、博客 AI 新闻、RSS 15min、PT 定时器、HLS 清理、榜单快照清理）；标记文件 `dev-overlap.marker` | §5.7 步骤 10 写全 |
+| AI 模型配套文件 | `vendor/models/clip/`：`vision_model.onnx`、`text_embeds.bin`、`text_embeds.json`、`query_embeds.bin`、`query_lexicon.json`、`scene_scorable_head.json`、`scene_tags.txt`；`ppocrv6/`：`det`、`rec`、`cls`、`ppocrv6_dict.txt` | §5.8 AI 模型清单补实际文件名 |
+| 预压静态资源 | `apps/colanas_os/build/web`：23 个文件，其中 4 个 `.br` + 4 个 `.gz` + `build-stamp.json` ✓ | 无 |
+| 产物目录现状 | `dist_installer\` 共 94 个文件，Server 安装器最新 `ColaNasOs-Server-1.15.0-Setup.exe`（+ `.blockmap`），另有 Client 各版本产物；旧服务端 `C:\Program Files\ColaNasOsServer\ColaNasOs.exe` 仍在 | §10 构建条注明现状与「不清理旧文件」 |
+| 其他 | `kernel/types.ts` 含 `E_MEDIA_UNAVAILABLE` ✓；`vendor/models/activity/siglip2_vision_q4f16.onnx` 54.6 MB ✓ | 无 |
