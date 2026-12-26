@@ -586,9 +586,46 @@ fn register_metas(state: &KernelState) {
     );
 }
 
+/// 启动时把库与来源的绝对根登记到 files 额外可读白名单（对齐 TS registerSourceRoots + absLibs 启动登记）。
+fn register_db_extra_roots(state: &Arc<KernelState>) {
+    let st = state.clone();
+    tokio::spawn(async move {
+        let roots: Vec<String> = st
+            .db
+            .read(|conn| {
+                let mut out = Vec::new();
+                for sql in [
+                    "select distinct root_path from video_libraries",
+                    "select distinct root_path from video_library_sources",
+                ] {
+                    let mut stmt = conn.prepare(sql)?;
+                    let mut rs = stmt.query([])?;
+                    while let Some(r) = rs.next()? {
+                        if let Ok(Some(s)) = r.get::<_, Option<String>>(0)
+                            && !s.is_empty()
+                        {
+                            out.push(s);
+                        }
+                    }
+                }
+                Ok(out)
+            })
+            .await
+            .unwrap_or_default();
+        for root in roots {
+            if crate::files::fs_root::is_absolute_input(Some(&root)) {
+                crate::files::fs_root::register_extra_root(&crate::files::fs_root::absolute_input(
+                    &root,
+                ));
+            }
+        }
+    });
+}
+
 /// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
+    register_db_extra_roots(state);
     settings::schedule_startup_migration(state);
     list::bind_cache(state);
     pinyin::start_video_backfill(state);

@@ -3,8 +3,44 @@
 //! 所有路径运算都是**词法级**的（不解析符号链接），对应 Node 的 `path.resolve` / `path.relative`。
 
 use std::path::{Component, Path, PathBuf};
+use std::sync::{LazyLock, RwLock};
 
 use colanas_core::error::ApiError;
+
+static EXTRA_ROOTS: LazyLock<RwLock<Vec<String>>> = LazyLock::new(|| RwLock::new(Vec::new()));
+
+/// 登记额外可读根（相册来源目录 / 影视库绝对来源根）；与 TS registerExtraRoot 一致按 resolve 后绝对路径去重。
+pub fn register_extra_root(dir: &str) {
+    let t = dir.trim();
+    if t.is_empty() {
+        return;
+    }
+    let abs = resolve_abs(&absolute_input(t))
+        .to_string_lossy()
+        .to_string();
+    if abs.is_empty() {
+        return;
+    }
+    let key = abs.to_lowercase();
+    let mut g = EXTRA_ROOTS.write().unwrap_or_else(|e| e.into_inner());
+    if !g.iter().any(|x| x.to_lowercase() == key) {
+        g.push(abs);
+    }
+}
+
+pub fn clear_extra_roots() {
+    EXTRA_ROOTS
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
+}
+
+pub fn extra_root_list() -> Vec<String> {
+    EXTRA_ROOTS
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
 
 /// 允许访问的根（`COLANAS_FILES_ROOT` 非空，否则用户目录）——与 ACL 判定共用同一来源
 pub fn files_root() -> String {
@@ -182,9 +218,26 @@ pub fn resolve_write_path(root: &str, input: Option<&str>) -> Result<String, Api
     resolve_in_root(root, Some(raw))
 }
 
-/// 媒体路径解析（`resolveAnyPath`）：先按 filesRoot；当前无登记来源根（photo 域落地时接入白名单）
+/// 媒体路径解析（`resolveAnyPath`）：先按 filesRoot，失败后尝试已登记的额外可读根；越界仍抛 403。
 pub fn resolve_any_path(root: &str, input: Option<&str>) -> Result<String, ApiError> {
-    resolve_in_root(root, input)
+    match resolve_in_root(root, input) {
+        Ok(v) => Ok(v),
+        Err(err) => {
+            let Some(raw) = input.filter(|s| !s.is_empty()) else {
+                return Err(err);
+            };
+            let abs = resolve_abs(&absolute_input(raw))
+                .to_string_lossy()
+                .to_string();
+            for base in extra_root_list() {
+                let back = relative_between(Path::new(&base), Path::new(&abs));
+                if !is_escape(&back) {
+                    return Ok(abs);
+                }
+            }
+            Err(err)
+        }
+    }
 }
 
 const INTERNAL_SUBDIRS: [&str; 2] = ["tmp", "sync-versions"];
@@ -246,17 +299,26 @@ pub fn list_drives() -> Vec<BrowsableRoot> {
 /// 可浏览的根：盘符 + 文件根 +（将来）已登记来源根
 pub fn list_browsable_roots() -> Vec<BrowsableRoot> {
     let mut out = list_drives();
-    let seen: Vec<String> = out.iter().map(|r| r.path.to_lowercase()).collect();
+    let mut seen: Vec<String> = out.iter().map(|r| r.path.to_lowercase()).collect();
+    let push =
+        |out: &mut Vec<BrowsableRoot>, seen: &mut Vec<String>, abs: &str, kind: &'static str| {
+            let posix = to_posix(abs);
+            let key = posix.to_lowercase();
+            if seen.iter().any(|x| x == &key) {
+                return;
+            }
+            seen.push(key);
+            let label = posix.trim_end_matches('/').to_string();
+            out.push(BrowsableRoot {
+                path: posix,
+                label,
+                kind,
+            });
+        };
     let home = files_root();
-    let posix = to_posix(&home);
-    let key = posix.to_lowercase();
-    if !seen.contains(&key) {
-        let label = posix.trim_end_matches('/').to_string();
-        out.push(BrowsableRoot {
-            path: posix,
-            label,
-            kind: "home",
-        });
+    push(&mut out, &mut seen, &home, "home");
+    for dir in extra_root_list() {
+        push(&mut out, &mut seen, &dir, "share");
     }
     out
 }
@@ -293,5 +355,28 @@ mod tests {
         assert_eq!(rel, "sub/x.txt");
         let e = relative_in_root("C:/root", Some("")).unwrap_err();
         assert_eq!(e.message, "path must point to a file");
+    }
+
+    #[test]
+    fn extra_root_allowlist_cases() {
+        clear_extra_roots();
+        register_extra_root("D:/VideoLib");
+        let abs = resolve_any_path("C:/files", Some("D:/VideoLib/sub/a.mkv")).unwrap();
+        assert_eq!(
+            abs,
+            resolve_abs(&absolute_input("D:/VideoLib/sub/a.mkv"))
+                .to_string_lossy()
+                .to_string()
+        );
+        assert!(resolve_any_path("C:/files", Some("D:/Other/a.mkv")).is_err());
+        let roots = list_browsable_roots();
+        assert!(
+            roots
+                .iter()
+                .any(|r| r.kind == "share" && r.path.to_lowercase().starts_with("d:/"))
+        );
+        clear_extra_roots();
+        assert!(resolve_any_path("C:/files", Some("D:/VideoLib/sub/a.mkv")).is_err());
+        assert!(!list_browsable_roots().iter().any(|r| r.kind == "share"));
     }
 }
