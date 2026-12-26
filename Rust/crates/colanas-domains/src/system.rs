@@ -25,6 +25,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use colanas_core::error::{ApiError, ErrorCode};
 use colanas_core::json_util::{js_number, js_string};
+use colanas_core::system_settings::{read_system_settings, write_system_settings};
 use colanas_http::meta::RouteMeta;
 use colanas_http::query::parse_query;
 use colanas_http::response::{error_response, json_ok};
@@ -35,6 +36,7 @@ use serde_json::{Value, json};
 use super::files::fs_root::{files_root, resolve_in_root};
 
 const ERROR_SCHEMAS_400: &[u16] = &[400];
+const ERROR_SCHEMAS_409: &[u16] = &[409];
 const ERROR_SCHEMAS_KILL: &[u16] = &[400, 404];
 
 fn register_metas(state: &KernelState) {
@@ -68,11 +70,56 @@ fn register_metas(state: &KernelState) {
     m("POST", "/api/v1/system/dev-log", RouteMeta::null());
     m("POST", "/api/v1/system/perf-report", RouteMeta::null());
     m("GET", "/api/v1/system/perf-report", RouteMeta::null());
+    // settings.ts（配置中心第一片；tls 三条与 monitor/pty 待下一片）
+    m(
+        "GET",
+        "/api/v1/system/settings",
+        RouteMeta::new("system:read"),
+    );
+    m(
+        "POST",
+        "/api/v1/system/settings",
+        RouteMeta::new("system:write")
+            .schema("system.settings")
+            .error_schemas(ERROR_SCHEMAS_400),
+    );
+    m(
+        "GET",
+        "/api/v1/system/cache/info",
+        RouteMeta::new("system:read"),
+    );
+    m(
+        "POST",
+        "/api/v1/system/cache/clear",
+        RouteMeta::new("system:write"),
+    );
+    m(
+        "POST",
+        "/api/v1/system/db/compact",
+        RouteMeta::new("system:write").error_schemas(ERROR_SCHEMAS_409),
+    );
+    m(
+        "POST",
+        "/api/v1/system/restart",
+        RouteMeta::new("system:write"),
+    );
+    m(
+        "GET",
+        "/api/v1/system/logs",
+        RouteMeta::new("system:read").schema("system.logs"),
+    );
+    m(
+        "POST",
+        "/api/v1/system/client-log",
+        RouteMeta::null().schema("system.client_log"),
+    );
 }
 
 /// system 域路由（第一片）
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
+    // 启动即按已保存的代理初始化（对齐 TS 启动时 configureProxy(settings.proxy)）
+    configure_proxy(&read_system_settings(&state.config).proxy);
     let mut r = Router::new()
         .route("/api/v1/system/speed", get(system_speed))
         .route("/api/v1/system/lan", get(system_lan))
@@ -83,7 +130,17 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .route(
             "/api/v1/system/perf-report",
             get(perf_report_list).post(perf_report_post),
-        );
+        )
+        .route(
+            "/api/v1/system/settings",
+            get(system_settings_get).post(system_settings_set),
+        )
+        .route("/api/v1/system/cache/info", get(system_cache_info))
+        .route("/api/v1/system/cache/clear", post(system_cache_clear))
+        .route("/api/v1/system/db/compact", post(system_db_compact))
+        .route("/api/v1/system/restart", post(system_restart))
+        .route("/api/v1/system/logs", get(system_logs))
+        .route("/api/v1/system/client-log", post(system_client_log));
     // dev-log 与 kernel 的 devTokenEnabled 同款开关（TS: COLANAS_DEV_TOKEN=1 && NODE_ENV!=='production'）
     if state.dev_token_enabled {
         r = r.route("/api/v1/system/dev-log", post(dev_log));
@@ -770,4 +827,540 @@ async fn perf_report_list(State(state): State<Arc<KernelState>>) -> Response {
         }
     }
     json_ok(json!({"dir": dir_s, "files": files}))
+}
+
+// ---------------------------------------------------------------------------
+// settings.ts 第一片：settings GET/POST、cache info/clear、db compact、restart、logs、client-log
+// ---------------------------------------------------------------------------
+
+fn proxy_state() -> &'static Mutex<String> {
+    static P: OnceLock<Mutex<String>> = OnceLock::new();
+    P.get_or_init(|| Mutex::new(String::new()))
+}
+
+/// `configureProxy(url)`：只记生效地址（真正的出站代理在 P3 抓取类域接入）
+pub fn configure_proxy(url: &str) {
+    let clean = url.trim().to_string();
+    let mut cur = proxy_state().lock().unwrap_or_else(|e| e.into_inner());
+    if *cur == clean {
+        return;
+    }
+    *cur = clean;
+}
+
+pub fn active_proxy() -> String {
+    proxy_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+async fn system_settings_get(State(state): State<Arc<KernelState>>) -> Response {
+    let settings = read_system_settings(&state.config);
+    json_ok(json!({
+        "settings": settings,
+        "activeProxy": active_proxy(),
+    }))
+}
+
+async fn system_settings_set(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let body = body_json(&req);
+    match write_system_settings(&state.config, &body).await {
+        Ok(saved) => {
+            configure_proxy(&saved.proxy);
+            tracing::info!(
+                http_port = saved.http_port,
+                api_concurrency = saved.api_concurrency,
+                proxy = %active_proxy(),
+                "system settings saved"
+            );
+            json_ok(json!({
+                "settings": saved,
+                "activeProxy": active_proxy(),
+            }))
+        }
+        Err(e) => error_response(&ApiError::code(ErrorCode::BadRequest, e.message()), &rid),
+    }
+}
+
+fn cache_dirs(state: &KernelState) -> Vec<std::path::PathBuf> {
+    ["thumbs", "covers", "book-pdf", "actor-avatars"]
+        .iter()
+        .map(|d| state.data_dir.join(d))
+        .collect()
+}
+
+fn size_of_dir(dir: &std::path::Path) -> (i64, i64) {
+    let mut bytes = 0i64;
+    let mut files = 0i64;
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return (bytes, files);
+    };
+    for ent in rd.flatten() {
+        let path = ent.path();
+        let Ok(ft) = ent.file_type() else { continue };
+        if ft.is_dir() {
+            let (b, f) = size_of_dir(&path);
+            bytes += b;
+            files += f;
+        } else if ft.is_file()
+            && let Ok(md) = std::fs::metadata(&path)
+        {
+            bytes += md.len() as i64;
+            files += 1;
+        }
+    }
+    (bytes, files)
+}
+
+fn remove_dir_count(dir: &std::path::Path) -> (i64, i64) {
+    let mut bytes = 0i64;
+    let mut files = 0i64;
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return (bytes, files);
+    };
+    for ent in rd.flatten() {
+        let path = ent.path();
+        let Ok(ft) = ent.file_type() else { continue };
+        if ft.is_dir() {
+            let (b, f) = remove_dir_count(&path);
+            bytes += b;
+            files += f;
+            let _ = std::fs::remove_dir(&path);
+        } else if ft.is_file()
+            && let Ok(md) = std::fs::metadata(&path)
+            && std::fs::remove_file(&path).is_ok()
+        {
+            bytes += md.len() as i64;
+            files += 1;
+        }
+    }
+    (bytes, files)
+}
+
+struct CacheInfoMemo {
+    at: i64,
+    bytes: i64,
+    files: i64,
+}
+
+fn cache_info_memo() -> &'static Mutex<Option<CacheInfoMemo>> {
+    static M: OnceLock<Mutex<Option<CacheInfoMemo>>> = OnceLock::new();
+    M.get_or_init(|| Mutex::new(None))
+}
+
+async fn system_cache_info(State(state): State<Arc<KernelState>>) -> Response {
+    let now = now_ms();
+    {
+        let memo = cache_info_memo().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(m) = memo.as_ref()
+            && now - m.at < 30_000
+        {
+            return json_ok(json!({"bytes": m.bytes, "files": m.files}));
+        }
+    }
+    let mut bytes = 0i64;
+    let mut files = 0i64;
+    for dir in cache_dirs(&state) {
+        let (b, f) = size_of_dir(&dir);
+        bytes += b;
+        files += f;
+    }
+    {
+        let mut memo = cache_info_memo().lock().unwrap_or_else(|e| e.into_inner());
+        *memo = Some(CacheInfoMemo {
+            at: now,
+            bytes,
+            files,
+        });
+    }
+    json_ok(json!({"bytes": bytes, "files": files}))
+}
+
+async fn system_cache_clear(State(state): State<Arc<KernelState>>) -> Response {
+    let mut freed_bytes = 0i64;
+    let mut files = 0i64;
+    for dir in cache_dirs(&state) {
+        let (b, f) = remove_dir_count(&dir);
+        freed_bytes += b;
+        files += f;
+    }
+    state.cache.reset();
+    {
+        let mut memo = cache_info_memo().lock().unwrap_or_else(|e| e.into_inner());
+        *memo = None;
+    }
+    tracing::info!(freed_bytes, files, "system cache cleared");
+    json_ok(json!({"ok": true, "freedBytes": freed_bytes, "files": files}))
+}
+
+fn db_volume_bytes(state: &KernelState) -> i64 {
+    let file = state.data_dir.join("colanas.sqlite");
+    let wal = state.data_dir.join("colanas.sqlite-wal");
+    let mut total = 0i64;
+    for f in [file, wal] {
+        if let Ok(md) = std::fs::metadata(&f) {
+            total += md.len() as i64;
+        }
+    }
+    total
+}
+
+async fn system_db_compact(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let before = db_volume_bytes(&state);
+    if let Err(e) = state.db.compact().await {
+        let msg = format!("database busy: {e}");
+        tracing::warn!(err = %e, "db compact failed");
+        return error_response(&ApiError::code(ErrorCode::Conflict, msg), &rid);
+    }
+    let after = db_volume_bytes(&state);
+    let freed = (before - after).max(0);
+    tracing::info!(before, after, freed, "database compacted");
+    json_ok(json!({
+        "ok": true,
+        "beforeBytes": before,
+        "afterBytes": after,
+        "freedBytes": freed,
+    }))
+}
+
+async fn system_restart(State(state): State<Arc<KernelState>>) -> Response {
+    let queue = state.queue.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        queue.stop().await;
+        std::process::exit(0);
+    });
+    json_ok(json!({"ok": true}))
+}
+
+/// `ms`（epoch 毫秒）→ `YYYY-MM-DDTHH:MM:SS.mmmZ`（`new Date(ms).toISOString()`）
+fn utc_iso(ms: i64) -> String {
+    let secs = ms.div_euclid(1000);
+    let milli = ms.rem_euclid(1000);
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    let (h, mi, s) = (rem / 3600, (rem % 3600) / 60, rem % 60);
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}T{h:02}:{mi:02}:{s:02}.{milli:03}Z")
+}
+
+struct LogEntryOut {
+    time: String,
+    level: String,
+    msg: String,
+}
+
+fn parse_log_line(raw: &str) -> LogEntryOut {
+    match serde_json::from_str::<Value>(raw) {
+        Ok(Value::Object(rec)) => {
+            let level = match rec.get("level") {
+                Some(Value::Number(n)) => match n.as_i64() {
+                    Some(10) => "trace",
+                    Some(20) => "debug",
+                    Some(30) => "info",
+                    Some(40) => "warn",
+                    Some(50) => "error",
+                    Some(60) => "fatal",
+                    _ => "info",
+                }
+                .to_string(),
+                Some(Value::String(s)) => s.clone(),
+                _ => "info".to_string(),
+            };
+            let time = match rec.get("time") {
+                Some(Value::Number(n)) => n
+                    .as_f64()
+                    .map(|f| utc_iso(f.floor() as i64))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            let msg = match rec.get("msg") {
+                None | Some(Value::Null) => String::new(),
+                Some(v) => js_string(Some(v)),
+            };
+            LogEntryOut { time, level, msg }
+        }
+        _ => LogEntryOut {
+            time: String::new(),
+            level: "info".to_string(),
+            msg: raw.to_string(),
+        },
+    }
+}
+
+fn level_match(level: &str, want: &str) -> bool {
+    let lv = level.to_lowercase();
+    let is_error = lv == "error" || lv == "fatal";
+    let is_warn = lv == "warn";
+    match want {
+        "error" => is_error,
+        "warn" => is_error || is_warn,
+        _ => !is_error && !is_warn,
+    }
+}
+
+const LOG_CHUNK: usize = 64 * 1024;
+const LOG_SCAN_MAX_BYTES: usize = 16 * 1024 * 1024;
+
+struct LogPage {
+    lines: Vec<LogEntryOut>,
+    has_more: bool,
+    truncated: bool,
+}
+
+fn split_lines(text: &str) -> Vec<String> {
+    // JS: text.split(/\r?\n/)
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\n' {
+            out.push(std::mem::take(&mut cur));
+        } else if c == '\r' && chars.peek() == Some(&'\n') {
+            // 等下一个 \n 触发切分
+        } else {
+            cur.push(c);
+        }
+    }
+    out.push(cur);
+    out
+}
+
+fn read_log_page(file: &std::path::Path, offset: usize, limit: usize, want: &str) -> LogPage {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(md) = std::fs::metadata(file) else {
+        return LogPage {
+            lines: Vec::new(),
+            has_more: false,
+            truncated: false,
+        };
+    };
+    let size = md.len() as usize;
+    if size == 0 {
+        return LogPage {
+            lines: Vec::new(),
+            has_more: false,
+            truncated: false,
+        };
+    }
+    let mut collected: Vec<LogEntryOut> = Vec::new();
+    let mut skipped = 0usize;
+    let mut pos = size;
+    let mut scanned = 0usize;
+    let mut pending = String::new();
+    let mut done = false;
+    let Ok(mut fd) = std::fs::File::open(file) else {
+        return LogPage {
+            lines: Vec::new(),
+            has_more: false,
+            truncated: false,
+        };
+    };
+    let mut take = |raw: &str, collected: &mut Vec<LogEntryOut>, done: &mut bool| {
+        if *done || raw.trim().is_empty() {
+            return;
+        }
+        let entry = parse_log_line(raw);
+        if !want.is_empty() && !level_match(&entry.level, want) {
+            return;
+        }
+        if skipped < offset {
+            skipped += 1;
+            return;
+        }
+        collected.push(entry);
+        if collected.len() > limit {
+            *done = true;
+        }
+    };
+    while pos > 0 && !done && scanned < LOG_SCAN_MAX_BYTES {
+        let len = LOG_CHUNK.min(pos);
+        pos -= len;
+        scanned += len;
+        let mut buf = vec![0u8; len];
+        if fd.seek(SeekFrom::Start(pos as u64)).is_err() || fd.read_exact(&mut buf).is_err() {
+            break;
+        }
+        let mut text = String::from_utf8_lossy(&buf).to_string();
+        text.push_str(&pending);
+        let mut parts = split_lines(&text);
+        pending = if parts.is_empty() {
+            String::new()
+        } else {
+            parts.remove(0)
+        };
+        let mut i = parts.len();
+        while i > 0 && !done {
+            i -= 1;
+            take(&parts[i], &mut collected, &mut done);
+        }
+    }
+    if !done && pos == 0 && !pending.trim().is_empty() {
+        take(&pending, &mut collected, &mut done);
+    }
+    let has_more = collected.len() > limit;
+    collected.truncate(limit);
+    LogPage {
+        lines: collected,
+        has_more,
+        truncated: pos > 0 && scanned >= LOG_SCAN_MAX_BYTES,
+    }
+}
+
+fn is_log_file_name(name: &str) -> bool {
+    if name == "kernel.log" {
+        return true;
+    }
+    match name.strip_prefix("kernel.log.") {
+        Some(rest) => !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit()),
+        None => false,
+    }
+}
+
+fn q_num_or(q: &serde_json::Map<String, Value>, key: &str, fallback: f64) -> f64 {
+    match q.get(key) {
+        Some(v) => js_number(Some(v)),
+        None => fallback,
+    }
+}
+
+async fn system_logs(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let q = parse_query(req.uri().query());
+    let file_q = q
+        .get("file")
+        .map(|v| js_string(Some(v)))
+        .unwrap_or_default();
+    let name = if !file_q.is_empty() && is_log_file_name(&file_q) {
+        file_q
+    } else {
+        "kernel.log".to_string()
+    };
+    let file = state.data_dir.join("logs").join(&name);
+
+    // limit = clamp(trunc(Number(q.limit ?? q.lines ?? 50) || 50), 1, 200)
+    let raw_limit = match q.get("limit") {
+        Some(v) => js_number(Some(v)),
+        None => match q.get("lines") {
+            Some(v) => js_number(Some(v)),
+            None => 50.0,
+        },
+    };
+    let limit_base = if raw_limit.is_finite() && raw_limit != 0.0 {
+        raw_limit.trunc()
+    } else {
+        50.0
+    };
+    let limit = limit_base.clamp(1.0, 200.0) as usize;
+    let raw_offset = q_num_or(&q, "offset", 0.0);
+    let offset_base = if raw_offset.is_finite() && raw_offset != 0.0 {
+        raw_offset.trunc()
+    } else {
+        0.0
+    };
+    let offset = offset_base.clamp(0.0, 1_000_000.0) as usize;
+    let want = match q.get("level").and_then(|v| v.as_str()) {
+        Some(lv @ ("warn" | "error" | "info")) => lv.to_string(),
+        _ => String::new(),
+    };
+
+    let page = read_log_page(&file, offset, limit, &want);
+    let mut size = 0i64;
+    let mut updated_at = String::new();
+    if let Ok(md) = std::fs::metadata(&file) {
+        size = md.len() as i64;
+        if let Ok(mtime) = md.modified()
+            && let Ok(d) = mtime.duration_since(std::time::UNIX_EPOCH)
+        {
+            updated_at = utc_iso(d.as_millis() as i64);
+        }
+    }
+    let lines: Vec<Value> = page
+        .lines
+        .iter()
+        .map(|l| json!({"time": l.time, "level": l.level, "msg": l.msg}))
+        .collect();
+    json_ok(json!({
+        "file": name,
+        "size": size,
+        "updatedAt": updated_at,
+        "lines": lines,
+        "truncated": page.truncated,
+        "limit": limit,
+        "offset": offset,
+        "hasMore": page.has_more,
+    }))
+}
+
+fn client_log_window() -> &'static Mutex<Vec<i64>> {
+    static W: OnceLock<Mutex<Vec<i64>>> = OnceLock::new();
+    W.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+async fn system_client_log(State(_state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
+    let b = body_json(&req);
+    let message: String = b_str(&b, "message")
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(2000)
+        .collect();
+    if message.is_empty() {
+        return error_response(&ApiError::http(400, "message required"), &rid);
+    }
+    let now = now_ms();
+    {
+        let mut w = client_log_window()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        while let Some(first) = w.first().copied() {
+            if now - first > 60_000 {
+                w.remove(0);
+            } else {
+                break;
+            }
+        }
+        if w.len() >= 300 {
+            return json_ok(json!({"ok": true}));
+        }
+        w.push(now);
+    }
+    let route: String = b_str(&b, "route")
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(300)
+        .collect();
+    let line = if route.is_empty() {
+        format!("[client] {message}")
+    } else {
+        format!("[client] {message} ({route})")
+    };
+    let detail: String = b_str(&b, "detail")
+        .unwrap_or_default()
+        .chars()
+        .take(4000)
+        .collect();
+    match b_str(&b, "level").as_deref() {
+        Some("error") => {
+            tracing::error!(target: "client", route = %route, detail = %detail, "{}", line)
+        }
+        Some("info") => {
+            tracing::info!(target: "client", route = %route, detail = %detail, "{}", line)
+        }
+        _ => tracing::warn!(target: "client", route = %route, detail = %detail, "{}", line),
+    }
+    json_ok(json!({"ok": true}))
 }

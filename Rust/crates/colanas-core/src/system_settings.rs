@@ -246,6 +246,16 @@ impl From<colanas_db::DbError> for SettingsWriteError {
     }
 }
 
+impl SettingsWriteError {
+    /// 面向 HTTP 的 message（对齐 `kernel/system-settings.ts` 抛错文案）
+    pub fn message(&self) -> String {
+        match self {
+            SettingsWriteError::Proxy => "proxy must be an http(s) URL".to_string(),
+            SettingsWriteError::Db(e) => e.to_string(),
+        }
+    }
+}
+
 /// 写入系统设置（浅合并 + llm 字段级合并；`proxy` 非空但不是 http(s) URL → 错误 `E_PROXY`）。
 pub async fn write_system_settings(
     config: &ConfigStore,

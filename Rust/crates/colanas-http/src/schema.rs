@@ -37,6 +37,8 @@ pub enum Ty {
         max_items: Option<usize>,
         items: &'static Ty,
     },
+    /// 嵌套对象（Type.Ref('SystemLlmPatch') 这类可选子对象）
+    Obj(&'static Obj),
 }
 
 impl Ty {
@@ -294,6 +296,28 @@ fn check_value_inner(loc: &str, path: &str, v: &mut Value, ty: &Ty) -> Result<()
             }
             Ok(())
         }
+        Ty::Obj(schema) => {
+            if !v.is_object() {
+                return Err(err_at(loc, path, "must be object"));
+            }
+            let obj = v.as_object_mut().expect("object");
+            for req in schema.required {
+                if !obj.contains_key(*req) {
+                    return Err(err_at(
+                        loc,
+                        path,
+                        &format!("must have required property '{req}'"),
+                    ));
+                }
+            }
+            for (key, ty) in schema.props {
+                if let Some(child) = obj.get_mut(*key) {
+                    let cpath = format!("{path}/{key}");
+                    check_value(loc, &cpath, child, ty)?;
+                }
+            }
+            Ok(())
+        }
     }
 }
 
@@ -479,6 +503,52 @@ const B_SYSTEM_EXEC: Obj = Obj {
         ("cwd", Ty::str_len(None, Some(512))),
     ],
 };
+const LLM_PATCH: Obj = Obj {
+    required: &[],
+    props: &[
+        ("enabled", Ty::Bool),
+        ("provider", Ty::str_len(None, Some(40))),
+        ("baseUrl", Ty::str_len(None, Some(300))),
+        ("model", Ty::str_len(None, Some(120))),
+        ("apiKey", Ty::str_len(None, Some(400))),
+        ("webSearch", Ty::Bool),
+    ],
+};
+const B_SYSTEM_SETTINGS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("httpPort", Ty::int(Some(1), Some(65535))),
+        ("httpsPort", Ty::int(Some(1), Some(65535))),
+        ("httpsEnabled", Ty::Bool),
+        ("apiConcurrency", Ty::int(Some(1), Some(8))),
+        ("hostname", Ty::str_len(None, Some(10))),
+        ("welcome", Ty::str_len(None, Some(100))),
+        ("proxy", Ty::str_len(None, Some(200))),
+        ("javFallback", Ty::Bool),
+        ("llm", Ty::Obj(&LLM_PATCH)),
+    ],
+};
+const LOG_LEVEL_VALUES: &[&str] = &["all", "warn", "error", "info"];
+const Q_SYSTEM_LOGS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("limit", Ty::int(Some(1), Some(200))),
+        ("offset", Ty::int(Some(0), None)),
+        ("lines", Ty::int(Some(1), Some(1000))),
+        ("file", Ty::str_len(None, Some(64))),
+        ("level", Ty::Enum(LOG_LEVEL_VALUES)),
+    ],
+};
+const LOG_LEVEL_REPORT: &[&str] = &["error", "warn", "info"];
+const B_SYSTEM_CLIENT_LOG: Obj = Obj {
+    required: &["level", "message"],
+    props: &[
+        ("level", Ty::Enum(LOG_LEVEL_REPORT)),
+        ("message", Ty::str_len(None, Some(2000))),
+        ("route", Ty::str_len(None, Some(300))),
+        ("detail", Ty::str_len(None, Some(4000))),
+    ],
+};
 const B_SYSTEM_KILL: Obj = Obj {
     required: &["pid"],
     props: &[("pid", Ty::int(Some(1), None))],
@@ -507,6 +577,9 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "system.processes" => (Some(&Q_SYSTEM_PROCESSES), None),
         "system.exec" => (None, Some(&B_SYSTEM_EXEC)),
         "system.kill" => (None, Some(&B_SYSTEM_KILL)),
+        "system.settings" => (None, Some(&B_SYSTEM_SETTINGS)),
+        "system.logs" => (Some(&Q_SYSTEM_LOGS), None),
+        "system.client_log" => (None, Some(&B_SYSTEM_CLIENT_LOG)),
         _ => return None,
     };
     Some(Spec { query, body })

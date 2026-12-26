@@ -590,7 +590,7 @@ pub struct Operation {
 
 ### P2 基础域
 - **P2a**
-  > 进度（2026-12-26）：T1 files、T2 transfer、T3 system（第一片 9 路由：speed/lan/cache-stats/processes/exec/kill/dev-log/perf-report）已迁移到 Rust（27+ 条路由 + 校验/体积前置 + transfer_store 全量 + 197 项对照全绿，见 §13.66~§13.68）；T3 余下（settings.ts / monitor / pty）与 T4..T5 待做。
+  > 进度（2026-12-26）：T1 files、T2 transfer、T3 system 已迁移 17/24 路由（片一 9：speed/lan/cache-stats/processes/exec/kill/dev-log/perf-report；片二 8：settings GET/POST、cache info/clear、db/compact、restart、logs、client-log），230 项对照全绿，见 §13.66~§13.69；T3 余下（tls 3 路由 / monitor+gpu-probe / pty WS）与 T4..T5 待做。
   - **T1 files(18)**：`fs-root`/`list`/`ops`/`upload`/`download`/`thumb`/`thumbs-cache`/`fts`/`ignore`/`oplog`/`visibility`/`walk` + `files.index` 任务；路径 ACL 基准、Range/ETag、缩略图 key/并发合并、FTS5。
   - **T2 transfer(10)**：`transfer_sessions` 断点续传 + `kernel/transfer-store.ts`。
   - **T3 system(27)**（OpenAPI tag `system` 32 = system 27 + 内核 `/openapi.json`、`/health`、`/ready` 3 + ai-access 2）：`settings`/`index`/`perf-report`/`dev-log` + PTY 终端 WS（portable-pty / ConPTY）。
@@ -1563,3 +1563,16 @@ P2a-T3 拆两片推进：本片落地 `system/index.ts` 监控与进程部分 + 
 | TS↔Rust 对照 | `kernel-diff.js` 164 → **197 个请求**（+33：speed 5 种边界含 content-length 头、lan + 错 scope、cache/stats、processes 过滤/校验/仅状态比对列表、exec 10 项含校验/403/`whoami` 默认与 cwd=sub（ms 归一化）、kill 4 项、dev-log 401/空/混合条目（dailyBytes 逐字节一致）、perf-report POST/GET/边界），dataDir 归一化为 `<DATA_DIR>`、files 根仍 `<FILES_ROOT>` → **197/197 一致** | 通过 |
 | 门禁 | `node tool/verify-rust.js` **6/6 通过，18.5 s** | 通过 |
 | T3 余下（诚实记录） | ① `settings.ts` 11 条路由（settings GET/POST、tls GET/POST/clear、cache/info、cache/clear、db/compact、restart、logs、client-log）；② `/system/monitor` + `kernel/gpu-probe.ts`（Windows 注册表 GPU 静态信息 + 性能计数器 3s 后台采样；CPU 3s 快照采样；磁盘 statfs 列表）；③ `pty.ts` 交互式终端 WebSocket（需 axum `ws` 特性 + ConPTY/portable-pty；单用户 2 会话、30 分钟空闲回收、512KB/s 输出限流） | 下一片继续 |
+
+### 13.69 第六十四轮 P2a-T3 第二片 settings.ts 第一片（配置中心 8 路由）实测（v67，2026-12-26）
+
+P2a-T3 第二片落地 `settings.ts` 除 TLS 外的 8 条路由，实测结果：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 已迁移路由（8） | `GET/POST /system/settings`（system:read/write；POST 走 `write_system_settings` 浅合并 + llm 字段级合并，`proxy` 非 http(s) → 400 `badRequest` `proxy must be an http(s) URL`；保存后 `configure_proxy(saved.proxy)` 立即生效；响应 `{settings, activeProxy}`）、`GET /system/cache/info`（统计 `thumbs/covers/book-pdf/actor-avatars` 4 目录字节+文件数，30s 内存 memo）、`POST /system/cache/clear`（递归删文件并尽力删空目录计数 freedBytes/files，`cache.reset()` 清零命中计数并失效 memo）、`POST /system/db/compact`（`checkpoint(truncate)→VACUUM→checkpoint(truncate)`；`Db::compact()` 走写者 actor 的非事务任务；按主库+`-wal` 体积算 before/after/freedBytes；失败 → 409 `conflict` `database busy: …`）、`POST /system/restart`（回包后 400ms 停队列并 `exit(0)`）、`GET /system/logs`（`readLogPage` 倒读分块 64 KiB / 扫描上限 16 MiB / pino 行解析（数字 level 映射、`time`→ISO、非 JSON 行按 info 原样）/ 级别筛选 warn⊇error,fatal、info=其余 / `lines` 为 `limit` 兼容别名；`file` 仅允许 `kernel.log(.N)`）、`POST /system/client-log`（无 scope 仅 Bearer；校验 level枚举+message；message 空 → 400 `httpError`；进程内 300 条/分钟窗口静默丢弃；写 `[client] msg (route)` 日志） | 通过 |
+| 内核/校验配套 | `colanas-core`：`SettingsWriteError::message()`；`colanas-db`：`Db::compact()`（`WriteJob` 非事务执行 VACUUM，不走 `write()` 事务）；`colanas-http::schema`：`Ty` 增 `Obj(&'static Obj)` 支持嵌套对象（`llm` 由 6 个可选字段校验），新增 `system.settings` / `system.logs` / `system.client_log` 三个 schema；`system::router()` 启动时按已存 `settings.proxy` 初始化代理状态 | 通过 |
+| TS 怪癖 | ① `POST /system/settings` 响应声明了 400 → 业务错误无 `statusCode`；② `POST /system/client-log` 400 未声明 → 保留 `statusCode:400`（`ApiError::http`）；③ `client-log` 与 `dev-log` 一样不要求 system:write（`secured('')` → scope=None）；④ `/system/logs` 的 `level=all` 不是筛选值（任何非 warn/error/info 都当空筛选）；⑤ `db/compact` 返回的字节数依赖库体积，对照只比 status/content-type | 写入实现 |
+| TS↔Rust 对照 | `kernel-diff.js` 197 → **230 个请求**（+33：logs 10 项——先往两套 dataDir 写同一份 pino JSON+纯文本+轮转文件夹具（固定 mtime）再验默认页/level=warn/error/offset+limit/lines 别名/轮转文件/非法文件名回退/校验/错 scope；settings 9 项（默认值、校验 x4、坏代理、保存、回读、还原）；cache info/clear/cleared/stats 归零 4 项（缩略图缓存字节逐字节一致）；db compact 仅状态；client-log 6 项）；**230/230 一致** | 通过 |
+| 门禁 | `node tool/verify-rust.js` **6/6 通过，19.3 s** | 通过 |
+| T3 余下（诚实记录） | ① TLS 3 条：`GET/POST /system/tls`、`POST /system/tls/clear`（需 X.509 解析 + 私钥/证书公钥配对校验，计划引入 `x509-parser` 并保留 `tlsInfo` 的 subject/validFrom/validTo 文案格式；当前未实现）；② `/system/monitor` + `kernel/gpu-probe.ts`；③ `pty.ts` 终端 WebSocket；④ `restart` 未进 kernel-diff（会终止两侧进程），留待 smoke | 下一片继续 |

@@ -52,6 +52,8 @@ const ETAG_MD = `"${Buffer.byteLength('# 标题').toString(16)}-${Math.floor(FIX
 
 let tsFilesDir = '';
 let rsFilesDir = '';
+let tsDataDir = '';
+let rsDataDir = '';
 
 function b64url(buf) {
   return Buffer.from(buf).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
@@ -77,6 +79,27 @@ const FW = 'Bearer ' + tokFilesWrite;
 const JSON_CT = 'application/json';
 
 /** 把两套文件根里 `.colanas-trash/<时间戳批次>` 统一改名为 B1、B2…（便于对照批次名） */
+/** 往两套 dataDir 的 logs/ 写同一份日志夹具（pino JSON 行 + 纯文本行 + 轮转文件），测试 /system/logs */
+function writeLogFixtures() {
+  const lines = [
+    JSON.stringify({ level: 30, time: 1767323045000, msg: 'first info line' }),
+    JSON.stringify({ level: 40, time: 1767323046000, msg: 'warn line' }),
+    JSON.stringify({ level: 50, time: 1767323047000, msg: 'error line' }),
+    'plain text line',
+    JSON.stringify({ level: 30, time: 1767323048000, msg: 'last line' }),
+  ];
+  for (const dir of [tsDataDir, rsDataDir]) {
+    const logs = path.join(dir, 'logs');
+    fs.mkdirSync(logs, { recursive: true });
+    const f = path.join(logs, 'kernel.log');
+    fs.writeFileSync(f, lines.join('\n') + '\n');
+    fs.utimesSync(f, FIXED_MTIME, FIXED_MTIME);
+    const rot = path.join(logs, 'kernel.log.1');
+    fs.writeFileSync(rot, JSON.stringify({ level: 40, time: 1767323000000, msg: 'rotated warn' }) + '\n');
+    fs.utimesSync(rot, FIXED_MTIME, FIXED_MTIME);
+    fs.writeFileSync(path.join(logs, 'other.log'), 'secret\n');
+  }
+}
 function harmonizeTrash() {
   for (const dir of [tsFilesDir, rsFilesDir]) {
     const base = path.join(dir, '.colanas-trash');
@@ -298,6 +321,41 @@ const requests = [
   { name: 'system perf-report post null window', method: 'POST', url: '/api/v1/system/perf-report', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ window: null }) },
   { name: 'system perf-report post no body', method: 'POST', url: '/api/v1/system/perf-report', headers: { authorization: A } },
   { name: 'system perf-report get 2', method: 'GET', url: '/api/v1/system/perf-report', headers: { authorization: A } },
+
+  // ------------------------------------------------------------------ system 域第二片（settings.ts 第一片，P2a-T3b）
+  { name: 'system logs default', method: 'GET', url: '/api/v1/system/logs', headers: { authorization: A }, before: writeLogFixtures },
+  { name: 'system logs level=warn', method: 'GET', url: '/api/v1/system/logs?level=warn', headers: { authorization: A } },
+  { name: 'system logs level=error limit=1', method: 'GET', url: '/api/v1/system/logs?level=error&limit=1', headers: { authorization: A } },
+  { name: 'system logs page offset=1 limit=2', method: 'GET', url: '/api/v1/system/logs?offset=1&limit=2', headers: { authorization: A } },
+  { name: 'system logs lines alias', method: 'GET', url: '/api/v1/system/logs?lines=3', headers: { authorization: A } },
+  { name: 'system logs rotated', method: 'GET', url: '/api/v1/system/logs?file=kernel.log.1', headers: { authorization: A } },
+  { name: 'system logs bad file name falls back', method: 'GET', url: '/api/v1/system/logs?file=other.log', headers: { authorization: A } },
+  { name: 'system logs file too long', method: 'GET', url: '/api/v1/system/logs?file=' + 'a'.repeat(65), headers: { authorization: A } },
+  { name: 'system logs bad level', method: 'GET', url: '/api/v1/system/logs?level=debug', headers: { authorization: A } },
+  { name: 'system logs limit=0', method: 'GET', url: '/api/v1/system/logs?limit=0', headers: { authorization: A } },
+  { name: 'system logs wrong scope', method: 'GET', url: '/api/v1/system/logs', headers: { authorization: FR } },
+  { name: 'system settings get', method: 'GET', url: '/api/v1/system/settings', headers: { authorization: A } },
+  { name: 'system settings get wrong scope', method: 'GET', url: '/api/v1/system/settings', headers: { authorization: FR } },
+  { name: 'system settings bad port', method: 'POST', url: '/api/v1/system/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ httpPort: 0 }) },
+  { name: 'system settings hostname too long', method: 'POST', url: '/api/v1/system/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ hostname: '12345678901' }) },
+  { name: 'system settings concurrency max', method: 'POST', url: '/api/v1/system/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiConcurrency: 9 }) },
+  { name: 'system settings llm not object', method: 'POST', url: '/api/v1/system/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ llm: 'x' }) },
+  { name: 'system settings llm provider too long', method: 'POST', url: '/api/v1/system/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ llm: { provider: 'p'.repeat(41) } }) },
+  { name: 'system settings bad proxy', method: 'POST', url: '/api/v1/system/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ proxy: 'ftp://x' }) },
+  { name: 'system settings save', method: 'POST', url: '/api/v1/system/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ hostname: '测试主机', welcome: 'hello', proxy: ' http://127.0.0.1:8888 ', apiConcurrency: 4, httpsEnabled: false, llm: { enabled: true, provider: 'deepseek', model: 'deepseek-chat', webSearch: true } }) },
+  { name: 'system settings get after save', method: 'GET', url: '/api/v1/system/settings', headers: { authorization: A } },
+  { name: 'system settings restore', method: 'POST', url: '/api/v1/system/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ hostname: 'ColaNas', welcome: '欢迎使用 ColaNasOs', proxy: '', apiConcurrency: 2, llm: { enabled: false, provider: 'deepseek', model: 'deepseek-chat', webSearch: false } }) },
+  { name: 'system cache info', method: 'GET', url: '/api/v1/system/cache/info', headers: { authorization: A } },
+  { name: 'system cache clear', method: 'POST', url: '/api/v1/system/cache/clear', headers: { authorization: A } },
+  { name: 'system cache info cleared', method: 'GET', url: '/api/v1/system/cache/info', headers: { authorization: A } },
+  { name: 'system cache stats after clear', method: 'GET', url: '/api/v1/system/cache/stats', headers: { authorization: A } },
+  { name: 'system db compact', method: 'POST', url: '/api/v1/system/db/compact', headers: { authorization: A }, statusOnly: true },
+  { name: 'system client-log missing message', method: 'POST', url: '/api/v1/system/client-log', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ level: 'info' }) },
+  { name: 'system client-log bad level', method: 'POST', url: '/api/v1/system/client-log', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ level: 'debug', message: 'x' }) },
+  { name: 'system client-log empty message', method: 'POST', url: '/api/v1/system/client-log', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ level: 'info', message: '  ' }) },
+  { name: 'system client-log ok', method: 'POST', url: '/api/v1/system/client-log', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ level: 'warn', message: 'hello client', route: '/home', detail: 'stack' }) },
+  { name: 'system client-log no scope token', method: 'POST', url: '/api/v1/system/client-log', headers: { authorization: FR, 'content-type': JSON_CT }, body: JSON.stringify({ level: 'error', message: 'boom' }) },
+  { name: 'system client-log unauthorized', method: 'POST', url: '/api/v1/system/client-log', headers: { 'content-type': JSON_CT }, body: '{}' },
 ];
 
 function normStr(s, side) {
@@ -542,6 +600,8 @@ function setupFiles(dir) {
 (async () => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-ts-'));
   const rsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-rs-'));
+  tsDataDir = tsDir;
+  rsDataDir = rsDir;
   tsFilesDir = path.join(tsDir, 'files');
   rsFilesDir = path.join(rsDir, 'files');
   setupFiles(tsFilesDir);

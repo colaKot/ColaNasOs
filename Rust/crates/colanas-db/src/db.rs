@@ -132,6 +132,23 @@ impl Db {
     }
 
     /// 启动完整性检查：`PRAGMA quick_check` 必须只有一条 `ok`。
+    /// VACUUM 碎片整理（不走事务：SQLite 禁止在事务里 VACUUM）。
+    /// 顺序对齐 TS `settings.ts /system/db/compact`：checkpoint(truncate) → vacuum → checkpoint(truncate)。
+    pub async fn compact(&self) -> Result<(), DbError> {
+        let (tx, rx) = oneshot::channel::<Result<(), DbError>>();
+        let job: WriteJob = Box::new(move |conn: &mut Connection| {
+            let outcome = (|| -> Result<(), DbError> {
+                conn.execute_batch(
+                    "pragma wal_checkpoint(truncate); vacuum; pragma wal_checkpoint(truncate);",
+                )?;
+                Ok(())
+            })();
+            let _ = tx.send(outcome);
+        });
+        self.inner.writer.send(job).map_err(|_| DbError::Closed)?;
+        rx.await.map_err(|_| DbError::Closed)?
+    }
+
     pub async fn quick_check(&self) -> Result<IntegrityResult, DbError> {
         let messages = self
             .read(|conn| {
