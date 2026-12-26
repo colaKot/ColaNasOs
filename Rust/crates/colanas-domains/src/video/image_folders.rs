@@ -448,7 +448,7 @@ async fn folders_get(State(state): State<Arc<KernelState>>, req: Request) -> Res
             )
         })
         .collect();
-    folders.sort_by(|a, b| a.0.cmp(&b.0));
+    folders.sort_by(|a, b| super::subtitles::locale_compare(&a.0, &b.0));
 
     let root_opt = if current_path.is_empty() {
         None

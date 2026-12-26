@@ -176,7 +176,11 @@ async fn actors_get(State(state): State<Arc<KernelState>>, req: Request) -> Resp
                     }
                 }
             }
-            items.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
+            items.sort_by(|a, b| {
+                b.count
+                    .cmp(&a.count)
+                    .then_with(|| super::subtitles::locale_compare(&a.name, &b.name))
+            });
             let mut g = cache.lock().unwrap_or_else(|e| e.into_inner());
             *g = Some((now, items.clone()));
             items

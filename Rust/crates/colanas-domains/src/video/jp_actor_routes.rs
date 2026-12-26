@@ -507,7 +507,7 @@ async fn actor_list(State(state): State<Arc<KernelState>>, req: Request) -> Resp
             .then_with(|| b.unwatched.cmp(&a.unwatched))
             .then_with(|| b.latest.cmp(&a.latest))
             .then_with(|| b.hot.total_cmp(&a.hot))
-            .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| super::subtitles::locale_compare(&a.name, &b.name))
     });
     let out: Vec<Value> = items.into_iter().take(limit).map(|x| x.item).collect();
     json_ok(json!({ "items": out }))

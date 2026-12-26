@@ -331,7 +331,7 @@ async fn browse_get(State(state): State<Arc<KernelState>>, req: Request) -> Resp
         }
         let an = a.get("name").and_then(|v| v.as_str()).unwrap_or("");
         let bn = b.get("name").and_then(|v| v.as_str()).unwrap_or("");
-        an.cmp(bn)
+        super::subtitles::locale_compare(an, bn)
     });
 
     json_ok(json!({
