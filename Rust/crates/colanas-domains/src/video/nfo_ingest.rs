@@ -31,12 +31,52 @@ pub(crate) struct NfoMeta {
 }
 
 fn decode_entities(s: &str) -> String {
-    s.replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&apos;", "'")
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(pos) = rest.find('&') {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos..];
+        let Some(semi) = after.find(';') else {
+            out.push_str(after);
+            rest = "";
+            break;
+        };
+        let body = &after[1..semi];
+        let decoded: Option<String> =
+            if let Some(hex) = body.strip_prefix("#x").or_else(|| body.strip_prefix("#X")) {
+                u32::from_str_radix(hex, 16)
+                    .ok()
+                    .and_then(char::from_u32)
+                    .map(|c| c.to_string())
+            } else if let Some(dec) = body.strip_prefix('#') {
+                dec.parse::<u32>()
+                    .ok()
+                    .and_then(char::from_u32)
+                    .map(|c| c.to_string())
+            } else {
+                match body.to_ascii_lowercase().as_str() {
+                    "amp" => Some("&".to_string()),
+                    "lt" => Some("<".to_string()),
+                    "gt" => Some(">".to_string()),
+                    "quot" => Some("\"".to_string()),
+                    "apos" => Some("'".to_string()),
+                    "nbsp" => Some(" ".to_string()),
+                    _ => None,
+                }
+            };
+        match decoded {
+            Some(v) => {
+                out.push_str(&v);
+                rest = &after[semi + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = &after[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn strip_tags(s: &str) -> String {
@@ -539,6 +579,11 @@ mod tests {
             nfo_json_list(&m.actors).as_deref(),
             Some(r#"["Actor A","Actor B"]"#)
         );
+        assert_eq!(
+            decode_entities("A&#65;&#x42;&nbsp;C&amp;D&unknown;"),
+            "AAB C&D&unknown;"
+        );
+        assert_eq!(decode_entities("&APOS;&quot;"), "'\"");
     }
 
     #[test]
