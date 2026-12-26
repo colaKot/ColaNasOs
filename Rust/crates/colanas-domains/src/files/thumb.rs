@@ -399,8 +399,10 @@ fn schedule_evict(settings: &ThumbsSettings) {
     });
 }
 
-fn placeholder_response(state: &'static str, bytes: Bytes) -> Response {
-    let mut res = Response::new(Body::from(bytes.clone()));
+/// TS sendPlaceholder(reply, state)：在已设置 ETag / Cache-Control 的同一响应上
+/// 覆盖为 200 JPEG 占位图并补 x-colanas-thumb（不能新建响应丢掉外层缓存头）。
+fn with_placeholder(mut res: Response, state: &'static str, bytes: Bytes) -> Response {
+    *res.status_mut() = StatusCode::OK;
     res.headers_mut()
         .insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
     res.headers_mut().insert(
@@ -410,6 +412,7 @@ fn placeholder_response(state: &'static str, bytes: Bytes) -> Response {
     );
     res.headers_mut()
         .insert("x-colanas-thumb", HeaderValue::from_static(state));
+    *res.body_mut() = Body::from(bytes);
     res
 }
 
@@ -451,10 +454,10 @@ pub async fn thumb_response(
             let _ = f.set_modified(now);
         }
         let Ok(st) = std::fs::metadata(&path) else {
-            return Ok(placeholder_response("placeholder", placeholder_jpeg()));
+            return Ok(with_placeholder(res, "placeholder", placeholder_jpeg()));
         };
         let Ok(file) = tokio::fs::File::open(&path).await else {
-            return Ok(placeholder_response("placeholder", placeholder_jpeg()));
+            return Ok(with_placeholder(res, "placeholder", placeholder_jpeg()));
         };
         *res.status_mut() = StatusCode::OK;
         res.headers_mut()
@@ -474,7 +477,8 @@ pub async fn thumb_response(
     }
     // 失败负缓存（24h）：坏图不重复起 ffmpeg，直接返回占位图
     if fail_cached(&target.key) {
-        return Ok(placeholder_response(
+        return Ok(with_placeholder(
+            res,
             "placeholder-cached",
             placeholder_jpeg(),
         ));
@@ -506,7 +510,7 @@ pub async fn thumb_response(
                 let _ = tokio::fs::remove_file(&tmp).await;
                 fail_record(&target.key);
                 let _ = e;
-                return Ok(placeholder_response("placeholder", placeholder_jpeg()));
+                return Ok(with_placeholder(res, "placeholder", placeholder_jpeg()));
             }
             schedule_evict(&target.settings);
             match serve_jpeg(&target.out).await {
@@ -522,13 +526,13 @@ pub async fn thumb_response(
                     *res.body_mut() = file_body;
                     Ok(res)
                 }
-                None => Ok(placeholder_response("placeholder", placeholder_jpeg())),
+                None => Ok(with_placeholder(res, "placeholder", placeholder_jpeg())),
             }
         }
         Err(_) => {
             let _ = tokio::fs::remove_file(&tmp).await;
             fail_record(&target.key);
-            Ok(placeholder_response("placeholder", placeholder_jpeg()))
+            Ok(with_placeholder(res, "placeholder", placeholder_jpeg()))
         }
     }
 }
