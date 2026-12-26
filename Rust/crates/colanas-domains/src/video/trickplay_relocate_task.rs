@@ -14,6 +14,13 @@ use serde_json::{Value, json};
 
 use crate::video::settings::{set_trickplay_cache_dir, trickplay_root};
 
+fn absolute_like_resolve(p: &Path) -> PathBuf {
+    match fs::canonicalize(p) {
+        Ok(c) => c,
+        Err(_) => std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf()),
+    }
+}
+
 fn norm_for_cmp(p: &Path) -> String {
     let mut s = p.to_string_lossy().replace('\\', "/");
     while s.len() > 1 && s.ends_with('/') && !s.ends_with(":/") {
@@ -75,7 +82,13 @@ fn move_entry(src: &Path, dst: &Path, done: &mut u64) -> Result<(), String> {
             Ok(())
         }
         Err(err) => {
-            let cross = matches!(err.raw_os_error(), Some(17) | Some(18));
+            // TS 只在 Node 报 EXDEV 时跨盘复制：Windows 为 ERROR_NOT_SAME_DEVICE=17，
+            // Unix 为 EXDEV=18；不能把另一平台的错误码也当跨盘。
+            let cross = if cfg!(windows) {
+                err.raw_os_error() == Some(17)
+            } else {
+                err.raw_os_error() == Some(18)
+            };
             if !cross {
                 return Err(err.to_string());
             }
@@ -100,10 +113,9 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                 if to.is_empty() {
                     return Ok(json!(0));
                 }
-                let parent: PathBuf =
-                    std::fs::canonicalize(to).unwrap_or_else(|_| PathBuf::from(to));
+                let parent: PathBuf = absolute_like_resolve(&PathBuf::from(to));
                 let target = parent.join("trickplay");
-                let from = PathBuf::from(trickplay_root(&st));
+                let from = absolute_like_resolve(&PathBuf::from(trickplay_root(&st)));
                 if norm_for_cmp(&target) == norm_for_cmp(&from) {
                     return Err("trickplay cache dir unchanged".to_string());
                 }
