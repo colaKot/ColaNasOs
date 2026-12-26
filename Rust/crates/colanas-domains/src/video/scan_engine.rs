@@ -53,6 +53,232 @@ fn is_ignored_file_name(name: &str) -> bool {
         || l.ends_with(".crdownload")
 }
 
+#[derive(Clone, Debug)]
+enum IgnoreTok {
+    Lit(char),
+    AnyChar,
+    Star,
+    AnyAll,
+    AnyDirs,
+}
+
+#[derive(Clone, Debug)]
+struct IgnorePattern {
+    tokens: Vec<IgnoreTok>,
+    anchored: bool,
+    dir_only: bool,
+    negate: bool,
+}
+
+fn lower_chars(s: &str) -> Vec<char> {
+    s.chars().flat_map(|c| c.to_lowercase()).collect()
+}
+
+fn compile_ignore_line(raw: &str) -> Option<IgnorePattern> {
+    let mut p = raw.trim();
+    if p.is_empty() || p.starts_with('#') {
+        return None;
+    }
+    let mut negate = false;
+    if let Some(rest) = p.strip_prefix('!') {
+        negate = true;
+        p = rest.trim();
+        if p.is_empty() {
+            return None;
+        }
+    }
+    p = p.trim_end();
+    let mut anchored = false;
+    if let Some(rest) = p.strip_prefix('/') {
+        anchored = true;
+        p = rest;
+    }
+    let mut dir_only = false;
+    if p.ends_with('/') {
+        dir_only = true;
+        p = p.trim_end_matches('/');
+    }
+    if p.is_empty() {
+        return None;
+    }
+    anchored = anchored || p.contains('/');
+    let chars = lower_chars(p);
+    let mut tokens = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '*' {
+            if chars.get(i + 1) == Some(&'*') {
+                if chars.get(i + 2) == Some(&'/') {
+                    tokens.push(IgnoreTok::AnyDirs);
+                    i += 3;
+                } else {
+                    tokens.push(IgnoreTok::AnyAll);
+                    i += 2;
+                }
+            } else {
+                tokens.push(IgnoreTok::Star);
+                i += 1;
+            }
+        } else if c == '?' {
+            tokens.push(IgnoreTok::AnyChar);
+            i += 1;
+        } else {
+            tokens.push(IgnoreTok::Lit(c));
+            i += 1;
+        }
+    }
+    Some(IgnorePattern {
+        tokens,
+        anchored,
+        dir_only,
+        negate,
+    })
+}
+
+fn parse_ignore_text(text: &str) -> Vec<IgnorePattern> {
+    let mut out = Vec::new();
+    for line in text.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if let Some(p) = compile_ignore_line(line) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+fn load_ignore_patterns(root: &Path) -> Vec<IgnorePattern> {
+    for name in [".colanasignore", ".libignore"] {
+        let p = root.join(name);
+        let Ok(md) = fs::metadata(&p) else {
+            continue;
+        };
+        if !md.is_file() {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&p) else {
+            return Vec::new();
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+        return parse_ignore_text(text);
+    }
+    Vec::new()
+}
+
+fn glob_match(tokens: &[IgnoreTok], text: &[char]) -> bool {
+    fn go(
+        tokens: &[IgnoreTok],
+        text: &[char],
+        ti: usize,
+        si: usize,
+        memo: &mut Vec<Vec<u8>>,
+    ) -> bool {
+        let cached = memo[ti][si];
+        if cached != 0 {
+            return cached == 2;
+        }
+        let res = if ti == tokens.len() {
+            si == text.len()
+        } else {
+            match &tokens[ti] {
+                IgnoreTok::Lit(c) => {
+                    si < text.len() && text[si] == *c && go(tokens, text, ti + 1, si + 1, memo)
+                }
+                IgnoreTok::AnyChar => {
+                    si < text.len() && text[si] != '/' && go(tokens, text, ti + 1, si + 1, memo)
+                }
+                IgnoreTok::Star => {
+                    let mut k = si;
+                    loop {
+                        if go(tokens, text, ti + 1, k, memo) {
+                            break true;
+                        }
+                        if k >= text.len() || text[k] == '/' {
+                            break false;
+                        }
+                        k += 1;
+                    }
+                }
+                IgnoreTok::AnyAll => {
+                    let mut k = si;
+                    loop {
+                        if go(tokens, text, ti + 1, k, memo) {
+                            break true;
+                        }
+                        if k >= text.len() {
+                            break false;
+                        }
+                        k += 1;
+                    }
+                }
+                IgnoreTok::AnyDirs => {
+                    if go(tokens, text, ti + 1, si, memo) {
+                        true
+                    } else {
+                        let mut k = si + 1;
+                        let mut ok = false;
+                        while k <= text.len() {
+                            if text[k - 1] == '/' && go(tokens, text, ti + 1, k, memo) {
+                                ok = true;
+                                break;
+                            }
+                            k += 1;
+                        }
+                        ok
+                    }
+                }
+            }
+        };
+        memo[ti][si] = if res { 2 } else { 1 };
+        res
+    }
+    let mut memo = vec![vec![0u8; text.len() + 1]; tokens.len() + 1];
+    go(tokens, text, 0, 0, &mut memo)
+}
+
+fn ignore_matches_self(r: &IgnorePattern, text: &[char]) -> bool {
+    if r.anchored {
+        return glob_match(&r.tokens, text);
+    }
+    if glob_match(&r.tokens, text) {
+        return true;
+    }
+    for i in 1..text.len() {
+        if text[i - 1] == '/' && glob_match(&r.tokens, &text[i..]) {
+            return true;
+        }
+    }
+    false
+}
+
+fn ignore_matches_desc(r: &IgnorePattern, text: &[char]) -> bool {
+    for i in 1..text.len() {
+        if text[i] == '/' && ignore_matches_self(r, &text[..i]) {
+            return true;
+        }
+    }
+    false
+}
+
+fn ignored_by(patterns: &[IgnorePattern], rel: &str, is_dir: bool) -> bool {
+    if patterns.is_empty() {
+        return false;
+    }
+    let norm = rel.replace('\\', "/");
+    let norm = norm.trim_start_matches('/');
+    let text = lower_chars(norm);
+    for r in patterns.iter().rev() {
+        if ignore_matches_desc(r, &text) {
+            return !r.negate;
+        }
+        if ignore_matches_self(r, &text) && (!r.dir_only || is_dir) {
+            return !r.negate;
+        }
+    }
+    false
+}
+
 fn video_container(name: &str) -> Option<String> {
     let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
     if VIDEO_EXTS.contains(&ext.as_str()) {
@@ -105,6 +331,7 @@ fn walk_video_files(
     out: &mut Vec<(String, PathBuf)>,
     limit: usize,
     depth: usize,
+    patterns: &[IgnorePattern],
 ) {
     if out.len() >= limit {
         return;
@@ -127,10 +354,17 @@ fn walk_video_files(
             continue;
         };
         if ft.is_dir() {
-            if !is_ignored_dir_name(&name) && depth < MAX_WALK_DEPTH {
-                walk_video_files(&p, &rel, out, limit, depth + 1);
+            if !is_ignored_dir_name(&name)
+                && !ignored_by(patterns, &rel, true)
+                && depth < MAX_WALK_DEPTH
+            {
+                walk_video_files(&p, &rel, out, limit, depth + 1, patterns);
             }
-        } else if ft.is_file() && !is_ignored_file_name(&name) && video_container(&name).is_some() {
+        } else if ft.is_file()
+            && !is_ignored_file_name(&name)
+            && video_container(&name).is_some()
+            && !ignored_by(patterns, &rel, false)
+        {
             out.push((rel, p));
         }
     }
@@ -1128,6 +1362,7 @@ fn walk_image_files(
     out: &mut Vec<(String, PathBuf)>,
     limit: usize,
     depth: usize,
+    patterns: &[IgnorePattern],
 ) {
     if out.len() >= limit {
         return;
@@ -1152,10 +1387,17 @@ fn walk_image_files(
             continue;
         };
         if ft.is_dir() {
-            if !is_ignored_dir_name(&name) && depth < MAX_WALK_DEPTH {
-                walk_image_files(&p, &rel, out, limit, depth + 1);
+            if !is_ignored_dir_name(&name)
+                && !ignored_by(patterns, &rel, true)
+                && depth < MAX_WALK_DEPTH
+            {
+                walk_image_files(&p, &rel, out, limit, depth + 1, patterns);
             }
-        } else if ft.is_file() && !is_ignored_file_name(&name) && image_mime_of(&name).is_some() {
+        } else if ft.is_file()
+            && !is_ignored_file_name(&name)
+            && image_mime_of(&name).is_some()
+            && !ignored_by(patterns, &rel, false)
+        {
             out.push((rel, p));
         }
     }
@@ -1512,7 +1754,8 @@ async fn scan_library_one(
     let wants_video = wants_video_scan(&lib_type);
     let mut files: Vec<(String, PathBuf)> = Vec::new();
     if wants_video {
-        walk_video_files(&root, "", &mut files, max_files, 0);
+        let ignore_patterns = load_ignore_patterns(&root);
+        walk_video_files(&root, "", &mut files, max_files, 0, &ignore_patterns);
     }
     let source_prefix = source_rel_prefix(&lib.root_path);
     let existing: HashMap<String, ExistingVal> = if wants_video {
@@ -1775,7 +2018,8 @@ async fn scan_library_one(
     }
     if wants_image_scan(&lib_type) {
         let mut image_files: Vec<(String, PathBuf)> = Vec::new();
-        walk_image_files(&root, "", &mut image_files, max_files, 0);
+        let ignore_patterns = load_ignore_patterns(&root);
+        walk_image_files(&root, "", &mut image_files, max_files, 0, &ignore_patterns);
         let image_existing: HashMap<String, (String, Option<i64>, Option<i64>)> = state
             .db
             .read({
@@ -2539,5 +2783,31 @@ mod tests {
         assert!(is_ignored_file_name("x.part"));
         assert!(!is_ignored_file_name("movie.mkv"));
         assert_eq!(MAX_WALK_DEPTH, 32);
+    }
+
+    #[test]
+    fn colanasignore_cases() {
+        let patterns = parse_ignore_text(
+            "# comment\nold/\n*.iso\n/预告/\nA/B\nbuild/\n!build/keep/\n**/tmp/*.mkv\n",
+        );
+        assert!(ignored_by(&patterns, "old", true));
+        assert!(!ignored_by(&patterns, "old", false));
+        assert!(ignored_by(&patterns, "sub/OLD/a.mkv", false));
+        assert!(ignored_by(&patterns, "a.ISO", false));
+        assert!(ignored_by(&patterns, "sub/a.iso", false));
+        assert!(ignored_by(&patterns, "预告", true));
+        assert!(!ignored_by(&patterns, "sub/预告", true));
+        assert!(ignored_by(&patterns, "预告/x.mkv", false));
+        assert!(!ignored_by(&patterns, "sub/预告/x.mkv", false));
+        assert!(ignored_by(&patterns, "A/B", false));
+        assert!(ignored_by(&patterns, "a/B/c.mkv", false));
+        assert!(!ignored_by(&patterns, "x/A/B", false));
+        assert!(ignored_by(&patterns, "build/a.mkv", false));
+        assert!(!ignored_by(&patterns, "build/keep", true));
+        assert!(!ignored_by(&patterns, "build/keep/a.mkv", false));
+        assert!(ignored_by(&patterns, "tmp/a.mkv", false));
+        assert!(ignored_by(&patterns, "x/y/tmp/a.mkv", false));
+        assert!(!ignored_by(&patterns, "x/tmp/sub/a.mkv", false));
+        assert!(!ignored_by(&patterns, "", false));
     }
 }
