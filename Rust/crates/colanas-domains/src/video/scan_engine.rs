@@ -252,6 +252,161 @@ pub(crate) struct ScanSummary {
     pub errors: Vec<String>,
 }
 
+fn digits_at(b: &[u8], i: usize, n: usize) -> Option<u32> {
+    if i + n > b.len() {
+        return None;
+    }
+    let mut v = 0u32;
+    for &c in &b[i..i + n] {
+        if !c.is_ascii_digit() {
+            return None;
+        }
+        v = v * 10 + (c - b'0') as u32;
+    }
+    Some(v)
+}
+
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = y - if m <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+#[cfg(windows)]
+fn local_offset_seconds() -> i64 {
+    #[repr(C)]
+    struct SystemTime {
+        w_year: u16,
+        w_month: u16,
+        w_day_of_week: u16,
+        w_day: u16,
+        w_hour: u16,
+        w_minute: u16,
+        w_second: u16,
+        w_milliseconds: u16,
+    }
+    #[repr(C)]
+    struct Tz {
+        bias: i32,
+        standard_name: [u16; 32],
+        standard_date: SystemTime,
+        standard_bias: i32,
+        daylight_name: [u16; 32],
+        daylight_date: SystemTime,
+        daylight_bias: i32,
+    }
+    unsafe extern "system" {
+        fn GetTimeZoneInformation(tz: *mut Tz) -> u32;
+    }
+    let mut tz: Tz = unsafe { std::mem::zeroed() };
+    let r = unsafe { GetTimeZoneInformation(&mut tz) };
+    let bias = match r {
+        1 => tz.bias + tz.standard_bias,
+        2 => tz.bias + tz.daylight_bias,
+        _ => tz.bias,
+    };
+    -(bias as i64) * 60
+}
+
+#[cfg(not(windows))]
+fn local_offset_seconds() -> i64 {
+    0
+}
+
+fn days_in_month(y: i64, m: i64) -> i64 {
+    match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 {
+                29
+            } else {
+                28
+            }
+        }
+        _ => 0,
+    }
+}
+
+/// `exif.ts#parseFileNameDate`：从文件名解析日期/时间并转为本地时区 epoch 秒。
+fn parse_file_name_date(file: &str) -> Option<i64> {
+    let base = file.rsplit(['/', '\\']).next().unwrap_or(file);
+    let stem = match base.rfind('.') {
+        Some(i) if i > 0 => &base[..i],
+        _ => base,
+    };
+    let b = stem.as_bytes();
+    let mut i = 0usize;
+    while i + 8 <= b.len() {
+        if (b[i] == b'1' || b[i] == b'2')
+            && (b[i + 1] == b'9' || b[i + 1] == b'0')
+            && let Some(y) = digits_at(b, i, 4)
+        {
+            let mut j = i + 4;
+            if matches!(b.get(j), Some(b'-' | b'_' | b'.')) {
+                j += 1;
+            }
+            let Some(mo) = digits_at(b, j, 2) else {
+                i += 1;
+                continue;
+            };
+            j += 2;
+            if matches!(b.get(j), Some(b'-' | b'_' | b'.')) {
+                j += 1;
+            }
+            let Some(d) = digits_at(b, j, 2) else {
+                i += 1;
+                continue;
+            };
+            j += 2;
+            let mut t = j;
+            if matches!(b.get(t), Some(b'-' | b'_' | b' ' | b'T' | b'.')) {
+                t += 1;
+            }
+            let hms = if let Some(h) = digits_at(b, t, 2) {
+                let mut t2 = t + 2;
+                if matches!(b.get(t2), Some(b'-' | b'_' | b'.' | b':')) {
+                    t2 += 1;
+                }
+                if let Some(mi) = digits_at(b, t2, 2) {
+                    let mut t3 = t2 + 2;
+                    if matches!(b.get(t3), Some(b'-' | b'_' | b'.' | b':')) {
+                        t3 += 1;
+                    }
+                    digits_at(b, t3, 2).map(|s| (h, mi, s))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let y = y as i64;
+            let mo = mo as i64;
+            let d = d as i64;
+            if !(1..=12).contains(&mo) || d < 1 || d > days_in_month(y, mo) {
+                return None;
+            }
+            let (h, mi, s) = match hms {
+                Some((h, mi, s)) => {
+                    let (h, mi, s) = (h as i64, mi as i64, s as i64);
+                    if h > 23 || mi > 59 || s > 59 {
+                        return None;
+                    }
+                    (h, mi, s)
+                }
+                None => (0, 0, 0),
+            };
+            let wall = days_from_civil(y, mo, d) * 86_400 + h * 3600 + mi * 60 + s;
+            return Some(wall - local_offset_seconds());
+        }
+        i += 1;
+    }
+    None
+}
+
 struct ImageWriteRow {
     id: String,
     library_id: String,
@@ -262,6 +417,7 @@ struct ImageWriteRow {
     filename_fl: String,
     size: i64,
     mtime: i64,
+    taken_at: Option<i64>,
     width: Option<i64>,
     height: Option<i64>,
     mime: String,
@@ -728,6 +884,7 @@ pub(crate) async fn scan_library_basic(
                 title,
                 size,
                 mtime,
+                taken_at: parse_file_name_date(rel_inside),
                 width,
                 height,
                 mime: image_mime_of(rel_inside)
@@ -744,7 +901,7 @@ pub(crate) async fn scan_library_basic(
                         tx.execute(
                             "insert into image_items (id, library_id, rel_path, dir_path, title, natural_name, filename_fl, \
                              taken_at, size, mtime, width, height, mime, created_at) \
-                             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, null, ?8, ?9, ?10, ?11, ?12, ?13) \
+                             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) \
                              on conflict(library_id, rel_path) do update set \
                               dir_path = excluded.dir_path, title = excluded.title, natural_name = excluded.natural_name, \
                               filename_fl = excluded.filename_fl, taken_at = excluded.taken_at, size = excluded.size, \
@@ -757,6 +914,7 @@ pub(crate) async fn scan_library_basic(
                                 w.title,
                                 w.natural_name,
                                 w.filename_fl,
+                                w.taken_at,
                                 w.size,
                                 w.mtime,
                                 w.width,
@@ -1035,5 +1193,21 @@ mod tests {
             false
         ));
         assert!(!should_backfill_nfo(Some(""), None, None, true));
+    }
+
+    #[test]
+    fn filename_date_cases() {
+        let full = Some(
+            days_from_civil(2024, 1, 2) * 86_400 + 12 * 3600 + 34 * 60 + 56
+                - local_offset_seconds(),
+        );
+        assert_eq!(parse_file_name_date("photos/IMG_20240102_123456.jpg"), full);
+        let day = Some(days_from_civil(2024, 1, 2) * 86_400 - local_offset_seconds());
+        assert_eq!(parse_file_name_date("2024-01-02.png"), day);
+        assert_eq!(parse_file_name_date("20240102.jpg"), day);
+        assert_eq!(parse_file_name_date("2024-13-01.jpg"), None);
+        assert_eq!(parse_file_name_date("IMG_20240230_120000.jpg"), None);
+        assert_eq!(parse_file_name_date("IMG_20240102_250000.jpg"), None);
+        assert_eq!(parse_file_name_date("no_date.jpg"), None);
     }
 }
