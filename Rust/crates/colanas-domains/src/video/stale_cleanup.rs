@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use rusqlite::types::Value;
 use rusqlite::{Connection, params, params_from_iter};
 
-use crate::files::fs_root::{files_root, is_absolute_input, resolve_abs, resolve_any_path};
+use crate::files::fs_root::{
+    absolute_input, files_root, is_absolute_input, resolve_abs, resolve_any_path,
+};
 use crate::video::sources::sql_text;
 
 fn normalize_slash(p: &str) -> String {
@@ -20,7 +22,7 @@ pub fn is_remote_rel_path(p: &str) -> bool {
 
 fn local_absolute_path(rel: &str) -> Option<PathBuf> {
     if is_absolute_input(Some(rel)) {
-        return Some(resolve_abs(rel));
+        return Some(resolve_abs(&absolute_input(rel)));
     }
     if !cfg!(windows) && rel.starts_with('/') {
         return Some(PathBuf::from(rel));
@@ -194,4 +196,17 @@ pub fn prune_video_rel_paths(
         refresh_library_count(conn, library_id)?;
     }
     Ok(removed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn absolute_drive_input_normalized() {
+        let p = local_absolute_path("/D:/Photos").unwrap();
+        assert_eq!(p, resolve_abs("D:/Photos"));
+        let unc = local_absolute_path("//host/share/x").unwrap();
+        assert_eq!(unc, PathBuf::from("\\\\host\\share\\x"));
+    }
 }
