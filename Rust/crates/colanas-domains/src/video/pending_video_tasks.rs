@@ -1,14 +1,17 @@
 //! `video.scan` 任务处理器：调用 `scan_engine::scan_library_basic` 做本地视频基础扫描，
-//! 返回 added + updated；扫描后联动（auto_scrape / trickplay / subtitle 入队）与进度上报待补。
+//! 并接入扫描后任务联动（库开关决定 auto_scrape / trickplay / subtitle.fetch 入队）。
 
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use colanas_core::json_util::js_string;
 use colanas_core::queue::{FnHandler, TaskContext};
 use colanas_http::state::KernelState;
 use serde_json::{Value, json};
 
+use crate::video::auto_scrape::select_candidates;
 use crate::video::scan_engine::scan_library_basic;
+use crate::video::settings::trickplay_enabled;
 use crate::video::sources::load_library;
 
 fn library_id_of(payload: &Value) -> String {
@@ -16,6 +19,13 @@ fn library_id_of(payload: &Value) -> String {
         .get("libraryId")
         .map(|v| js_string(Some(v)))
         .unwrap_or_default()
+}
+
+fn now_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 pub(crate) fn register_tasks(state: &Arc<KernelState>) {
@@ -34,9 +44,7 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                     .db
                     .read({
                         let library_id = library_id.clone();
-                        move |conn| {
-                            load_library(conn, &library_id).map_err(colanas_db::DbError::from)
-                        }
+                        move |conn| load_library(conn, &library_id).map_err(colanas_db::DbError::from)
                     })
                     .await
                     .ok()
@@ -44,7 +52,75 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                 let Some(lib) = lib else {
                     return Ok(json!(0));
                 };
+                let flags: (Option<i64>, Option<i64>) = st
+                    .db
+                    .read({
+                        let library_id = library_id.clone();
+                        move |conn| {
+                            let mut stmt = conn.prepare(
+                                "select auto_scrape, auto_subtitle from video_libraries where id = ?1",
+                            )?;
+                            let mut rows = stmt.query([&library_id])?;
+                            match rows.next()? {
+                                Some(r) => Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<i64>>(1)?)),
+                                None => Ok((None, None)),
+                            }
+                        }
+                    })
+                    .await
+                    .unwrap_or((None, None));
                 let r = scan_library_basic(&st, &lib, 200000, true).await;
+                let auto_scrape = flags.0.unwrap_or(0) == 1;
+                let auto_subtitle = flags.1.unwrap_or(0) == 1;
+                if auto_scrape {
+                    let pending = if r.added > 0 {
+                        true
+                    } else {
+                        let cutoff = now_secs() - 7 * 86_400;
+                        let id2 = library_id.clone();
+                        st.db
+                            .read(move |conn| {
+                                select_candidates(conn, &id2, 1, cutoff)
+                                    .map(|v| !v.is_empty())
+                                    .map_err(colanas_db::DbError::from)
+                            })
+                            .await
+                            .unwrap_or(false)
+                    };
+                    if pending {
+                        let _ = st
+                            .queue
+                            .enqueue_if_idle(
+                                "video.scrape.auto",
+                                &json!({"libraryId": library_id}),
+                                None,
+                                Some(1),
+                            )
+                            .await;
+                    }
+                }
+                if trickplay_enabled(&st) {
+                    let _ = st
+                        .queue
+                        .enqueue_if_idle(
+                            "video.trickplay",
+                            &json!({"libraryId": library_id}),
+                            None,
+                            Some(2),
+                        )
+                        .await;
+                }
+                if auto_subtitle && r.added > 0 {
+                    let _ = st
+                        .queue
+                        .enqueue_if_idle(
+                            "video.subtitle.fetch",
+                            &json!({"libraryId": library_id}),
+                            None,
+                            Some(2),
+                        )
+                        .await;
+                }
                 Ok(json!(r.added + r.updated))
             }
         })),

@@ -13,6 +13,7 @@ use colanas_core::json_util::js_string;
 use colanas_http::response::{error_response, json_ok};
 use colanas_http::state::KernelState;
 use colanas_http::{body_json, request_id_of};
+use serde_json::json;
 
 use crate::video::scan_engine::{ScanSummary, scan_library_basic, scan_totals_json};
 use crate::video::sources::load_library;
@@ -105,6 +106,17 @@ async fn scan(State(state): State<Arc<KernelState>>, req: Request) -> Response {
         for e in r.errors {
             total.errors.push(format!("{lib_name}: {e}"));
         }
+    }
+    for (lib_id, _) in &libs {
+        let _ = state
+            .queue
+            .enqueue_if_idle(
+                "video.subtitle.fetch",
+                &json!({ "libraryId": lib_id }),
+                None,
+                Some(2),
+            )
+            .await;
     }
     json_ok(scan_totals_json(libs.len() as i64, &total))
 }
