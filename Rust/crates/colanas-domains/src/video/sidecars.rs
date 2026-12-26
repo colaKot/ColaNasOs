@@ -83,7 +83,7 @@ pub fn resolve_art_ref(ref_: Option<&str>) -> Option<String> {
     resolve_any_path(&files_root(), Some(raw)).ok()
 }
 
-fn find_nfo_file(abs: &str) -> Option<String> {
+pub(crate) fn find_nfo_file(abs: &str) -> Option<String> {
     let p = Path::new(abs);
     let dir = p.parent()?;
     let stem = js_stem(abs);
