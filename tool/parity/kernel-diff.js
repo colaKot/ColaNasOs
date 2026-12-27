@@ -2759,6 +2759,109 @@ const requests = [
   { name: 'photo labels backups after restore', method: 'GET', url: '/api/v1/photo/labels/backups?limit=5', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'restoredAt'] },
   { name: 'photo labels unlock admin', method: 'POST', url: '/api/v1/photo/labels/unlock', headers: { authorization: A } },
   { name: 'photo labels backups after unlock', method: 'GET', url: '/api/v1/photo/labels/backups?limit=5', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'restoredAt'] },
+  // ---- P4-T4d: 相册网页上传 / 动态照片视频流 ----
+  {
+    name: 'photo upload missing library',
+    method: 'POST',
+    url: '/api/v1/photo/upload?libraryId=nope&fileName=a.jpg',
+    headers: { authorization: A, 'content-type': 'application/x-colanas-upload' },
+    body: 'x',
+    before: uploadLiveFixtures,
+  },
+  {
+    name: 'photo upload unsupported type',
+    method: 'POST',
+    url: '/api/v1/photo/upload?libraryId=plib_up&dir=2026-12&fileName=bad.txt',
+    headers: { authorization: A, 'content-type': 'application/x-colanas-upload' },
+    body: 'x',
+  },
+  {
+    name: 'photo upload invalid dir',
+    method: 'POST',
+    url: '/api/v1/photo/upload?libraryId=plib_up&dir=..%2Fx&fileName=a.jpg',
+    headers: { authorization: A, 'content-type': 'application/x-colanas-upload' },
+    body: 'x',
+  },
+  {
+    name: 'photo upload ok',
+    method: 'POST',
+    url: '/api/v1/photo/upload?libraryId=plib_up&dir=2026-12&fileName=a.jpg',
+    headers: { authorization: A, 'content-type': 'application/x-colanas-upload' },
+    body: 'fakejpeg-data',
+  },
+  {
+    name: 'photo upload unique name',
+    method: 'POST',
+    url: '/api/v1/photo/upload?libraryId=plib_up&dir=2026-12&fileName=a.jpg',
+    headers: { authorization: A, 'content-type': 'application/x-colanas-upload' },
+    body: 'fakejpeg-data',
+  },
+  {
+    name: 'photo upload missing fileName',
+    method: 'POST',
+    url: '/api/v1/photo/upload?libraryId=plib_up&dir=2026-12',
+    headers: { authorization: A, 'content-type': 'application/x-colanas-upload' },
+    body: 'x',
+  },
+  { name: 'photo live missing id', method: 'GET', url: '/api/v1/photo/live', headers: { authorization: A } },
+  { name: 'photo live not found', method: 'GET', url: '/api/v1/photo/live?id=nope', headers: { authorization: A } },
+  { name: 'photo live not live', method: 'GET', url: '/api/v1/photo/live?id=p1', headers: { authorization: A } },
+  { name: 'photo live not owned', method: 'GET', url: '/api/v1/photo/live?id=lv_motion', headers: { authorization: PHOTO_R } },
+  {
+    name: 'photo live motion full',
+    method: 'GET',
+    url: '/api/v1/photo/live?id=lv_motion',
+    headers: { authorization: A },
+    checkHeaders: ['content-type', 'content-length', 'content-disposition', 'cache-control', 'accept-ranges', 'etag', 'last-modified'],
+  },
+  {
+    name: 'photo live motion offset',
+    method: 'GET',
+    url: '/api/v1/photo/live?id=lv_offset',
+    headers: { authorization: A },
+    checkHeaders: ['content-type', 'content-length', 'etag'],
+  },
+  {
+    name: 'photo live apple range',
+    method: 'GET',
+    url: '/api/v1/photo/live?id=lv_apple',
+    headers: { authorization: A, range: 'bytes=0-9' },
+    checkHeaders: ['content-type', 'content-length', 'content-range', 'content-disposition', 'accept-ranges'],
+  },
+  {
+    name: 'photo live apple suffix',
+    method: 'GET',
+    url: '/api/v1/photo/live?id=lv_apple',
+    headers: { authorization: A, range: 'bytes=-4' },
+    checkHeaders: ['content-type', 'content-length', 'content-range'],
+  },
+  {
+    name: 'photo live 304',
+    method: 'GET',
+    url: '/api/v1/photo/live?id=lv_motion',
+    headers: { authorization: A, 'if-none-match': '*' },
+    checkHeaders: ['etag', 'last-modified', 'accept-ranges', 'cache-control'],
+  },
+  {
+    name: 'photo live 416',
+    method: 'GET',
+    url: '/api/v1/photo/live?id=lv_motion',
+    headers: { authorization: A, range: 'bytes=200-300' },
+    checkHeaders: ['content-range'],
+  },
+  {
+    name: 'photo live badsize',
+    method: 'GET',
+    url: '/api/v1/photo/live?id=lv_badsize',
+    headers: { authorization: A },
+  },
+  {
+    name: 'photo live if-range mismatch',
+    method: 'GET',
+    url: '/api/v1/photo/live?id=lv_motion',
+    headers: { authorization: A, range: 'bytes=0-9', 'if-range': '"nope"' },
+    checkHeaders: ['content-length', 'content-type'],
+  },
 
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
@@ -4711,6 +4814,72 @@ function captionsFixtures() {
     db.prepare(
       `insert or replace into photo_activities (photo_id,label,score,updated_at) values (?,?,?,?)`,
     ).run('cap1', '旧活动', 0.3, 1700000000);
+    db.close();
+  }
+}
+
+let uploadLiveFixturesDone = false;
+function uploadLiveFixtures() {
+  if (uploadLiveFixturesDone) return;
+  uploadLiveFixturesDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  const fixed = new Date(1700000500000);
+  const pattern = Buffer.from('0123456789'.repeat(10));
+  const mov = Buffer.alloc(33000, 'z');
+  mov.write('MOV1', 0, 'ascii');
+  for (const [dd, files] of [
+    [tsDataDir, tsFilesDir],
+    [rsDataDir, rsFilesDir],
+  ]) {
+    fs.mkdirSync(path.join(files, 'upsrc'), { recursive: true });
+    fs.mkdirSync(path.join(files, 'live'), { recursive: true });
+    for (const n of ['motion.jpg', 'offset.jpg', 'badsize.jpg']) {
+      fs.writeFileSync(path.join(files, 'live', n), pattern);
+    }
+    fs.writeFileSync(path.join(files, 'live', 'apple.heic'), Buffer.from('apple-still'.repeat(5)));
+    fs.writeFileSync(path.join(files, 'live', 'apple.mov'), mov);
+    for (const n of ['motion.jpg', 'offset.jpg', 'badsize.jpg', 'apple.heic', 'apple.mov']) {
+      const p = path.join(files, 'live', n);
+      fs.utimesSync(p, fixed, fixed);
+    }
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const insLib = db.prepare(
+      `insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`,
+    );
+    insLib.run('plib_up', '上传库', 'upsrc', 1700000060, null, 0, 'admin');
+    insLib.run('plib_live', '动态库', 'live', 1700000070, null, 4, 'admin');
+    const ins = db.prepare(`insert or replace into photo_items
+      (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,orig_size,media_kind,media_ver,ai_done_mask,labels_locked,live_kind,live_size,live_offset,live_path)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const mk = (id, rel, size, mime, kind, liveSize, liveOffset) =>
+      ins.run(
+        id,
+        'plib_live',
+        rel,
+        1700000600,
+        size,
+        1700000500000,
+        100,
+        100,
+        mime,
+        now - 2,
+        null,
+        0,
+        'image',
+        3,
+        0,
+        0,
+        kind,
+        liveSize,
+        liveOffset,
+        null,
+      );
+    mk('lv_motion', 'live/motion.jpg', 100, 'image/jpeg', 'motion', 60, null);
+    mk('lv_offset', 'live/offset.jpg', 100, 'image/jpeg', 'motion', 30, 10);
+    mk('lv_apple', 'live/apple.heic', 60, 'image/heic', 'apple', null, null);
+    mk('lv_badsize', 'live/badsize.jpg', 100, 'image/jpeg', 'motion', 1000, null);
     db.close();
   }
 }

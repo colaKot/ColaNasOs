@@ -12,8 +12,10 @@ pub mod routes_albums;
 pub mod routes_backup;
 pub mod routes_cleanup;
 pub mod routes_library;
+pub mod routes_live;
 pub mod routes_misc;
 pub mod routes_timeline;
+pub mod routes_upload;
 pub mod scan;
 pub mod state;
 pub mod util;
@@ -23,7 +25,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::routing::{get, post};
 use colanas_core::queue::{FnHandler, TaskContext};
-use colanas_http::meta::RouteMeta;
+use colanas_http::meta::{BodyMode, RouteMeta};
 use colanas_http::state::KernelState;
 use serde_json::Value;
 
@@ -367,6 +369,19 @@ fn register_metas(state: &KernelState) {
         "POST",
         "/api/v1/photo/labels/unlock",
         RouteMeta::new("photo:write"),
+    );
+    // P4-T4d: 上传 / 动态照片流
+    m(
+        "POST",
+        "/api/v1/photo/upload",
+        RouteMeta::new("photo:write")
+            .body(BodyMode::ColanasUpload)
+            .error_schemas(&[400, 404, 413]),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/live",
+        RouteMeta::new("photo:read").schema("photo.item"),
     );
     m(
         "POST",
@@ -741,6 +756,9 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
             post(captions::labels_restore),
         )
         .route("/api/v1/photo/labels/unlock", post(captions::labels_unlock))
+        // P4-T4d: 上传 / 动态照片流
+        .route("/api/v1/photo/upload", post(routes_upload::photo_upload))
+        .route("/api/v1/photo/live", get(routes_live::photo_live))
         // albums
         .route(
             "/api/v1/photo/albums",

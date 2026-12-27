@@ -144,6 +144,24 @@ pub async fn parse_body(
     body: Body,
     mode: BodyMode,
 ) -> Result<BodyValue, ApiError> {
+    if mode == BodyMode::ColanasUpload
+        && media_type(headers).as_deref() == Some("application/x-colanas-upload")
+    {
+        // Fastify 该路由自定义 content-type parser 直接把流交给 handler；
+        // 这里最多保留 64 MiB + 1 字节，超过由 handler 返回路由级 413（tooLarge）。
+        let mut stream = body.into_data_stream();
+        let mut out: Vec<u8> = Vec::new();
+        let cap = CHUNK_BODY_LIMIT + 1;
+        while out.len() < cap {
+            let Some(chunk) = stream.next().await else {
+                break;
+            };
+            let chunk = chunk.map_err(|_| ApiError::bad_request("request body read error"))?;
+            let take = (cap - out.len()).min(chunk.len());
+            out.extend_from_slice(&chunk[..take]);
+        }
+        return Ok(BodyValue::Raw(Bytes::from(out)));
+    }
     if mode == BodyMode::ChunkOctet
         && media_type(headers).as_deref() == Some("application/octet-stream")
     {

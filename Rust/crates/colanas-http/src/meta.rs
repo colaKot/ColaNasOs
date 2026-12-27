@@ -60,6 +60,8 @@ pub enum BodyMode {
     ChunkOctet,
     /// JSON / text 上限 64 MiB（sync 的 plan / report / deleteRemote）
     JsonLarge,
+    /// 相册上传原始流：pplication/x-colanas-upload 原始字节；超过 64 MiB 仍交给路由判 413
+    ColanasUpload,
 }
 
 /// 单条路由的鉴权/授权/校验元数据（对应 Fastify 路由的 `config.scope` / `config.pathAction` /
