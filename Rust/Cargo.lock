@@ -367,6 +367,7 @@ dependencies = [
  "colanas-db",
  "colanas-http",
  "colanas-indexer",
+ "colanas-llm",
  "colanas-media",
  "ed25519-dalek",
  "flate2",
@@ -433,6 +434,12 @@ dependencies = [
 [[package]]
 name = "colanas-llm"
 version = "1.15.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
+ "ureq",
+]
 
 [[package]]
 name = "colanas-media"

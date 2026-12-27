@@ -1,6 +1,6 @@
 [package]
 name = "colanas-llm"
-description = "ColaNasOs LLM/TTS：llama-server 客户端与 llama-tts 编排（P3-T6 落地）"
+description = "ColaNasOs LLM/TTS：llama-server 客户端与 llama-tts 编排（P3-T6）"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,10 @@ rust-version.workspace = true
 authors.workspace = true
 
 [dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+ureq = "2"
 
 [lints]
 workspace = true

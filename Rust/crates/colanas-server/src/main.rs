@@ -389,6 +389,7 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         shutdown_state.queue.stop().await;
         shutdown_state.indexer.stop().await;
         colanas_domains::pt::on_shutdown().await;
+        colanas_domains::blog::on_shutdown().await;
     })
     .await
     .map_err(|e| format!("serve: {e}"))?;

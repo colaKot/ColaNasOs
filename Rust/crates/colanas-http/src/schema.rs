@@ -2924,6 +2924,246 @@ const Q_PT_FAVORITES: Obj = Obj {
     props: &[("state", Ty::str_len(None, Some(32)))],
 };
 
+// ---------------------------------------------------------------- blog / offline-download
+const BL_STR1: Ty = Ty::Str {
+    min: Some(1),
+    max: None,
+};
+
+const O_BLOG_COUNTS: Obj = Obj {
+    required: &[
+        "domesticGeneral",
+        "worldGeneral",
+        "domesticTech",
+        "worldTech",
+        "domesticAi",
+        "worldAi",
+        "domesticFinance",
+        "worldFinance",
+    ],
+    props: &[
+        ("domesticGeneral", Ty::int(Some(0), Some(10))),
+        ("worldGeneral", Ty::int(Some(0), Some(10))),
+        ("domesticTech", Ty::int(Some(0), Some(10))),
+        ("worldTech", Ty::int(Some(0), Some(10))),
+        ("domesticAi", Ty::int(Some(0), Some(10))),
+        ("worldAi", Ty::int(Some(0), Some(10))),
+        ("domesticFinance", Ty::int(Some(0), Some(10))),
+        ("worldFinance", Ty::int(Some(0), Some(10))),
+    ],
+};
+
+const B_BLOG_SETTINGS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("voice", Ty::str_len(Some(1), Some(40))),
+        ("speed", Ty::num(Some(0.5), Some(2.0))),
+        ("counts", Ty::Obj(&O_BLOG_COUNTS)),
+        ("planHour", Ty::int(Some(0), Some(23))),
+        ("planMinute", Ty::int(Some(0), Some(59))),
+        ("planEnabled", Ty::Bool),
+        ("apiProvider", Ty::str_len(None, Some(40))),
+        ("apiKey", Ty::str_len(None, Some(400))),
+        ("apiBase", Ty::str_len(None, Some(300))),
+        ("apiModel", Ty::str_len(None, Some(120))),
+        ("llmEnabled", Ty::Bool),
+        ("webSearch", Ty::Bool),
+    ],
+};
+const B_BLOG_VOICE_UPLOAD: Obj = Obj {
+    required: &["name", "data"],
+    props: &[
+        ("name", Ty::str_len(Some(1), Some(40))),
+        ("data", Ty::str_plain()),
+    ],
+};
+const B_BLOG_ID: Obj = Obj {
+    required: &["id"],
+    props: &[("id", BL_STR1)],
+};
+const Q_BLOG_ID: Obj = Obj {
+    required: &["id"],
+    props: &[("id", BL_STR1)],
+};
+const B_BLOG_PREVIEW: Obj = Obj {
+    required: &[],
+    props: &[("voice", Ty::str_len(None, Some(40)))],
+};
+const B_BLOG_GENERATE: Obj = Obj {
+    required: &[],
+    props: &[
+        ("counts", Ty::Obj(&O_BLOG_COUNTS)),
+        ("voice", Ty::str_len(None, Some(40))),
+        ("speed", Ty::num(Some(0.5), Some(2.0))),
+    ],
+};
+const B_BLOG_RESYNTH: Obj = Obj {
+    required: &["id"],
+    props: &[("id", Ty::str_len(Some(1), Some(64)))],
+};
+const Q_BLOG_EPISODES: Obj = Obj {
+    required: &[],
+    props: &[
+        ("limit", Ty::int(Some(1), Some(200))),
+        ("offset", Ty::int(Some(0), None)),
+    ],
+};
+const Q_BLOG_VOICE: Obj = Obj {
+    required: &["voice"],
+    props: &[("voice", BL_STR1)],
+};
+const B_BLOG_LOCAL_SOURCE: Obj = Obj {
+    required: &["path"],
+    props: &[
+        ("path", Ty::str_len(Some(1), Some(2000))),
+        ("name", Ty::str_len(None, Some(120))),
+    ],
+};
+const Q_BLOG_LOCAL_BROWSE: Obj = Obj {
+    required: &["sourceId"],
+    props: &[("sourceId", BL_STR1), ("path", Ty::str_plain())],
+};
+const Q_BLOG_LOCAL_PATH: Obj = Obj {
+    required: &["path"],
+    props: &[("path", BL_STR1), ("format", Ty::str_len(None, Some(16)))],
+};
+const TY_BLOG_PATH1: Ty = Ty::Str {
+    min: Some(1),
+    max: None,
+};
+const B_BLOG_LOCAL_DELETE: Obj = Obj {
+    required: &["paths"],
+    props: &[(
+        "paths",
+        Ty::Arr {
+            min_items: Some(1),
+            max_items: None,
+            items: &TY_BLOG_PATH1,
+        },
+    )],
+};
+const B_BLOG_LOCAL_PROGRESS: Obj = Obj {
+    required: &["path", "positionMs", "durationMs"],
+    props: &[
+        ("path", BL_STR1),
+        ("positionMs", Ty::int(Some(0), None)),
+        ("durationMs", Ty::int(Some(0), None)),
+    ],
+};
+const B_BLOG_COLLECTION_CREATE: Obj = Obj {
+    required: &["name"],
+    props: &[
+        ("name", Ty::str_len(Some(1), Some(120))),
+        ("description", Ty::str_len(None, Some(500))),
+    ],
+};
+const B_BLOG_COLLECTION_UPDATE: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", BL_STR1),
+        ("name", Ty::str_len(Some(1), Some(120))),
+        ("description", Ty::str_len(None, Some(500))),
+    ],
+};
+const B_BLOG_COLLECTION_ADD: Obj = Obj {
+    required: &["id", "paths"],
+    props: &[
+        ("id", BL_STR1),
+        (
+            "paths",
+            Ty::Arr {
+                min_items: Some(1),
+                max_items: None,
+                items: &TY_BLOG_PATH1,
+            },
+        ),
+    ],
+};
+const B_BLOG_COLLECTION_REMOVE_ITEM: Obj = Obj {
+    required: &["id", "itemId"],
+    props: &[("id", BL_STR1), ("itemId", BL_STR1)],
+};
+const B_BLOG_COLLECTION_REORDER: Obj = Obj {
+    required: &["id", "itemIds"],
+    props: &[
+        ("id", BL_STR1),
+        (
+            "itemIds",
+            Ty::Arr {
+                min_items: None,
+                max_items: None,
+                items: &TY_BLOG_PATH1,
+            },
+        ),
+    ],
+};
+
+const BL_OFFLINE_PRESETS: &[&str] = &[
+    "original",
+    "2160p_15m",
+    "1440p_10m",
+    "1440p_8m",
+    "1440p_5m",
+    "1440p_3m",
+    "1080p_8m",
+    "1080p_5m",
+    "1080p_3m",
+    "1080p_2m",
+    "720p_3m",
+    "720p_2m",
+    "720p_1m",
+    "480p_1m",
+];
+const BL_OFFLINE_CODECS: &[&str] = &["original", "h264", "h265", "av1"];
+const BL_OFFLINE_QUALITY: &[&str] = &["saver", "standard", "high"];
+const BL_OFFLINE_SUBTITLE: &[&str] = &["none", "embed", "external"];
+const BL_OFFLINE_OPERATION: &[&str] = &["create", "replace"];
+
+const B_OFF_QUOTE: Obj = Obj {
+    required: &["itemId"],
+    props: &[
+        ("itemId", BL_STR1),
+        ("preset", Ty::Enum(BL_OFFLINE_PRESETS)),
+        ("codec", Ty::Enum(BL_OFFLINE_CODECS)),
+        ("height", Ty::int(Some(0), Some(4320))),
+        ("qualityMode", Ty::Enum(BL_OFFLINE_QUALITY)),
+        ("videoKbps", Ty::int(Some(0), Some(200_000))),
+        ("audioIndex", Ty::int(Some(0), None)),
+        ("audioBitrateKbps", Ty::int(Some(32), Some(640))),
+        ("subtitleMode", Ty::Enum(BL_OFFLINE_SUBTITLE)),
+    ],
+};
+const B_OFF_CREATE: Obj = Obj {
+    required: &["itemId", "preset"],
+    props: &[
+        ("itemId", BL_STR1),
+        ("preset", Ty::Enum(BL_OFFLINE_PRESETS)),
+        ("codec", Ty::Enum(BL_OFFLINE_CODECS)),
+        ("height", Ty::int(Some(0), Some(4320))),
+        ("qualityMode", Ty::Enum(BL_OFFLINE_QUALITY)),
+        ("videoKbps", Ty::int(Some(0), Some(200_000))),
+        ("audioIndex", Ty::int(Some(0), None)),
+        ("audioBitrateKbps", Ty::int(Some(32), Some(640))),
+        ("subtitleMode", Ty::Enum(BL_OFFLINE_SUBTITLE)),
+        ("operation", Ty::Enum(BL_OFFLINE_OPERATION)),
+        ("idempotencyKey", Ty::str_len(None, Some(1024))),
+    ],
+};
+const Q_OFF_LIST: Obj = Obj {
+    required: &[],
+    props: &[
+        ("itemId", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(100))),
+    ],
+};
+const B_OFF_CLEANUP: Obj = Obj {
+    required: &[],
+    props: &[
+        ("olderThanDays", Ty::int(Some(0), Some(3650))),
+        ("force", Ty::Bool),
+    ],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "music.library_create" => (None, Some(&B_MUSIC_LIBRARY_CREATE)),
@@ -3128,6 +3368,46 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "pt.download_preview" => (None, Some(&B_PT_DOWNLOAD_PREVIEW)),
         "pt.download_submit" => (None, Some(&B_PT_DOWNLOAD_SUBMIT)),
         "pt.favorites_query" => (Some(&Q_PT_FAVORITES), None),
+        "blog.settings_post" => (None, Some(&B_BLOG_SETTINGS)),
+        "blog.voice_upload" => (None, Some(&B_BLOG_VOICE_UPLOAD)),
+        "blog.voice_remove" => (None, Some(&B_BLOG_ID)),
+        "blog.remove" => (None, Some(&B_BLOG_ID)),
+        "blog.preview" => (None, Some(&B_BLOG_PREVIEW)),
+        "blog.preview_audio" => (Some(&Q_BLOG_VOICE), None),
+        "blog.generate" => (None, Some(&B_BLOG_GENERATE)),
+        "blog.resynth" => (None, Some(&B_BLOG_RESYNTH)),
+        "blog.status" => (Some(&Q_BLOG_ID), None),
+        "blog.episodes" => (Some(&Q_BLOG_EPISODES), None),
+        "blog.script" => (Some(&Q_BLOG_ID), None),
+        "blog.audio_url" => (Some(&Q_BLOG_ID), None),
+        "blog.audio" => (Some(&Q_BLOG_ID), None),
+        "blog.local_source_add" => (None, Some(&B_BLOG_LOCAL_SOURCE)),
+        "blog.local_browse" => (Some(&Q_BLOG_LOCAL_BROWSE), None),
+        "blog.local_progress" => (None, Some(&B_BLOG_LOCAL_PROGRESS)),
+        "blog.local_audio_url" => (Some(&Q_BLOG_LOCAL_PATH), None),
+        "blog.local_audio" => (Some(&Q_BLOG_LOCAL_PATH), None),
+        "blog.local_cover" => (Some(&Q_BLOG_LOCAL_PATH), None),
+        "blog.local_delete" => (None, Some(&B_BLOG_LOCAL_DELETE)),
+        "blog.collection_create" => (None, Some(&B_BLOG_COLLECTION_CREATE)),
+        "blog.collection_update" => (None, Some(&B_BLOG_COLLECTION_UPDATE)),
+        "blog.collection_items" => (Some(&Q_BLOG_ID), None),
+        "blog.collection_add" => (None, Some(&B_BLOG_COLLECTION_ADD)),
+        "blog.collection_remove_item" => (None, Some(&B_BLOG_COLLECTION_REMOVE_ITEM)),
+        "blog.collection_reorder" => (None, Some(&B_BLOG_COLLECTION_REORDER)),
+        "blog.id_body" => (None, Some(&B_BLOG_ID)),
+        "blog.local_ok" => (None, Some(&B_BLOG_ID)),
+        "offline.quote" => (None, Some(&B_OFF_QUOTE)),
+        "offline.job_create" => (None, Some(&B_OFF_CREATE)),
+        "offline.job_list" => (Some(&Q_OFF_LIST), None),
+        "offline.cleanup" => (None, Some(&B_OFF_CLEANUP)),
+        "offline.ok" => (None, None),
+        "offline.storage" => (None, None),
+        "offline.job_get" => (None, None),
+        "offline.release" => (None, None),
+        "offline.artifact" => (None, None),
+        "offline.artifact_download" => (None, None),
+        "blog.tts_model" | "blog.mt_model" | "blog.settings_get" | "blog.voices"
+        | "blog.warmup" | "blog.news" | "blog.local_sources" | "blog.collections" => (None, None),
         _ => return None,
     };
     Some(Spec { query, body })

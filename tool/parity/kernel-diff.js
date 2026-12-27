@@ -2375,8 +2375,142 @@ const requests = [
   { name: 'pt webui upload unauthorized', method: 'POST', url: '/transmission/upload', headers: { 'content-type': JSON_CT }, body: '{}' },  { name: 'pt site delete disabled', method: 'POST', url: '/api/v1/pt/sites/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'pts_disabled' }) },
   { name: 'pt site delete unknown', method: 'POST', url: '/api/v1/pt/sites/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
   { name: 'pt sites list final', method: 'GET', url: '/api/v1/pt/sites', headers: { authorization: A }, normKeys: ['id', 'lastTestAt'] },
+  // ------------------------------------------------------------ blog（AI 新闻 + 本地 / 合集）
+  { name: 'blog tts model status', method: 'GET', url: '/api/v1/blog/tts/model', headers: { authorization: A }, before: blogOfflineFixtures },
+  { name: 'blog mt model status', method: 'GET', url: '/api/v1/blog/mt/model', headers: { authorization: A } },
+  { name: 'blog voices list', method: 'GET', url: '/api/v1/blog/voices', headers: { authorization: A } },
+  { name: 'blog settings get initial', method: 'GET', url: '/api/v1/blog/settings', headers: { authorization: A }, normKeys: ['ttsReason'] },
+  { name: 'blog settings post invalid speed', method: 'POST', url: '/api/v1/blog/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ speed: 3 }) },
+  { name: 'blog settings post update', method: 'POST', url: '/api/v1/blog/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ speed: 1.25, planHour: 5, planMinute: 30 }), normKeys: ['ttsReason'] },
+  { name: 'blog settings get updated', method: 'GET', url: '/api/v1/blog/settings', headers: { authorization: A }, normKeys: ['ttsReason'] },
+  { name: 'blog status ep1', method: 'GET', url: '/api/v1/blog/status?id=ep-seed-1', headers: { authorization: A } },
+  { name: 'blog status missing', method: 'GET', url: '/api/v1/blog/status?id=nope', headers: { authorization: A } },
+  { name: 'blog status missing id validation', method: 'GET', url: '/api/v1/blog/status', headers: { authorization: A } },
+  { name: 'blog episodes limit2', method: 'GET', url: '/api/v1/blog/episodes?limit=2', headers: { authorization: A } },
+  { name: 'blog episodes default', method: 'GET', url: '/api/v1/blog/episodes', headers: { authorization: A } },
+  { name: 'blog episodes limit invalid', method: 'GET', url: '/api/v1/blog/episodes?limit=0', headers: { authorization: A } },
+  { name: 'blog script ep1', method: 'GET', url: '/api/v1/blog/script?id=ep-seed-1', headers: { authorization: A } },
+  { name: 'blog script ep2 fallback headlines', method: 'GET', url: '/api/v1/blog/script?id=ep-seed-2', headers: { authorization: A } },
+  { name: 'blog script missing', method: 'GET', url: '/api/v1/blog/script?id=nope', headers: { authorization: A } },
+  { name: 'blog audio url ep1', method: 'GET', url: '/api/v1/blog/audio-url?id=ep-seed-1', headers: { authorization: A }, normKeys: ['url'] },
+  { name: 'blog audio url missing', method: 'GET', url: '/api/v1/blog/audio-url?id=nope', headers: { authorization: A } },
+  { name: 'blog audio ep1', method: 'GET', url: '/api/v1/blog/audio?id=ep-seed-1', headers: { authorization: A } },
+  { name: 'blog audio missing', method: 'GET', url: '/api/v1/blog/audio?id=nope', headers: { authorization: A } },
+  { name: 'blog remove ep2', method: 'POST', url: '/api/v1/blog/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'ep-seed-2' }) },
+  { name: 'blog status removed ep2', method: 'GET', url: '/api/v1/blog/status?id=ep-seed-2', headers: { authorization: A } },
+  { name: 'blog remove empty body validation', method: 'POST', url: '/api/v1/blog/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'blog voices remove unknown', method: 'POST', url: '/api/v1/blog/voices/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'blog voices remove validation', method: 'POST', url: '/api/v1/blog/voices/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'blog voice upload empty data', method: 'POST', url: '/api/v1/blog/voices/upload', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'x', data: '' }) },
+  { name: 'blog voice upload bad base64', method: 'POST', url: '/api/v1/blog/voices/upload', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'x', data: '!!!' }) },
+  { name: 'blog voice upload validation', method: 'POST', url: '/api/v1/blog/voices/upload', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'blog preview audio unknown voice', method: 'GET', url: '/api/v1/blog/preview/audio?voice=unknown', headers: { authorization: A } },
+  { name: 'blog preview audio missing voice validation', method: 'GET', url: '/api/v1/blog/preview/audio', headers: { authorization: A } },
+  { name: 'blog news zero counts', method: 'GET', url: '/api/v1/blog/news', headers: { authorization: A } },
+  { name: 'blog generate invalid speed validation', method: 'POST', url: '/api/v1/blog/generate', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ speed: 3 }) },
+  { name: 'blog resynth validation', method: 'POST', url: '/api/v1/blog/resynth', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+
+  // ------------------------------------------------------------ blog local
+  { name: 'blog local sources list', method: 'GET', url: '/api/v1/blog/local/sources', headers: { authorization: A } },
+  { name: 'blog local source add validation', method: 'POST', url: '/api/v1/blog/local/sources', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'blog local browse root', method: 'GET', url: '/api/v1/blog/local/browse?sourceId=bs_seed1', headers: { authorization: A }, normKeys: ['coverUrl'], capture: { rootPath: 'path', subPath: 'dirs.0.path', audioPath: 'audios.0.path' } },
+  { name: 'blog local browse source missing', method: 'GET', url: '/api/v1/blog/local/browse?sourceId=missing', headers: { authorization: A } },
+  { name: 'blog local browse outside source', method: 'GET', url: '/api/v1/blog/local/browse?sourceId=bs_seed1&path={{cap:rootPath}}/../other', headers: { authorization: A } },
+  { name: 'blog local browse sub', method: 'GET', url: '/api/v1/blog/local/browse?sourceId=bs_seed1&path={{cap:subPath}}', headers: { authorization: A }, normKeys: ['coverUrl'], capture: { subAudioPath: 'audios.0.path' } },
+  { name: 'blog local source add existing', method: 'POST', url: '/api/v1/blog/local/sources', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: '{{cap:rootPath}}' }) },
+  { name: 'blog local source add missing path', method: 'POST', url: '/api/v1/blog/local/sources', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: '{{cap:rootPath}}/missing' }) },
+  { name: 'blog local source add file not dir', method: 'POST', url: '/api/v1/blog/local/sources', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: '{{cap:rootPath}}/01-intro.mp3' }) },
+  { name: 'blog local progress', method: 'POST', url: '/api/v1/blog/local/progress', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: '{{cap:audioPath}}', positionMs: 95000, durationMs: 100000 }) },
+  { name: 'blog local progress invalid path', method: 'POST', url: '/api/v1/blog/local/progress', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: '/no/such.mp3', positionMs: 1, durationMs: 2 }) },
+  { name: 'blog local progress validation', method: 'POST', url: '/api/v1/blog/local/progress', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: '/x.mp3', positionMs: -1, durationMs: 2 }) },
+  { name: 'blog local audio url', method: 'GET', url: '/api/v1/blog/local/audio-url?path={{cap:audioPath}}', headers: { authorization: A }, normKeys: ['url'] },
+  { name: 'blog local audio url auto', method: 'GET', url: '/api/v1/blog/local/audio-url?path={{cap:audioPath}}&format=auto', headers: { authorization: A }, normKeys: ['url'] },
+  { name: 'blog local cover image', method: 'GET', url: '/api/v1/blog/local/cover?path={{cap:audioPath}}', headers: { authorization: A }, checkHeaders: ['content-type', 'cache-control', 'accept-ranges'] },
+  { name: 'blog local audio range', method: 'GET', url: '/api/v1/blog/local/audio?path={{cap:audioPath}}', headers: { authorization: A, range: 'bytes=0-3' }, checkHeaders: ['content-range', 'content-length', 'accept-ranges'] },
+  { name: 'blog local audio url missing', method: 'GET', url: '/api/v1/blog/local/audio-url?path=/no/such.mp3', headers: { authorization: A } },
+  { name: 'blog local audio missing', method: 'GET', url: '/api/v1/blog/local/audio?path=/no/such.mp3', headers: { authorization: A } },
+  { name: 'blog local cover missing', method: 'GET', url: '/api/v1/blog/local/cover?path=/no/such.mp3', headers: { authorization: A } },
+  { name: 'blog local cover validation', method: 'GET', url: '/api/v1/blog/local/cover', headers: { authorization: A } },
+  { name: 'blog collections list', method: 'GET', url: '/api/v1/blog/collections', headers: { authorization: A }, normKeys: ['coverUrl'] },
+  { name: 'blog collection create validation', method: 'POST', url: '/api/v1/blog/collections', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'blog collection create', method: 'POST', url: '/api/v1/blog/collections', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '新合集', description: 'desc' }), normKeys: ['id', 'createdAt', 'updatedAt'], capture: { colId: 'id' } },
+  { name: 'blog collection update', method: 'POST', url: '/api/v1/blog/collections/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:colId}}', name: '改名合集' }), normKeys: ['id', 'createdAt', 'updatedAt'] },
+  { name: 'blog collection update missing', method: 'POST', url: '/api/v1/blog/collections/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'missing', name: 'x' }) },
+  { name: 'blog collection items seeded', method: 'GET', url: '/api/v1/blog/collections/items?id=bc_seed1', headers: { authorization: A }, normKeys: ['coverUrl'] },
+  { name: 'blog collection items missing', method: 'GET', url: '/api/v1/blog/collections/items?id=missing', headers: { authorization: A } },
+  { name: 'blog collection items validation', method: 'GET', url: '/api/v1/blog/collections/items', headers: { authorization: A } },
+  { name: 'blog collection add files and dir', method: 'POST', url: '/api/v1/blog/collections/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:colId}}', paths: ['{{cap:audioPath}}', '{{cap:subPath}}'] }) },
+  { name: 'blog collection items after add', method: 'GET', url: '/api/v1/blog/collections/items?id={{cap:colId}}', headers: { authorization: A }, normKeys: ['id', 'coverUrl', 'playedAt'], capture: { colItem0: 'items.0.id', colItem1: 'items.1.id', colItem2: 'items.2.id' } },
+  { name: 'blog collection add duplicate skipped', method: 'POST', url: '/api/v1/blog/collections/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:colId}}', paths: ['{{cap:audioPath}}'] }) },
+  { name: 'blog collection add missing collection', method: 'POST', url: '/api/v1/blog/collections/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'missing', paths: ['{{cap:audioPath}}'] }) },
+  { name: 'blog collection add validation', method: 'POST', url: '/api/v1/blog/collections/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:colId}}', paths: [] }) },
+  { name: 'blog collection remove item', method: 'POST', url: '/api/v1/blog/collections/remove-item', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:colId}}', itemId: '{{cap:colItem1}}' }) },
+  { name: 'blog collection reorder', method: 'POST', url: '/api/v1/blog/collections/reorder', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:colId}}', itemIds: ['{{cap:colItem2}}', '{{cap:colItem0}}'] }) },
+  { name: 'blog collection items reordered', method: 'GET', url: '/api/v1/blog/collections/items?id={{cap:colId}}', headers: { authorization: A }, normKeys: ['id', 'coverUrl', 'playedAt'] },
+  { name: 'blog collection remove', method: 'POST', url: '/api/v1/blog/collections/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:colId}}' }) },
+  { name: 'blog collection items after remove', method: 'GET', url: '/api/v1/blog/collections/items?id={{cap:colId}}', headers: { authorization: A } },
+  { name: 'blog collection remove validation', method: 'POST', url: '/api/v1/blog/collections/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'blog collection reorder validation', method: 'POST', url: '/api/v1/blog/collections/reorder', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'x' }) },
+  { name: 'blog local delete audio', method: 'POST', url: '/api/v1/blog/local/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: ['{{cap:audioPath}}'] }) },
+  { name: 'blog local delete missing path', method: 'POST', url: '/api/v1/blog/local/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: ['/no/such.mp3'] }) },
+  { name: 'blog local delete validation', method: 'POST', url: '/api/v1/blog/local/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paths: [] }) },
+  { name: 'blog local browse after delete', method: 'GET', url: '/api/v1/blog/local/browse?sourceId=bs_seed1', headers: { authorization: A }, normKeys: ['coverUrl'] },
+  { name: 'blog collection seeded items after delete', method: 'GET', url: '/api/v1/blog/collections/items?id=bc_seed1', headers: { authorization: A }, normKeys: ['coverUrl'] },
+  { name: 'blog local source remove', method: 'POST', url: '/api/v1/blog/local/sources/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'bs_seed2' }) },
+  { name: 'blog local sources list final', method: 'GET', url: '/api/v1/blog/local/sources', headers: { authorization: A } },
+  { name: 'blog local source remove validation', method: 'POST', url: '/api/v1/blog/local/sources/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+
+  // ------------------------------------------------------------ offline-download
+  { name: 'offline quote validation', method: 'POST', url: '/api/v1/offline-downloads/quote', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'offline quote item missing', method: 'POST', url: '/api/v1/offline-downloads/quote', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'nope' }) },
+  { name: 'offline quote original cached', method: 'POST', url: '/api/v1/offline-downloads/quote', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'voff_1', preset: 'original' }) },
+  { name: 'offline quote 1080 high', method: 'POST', url: '/api/v1/offline-downloads/quote', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'voff_1', preset: '1080p_3m', codec: 'h265', qualityMode: 'high' }) },
+  { name: 'offline quote 2160 saver clamps', method: 'POST', url: '/api/v1/offline-downloads/quote', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'voff_1', preset: '2160p_15m', codec: 'h264', qualityMode: 'saver' }) },
+  { name: 'offline quote manual kbps clamps', method: 'POST', url: '/api/v1/offline-downloads/quote', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'voff_1', preset: '1080p_3m', videoKbps: 999999 }) },
+  { name: 'offline quote bad preset validation', method: 'POST', url: '/api/v1/offline-downloads/quote', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'voff_1', preset: 'bad' }) },
+  { name: 'offline quote source file missing still quotes', method: 'POST', url: '/api/v1/offline-downloads/quote', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'voff_missing', preset: 'original' }) },
+  { name: 'offline jobs list seeded', method: 'GET', url: '/api/v1/offline-downloads/jobs?itemId=voff_1&limit=3', headers: { authorization: A } },
+  { name: 'offline jobs list limit invalid', method: 'GET', url: '/api/v1/offline-downloads/jobs?limit=0', headers: { authorization: A } },
+  { name: 'offline job get orphan failed', method: 'GET', url: '/api/v1/offline-downloads/jobs/job_seed_orphan', headers: { authorization: A }, normKeys: ['updatedAt'] },
+  { name: 'offline job get orphan task error', method: 'GET', url: '/api/v1/offline-downloads/jobs/job_seed_orphan2', headers: { authorization: A }, normKeys: ['updatedAt'] },
+  { name: 'offline job get done', method: 'GET', url: '/api/v1/offline-downloads/jobs/job_seed_done', headers: { authorization: A } },
+  { name: 'offline job get missing', method: 'GET', url: '/api/v1/offline-downloads/jobs/nojob', headers: { authorization: A } },
+  { name: 'offline job cancel ready noop', method: 'POST', url: '/api/v1/offline-downloads/jobs/job_seed_done/cancel', headers: { authorization: A } },
+  { name: 'offline job cancel missing', method: 'POST', url: '/api/v1/offline-downloads/jobs/nojob/cancel', headers: { authorization: A } },
+  { name: 'offline job cancel running', method: 'POST', url: '/api/v1/offline-downloads/jobs/job_seed_tr/cancel', headers: { authorization: A } },
+  { name: 'offline job get after cancel', method: 'GET', url: '/api/v1/offline-downloads/jobs/job_seed_tr', headers: { authorization: A }, normKeys: ['updatedAt'] },
+  { name: 'offline job release no artifact', method: 'POST', url: '/api/v1/offline-downloads/jobs/job_seed_tr/release', headers: { authorization: A } },
+  { name: 'offline job artifact meta', method: 'GET', url: '/api/v1/offline-downloads/jobs/job_seed_done/artifact', headers: { authorization: A } },
+  { name: 'offline job artifact not ready', method: 'GET', url: '/api/v1/offline-downloads/jobs/job_seed_canceled/artifact', headers: { authorization: A } },
+  { name: 'offline job artifact missing file', method: 'GET', url: '/api/v1/offline-downloads/jobs/job_seed_lost/artifact', headers: { authorization: A } },
+  { name: 'offline job artifact job missing', method: 'GET', url: '/api/v1/offline-downloads/jobs/nojob/artifact', headers: { authorization: A } },
+  { name: 'offline storage usage', method: 'GET', url: '/api/v1/offline-downloads/storage', headers: { authorization: A }, normKeys: ['oldestDays'] },
+  { name: 'offline artifact download missing row', method: 'GET', url: '/api/v1/offline-downloads/artifacts/art_missing', headers: { authorization: A } },
+  { name: 'offline artifact download file missing', method: 'GET', url: '/api/v1/offline-downloads/artifacts/art_seed2', headers: { authorization: A } },
+  { name: 'offline artifact download full', method: 'GET', url: '/api/v1/offline-downloads/artifacts/art_seed1', headers: { authorization: A }, checkHeaders: ['content-disposition', 'accept-ranges', 'cache-control', 'x-artifact-sha256'] },
+  { name: 'offline artifact download range', method: 'GET', url: '/api/v1/offline-downloads/artifacts/art_seed1', headers: { authorization: A, range: 'bytes=0-9' }, checkHeaders: ['content-range', 'content-length'] },
+  { name: 'offline artifact download range unsatisfiable', method: 'GET', url: '/api/v1/offline-downloads/artifacts/art_seed1', headers: { authorization: A, range: 'bytes=999-' } },
+  { name: 'offline jobs create validation', method: 'POST', url: '/api/v1/offline-downloads/jobs', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'offline jobs create missing preset validation', method: 'POST', url: '/api/v1/offline-downloads/jobs', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'voff_1' }) },
+  { name: 'offline jobs create idempotent hit', method: 'POST', url: '/api/v1/offline-downloads/jobs', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'voff_1', preset: 'original', idempotencyKey: 'idem-1' }) },
+  { name: 'offline jobs create cached ready', method: 'POST', url: '/api/v1/offline-downloads/jobs', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'voff_1', preset: 'original' }), normKeys: ['id', 'createdAt', 'updatedAt'], capture: { cachedJobId: 'id' } },
+  { name: 'offline jobs create cached replace', method: 'POST', url: '/api/v1/offline-downloads/jobs', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'voff_1', preset: 'original', operation: 'replace' }), normKeys: ['id', 'createdAt', 'updatedAt'] },
+  { name: 'offline jobs create source missing', method: 'POST', url: '/api/v1/offline-downloads/jobs', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'voff_missing', preset: 'original' }) },
+  { name: 'offline jobs create source offline', method: 'POST', url: '/api/v1/offline-downloads/jobs', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'voff_smb', preset: 'original' }) },
+  { name: 'offline jobs create item missing', method: 'POST', url: '/api/v1/offline-downloads/jobs', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ itemId: 'nope', preset: 'original' }) },
+  { name: 'offline job release cached first', method: 'POST', url: '/api/v1/offline-downloads/jobs/{{cap:cachedJobId}}/release', headers: { authorization: A } },
+  { name: 'offline job release cached second', method: 'POST', url: '/api/v1/offline-downloads/jobs/{{cap:cachedJobId}}/release', headers: { authorization: A } },
+  { name: 'offline artifact delete missing', method: 'DELETE', url: '/api/v1/offline-downloads/artifacts/nope', headers: { authorization: A } },
+  { name: 'offline artifact delete in use', method: 'DELETE', url: '/api/v1/offline-downloads/artifacts/art_seed1', headers: { authorization: A } },
+  { name: 'offline artifact delete free', method: 'DELETE', url: '/api/v1/offline-downloads/artifacts/art_seed3', headers: { authorization: A } },
+  { name: 'offline cleanup validation', method: 'POST', url: '/api/v1/offline-downloads/storage/cleanup', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ olderThanDays: -1 }) },
+  { name: 'offline cleanup all conservative', method: 'POST', url: '/api/v1/offline-downloads/storage/cleanup', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ olderThanDays: 0 }) },
+  { name: 'offline cleanup all force', method: 'POST', url: '/api/v1/offline-downloads/storage/cleanup', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ olderThanDays: 0, force: true }) },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
+
+
 ];
 
 function normStr(s, side) {
@@ -3968,6 +4102,108 @@ function ptFixtures() {
     db.close();
   }
 }
+let blogOfflineFixturesDone = false;
+function blogOfflineFixtures() {
+  if (blogOfflineFixturesDone) return;
+  blogOfflineFixturesDone = true;
+  const crypto = require('crypto');
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  const toPosix = (p) => String(p).replace(/\\/g, '/');
+  const sha1 = (s) => crypto.createHash('sha1').update(s).digest('hex');
+  const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
+  const sides = [
+    { dd: tsDataDir, files: tsFilesDir },
+    { dd: rsDataDir, files: rsFilesDir },
+  ];
+  const artData = Buffer.from('OFFLINEDATA0123456789');
+  const artCachedData = Buffer.from('CACHEDARTIFACTDATA');
+  const audioEp = Buffer.from('FAKEAUDIO123');
+  for (const { dd, files } of sides) {
+    const rootDir = path.join(dd, 'blogtest');
+    fs.mkdirSync(path.join(rootDir, 'sub', 'deep'), { recursive: true });
+    fs.writeFileSync(path.join(rootDir, '01-intro.mp3'), 'fake-mp3-1');
+    fs.writeFileSync(path.join(rootDir, '01-intro.jpg'), 'fake-jpg');
+    fs.writeFileSync(path.join(rootDir, '02-两首.flac'), 'fake-flac-2');
+    fs.writeFileSync(path.join(rootDir, 'notes.txt'), 'ignore me');
+    fs.writeFileSync(path.join(rootDir, 'todelete.mp3'), 'delete me');
+    fs.writeFileSync(path.join(rootDir, 'sub', '03-sub.m4a'), 'fake-m4a');
+    fs.writeFileSync(path.join(rootDir, 'sub', '03-sub.png'), 'fake-png');
+    fs.writeFileSync(path.join(rootDir, 'sub', 'deep', '04-deep.oga'), 'deep-ogg');
+    fs.mkdirSync(path.join(dd, 'other'), { recursive: true });
+    // 音频 / 产物文件
+    fs.mkdirSync(path.join(dd, 'blog'), { recursive: true });
+    fs.writeFileSync(path.join(dd, 'blog', 'ep-seed-1.mp3'), audioEp);
+    fs.mkdirSync(path.join(dd, 'offline', 'artifacts', 'cache_a1'), { recursive: true });
+    fs.writeFileSync(path.join(dd, 'offline', 'artifacts', 'cache_a1', 'video.mp4'), artData);
+    fs.mkdirSync(path.join(dd, 'offline', 'artifacts', 'cache_orig'), { recursive: true });
+    fs.writeFileSync(path.join(dd, 'offline', 'artifacts', 'cache_orig', 'video.mkv'), artCachedData);
+    fs.mkdirSync(path.join(files, 'offlib'), { recursive: true });
+    fs.writeFileSync(path.join(files, 'offlib', 'movie.mkv'), 'movie-bytes');
+    const rootPosix = toPosix(rootDir);
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    for (const t of ['blog_episodes', 'blog_translations', 'blog_llm_usage', 'blog_local_sources', 'blog_collections', 'blog_collection_items', 'blog_local_progress', 'offline_jobs', 'offline_artifacts', 'video_items', 'video_libraries', 'video_library_sources']) {
+      try { db.prepare(`delete from ${t}`).run(); } catch {}
+    }
+    try { db.prepare("delete from config where key like 'system.settings%'").run(); } catch {}
+    try { db.prepare("delete from tasks where id in ('task-failed-1')").run(); } catch {}
+    const counts = JSON.stringify({ domesticGeneral: 0, worldGeneral: 0, domesticTech: 0, worldTech: 0, domesticAi: 0, worldAi: 0, domesticFinance: 0, worldFinance: 0 });
+    db.prepare(`insert or replace into blog_settings
+      (id, voice, speed, counts_json, plan_hour, plan_minute, plan_enabled, api_provider, api_key, api_base, api_model, last_plan_date, updated_at, tts_engine)
+      values (1,'default',1.0,?,4,0,0,'deepseek','','https://api.deepseek.com','deepseek-flash',null,1700000000,'local')`).run(counts);
+    const insEp = db.prepare(`insert or replace into blog_episodes
+      (id,title,voice,speed,duration_sec,size_bytes,item_count,parts,done_parts,status,error,script,sections_json,headlines_json,created_at,finished_at,news_json)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insEp.run('ep-seed-1', '测试期一', 'default', 1.0, 12.5, 2048, 2, 3, 3, 'done', null,
+      '大家好，欢迎收听今天的新闻。', '["国内科技","国际 AI"]', '["标题A","标题B"]', 1700000100, 1700000120,
+      JSON.stringify([{ category: '国内科技', title: '标题A', link: 'https://example.com/a', source: '源A' }, { category: '国际 AI', title: '标题B', link: '', source: '源B' }]));
+    insEp.run('ep-seed-2', '老期次', 'warm', 1.25, 0, 0, 0, 0, 0, 'failed', '服务重启，生成中断', '', '[]', '["旧闻一","旧闻二"]', 1700000050, 1700000060, 'bad-json');
+    insEp.run('ep-seed-3', '进行中', 'default', 1.0, 0, 0, 0, 2, 1, 'done', null, '', '[]', '[]', 1700000200, null, '[]');
+    db.prepare(`insert or replace into blog_local_sources (id,owner_id,name,path,created_at,updated_at) values (?,?,?,?,?,?)`).run('bs_seed1', 'admin', '测试目录', rootPosix, 1700000001, 1700000002);
+    db.prepare(`insert or replace into blog_local_sources (id,owner_id,name,path,created_at,updated_at) values (?,?,?,?,?,?)`).run('bs_seed2', 'admin', '其他目录', toPosix(path.join(dd, 'other')), 1700000003, 1700000004);
+    db.prepare(`insert or replace into blog_collections (id,owner_id,name,description,created_at,updated_at) values (?,?,?,?,?,?)`).run('bc_seed1', 'admin', '合集一', '描述', 1700000300, 1700000301);
+    const insCi = db.prepare(`insert or replace into blog_collection_items (id,collection_id,owner_id,path,title,position,created_at) values (?,?,?,?,?,?,?)`);
+    insCi.run('bci_1', 'bc_seed1', 'admin', rootPosix + '/01-intro.mp3', '01-intro', 1, 1700000310);
+    insCi.run('bci_2', 'bc_seed1', 'admin', rootPosix + '/02-两首.flac', '02-两首', 2, 1700000311);
+    const insPr = db.prepare(`insert or replace into blog_local_progress (owner_id,path,position_ms,duration_ms,listened,updated_at) values (?,?,?,?,?,?)`);
+    insPr.run('admin', rootPosix + '/01-intro.mp3', 5000, 100000, 1, 1700000400);
+    insPr.run('admin', rootPosix + '/02-两首.flac', 1200, 60000, 0, 1700000405);
+    // 离线下载 fixtures
+    db.prepare(`insert or replace into video_libraries (id,name,root_path,created_at,lib_type,conn_type,online_state,audio_normalize) values (?,?,?,?,?,?,?,?)`)
+      .run('vlib_off', '离线测试库', 'offlib', 1700000000, 'movie', 'local', 1, 1);
+    db.prepare(`insert or replace into video_library_sources (id,library_id,root_path,conn_type,online_state,created_at) values (?,?,?,?,?,?)`)
+      .run('vsrc_off_smb', 'vlib_off', 'smb://nas/share', 'smb', 0, 1700000000);
+    const insVi = db.prepare(`insert or replace into video_items
+      (id,library_id,rel_path,title,duration,width,height,video_codec,audio_codec,container,has_subtitle,size,mtime,created_at,series,season,episode,media_type)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insVi.run('voff_1', 'vlib_off', 'offlib/movie.mkv', '离线电影', 120000, 1920, 1080, 'h264', 'aac', 'mkv', 1, 500000000, 1700000000, 1700000000, null, null, null, 'movie');
+    insVi.run('voff_missing', 'vlib_off', 'offlib/missing.mkv', '缺失电影', 60000, 1280, 720, 'h264', 'aac', 'mp4', 0, 1000000, 1700000000, 1700000000, null, null, null, 'movie');
+    insVi.run('voff_smb', 'vlib_off', 'smb://nas/share/a.mkv', 'SMB 离线', 60000, 1280, 720, 'h264', 'aac', 'mp4', 0, 1000000, 1700000000, 1700000000, null, null, null, 'movie');
+    const insArt = db.prepare(`insert or replace into offline_artifacts
+      (id,cache_key,rel_path,size,sha256,etag,mime,width,height,duration,video_codec,audio_codec,bitrate,container,state,ref_count,created_at,last_hit_at)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insArt.run('art_seed1', 'cache_a1', 'offline/artifacts/cache_a1/video.mp4', artData.length, sha256(artData), 'W/"seed-etag-1"', 'video/mp4', 1920, 1080, 120000, 'h264', 'aac', 3000, 'mp4', 'active', 1, 1700000500, now - 2 * 86400 - 100);
+    insArt.run('art_seed2', 'cache_a2', 'offline/artifacts/cache_a2/video.mp4', 10, 'sha-missing', 'W/"seed-etag-2"', 'video/mp4', 1280, 720, 60000, 'h264', 'aac', 2000, 'mp4', 'active', 0, 1700000500, now - 3 * 86400);
+    insArt.run('art_seed3', 'cache_a3', 'offline/artifacts/cache_a3/video.mp4', 10, 'sha-del', 'W/"seed-etag-3"', 'video/mp4', 1280, 720, 60000, 'h264', 'aac', 2000, 'mp4', 'active', 0, 1700000500, now - 3 * 86400);
+    const cachedKey = sha1('voff_1|original|0|0|0|0|none|mkv').slice(0, 24);
+    insArt.run('art_cached', cachedKey, 'offline/artifacts/cache_orig/video.mkv', artCachedData.length, sha256(artCachedData), 'W/"cached-etag"', 'video/x-matroska', 1920, 1080, 120000, 'h264', 'aac', 3000, 'mkv', 'active', 0, 1700000500, now - 4 * 86400);
+    const specDone = JSON.stringify({ preset: '1080p_3m', codec: 'h265', height: 1080, videoKbps: 3000, audioKbps: 128, audioIndex: 0, container: 'mp4', subtitleMode: 'none' });
+    const insJob = db.prepare(`insert or replace into offline_jobs
+      (id,task_id,item_id,library_id,series_key,cache_key,spec,operation,idempotency_key,artifact_id,state,progress,error,created_at,updated_at)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insJob.run('job_seed_done', '', 'voff_1', 'vlib_off', null, 'cache_a1', specDone, 'create', 'idem-1', 'art_seed1', 'ready', 100, null, 1700000501, 1700000600);
+    insJob.run('job_seed_orphan', 'task-missing-1', 'voff_1', 'vlib_off', null, 'cache_x', '{}', 'create', null, null, 'queued', 0, null, 1700000502, 1700000502);
+    insJob.run('job_seed_orphan2', 'task-failed-1', 'voff_1', 'vlib_off', null, 'cache_y', '{}', 'create', null, null, 'transcoding', 10, null, 1700000503, 1700000503);
+    insJob.run('job_seed_canceled', '', 'voff_1', 'vlib_off', null, 'cache_z', '{}', 'create', null, null, 'canceled', 0, 'canceled', 1700000504, 1700000504);
+    insJob.run('job_seed_lost', '', 'voff_1', 'vlib_off', null, 'cache_a2', '{}', 'create', null, 'art_seed2', 'ready', 100, null, 1700000505, 1700000505);
+    insJob.run('job_seed_tr', '', 'voff_1', 'vlib_off', null, 'cache_z', '{}', 'create', null, null, 'transcoding', 5, null, 1700000499, 1700000499);
+    db.prepare(`insert or replace into tasks (id,type,payload,state,priority,attempts,max_attempts,progress,error,created_at) values (?,?,?,?,?,?,?,?,?,?)`)
+      .run('task-failed-1', 'offline.encode', '{}', 'failed', 9, 1, 1, 0, 'boom', 1700000503);
+    db.close();
+  }
+}
+
 (async () => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-ts-'));
   const rsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-rs-'));

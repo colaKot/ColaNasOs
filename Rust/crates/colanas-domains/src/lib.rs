@@ -18,12 +18,14 @@ pub use colanas_core::module::ModuleFuture;
 
 pub mod accounts;
 pub mod ai_access;
+pub mod blog;
 pub mod discover;
 pub mod discover_remote;
 pub mod files;
 pub mod integrations;
 pub mod monitor;
 pub mod music;
+pub mod offline_download;
 pub mod pt;
 pub mod pty;
 pub mod rss;
@@ -52,6 +54,8 @@ pub fn routers(state: &Arc<KernelState>) -> Vec<Router<Arc<KernelState>>> {
         video_player::router(state),
         music::router(state),
         pt::router(state),
+        blog::router(state),
+        offline_download::router(state),
     ]
 }
 
