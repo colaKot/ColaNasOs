@@ -1883,15 +1883,23 @@ async fn scan_library_one(
     let wants_video = wants_video_scan(&lib_type);
     let mut files: Vec<(String, PathBuf)> = Vec::new();
     if wants_video {
-        let ignore_patterns = load_ignore_patterns(&base_root);
-        walk_video_files(
-            &base_root,
-            walk_base,
-            &mut files,
-            max_files,
-            0,
-            &ignore_patterns,
-        );
+        let walk_root = base_root.clone();
+        let walk_prefix = walk_base.to_string();
+        files = tokio::task::spawn_blocking(move || {
+            let ignore_patterns = load_ignore_patterns(&walk_root);
+            let mut out = Vec::new();
+            walk_video_files(
+                &walk_root,
+                &walk_prefix,
+                &mut out,
+                max_files,
+                0,
+                &ignore_patterns,
+            );
+            out
+        })
+        .await
+        .unwrap_or_default();
     }
     let source_prefix = source_rel_prefix(&lib.root_path);
     // 子目录增量扫叠加 prefix，避免把整个来源几千行都拉进内存（对齐 TS rowPrefix）。
@@ -2143,16 +2151,23 @@ async fn scan_library_one(
         }
     }
     if wants_image_scan(&lib_type) {
-        let mut image_files: Vec<(String, PathBuf)> = Vec::new();
-        let ignore_patterns = load_ignore_patterns(&base_root);
-        walk_image_files(
-            &base_root,
-            walk_base,
-            &mut image_files,
-            max_files,
-            0,
-            &ignore_patterns,
-        );
+        let walk_root = base_root.clone();
+        let walk_prefix = walk_base.to_string();
+        let image_files: Vec<(String, PathBuf)> = tokio::task::spawn_blocking(move || {
+            let ignore_patterns = load_ignore_patterns(&walk_root);
+            let mut out = Vec::new();
+            walk_image_files(
+                &walk_root,
+                &walk_prefix,
+                &mut out,
+                max_files,
+                0,
+                &ignore_patterns,
+            );
+            out
+        })
+        .await
+        .unwrap_or_default();
         let image_existing: HashMap<String, (String, Option<i64>, Option<i64>)> = state
             .db
             .read({

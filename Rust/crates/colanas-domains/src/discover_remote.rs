@@ -1236,6 +1236,14 @@ fn check_cookie(cookie: &str) -> (bool, String, String) {
 }
 
 pub async fn douban_test(cfg: &TmdbConfig, cookie: &str) -> Value {
+    let cfg_c = cfg.clone();
+    let cookie_c = cookie.to_string();
+    tokio::task::spawn_blocking(move || douban_test_sync(&cfg_c, &cookie_c))
+        .await
+        .unwrap_or(Value::Null)
+}
+
+fn douban_test_sync(cfg: &TmdbConfig, cookie: &str) -> Value {
     let started = std::time::Instant::now();
     let chart = fetch_douban_chart(
         "热门",

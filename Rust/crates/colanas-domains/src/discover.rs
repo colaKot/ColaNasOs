@@ -1520,10 +1520,17 @@ async fn discover_image(State(state): State<Arc<KernelState>>, req: Request) -> 
     };
     let cfg = tmdb_config(&state);
     let dir = state.data_dir.join("discover-images");
-    let Some((file, ct)) = fetch_image_to(&cfg, &raw, &size, &dir) else {
+    let raw_c = raw.clone();
+    let size_c = size.clone();
+    let cfg_c = cfg.clone();
+    let found = tokio::task::spawn_blocking(move || fetch_image_to(&cfg_c, &raw_c, &size_c, &dir))
+        .await
+        .ok()
+        .flatten();
+    let Some((file, ct)) = found else {
         return error_response(&raw_error(404, "notFound", "image unavailable"), &rid);
     };
-    let bytes = match std::fs::read(&file) {
+    let bytes = match tokio::fs::read(&file).await {
         Ok(b) => b,
         Err(e) => return error_response(&ApiError::internal(e.to_string()), &rid),
     };

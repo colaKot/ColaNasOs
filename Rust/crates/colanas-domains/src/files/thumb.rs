@@ -4,6 +4,7 @@
 //! 未命中且缺 ffmpeg → 503 全部就绪；**ffmpeg 生成（miss 时调 media sidecar）在 P3-T1（colanas-media）接入**。
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderValue, StatusCode, header};
@@ -33,6 +34,9 @@ const DEFAULT_VIDEO_AT: f64 = 0.5;
 const DEFAULT_SIZE: f64 = 256.0;
 const MIN_SIZE: f64 = 32.0;
 const MAX_SIZE: f64 = 2048.0;
+
+/// 最近一次前台缩略图请求时间（毫秒）；后台 320px 预热据此判断用户是否空闲。
+static LAST_THUMB_REQUEST_AT: AtomicI64 = AtomicI64::new(0);
 
 const PLACEHOLDER_B64: &str = "/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYyLjI4LjEwMwD/2wBDAAgMDA4MDhAQEBAQEBMSExQUFBMTExMUFBQVFRUZGRkVFRUUFBUVGBgZGRscGxoaGRocHB4eHiQkIiIqKiszMz7/xABMAAEBAAAAAAAAAAAAAAAAAAAABwEBAQAAAAAAAAAAAAAAAAAAAAIQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCABAAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwC2ALQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//Z";
 
@@ -566,6 +570,7 @@ pub async fn thumb_response(
     if_none_match: Option<&str>,
     _trace_id: &str,
 ) -> Result<Response, ApiError> {
+    LAST_THUMB_REQUEST_AT.store(now_millis(), Ordering::Relaxed);
     let target = thumb_target(&state.data_dir.to_string_lossy(), q)?;
     let etag = format!("\"{}\"", target.key);
     let cached_path = existing_thumb_path(&target);
@@ -779,7 +784,7 @@ fn resolve_ffmpeg() -> Option<String> {
 }
 
 /// 依赖是否具备：Rust 缩略图直接调 ffmpeg，不再依赖 media sidecar 脚本；保留禁用开关语义。
-fn media_available() -> bool {
+pub(crate) fn media_available() -> bool {
     static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *AVAILABLE.get_or_init(|| {
         if std::env::var("COLANAS_MEDIA_SIDECAR_DISABLED").as_deref() == Ok("1") {
@@ -813,6 +818,109 @@ fn fail_record(key: &str) {
 fn fail_forget(key: &str) {
     let mut map = fail_map().lock().unwrap_or_else(|e| e.into_inner());
     map.remove(key);
+}
+
+/// 最近一次前台缩略图请求时间（毫秒，0 表示尚未有请求）。
+pub(crate) fn thumb_last_request_at() -> i64 {
+    LAST_THUMB_REQUEST_AT.load(Ordering::Relaxed)
+}
+
+/// 后台预热单张 320px 缩略图（对齐 TS `warmThumbCache`）：
+/// 已存在（含 legacy 兼容路径）返回 `cached`；缺 ffmpeg / 路径无效 / 失败返回 `skipped`。
+pub(crate) async fn warm_thumb_cache(
+    state: &KernelState,
+    input_path: &str,
+    size: f64,
+) -> &'static str {
+    let mut q = Map::new();
+    q.insert("path".to_string(), Value::String(input_path.to_string()));
+    q.insert("size".to_string(), json!(size));
+    q.insert("scope".to_string(), Value::String("photo".to_string()));
+    let Ok(target) = thumb_target(&state.data_dir.to_string_lossy(), &q) else {
+        return "skipped";
+    };
+    if existing_thumb_path(&target).is_some() {
+        return "cached";
+    }
+    if !media_available() || fail_cached(&target.key) {
+        return "skipped";
+    }
+    if let Some(parent) = target.out.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
+    let tmp = PathBuf::from(format!(
+        "{}.{}-{}.tmp.jpg",
+        target.out.to_string_lossy(),
+        std::process::id(),
+        now_millis()
+    ));
+    match generate_thumb(
+        &target.abs,
+        &tmp.to_string_lossy(),
+        js_num_str(target.size),
+        None,
+    )
+    .await
+    {
+        Ok(()) => match tokio::fs::rename(&tmp, &target.out).await {
+            Ok(()) => {
+                fail_forget(&target.key);
+                schedule_evict(&target.settings);
+                "generated"
+            }
+            Err(_) => {
+                let _ = tokio::fs::remove_file(&tmp).await;
+                fail_record(&target.key);
+                "skipped"
+            }
+        },
+        Err(_) => {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            fail_record(&target.key);
+            "skipped"
+        }
+    }
+}
+
+/// 把缓存根目录里的旧平铺 `<32位hex>.jpg` 移到 `legacy/<前两位>/`（对齐 TS `migrateLegacyFlatThumbs`）。
+/// 只移动不删除，失败跳过；可在后台反复调用。
+pub(crate) fn migrate_legacy_flat_thumbs(data_dir: &str) -> usize {
+    let settings = read_thumbs_settings(data_dir);
+    let Ok(rd) = std::fs::read_dir(&settings.dir) else {
+        return 0;
+    };
+    let mut moved = 0usize;
+    for ent in rd.flatten() {
+        let Ok(ft) = ent.file_type() else {
+            continue;
+        };
+        if !ft.is_file() {
+            continue;
+        }
+        let Ok(name) = ent.file_name().into_string() else {
+            continue;
+        };
+        if name.len() != 36 || !name[32..].eq_ignore_ascii_case(".jpg") {
+            continue;
+        }
+        let stem = &name[..32];
+        if !stem.chars().all(|c| c.is_ascii_hexdigit()) {
+            continue;
+        }
+        let prefix = &name[..2];
+        let dest_dir = settings.dir.join("legacy").join(prefix);
+        let dest = dest_dir.join(&name);
+        if dest.exists() {
+            continue;
+        }
+        if std::fs::create_dir_all(&dest_dir).is_err() {
+            continue;
+        }
+        if std::fs::rename(ent.path(), &dest).is_ok() {
+            moved += 1;
+        }
+    }
+    moved
 }
 
 async fn run_ffmpeg_capture(bin: &str, args: &[String]) -> Result<(), String> {

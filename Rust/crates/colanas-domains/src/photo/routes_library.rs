@@ -334,6 +334,8 @@ pub async fn create(State(state): State<Arc<KernelState>>, req: Request) -> Resp
         })
         .await;
     state.lib_watch.kick("photo");
+    // 新库立刻生成空清单 + 说明目录（对齐 TS routes/library.ts create）
+    super::background::kick_manifest_export(&state);
     json_ok(library_json(&new_lib, false))
 }
 
@@ -399,6 +401,8 @@ pub async fn update(State(state): State<Arc<KernelState>>, req: Request) -> Resp
     out.root_path = rel;
     out.shared = false;
     state.lib_watch.kick("photo");
+    // 换了根目录：按库当前根重写清单与说明（对齐 TS routes/library.ts update）
+    super::background::kick_manifest_export(&state);
     json_ok(library_json(&out, false))
 }
 

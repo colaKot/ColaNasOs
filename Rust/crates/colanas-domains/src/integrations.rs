@@ -153,31 +153,44 @@ async fn deliver_one(
     let sig = signature(&hook.secret, &body);
     let mut attempts: i64 = 0;
     let mut error: Option<String> = None;
+    let post_url = hook.url.clone();
+    let post_sig = sig.clone();
+    let post_body = body.clone();
+    let post_event = event.to_string();
     for i in 1..=3 {
         attempts = i;
-        let agent = ureq::AgentBuilder::new()
-            .timeout(Duration::from_millis(5000))
-            .build();
-        let res = agent
-            .post(&hook.url)
-            .set("content-type", "application/json")
-            .set("x-colanas-signature", &sig)
-            .set("x-colanas-event", event)
-            .send_string(&body);
+        let url_c = post_url.clone();
+        let sig_c = post_sig.clone();
+        let body_c = post_body.clone();
+        let event_c = post_event.clone();
+        let res: Result<u16, String> = tokio::task::spawn_blocking(move || {
+            let agent = ureq::AgentBuilder::new()
+                .timeout(Duration::from_millis(5000))
+                .build();
+            match agent
+                .post(&url_c)
+                .set("content-type", "application/json")
+                .set("x-colanas-signature", &sig_c)
+                .set("x-colanas-event", &event_c)
+                .send_string(&body_c)
+            {
+                Ok(r) => Ok(r.status()),
+                Err(ureq::Error::Status(code, _)) => Err(format!("http {code}")),
+                Err(_) => Err("fetch failed".to_string()),
+            }
+        })
+        .await
+        .unwrap_or_else(|_| Err("fetch failed".to_string()));
         match res {
-            Ok(r) => {
-                let st = r.status();
+            Ok(st) => {
                 if (200..300).contains(&st) {
                     error = None;
                     break;
                 }
                 error = Some(format!("http {st}"));
             }
-            Err(ureq::Error::Status(code, _)) => {
-                error = Some(format!("http {code}"));
-            }
-            Err(_) => {
-                error = Some("fetch failed".to_string());
+            Err(e) => {
+                error = Some(e);
             }
         }
         if i < 3 {

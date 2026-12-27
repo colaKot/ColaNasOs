@@ -529,9 +529,19 @@ fn file_mtime_ms(md: &std::fs::Metadata) -> f64 {
 
 fn sha256_file(p: &Path) -> Result<String, ApiError> {
     use sha2::{Digest, Sha256};
-    let bytes = std::fs::read(p).map_err(|e| ApiError::internal(e.to_string()))?;
+    use std::io::Read;
+    let mut f = std::fs::File::open(p).map_err(|e| ApiError::internal(e.to_string()))?;
     let mut hasher = Sha256::new();
-    hasher.update(&bytes);
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = f
+            .read(&mut buf)
+            .map_err(|e| ApiError::internal(e.to_string()))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
     Ok(hex::encode(hasher.finalize()))
 }
 
@@ -776,39 +786,43 @@ async fn sync_diff(State(_state): State<Arc<KernelState>>, req: Request) -> Resp
         Ok(v) => v,
         Err(e) => return error_response(&e, &rid),
     };
-    let src_p = PathBuf::from(&src);
-    let dst_p = PathBuf::from(&dst);
-    let a = if exists(&src_p) {
-        walk(&src_p)
-    } else {
-        Vec::new()
-    };
-    let b = if exists(&dst_p) {
-        walk(&dst_p)
-    } else {
-        Vec::new()
-    };
-    let set_a: std::collections::HashSet<String> = a.iter().cloned().collect();
-    let set_b: std::collections::HashSet<String> = b.iter().cloned().collect();
-    let only_source: Vec<String> = a.iter().filter(|p| !set_b.contains(*p)).cloned().collect();
-    let only_target: Vec<String> = b.iter().filter(|p| !set_a.contains(*p)).cloned().collect();
-    let mut changed: Vec<String> = Vec::new();
-    for p in &a {
-        if !set_b.contains(p) {
-            continue;
-        }
-        let ha = match sha256_file(&src_p.join(p)) {
-            Ok(v) => v,
-            Err(e) => return error_response(&e, &rid),
+    type SyncDiffOut = (Vec<String>, Vec<String>, Vec<String>);
+    let res = tokio::task::spawn_blocking(move || -> Result<SyncDiffOut, ApiError> {
+        let src_p = PathBuf::from(&src);
+        let dst_p = PathBuf::from(&dst);
+        let a = if exists(&src_p) {
+            walk(&src_p)
+        } else {
+            Vec::new()
         };
-        let hb = match sha256_file(&dst_p.join(p)) {
-            Ok(v) => v,
-            Err(e) => return error_response(&e, &rid),
+        let b = if exists(&dst_p) {
+            walk(&dst_p)
+        } else {
+            Vec::new()
         };
-        if ha != hb {
-            changed.push(p.clone());
+        let set_a: std::collections::HashSet<String> = a.iter().cloned().collect();
+        let set_b: std::collections::HashSet<String> = b.iter().cloned().collect();
+        let only_source: Vec<String> = a.iter().filter(|p| !set_b.contains(*p)).cloned().collect();
+        let only_target: Vec<String> = b.iter().filter(|p| !set_a.contains(*p)).cloned().collect();
+        let mut changed: Vec<String> = Vec::new();
+        for p in &a {
+            if !set_b.contains(p) {
+                continue;
+            }
+            let ha = sha256_file(&src_p.join(p))?;
+            let hb = sha256_file(&dst_p.join(p))?;
+            if ha != hb {
+                changed.push(p.clone());
+            }
         }
-    }
+        Ok((only_source, only_target, changed))
+    })
+    .await
+    .unwrap_or_else(|e| Err(ApiError::internal(e.to_string())));
+    let (only_source, only_target, changed) = match res {
+        Ok(v) => v,
+        Err(e) => return error_response(&e, &rid),
+    };
     json_ok(json!({
         "onlySource": only_source,
         "onlyTarget": only_target,
@@ -856,77 +870,84 @@ async fn sync_run(State(state): State<Arc<KernelState>>, req: Request) -> Respon
     let policy = policy_raw.as_str();
     let policy_owned = policy.to_string();
     let id = rand_b64url(8);
-    let mut copied: i64 = 0;
-    let mut skipped: i64 = 0;
-    let mut conflicts: i64 = 0;
-    let mut bytes: i64 = 0;
-
-    if let Err(e) = std::fs::create_dir_all(&dst_p) {
-        return error_response(&ApiError::internal(e.to_string()), &rid);
-    }
-    for rel in walk(&src_p) {
-        let from = src_p.join(&rel);
-        let to = dst_p.join(&rel);
-        if !exists(&to) {
-            if let Some(parent) = to.parent() {
-                let _ = std::fs::create_dir_all(parent);
+    let src_copy = src_p.clone();
+    let dst_copy = dst_p.clone();
+    let policy_c = policy.to_string();
+    type SyncRunOut = (i64, i64, i64, i64, Vec<String>);
+    let run_res = tokio::task::spawn_blocking(move || -> Result<SyncRunOut, ApiError> {
+        let src_p = src_copy;
+        let dst_p = dst_copy;
+        let policy = policy_c.as_str();
+        let mut copied: i64 = 0;
+        let mut skipped: i64 = 0;
+        let mut conflicts: i64 = 0;
+        let mut bytes: i64 = 0;
+        let mut conflict_paths: Vec<String> = Vec::new();
+        std::fs::create_dir_all(&dst_p).map_err(|e| ApiError::internal(e.to_string()))?;
+        for rel in walk(&src_p) {
+            let from = src_p.join(&rel);
+            let to = dst_p.join(&rel);
+            if !exists(&to) {
+                if let Some(parent) = to.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                std::fs::copy(&from, &to).map_err(|e| ApiError::internal(e.to_string()))?;
+                copied += 1;
+                bytes += std::fs::metadata(&to).map(|m| m.len() as i64).unwrap_or(0);
+                continue;
             }
-            if let Err(e) = std::fs::copy(&from, &to) {
-                return error_response(&ApiError::internal(e.to_string()), &rid);
+            let ha = sha256_file(&from)?;
+            let hb = sha256_file(&to)?;
+            if ha == hb {
+                skipped += 1;
+                continue;
             }
-            copied += 1;
-            bytes += std::fs::metadata(&to).map(|m| m.len() as i64).unwrap_or(0);
-            continue;
+            if policy == "overwrite" {
+                std::fs::copy(&from, &to).map_err(|e| ApiError::internal(e.to_string()))?;
+                copied += 1;
+                bytes += std::fs::metadata(&to).map(|m| m.len() as i64).unwrap_or(0);
+            } else if policy == "rename" {
+                let renamed = format!("{}.conflict-{}", to.to_string_lossy(), now_ms());
+                std::fs::rename(&to, &renamed).map_err(|e| ApiError::internal(e.to_string()))?;
+                std::fs::copy(&from, &to).map_err(|e| ApiError::internal(e.to_string()))?;
+                copied += 1;
+                bytes += std::fs::metadata(&to).map(|m| m.len() as i64).unwrap_or(0);
+                conflicts += 1;
+            } else {
+                conflicts += 1;
+                conflict_paths.push(rel);
+            }
         }
-        let ha = match sha256_file(&from) {
-            Ok(v) => v,
-            Err(e) => return error_response(&e, &rid),
-        };
-        let hb = match sha256_file(&to) {
-            Ok(v) => v,
-            Err(e) => return error_response(&e, &rid),
-        };
-        if ha == hb {
-            skipped += 1;
-            continue;
-        }
-        if policy == "overwrite" {
-            if let Err(e) = std::fs::copy(&from, &to) {
-                return error_response(&ApiError::internal(e.to_string()), &rid);
-            }
-            copied += 1;
-            bytes += std::fs::metadata(&to).map(|m| m.len() as i64).unwrap_or(0);
-        } else if policy == "rename" {
-            let renamed = format!("{}.conflict-{}", to.to_string_lossy(), now_ms());
-            if let Err(e) = std::fs::rename(&to, &renamed) {
-                return error_response(&ApiError::internal(e.to_string()), &rid);
-            }
-            if let Err(e) = std::fs::copy(&from, &to) {
-                return error_response(&ApiError::internal(e.to_string()), &rid);
-            }
-            copied += 1;
-            bytes += std::fs::metadata(&to).map(|m| m.len() as i64).unwrap_or(0);
-            conflicts += 1;
-        } else {
-            conflicts += 1;
-            let cid = rand_b64url(8);
-            let job_id = id.clone();
-            let path_c = rel.clone();
-            let created_at = now_secs();
-            let res = state
-                .db
-                .write(move |tx| {
+        Ok((copied, skipped, conflicts, bytes, conflict_paths))
+    })
+    .await
+    .unwrap_or_else(|e| Err(ApiError::internal(e.to_string())));
+    let (copied, skipped, conflicts, bytes, conflict_paths) = match run_res {
+        Ok(v) => v,
+        Err(e) => return error_response(&e, &rid),
+    };
+    if !conflict_paths.is_empty() {
+        let job_id = id.clone();
+        let created_at = now_secs();
+        let rows: Vec<(String, String, String, i64)> = conflict_paths
+            .into_iter()
+            .map(|rel| (rand_b64url(8), job_id.clone(), rel, created_at))
+            .collect();
+        let res = state
+            .db
+            .write(move |tx| {
+                for (cid, job_id, path_c, created_at) in &rows {
                     tx.execute(
                         "insert into sync_conflicts (id, job_id, path, created_at, resolved, resolution)
                          values (?1, ?2, ?3, ?4, 0, null)",
                         params![cid, job_id, path_c, created_at],
                     )?;
-                    Ok(())
-                })
-                .await;
-            if let Err(e) = res {
-                return error_response(&ApiError::internal(e.to_string()), &rid);
-            }
+                }
+                Ok(())
+            })
+            .await;
+        if let Err(e) = res {
+            return error_response(&ApiError::internal(e.to_string()), &rid);
         }
     }
     let created_at = now_secs();

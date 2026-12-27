@@ -4688,3 +4688,20 @@ P4-T4 路由 164/164 齐后，补齐 photo 域在内核启动/扫描后的后台
 | 陈旧注释/死骨架澄清 | 更新 `system.rs`、`scan_engine.rs`、`scan_routes.rs`、`video/mod.rs`、`colanas-domains/src/lib.rs`、`colanas-server/src/main.rs`、`colanas-core/src/module.rs` 的过时“未迁移/占位”描述；`colanas-sys` / `colanas-update` 明确为未被二进制依赖的空壳 crate，实际实现分别位于 `colanas-domains::{monitor,pty}` 与 `colanas-domains::update` + `colanas-shell`；全仓 OpenAPI 517 操作均在 Rust `routers()` 有对应路由，0 缺失 | 源码扫描无剩余 TODO/未迁移标记（历史 P1 说明除外） |
 | 门禁 | `cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、`cargo build (debug)` 通过；`node tool\verify-rust.js` **6/6（221.0 s）**，kernel-diff **2237/2237**；`node tool\check\installer.js` **57/57** | 通过 |
 | 说明 | 本轮为源码修复，未重新打安装包/覆盖正在运行的 72h soak（避免重置 2026-12-28 00:50:54 开始的 soak 计时）；待下次打包时带入新二进制。 | 如实记录 |
+
+### 13.285 二次查缺补漏：异步阻塞治理、上传流式落盘、缩略图预热与指纹流式化（v283，2026-12-28 第二百八十轮）
+
+继续按“一次性大批量完成”要求复查全仓异步链路、后台能力与大数据路径，单批次修完以下缺陷/缺口。
+
+| 项目 | 实施内容 | 验证 |
+| --- | --- | --- |
+| 异步链路同步网络阻塞 | 修复 7 处 async 函数内直接执行同步 `ureq` 的阻塞点：`integrations.rs::deliver_one`（webhook 3 次重试均改 `spawn_blocking`）、`discover.rs::discover_image`（TMDB 图片下载+读取改 `spawn_blocking`/`tokio::fs`）、`discover_remote.rs::douban_test`（整个豆瓣站点/ cookie/TMDB 匹配探测移入 `spawn_blocking` 同步体）、`rss.rs`（新增 `fetch_xml_async`，feed 刷新/设置/自动下载规则 4 处抓取全部异步等待） | `clippy -D warnings`、全量单测、kernel-diff 通过 |
+| 同步任务/版本快照/VOD 异步阻塞 | `sync.rs::sha256_file` 改 64KB 流式哈希；`sync_diff` 遍历+哈希整体移入 `spawn_blocking`；`sync_run` 目录遍历/拷贝/改名/冲突收集移入 `spawn_blocking`，冲突行改批量落库；`sync_versions.rs::snapshot` / `restore_version` 文件元数据、复制与 mtime 恢复移入 `spawn_blocking`；`video_player.rs::player_hls_file` 分段读取改 `tokio::fs::read`；`video/scan_engine.rs` 视频/图片目录遍历移入 `spawn_blocking` | `verify-rust` 6/6 通过 |
+| 照片上传流式落盘 | 对齐 TS `application/x-colanas-upload` 自定义解析器：`colanas-http` 中间件对该 content-type 不再把 64 MiB 请求体整块缓冲，保留原始 Body 交给 handler；`photo/routes_upload.rs` 用 `Body::into_data_stream` 边读边写目标文件，超 64 MiB 或读写失败时删除半成品并返回原 413/400；内存占用由 O(64MiB) 降为固定 64KB 级缓冲 | kernel-diff 上传用例（18 条）通过、全量 2237/2237 一致 |
+| 相册 320px 缩略图后台预热 | 新增 `files/thumb_prewarm.rs` 并接入 `photo::router`：启动 20s 后把旧平铺 `<hash>.jpg` 缓存迁移到 `legacy/<前两位>/`；按 TS SQL 取未删除照片（图片优先、taken_at 倒序、按 rel_path 去重），等待最近 20s 无前台缩略图请求后单并发预热 320px 缓存（20ms 间隔、每 1000 条日志）；`files/thumb.rs` 增加最近请求时间戳、`warm_thumb_cache`（复用缓存命中/负缓存/配额淘汰）与 `migrate_legacy_flat_thumbs` | 编译/单测/kernel-diff 通过；`kickJourneyThumbPrewarm` 缺口补齐 |
+| 内容指纹流式化与去重 | `music/md5.rs` 新增增量 `Md5`（`new/update/finalize`，保留 `md5_hex`），新增分块边界（1/3/55/56/63/64/65/127/256）与整块结果一致性单测；`photo/content_md5.rs::content_md5_of` 改 64KB 流式读文件；`routes_cleanup.rs::cleanup_md5` 复用该函数，删除重复整文件读取逻辑 | `music::md5` 2 条单测通过；clippy/test 通过 |
+| 照片库清单导出钩子 | `photo/routes_library.rs` 的 `create`（新库插入后）与 `update`（根目录变更后）补 `background::kick_manifest_export(&state)`，对齐 TS 新建/换根后立刻生成 `.colanas_ai` 空清单与说明目录的行为 | clippy/test/kernel-diff 通过 |
+| 清理死桩 | 删除 `photo/routes_cleanup.rs` 中未被调用且恒返回 0 的同步 `delete_photos_permanently` 死函数（实际永久删除走 `delete_photos_permanently_async`） | 编译通过 |
+| 全仓扫描结果 | 再次扫描域内 async 函数：除本地字幕目录枚举（`list_subtitles`）外，已无同步网络调用直落 async；OpenAPI 517 操作仍 0 路由缺失；历史计划书中的 `kickJourneyThumbPrewarm`、建/改库 manifest 导出、`content_md5` 整文件读取、上传整块缓冲、`sync` 整文件哈希等偏差已逐项关闭 | 源码扫描 + 测试确认 |
+| 门禁 | `cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、debug build 通过；`node tool\verify-rust.js` **6/6（162.5 s）**，kernel-diff **2237/2237**；`node tool\check\installer.js` **57/57** | 通过 |
+| 说明 | 本轮仍为源码修复，未重打安装包、未覆盖运行的 72h soak（保持 2026-12-28 00:50:54 开始计时）；旧 plan 中的 `kickJourneyThumbPrewarm` / create-update manifest / upload 缓冲等偏差已实现，打包时随新二进制生效。 | 如实记录 |

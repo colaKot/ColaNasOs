@@ -471,6 +471,14 @@ fn fetch_xml(url: &str) -> Result<String, String> {
     }
 }
 
+/// 异步调用方用：把同步 ureq 抓取放进阻塞线程池，避免阻塞 Tokio worker。
+async fn fetch_xml_async(url: &str) -> Result<String, String> {
+    let url_c = url.to_string();
+    tokio::task::spawn_blocking(move || fetch_xml(&url_c))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn mask_url(raw: &str) -> String {
     match Url::parse(raw) {
         Ok(u) => {
@@ -1029,7 +1037,7 @@ async fn feed_refresh(State(state): State<Arc<KernelState>>, req: Request) -> Re
         None
     };
     if shared_xml.is_none() && !url_arg.is_empty() {
-        match fetch_xml(&url_arg) {
+        match fetch_xml_async(&url_arg).await {
             Ok(x) => shared_xml = Some(x),
             Err(msg) => {
                 return error_response(&ApiError::code(ErrorCode::BadRequest, msg), &rid);
@@ -1049,7 +1057,7 @@ async fn feed_refresh(State(state): State<Arc<KernelState>>, req: Request) -> Re
             if feed.url.is_empty() {
                 continue;
             }
-            match fetch_xml(&feed.url) {
+            match fetch_xml_async(&feed.url).await {
                 Ok(x) => xml = Some(x),
                 Err(_) => continue,
             }
@@ -1598,7 +1606,7 @@ async fn feed_settings(State(state): State<Arc<KernelState>>, req: Request) -> R
         feed.auto_download = val;
         if enabled {
             if !feed.url.is_empty()
-                && let Ok(xml) = fetch_xml(&feed.url)
+                && let Ok(xml) = fetch_xml_async(&feed.url).await
             {
                 let parsed = parse_rss(&xml);
                 insert_items(&state, &id, &parsed.items).await;
@@ -1709,7 +1717,7 @@ async fn run_rule_once(state: &Arc<KernelState>, rule: &RuleRow) -> (i64, i64) {
     let items: Vec<(String, String)> = if let Some(f) = &feed
         && !f.url.is_empty()
     {
-        let Ok(xml) = fetch_xml(&f.url) else {
+        let Ok(xml) = fetch_xml_async(&f.url).await else {
             return (0, 0);
         };
         let parsed = parse_rss(&xml);

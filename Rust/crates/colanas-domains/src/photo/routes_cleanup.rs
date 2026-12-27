@@ -104,13 +104,6 @@ fn shared_flags(conn: &Connection, ids: &[String]) -> rusqlite::Result<HashMap<S
     Ok(out)
 }
 
-fn delete_photos_permanently(state: &KernelState, owner: &str, ids: &[String]) -> i64 {
-    let _ = state;
-    let _ = owner;
-    let _ = ids;
-    0
-}
-
 async fn delete_photos_permanently_async(
     state: &KernelState,
     owner: &str,
@@ -1474,9 +1467,8 @@ pub async fn cleanup_md5(State(state): State<Arc<KernelState>>, req: Request) ->
     let mut pending: Vec<(String, String)> = Vec::new();
     for (id, rel_path, root_path) in &candidates {
         let abs = photo_item_abs(root_path, rel_path);
-        match tokio::fs::read(&abs).await {
-            Ok(bytes) => {
-                let md5 = crate::music::md5::md5_hex(&bytes);
+        match super::content_md5::content_md5_of(&abs).await {
+            Ok(md5) => {
                 pending.push((id.clone(), md5));
                 hashed += 1;
                 if pending.len() >= 200 {

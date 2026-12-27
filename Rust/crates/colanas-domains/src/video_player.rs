@@ -2000,7 +2000,7 @@ async fn player_hls_file(
         let wait_ms: i64 = if is_playlist { 2_000 } else { 30_000 };
         let deadline = now_ms() + wait_ms;
         loop {
-            body = std::fs::read(&abs).ok();
+            body = tokio::fs::read(&abs).await.ok();
             waited_ms = now_ms() - wait_start;
             let ready = if is_playlist {
                 body.as_ref()

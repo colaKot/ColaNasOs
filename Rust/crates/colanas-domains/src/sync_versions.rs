@@ -128,10 +128,6 @@ pub async fn snapshot(
     if !conf.enabled {
         return None;
     }
-    let md = std::fs::metadata(abs_file).ok()?;
-    if !md.is_file() {
-        return None;
-    }
     let rel_dir = match rel_path.rsplit_once('/') {
         Some((d, _)) => d.to_string(),
         None => String::new(),
@@ -150,16 +146,24 @@ pub async fn snapshot(
     let base = rel_path.rsplit('/').next().unwrap_or(rel_path);
     let stored_name = format!("{}-{}", stamp(), base);
     let target = dir.join(&stored_name);
-    if std::fs::create_dir_all(&dir).is_err() {
-        return None;
-    }
-    if std::fs::copy(abs_file, &target).is_err() {
-        return None;
-    }
+    let abs_c = abs_file.to_path_buf();
+    let dir_c = dir.clone();
+    let target_c = target.clone();
+    let copied = tokio::task::spawn_blocking(move || -> Option<(i64, i64)> {
+        let md = std::fs::metadata(&abs_c).ok()?;
+        if !md.is_file() {
+            return None;
+        }
+        std::fs::create_dir_all(&dir_c).ok()?;
+        std::fs::copy(&abs_c, &target_c).ok()?;
+        Some((md.len() as i64, file_mtime_ms(&md)))
+    })
+    .await
+    .ok()
+    .flatten();
+    let (size, mtime_ms) = copied?;
     let created_at = now_ms();
     let stored_rel = to_posix(&relative_between(&root, &target).to_string_lossy());
-    let size = md.len() as i64;
-    let mtime_ms = file_mtime_ms(&md);
     let task_id = task.id.clone();
     let uid = task.uid.clone();
     let rel_path_c = rel_path.to_string();
@@ -450,7 +454,15 @@ pub async fn restore_version(
             src.push(seg);
         }
     }
-    if std::fs::metadata(&src).is_err() {
+    let src_c = src.clone();
+    let src_ok = tokio::task::spawn_blocking(move || {
+        std::fs::metadata(&src_c)
+            .map(|m| m.is_file())
+            .unwrap_or(false)
+    })
+    .await
+    .unwrap_or(false);
+    if !src_ok {
         return None;
     }
     let remote_abs = resolve_remote_dir(Some(&task.remote_dir)).ok()?;
@@ -472,21 +484,40 @@ pub async fn restore_version(
     }
 
     let mut snapshot_id: Option<String> = None;
-    if let Ok(md) = std::fs::metadata(&dest)
-        && md.is_file()
-    {
+    let dest_for_meta = dest.clone();
+    let dest_is_file = tokio::task::spawn_blocking(move || {
+        std::fs::metadata(&dest_for_meta)
+            .map(|m| m.is_file())
+            .unwrap_or(false)
+    })
+    .await
+    .unwrap_or(false);
+    if dest_is_file {
         let rel_of_dest = to_posix(&relative_between(&remote_clean, &dest_clean).to_string_lossy());
         snapshot_id = snapshot(state, task, &rel_of_dest, &dest, "overwrite", None).await;
     }
-    if let Some(parent) = dest.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    std::fs::copy(&src, &dest).ok()?;
-    if row.mtime_ms > 0 {
-        let t = UNIX_EPOCH + Duration::from_millis(row.mtime_ms as u64);
-        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&dest) {
-            let _ = f.set_modified(t);
+    let src_c = src.clone();
+    let dest_c = dest.clone();
+    let mtime_ms = row.mtime_ms;
+    let restored = tokio::task::spawn_blocking(move || -> bool {
+        if let Some(parent) = dest_c.parent() {
+            let _ = std::fs::create_dir_all(parent);
         }
+        if std::fs::copy(&src_c, &dest_c).is_err() {
+            return false;
+        }
+        if mtime_ms > 0 {
+            let t = UNIX_EPOCH + Duration::from_millis(mtime_ms as u64);
+            if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&dest_c) {
+                let _ = f.set_modified(t);
+            }
+        }
+        true
+    })
+    .await
+    .unwrap_or(false);
+    if !restored {
+        return None;
     }
     Some((rel, snapshot_id))
 }

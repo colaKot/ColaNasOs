@@ -5,7 +5,6 @@ use std::sync::Arc;
 use axum::extract::{Request, State};
 use axum::response::Response;
 use colanas_core::error::{ApiError, ErrorCode};
-use colanas_http::body_raw;
 use colanas_http::query::parse_query;
 use colanas_http::request_id_of;
 use colanas_http::response::{error_response, json_ok};
@@ -98,6 +97,7 @@ async fn default_dir(state: &KernelState) -> String {
 }
 
 pub async fn photo_upload(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let rid = request_id_of(&req);
     let query = parse_query(req.uri().query());
     let library_id = q_str(&query, "libraryId");
     let row = {
@@ -159,21 +159,53 @@ pub async fn photo_upload(State(state): State<Arc<KernelState>>, req: Request) -
     }
     let target = unique_target(&dir_abs, &name).await;
 
-    let bytes = body_raw(&req).unwrap_or_default();
-    if bytes.len() > MAX_UPLOAD_BYTES {
-        return err(
-            &req,
-            ApiError::code(ErrorCode::TooLarge, "image exceeds 64 MB"),
-        );
-    }
-    if let Err(e) = tokio::fs::write(&target, &bytes).await {
-        let _ = tokio::fs::remove_file(&target).await;
-        return err(&req, ApiError::bad_request(e.to_string()));
+    // 流式落盘（对齐 TS pipeline(req.raw → limit → createWriteStream)），避免 64 MiB 照片上传
+    // 在中间件与 handler 各占一份完整内存。
+    {
+        use futures_util::StreamExt;
+        use tokio::io::AsyncWriteExt;
+        let mut file = match tokio::fs::File::create(&target).await {
+            Ok(f) => f,
+            Err(e) => return error_response(&ApiError::bad_request(e.to_string()), &rid),
+        };
+        let mut stream = req.into_body().into_data_stream();
+        let mut size = 0usize;
+        loop {
+            let chunk = match stream.next().await {
+                Some(Ok(c)) => c,
+                Some(Err(e)) => {
+                    drop(file);
+                    let _ = tokio::fs::remove_file(&target).await;
+                    return error_response(&ApiError::bad_request(e.to_string()), &rid);
+                }
+                None => break,
+            };
+            if size + chunk.len() > MAX_UPLOAD_BYTES {
+                drop(file);
+                let _ = tokio::fs::remove_file(&target).await;
+                return error_response(
+                    &ApiError::code(ErrorCode::TooLarge, "image exceeds 64 MB"),
+                    &rid,
+                );
+            }
+            if let Err(e) = file.write_all(&chunk).await {
+                drop(file);
+                let _ = tokio::fs::remove_file(&target).await;
+                return error_response(&ApiError::bad_request(e.to_string()), &rid);
+            }
+            size += chunk.len();
+        }
+        if let Err(e) = file.flush().await {
+            drop(file);
+            let _ = tokio::fs::remove_file(&target).await;
+            return error_response(&ApiError::bad_request(e.to_string()), &rid);
+        }
+        drop(file);
     }
     let size = tokio::fs::metadata(&target)
         .await
         .map(|m| m.len() as i64)
-        .unwrap_or(bytes.len() as i64);
+        .unwrap_or(0);
     let indexed = match scan_library(&state, &row, 20000, Some(&rel_dir), false, false).await {
         r => r.added,
     };

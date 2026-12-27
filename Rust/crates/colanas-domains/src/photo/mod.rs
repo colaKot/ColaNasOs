@@ -1079,6 +1079,8 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .lib_watch
         .register("photo", Arc::new(lib_watch.clone()));
     lib_watch.kick_refresh();
+    // P4-T4：相册 320px 缩略图后台预热（对齐 TS journey 注册时 kickJourneyThumbPrewarm）
+    crate::files::thumb_prewarm::kick(state);
     // P4-T4g：内核启动后台任务（AI 自动续跑 / 内容指纹回填 / 回收站过期清理）
     if state.background.enabled {
         background::spawn_startup(state);

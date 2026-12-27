@@ -64,8 +64,20 @@ pub fn photo_item_abs(root_path: &str, rel_path: &str) -> String {
 }
 
 pub async fn content_md5_of(abs: &str) -> Result<String, String> {
-    let bytes = tokio::fs::read(abs).await.map_err(|e| e.to_string())?;
-    Ok(crate::music::md5::md5_hex(&bytes))
+    use tokio::io::AsyncReadExt;
+    let mut file = tokio::fs::File::open(abs)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut md5 = crate::music::md5::Md5::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buf).await.map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        md5.update(&buf[..n]);
+    }
+    Ok(md5.finalize())
 }
 
 /// 任何会改写照片文件的操作前固化原始指纹：已有值不覆盖，读文件失败不阻断。

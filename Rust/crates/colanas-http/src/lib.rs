@@ -43,7 +43,7 @@ use colanas_core::system_settings::read_system_settings;
 use serde_json::{Value, json};
 
 use crate::body::parse_body;
-use crate::meta::RouteMeta;
+use crate::meta::{BodyMode, RouteMeta};
 use crate::query::parse_query;
 use crate::response::{error_response, json_ok, text_response};
 use crate::schema::validate_route;
@@ -298,8 +298,27 @@ async fn request_middleware(
         next.run(req).await
     } else {
         // ① 请求体解析（先于鉴权，对齐 Fastify 的 content-type parser）
+        // 例外：`application/x-colanas-upload` 是自定义 content-type parser，TS 直接把原始流交给
+        // handler 边读边写；Rust 同样不在此处缓冲，保留请求体供照片上传 handler 流式落盘。
+        let is_stream_upload = matched.is_some()
+            && method_has_body(&method)
+            && route_meta.is_some_and(|m| m.body == BodyMode::ColanasUpload)
+            && req
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .map(|ct| {
+                    ct.split(';')
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .eq_ignore_ascii_case("application/x-colanas-upload")
+                })
+                .unwrap_or(false);
         let mut parse_err: Option<ApiError> = None;
-        if matched.is_some() && method_has_body(&method) {
+        if is_stream_upload {
+            req.extensions_mut().insert(ParsedBody(BodyValue::None));
+        } else if matched.is_some() && method_has_body(&method) {
             let mode = route_meta.map(|m| m.body).unwrap_or_default();
             let (parts, body) = req.into_parts();
             match parse_body(&parts.headers, body, mode).await {

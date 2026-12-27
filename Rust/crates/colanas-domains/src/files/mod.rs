@@ -7,6 +7,7 @@ pub mod fs_root;
 pub mod oplog;
 pub mod ops;
 pub mod thumb;
+pub mod thumb_prewarm;
 pub mod upload;
 pub mod visibility;
 
