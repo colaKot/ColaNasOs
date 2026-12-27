@@ -88,7 +88,7 @@ fn parse_library_path(raw: &str) -> Result<(String, String), ApiError> {
 }
 
 pub async fn run_photo_scan(
-    state: &KernelState,
+    state: &Arc<KernelState>,
     body: &Map<String, Value>,
     uid: &str,
 ) -> Result<Value, ApiError> {
@@ -173,6 +173,9 @@ pub async fn run_photo_scan(
             })),
         );
     }
+    // P4-T4g：扫描新增记录要重新踢指纹回填 & 待描述清单导出（10s 节流、后台写）
+    super::background::kick_content_md5_backfill(&state);
+    super::background::kick_manifest_export(&state);
     let _ = super::ai::vision::enqueue_scan_once(state, false, None).await;
     Ok(json!({
         "libraries": total_libs,

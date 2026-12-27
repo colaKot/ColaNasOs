@@ -19,7 +19,7 @@ use super::state::{
 };
 use super::util::{in_list, limit_of, new_id, now_sec, q, str_of, string_array, unique_ids};
 
-const TRASH_RETENTION_DAYS: i64 = 30;
+pub(super) const TRASH_RETENTION_DAYS: i64 = 30;
 
 fn photo_item_abs(root_path: &str, rel_path: &str) -> String {
     let raw = rel_path.trim();
@@ -62,7 +62,7 @@ fn photo_item_abs(root_path: &str, rel_path: &str) -> String {
         .unwrap_or_else(|| cands[0].clone())
 }
 
-fn delete_rows(conn: &Connection, ids: &[String]) -> rusqlite::Result<()> {
+pub(super) fn delete_rows(conn: &Connection, ids: &[String]) -> rusqlite::Result<()> {
     if ids.is_empty() {
         return Ok(());
     }

@@ -4,6 +4,7 @@
 pub mod ai;
 pub mod album_rules;
 pub mod assistant;
+pub mod background;
 pub mod captions;
 pub mod content_md5;
 pub mod deleted_fp;
@@ -1071,6 +1072,10 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     tokio::spawn(async move {
         init_extra_roots(st).await;
     });
+    // P4-T4g：内核启动后台任务（AI 自动续跑 / 内容指纹回填 / 回收站过期清理）
+    if state.background.enabled {
+        background::spawn_startup(state);
+    }
     Router::new()
         // library / scan / fs
         .route(
