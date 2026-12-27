@@ -3,8 +3,10 @@
 //! 路径解析 / 缓存键 / `photo-thumbs.json` 设置 / 缓存命中直出（ETag / 304 / 占位图）/
 //! 本进程 ffmpeg 生成（缺 ffmpeg 返回 503）/ 配额淘汰 / 旧平铺缓存迁移均已接入。
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderValue, StatusCode, header};
@@ -61,6 +63,29 @@ pub struct ThumbsSettings {
 const DEFAULT_MAX_BYTES: i64 = 10 * 1024 * 1024 * 1024;
 const DEFAULT_CONCURRENCY: i64 = 8;
 
+/// 对齐 TS `readThumbsSettings` 的进程内缓存：按 `photo-thumbs.json` 的 mtime 失效，
+/// 避免每个缩略图请求都同步读配置、create_dir/stat 自定义缓存目录。
+static SETTINGS_CACHE: OnceLock<Mutex<HashMap<String, (i128, ThumbsSettings)>>> = OnceLock::new();
+
+fn settings_cache_key(data_dir: &str) -> i128 {
+    let file = Path::new(data_dir).join("photo-thumbs.json");
+    std::fs::metadata(&file)
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos() as i128)
+        .unwrap_or(-1)
+}
+
+fn invalidate_thumbs_settings(data_dir: &str) {
+    if let Some(cache) = SETTINGS_CACHE.get() {
+        cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(data_dir);
+    }
+}
+
 fn clamp_i64(v: Option<f64>, min: i64, max: i64, fallback: i64) -> i64 {
     match v {
         Some(f) if f.is_finite() => f.round().clamp(min as f64, max as f64) as i64,
@@ -95,6 +120,17 @@ fn parse_max_bytes(raw: Option<&Value>) -> i64 {
 
 /// 读取 `photo-thumbs.json`（坏文件按默认；目录建不出来退回默认目录）
 pub fn read_thumbs_settings(data_dir: &str) -> ThumbsSettings {
+    let cache = SETTINGS_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mtime_key = settings_cache_key(data_dir);
+    let cached = cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(data_dir)
+        .filter(|(k, _)| *k == mtime_key)
+        .map(|(_, s)| s.clone());
+    if let Some(s) = cached {
+        return s;
+    }
     let def = Path::new(data_dir).join("thumbs");
     let file = Path::new(data_dir).join("photo-thumbs.json");
     let mut dir_raw = String::new();
@@ -122,13 +158,18 @@ pub fn read_thumbs_settings(data_dir: &str) -> ThumbsSettings {
         }
     }
     let _ = std::fs::create_dir_all(&dir);
-    ThumbsSettings {
+    let settings = ThumbsSettings {
         dir,
         custom_dir: dir_raw,
         default_dir: def,
         concurrency,
         max_bytes,
-    }
+    };
+    cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(data_dir.to_string(), (mtime_key, settings.clone()));
+    settings
 }
 
 fn read_stored_thumbs(data_dir: &str) -> Map<String, Value> {
@@ -221,6 +262,7 @@ pub fn write_thumbs_settings(data_dir: &str, patch: &Value) -> Result<ThumbsSett
         serde_json::to_string_pretty(&Value::Object(cfg)).unwrap_or_else(|_| "{}".into())
     );
     std::fs::write(&file, text).map_err(|e| format!("写入缩略图配置失败：{e}"))?;
+    invalidate_thumbs_settings(data_dir);
     Ok(read_thumbs_settings(data_dir))
 }
 
@@ -327,7 +369,7 @@ fn opt_str(q: &Map<String, Value>, key: &str) -> Option<String> {
 }
 
 /// 解析缩略图请求的源文件与缓存路径
-pub fn thumb_target(data_dir: &str, q: &Map<String, Value>) -> Result<ThumbTarget, ApiError> {
+pub async fn thumb_target(data_dir: &str, q: &Map<String, Value>) -> Result<ThumbTarget, ApiError> {
     let Some(input_path) = opt_str(q, "path") else {
         return Err(http_error(400, "path required"));
     };
@@ -384,7 +426,7 @@ pub fn thumb_target(data_dir: &str, q: &Map<String, Value>) -> Result<ThumbTarge
         0.0
     };
 
-    let st = match std::fs::metadata(&abs_p) {
+    let st = match tokio::fs::metadata(&abs_p).await {
         Ok(st) => st,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Err(http_error(404, "path not found"));
@@ -571,7 +613,7 @@ pub async fn thumb_response(
     _trace_id: &str,
 ) -> Result<Response, ApiError> {
     LAST_THUMB_REQUEST_AT.store(now_millis(), Ordering::Relaxed);
-    let target = thumb_target(&state.data_dir.to_string_lossy(), q)?;
+    let target = thumb_target(&state.data_dir.to_string_lossy(), q).await?;
     let etag = format!("\"{}\"", target.key);
     let cached_path = existing_thumb_path(&target);
     let cached = cached_path.is_some();
@@ -836,7 +878,7 @@ pub(crate) async fn warm_thumb_cache(
     q.insert("path".to_string(), Value::String(input_path.to_string()));
     q.insert("size".to_string(), json!(size));
     q.insert("scope".to_string(), Value::String("photo".to_string()));
-    let Ok(target) = thumb_target(&state.data_dir.to_string_lossy(), &q) else {
+    let Ok(target) = thumb_target(&state.data_dir.to_string_lossy(), &q).await else {
         return "skipped";
     };
     if existing_thumb_path(&target).is_some() {

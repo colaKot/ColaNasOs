@@ -4734,3 +4734,17 @@ P4-T4 路由 164/164 齐后，补齐 photo 域在内核启动/扫描后的后台
 | 零散异步阻塞与注释清理 | `files/upload.rs::apply_mtime` 的同步 `OpenOptions + set_modified` 移入 `spawn_blocking`；`photo/routes_library.rs::create/update` 的 `std::fs::metadata` 改 `tokio::fs::metadata().await`；更新 `files/thumb.rs`、`video/subtitle_engine.rs`、`update.rs` 过时“待后续片接入”模块注释 | `clippy -D warnings` 通过 |
 | 门禁 | `cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、debug build 通过；`node tool\verify-rust.js` **6/6（217.2 s）**，kernel-diff **2237/2237**；`node tool\check\installer.js` **57/57** | 通过 |
 | 说明 | 本轮仍为源码修复，未重打安装包、未覆盖运行的 72h soak（保持 2026-12-28 00:50:54 开始计时）；新二进制在下次打包时生效。 | 如实记录 |
+
+### 13.288 五次查缺补漏：缩略图配置缓存与异步 stat、发现页 NFO 读取与向量检索阻塞治理（v286，2026-12-28 第二百八十三轮）
+
+继续按“一次性做完、不拆小批次”要求复查发现页、缩略图与照片 AI 检索链路，单批次修复以下缺陷/性能问题。
+
+| 项目 | 实施内容 | 验证 |
+| --- | --- | --- |
+| 缩略图配置每请求同步读盘 | `files/thumb.rs::read_thumbs_settings` 原来每个缩略图请求都同步 `read_to_string(photo-thumbs.json)`、对自定义缓存目录 `create_dir_all + metadata` 并再 `create_dir_all` 默认目录；对齐 TS `readThumbsSettings` 增加进程内缓存（按 `photo-thumbs.json` mtime 纳秒失效，`write_thumbs_settings` 主动失效），避免高频缩略图请求重复配置 I/O 与目录检查 | `cargo clippy -D warnings`、全量单测、kernel-diff 通过 |
+| 缩略图源文件 stat 阻塞 | `thumb_target` 原来在 async 请求路径与预热循环中同步 `std::fs::metadata` 源文件（SMB/慢盘会阻塞 Tokio worker）；改为 `pub async fn` + `tokio::fs::metadata().await`，`thumb_response` 与 `warm_thumb_cache` 两个调用点同步改 await | 编译/单测/kernel-diff 通过 |
+| 同步冲突源文件拷贝阻塞 | `sync.rs::sync_conflict_resolve` 在 `action == "source"` 时原来在 async handler 中同步 `std::fs::create_dir_all + std::fs::copy` 大文件；现整体移入 `spawn_blocking`，失败仍映射 `ApiError::internal` 后再写 DB 状态 | kernel-diff 冲突用例与全量 2237/2237 通过 |
+| 发现页 NFO 批量读取阻塞 | `discover.rs::discover_scrape` 原来逐条在 async handler 同步 `read_nfo`（最多 512KB/个）并逐个等待 DB 写入，大库/网络盘会长时间阻塞异步线程；现按 50 条一批把 `read_nfo` 移入 `spawn_blocking`，再逐条解析与落库，返回 `scanned/scraped/skipped` 口径不变 | 编译/单测/kernel-diff 通过 |
+| 照片 CLIP 向量构建与全库打分阻塞 | `photo/ai/photo_vector.rs` 的索引矩阵构建（`build_photo_index`）与以图搜图全库余弦扫描（`search_photo_vectors`）原来直接在 async 线程执行；现分别移入 `spawn_blocking`，保留 `PhotoVectorHit` 排序、排除自身与计数口径 | `cargo test -p colanas-domains --lib` 221 passed；kernel-diff 通过 |
+| 门禁 | `cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、debug build 通过；`node tool\verify-rust.js` **6/6（193.9 s）**，kernel-diff **2237/2237**；`node tool\check\installer.js` **57/57** | 通过 |
+| 说明 | 本轮仍为源码修复，未重打安装包、未覆盖运行的 72h soak（保持 2026-12-28 00:50:54 开始计时）；新二进制在下次打包时生效。 | 如实记录 |

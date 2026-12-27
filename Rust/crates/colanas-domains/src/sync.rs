@@ -1148,13 +1148,19 @@ async fn sync_conflict_resolve(State(state): State<Arc<KernelState>>, req: Reque
         };
         let from = PathBuf::from(src).join(&row_path);
         let to = PathBuf::from(dst).join(&row_path);
-        if exists(&from) {
-            if let Some(parent) = to.parent() {
-                let _ = std::fs::create_dir_all(parent);
+        let copied = tokio::task::spawn_blocking(move || -> Result<(), String> {
+            if exists(&from) {
+                if let Some(parent) = to.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                std::fs::copy(&from, &to).map_err(|e| e.to_string())?;
             }
-            if let Err(e) = std::fs::copy(&from, &to) {
-                return error_response(&ApiError::internal(e.to_string()), &rid);
-            }
+            Ok(())
+        })
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()));
+        if let Err(e) = copied {
+            return error_response(&ApiError::internal(e), &rid);
         }
     }
     let action_c = action.clone();

@@ -2096,34 +2096,49 @@ async fn discover_scrape(State(state): State<Arc<KernelState>>, req: Request) ->
     };
     let mut scraped = 0i64;
     let mut skipped = 0i64;
-    for (item_id, rel_path) in &rows {
-        let Some(nfo) = read_nfo(rel_path) else {
-            skipped += 1;
-            continue;
-        };
-        let meta = parse_nfo(&nfo);
-        let _ = meta.title;
-        let now = now_secs();
-        let item_id_c = item_id.clone();
-        let plot = meta.plot.clone();
-        let year = meta.year;
-        let genre = meta.genre.clone();
-        let rating = meta.rating;
-        let _ = state
-            .db
-            .write(move |tx| {
-                tx.execute(
-                    "insert into video_meta (item_id, plot, year, genre, rating, updated_at)
-                     values (?1, ?2, ?3, ?4, ?5, ?6)
-                     on conflict(item_id) do update set
-                       plot = excluded.plot, year = excluded.year, genre = excluded.genre,
-                       rating = excluded.rating, updated_at = excluded.updated_at",
-                    rusqlite::params![item_id_c, plot, year, genre, rating, now],
-                )?;
-                Ok(())
-            })
-            .await;
-        scraped += 1;
+    // 分批在阻塞线程池读 NFO（最多 512KB/个），避免大库/网络盘上同步读盘卡住 Tokio worker。
+    for chunk in rows.chunks(50) {
+        let batch: Vec<(String, String)> = chunk.to_vec();
+        let read: Vec<(String, Option<String>)> = tokio::task::spawn_blocking(move || {
+            batch
+                .into_iter()
+                .map(|(id, rel)| {
+                    let nfo = read_nfo(&rel);
+                    (id, nfo)
+                })
+                .collect()
+        })
+        .await
+        .unwrap_or_default();
+        for (item_id, nfo_opt) in read {
+            let Some(nfo) = nfo_opt else {
+                skipped += 1;
+                continue;
+            };
+            let meta = parse_nfo(&nfo);
+            let _ = meta.title;
+            let now = now_secs();
+            let item_id_c = item_id;
+            let plot = meta.plot.clone();
+            let year = meta.year;
+            let genre = meta.genre.clone();
+            let rating = meta.rating;
+            let _ = state
+                .db
+                .write(move |tx| {
+                    tx.execute(
+                        "insert into video_meta (item_id, plot, year, genre, rating, updated_at)
+                         values (?1, ?2, ?3, ?4, ?5, ?6)
+                         on conflict(item_id) do update set
+                           plot = excluded.plot, year = excluded.year, genre = excluded.genre,
+                           rating = excluded.rating, updated_at = excluded.updated_at",
+                        rusqlite::params![item_id_c, plot, year, genre, rating, now],
+                    )?;
+                    Ok(())
+                })
+                .await;
+            scraped += 1;
+        }
     }
     json_ok(json!({
         "scanned": rows.len() as i64,

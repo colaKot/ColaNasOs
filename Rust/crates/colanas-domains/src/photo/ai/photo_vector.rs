@@ -354,7 +354,10 @@ async fn ensure_photo_vector_index(state: &KernelState) -> Option<Arc<PhotoVecto
         }
     }
     let rows = load_photo_index_rows(state).await;
-    let built = Arc::new(build_photo_index(key, rows));
+    let built = match tokio::task::spawn_blocking(move || build_photo_index(key, rows)).await {
+        Ok(b) => Arc::new(b),
+        Err(_) => return None,
+    };
     if let Ok(mut g) = photo_index_slot().lock() {
         *g = Some(built.clone());
     }
@@ -387,38 +390,45 @@ pub async fn search_photo_vectors(
     if n == 0 {
         return (Vec::new(), count);
     }
-    let mut base_sq = 0f64;
-    for x in base.iter().take(n) {
-        base_sq += *x as f64 * *x as f64;
-    }
-    let bn = {
-        let v = base_sq.sqrt();
-        if v == 0.0 { 1.0 } else { v }
-    };
+    let base = base.to_vec();
+    let exclude = exclude_id.to_string();
     let want = k.clamp(1, count);
-    let mut scored: Vec<(f64, usize)> = Vec::with_capacity(count);
-    for (i, id) in idx.ids.iter().enumerate() {
-        if id == exclude_id {
-            continue;
+    // 大库余弦扫描在阻塞线程池执行，避免单次请求长时间占用 Tokio worker。
+    tokio::task::spawn_blocking(move || {
+        let mut base_sq = 0f64;
+        for x in base.iter().take(n) {
+            base_sq += *x as f64 * *x as f64;
         }
-        let row = &idx.mat[i * dim..i * dim + n];
-        let mut dot = 0f64;
-        for j in 0..n {
-            dot += base[j] as f64 * row[j] as f64;
+        let bn = {
+            let v = base_sq.sqrt();
+            if v == 0.0 { 1.0 } else { v }
+        };
+        let mut scored: Vec<(f64, usize)> = Vec::with_capacity(count);
+        for (i, id) in idx.ids.iter().enumerate() {
+            if *id == exclude {
+                continue;
+            }
+            let row = &idx.mat[i * dim..i * dim + n];
+            let mut dot = 0f64;
+            for j in 0..n {
+                dot += base[j] as f64 * row[j] as f64;
+            }
+            let score = dot / (bn * idx.norms[i] as f64);
+            scored.push((score, i));
         }
-        let score = dot / (bn * idx.norms[i] as f64);
-        scored.push((score, i));
-    }
-    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-    scored.truncate(want);
-    let hits = scored
-        .into_iter()
-        .map(|(score, i)| PhotoVectorHit {
-            photo_id: idx.ids[i].clone(),
-            score,
-        })
-        .collect();
-    (hits, count)
+        scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        scored.truncate(want);
+        let hits = scored
+            .into_iter()
+            .map(|(score, i)| PhotoVectorHit {
+                photo_id: idx.ids[i].clone(),
+                score,
+            })
+            .collect();
+        (hits, count)
+    })
+    .await
+    .unwrap_or_else(|_| (Vec::new(), count))
 }
 
 pub async fn score_photo_vector(
