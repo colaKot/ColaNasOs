@@ -1,0 +1,189 @@
+//! photo AI 配置（config 表 `photo.ai`）与运行中任务表。
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+use colanas_http::state::KernelState;
+use serde_json::{Value, json};
+
+pub const AI_CONFIG_KEY: &str = "photo.ai";
+pub const AI_DONE_BASE: i64 = 1;
+pub const AI_DONE_OCR: i64 = 2;
+pub const AI_DONE_ACTIVITY: i64 = 4;
+
+#[derive(Debug, Clone)]
+pub struct FaceTuning {
+    pub match_sim: f64,
+    pub min_votes: f64,
+    pub threads: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct PhotoAiConfig {
+    pub face_enabled: bool,
+    pub place_enabled: bool,
+    pub activity_enabled: bool,
+    pub ocr_enabled: bool,
+    pub similar_enabled: bool,
+    pub pet_enabled: bool,
+    pub face_min_show_count: i64,
+    pub gpu_prefer: bool,
+    pub paused: bool,
+    pub tuning: FaceTuning,
+}
+
+impl Default for PhotoAiConfig {
+    fn default() -> Self {
+        Self {
+            face_enabled: true,
+            place_enabled: true,
+            activity_enabled: true,
+            ocr_enabled: true,
+            similar_enabled: false,
+            pet_enabled: false,
+            face_min_show_count: 3,
+            gpu_prefer: false,
+            paused: false,
+            tuning: FaceTuning {
+                match_sim: 0.45,
+                min_votes: 2.0,
+                threads: 3.0,
+            },
+        }
+    }
+}
+
+impl PhotoAiConfig {
+    pub fn needed_mask(&self) -> i64 {
+        AI_DONE_BASE
+            | if self.ocr_enabled { AI_DONE_OCR } else { 0 }
+            | if self.activity_enabled {
+                AI_DONE_ACTIVITY
+            } else {
+                0
+            }
+    }
+}
+
+fn get_bool(raw: &Value, key: &str, def: bool) -> bool {
+    raw.get(key).and_then(|v| v.as_bool()).unwrap_or(def)
+}
+
+fn get_num(raw: &Value, key: &str, def: f64) -> f64 {
+    match raw.get(key) {
+        Some(Value::Number(n)) => n.as_f64().filter(|x| x.is_finite()).unwrap_or(def),
+        Some(Value::String(s)) => s
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|x| x.is_finite())
+            .unwrap_or(def),
+        _ => def,
+    }
+}
+
+pub fn ai_config(state: &KernelState) -> PhotoAiConfig {
+    let d = PhotoAiConfig::default();
+    let Some(raw) = state.config.get(AI_CONFIG_KEY) else {
+        return d;
+    };
+    let tuning = raw.get("tuning").cloned().unwrap_or(Value::Null);
+    PhotoAiConfig {
+        face_enabled: get_bool(&raw, "faceEnabled", d.face_enabled),
+        place_enabled: get_bool(&raw, "placeEnabled", d.place_enabled),
+        activity_enabled: get_bool(&raw, "activityEnabled", d.activity_enabled),
+        ocr_enabled: get_bool(&raw, "ocrEnabled", d.ocr_enabled),
+        similar_enabled: get_bool(&raw, "similarEnabled", d.similar_enabled),
+        pet_enabled: get_bool(&raw, "petEnabled", d.pet_enabled),
+        face_min_show_count: get_num(&raw, "faceMinShowCount", d.face_min_show_count as f64) as i64,
+        gpu_prefer: get_bool(&raw, "gpuPrefer", d.gpu_prefer),
+        paused: get_bool(&raw, "paused", d.paused),
+        tuning: FaceTuning {
+            match_sim: get_num(&tuning, "matchSim", d.tuning.match_sim),
+            min_votes: get_num(&tuning, "minVotes", d.tuning.min_votes),
+            threads: get_num(&tuning, "threads", d.tuning.threads),
+        },
+    }
+}
+
+pub fn config_json(cfg: &PhotoAiConfig) -> Value {
+    json!({
+        "faceEnabled": cfg.face_enabled,
+        "placeEnabled": cfg.place_enabled,
+        "activityEnabled": cfg.activity_enabled,
+        "ocrEnabled": cfg.ocr_enabled,
+        "similarEnabled": cfg.similar_enabled,
+        "petEnabled": cfg.pet_enabled,
+        "faceMinShowCount": cfg.face_min_show_count,
+        "gpuPrefer": cfg.gpu_prefer,
+        "paused": cfg.paused,
+        "tuning": {
+            "matchSim": cfg.tuning.match_sim,
+            "minVotes": cfg.tuning.min_votes,
+            "threads": cfg.tuning.threads,
+        },
+    })
+}
+
+fn running_map() -> &'static Mutex<HashMap<String, i64>> {
+    static MAP: OnceLock<Mutex<HashMap<String, i64>>> = OnceLock::new();
+    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+pub fn note_ai_job(key: &str) {
+    if let Ok(mut m) = running_map().lock() {
+        m.insert(key.to_string(), now_ms());
+    }
+}
+
+pub fn clear_ai_job(key: &str) {
+    if let Ok(mut m) = running_map().lock() {
+        m.remove(key);
+    }
+}
+
+pub fn ai_job_running(key: &str) -> bool {
+    let at = running_map()
+        .lock()
+        .ok()
+        .and_then(|m| m.get(key).copied())
+        .unwrap_or(0);
+    at > 0 && now_ms() - at < 10 * 60_000
+}
+
+pub fn env_num(name: &str, fallback: f64) -> f64 {
+    match std::env::var(name) {
+        Ok(raw) if !raw.is_empty() => raw
+            .parse::<f64>()
+            .ok()
+            .filter(|x| x.is_finite())
+            .unwrap_or(fallback),
+        _ => fallback,
+    }
+}
+
+pub fn face_min_quality() -> f64 {
+    env_num("COLANAS_FACE_MIN_QUALITY", 55.0)
+}
+pub fn face_claim_min_quality() -> f64 {
+    env_num("COLANAS_FACE_CLAIM_MIN_QUALITY", 70.0)
+}
+pub fn face_claim_max_abs_yaw() -> f64 {
+    env_num("COLANAS_FACE_CLAIM_MAX_ABS_YAW", 0.4)
+}
+pub fn face_max_group_faces_hard() -> f64 {
+    env_num("COLANAS_FACE_MAX_GROUP_FACES_HARD", 0.0)
+}
+pub fn face_ambiguity_margin() -> f64 {
+    env_num("COLANAS_FACE_AMBIGUITY_MARGIN", 0.04)
+}
+pub fn face_min_width_ratio() -> f64 {
+    let v = env_num("COLANAS_FACE_MIN_WIDTH_RATIO", 0.015);
+    if v > 0.0 { v } else { 0.015 }
+}

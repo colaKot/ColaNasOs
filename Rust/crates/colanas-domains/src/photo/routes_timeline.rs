@@ -445,19 +445,13 @@ pub async fn search_hybrid(State(state): State<Arc<KernelState>>, req: Request) 
     }
     let offset = q_num(&query, "offset").unwrap_or(0.0).max(0.0).trunc() as usize;
     let limit = limit_of(qv(&query, "limit"), 60, 200);
-    let uid_c = uid.clone();
-    let kw_c = kw.clone();
-    let scored = state
-        .db
-        .read(move |conn| Ok(score_semantic_degraded(conn, &kw_c, &uid_c)))
-        .await
-        .unwrap();
+    let scored = super::ai::semantic::score_semantic(&state, &kw, &uid, 300.0).await;
     let page_ids: Vec<String> = scored
         .hits
         .iter()
         .skip(offset)
         .take(limit as usize)
-        .cloned()
+        .map(|h| h.id.clone())
         .collect();
     if page_ids.is_empty() {
         return json_ok(json!({

@@ -3443,6 +3443,71 @@ const B_PHOTO_TRASH_RESTORE: Obj = Obj {
     required: &[],
     props: &[("ids", PHOTO_IDS_MIN1_MAX500), ("batchId", PHOTO_ID_MIN1)],
 };
+const B_PHOTO_AI_ANALYZE: Obj = Obj {
+    required: &[],
+    props: &[
+        ("libraryId", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+        ("force", Ty::Bool),
+        ("ocr", Ty::Bool),
+        ("activity", Ty::Bool),
+    ],
+};
+const B_PHOTO_AI_SCAN: Obj = Obj {
+    required: &[],
+    props: &[
+        ("force", Ty::Bool),
+        ("ocr", Ty::Bool),
+        ("activity", Ty::Bool),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const B_PHOTO_AI_BATCH: Obj = Obj {
+    required: &[],
+    props: &[
+        ("libraryId", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+        ("force", Ty::Bool),
+    ],
+};
+const Q_PHOTO_SEMANTIC: Obj = Obj {
+    required: &["q"],
+    props: &[("q", Ty::str_len(Some(1), Some(200)))],
+};
+const Q_PHOTO_ACTIVITY: Obj = Obj {
+    required: &["label"],
+    props: &[
+        ("label", Ty::str_len(Some(1), None)),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const Q_PHOTO_SCENE: Obj = Obj {
+    required: &["label"],
+    props: &[
+        ("label", Ty::str_len(Some(1), None)),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const Q_PHOTO_SCENE_TAG: Obj = Obj {
+    required: &["label"],
+    props: &[
+        ("label", Ty::str_len(Some(1), None)),
+        ("limit", Ty::int(Some(1), Some(500))),
+        ("onlyConfident", Ty::Bool),
+    ],
+};
+const Q_PHOTO_SCENE_TAGS_PHOTO: Obj = Obj {
+    required: &["id"],
+    props: &[("id", Ty::str_len(Some(1), None))],
+};
+const Q_PHOTO_SIMILAR: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("limit", Ty::int(Some(1), Some(100))),
+        ("minScore", Ty::num(Some(0.0), Some(1.0))),
+    ],
+};
 
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
@@ -3730,6 +3795,18 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "photo.trash_batches" => (None, None),
         "photo.trash_restore" => (None, Some(&B_PHOTO_TRASH_RESTORE)),
         "photo.trash_empty" | "photo.phash_status" | "photo.phash_scan" => (None, None),
+        "photo.ai_analyze" => (None, Some(&B_PHOTO_AI_ANALYZE)),
+        "photo.ai_scan" => (None, Some(&B_PHOTO_AI_SCAN)),
+        "photo.ai_batch" => (None, Some(&B_PHOTO_AI_BATCH)),
+        "photo.activity_query" => (Some(&Q_PHOTO_ACTIVITY), None),
+        "photo.activities_summary" | "photo.scenes_summary" | "photo.scene_tags_summary" => {
+            (None, None)
+        }
+        "photo.scene_tag_query" => (Some(&Q_PHOTO_SCENE_TAG), None),
+        "photo.scene_tags_photo" => (Some(&Q_PHOTO_SCENE_TAGS_PHOTO), None),
+        "photo.scene_query" => (Some(&Q_PHOTO_SCENE), None),
+        "photo.similar_query" => (Some(&Q_PHOTO_SIMILAR), None),
+        "photo.semantic" => (Some(&Q_PHOTO_SEMANTIC), None),
         _ => return None,
     };
     Some(Spec { query, body })

@@ -1,6 +1,7 @@
 //! photo 域核心（P4-T1）：库 / 时间轴 / 搜索 / 相册 / 智能规则 / 清理 / 回收站 / pHash / 扫描。
 #![allow(clippy::all, dead_code, unused_imports, unused_variables)]
 
+pub mod ai;
 pub mod album_rules;
 pub mod exif;
 pub mod routes_albums;
@@ -149,6 +150,87 @@ fn register_metas(state: &KernelState) {
         "GET",
         "/api/v1/photo/ai/models",
         RouteMeta::new("photo:read").schema("photo.models"),
+    );
+    const E503: &[u16] = &[503];
+    m(
+        "POST",
+        "/api/v1/photo/ai/analyze",
+        RouteMeta::new("photo:write")
+            .schema("photo.ai_analyze")
+            .error_schemas(E503),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/ai/scan",
+        RouteMeta::new("photo:write")
+            .schema("photo.ai_scan")
+            .error_schemas(E503),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/ai/ocr",
+        RouteMeta::new("photo:write")
+            .schema("photo.ai_batch")
+            .error_schemas(E503),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/ai/activities",
+        RouteMeta::new("photo:write")
+            .schema("photo.ai_batch")
+            .error_schemas(E503),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/activities",
+        RouteMeta::new("photo:read").schema("photo.activity_query"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/activities/summary",
+        RouteMeta::new("photo:read").schema("photo.activities_summary"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/scenes/summary",
+        RouteMeta::new("photo:read").schema("photo.scenes_summary"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/scene-tags/summary",
+        RouteMeta::new("photo:read").schema("photo.scene_tags_summary"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/scene-tags",
+        RouteMeta::new("photo:read").schema("photo.scene_tag_query"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/scene-tags/photo",
+        RouteMeta::new("photo:read").schema("photo.scene_tags_photo"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/scenes",
+        RouteMeta::new("photo:read").schema("photo.scene_query"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/similar",
+        RouteMeta::new("photo:read")
+            .schema("photo.similar_query")
+            .error_schemas(E404),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/semantic/parse",
+        RouteMeta::new("photo:read").schema("photo.semantic"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/semantic/search",
+        RouteMeta::new("photo:read").schema("photo.semantic"),
     );
     m(
         "POST",
@@ -366,6 +448,7 @@ async fn init_extra_roots(state: Arc<KernelState>) {
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
     register_task(state);
+    ai::vision::register_task(state);
     let st = state.clone();
     tokio::spawn(async move {
         init_extra_roots(st).await;
@@ -410,6 +493,42 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
             get(routes_timeline::folder_roots),
         )
         .route("/api/v1/photo/ai/models", get(routes_timeline::ai_models))
+        // photo AI（P4-T2）
+        .route("/api/v1/photo/ai/analyze", post(ai::vision::ai_analyze))
+        .route("/api/v1/photo/ai/scan", post(ai::vision::ai_scan))
+        .route("/api/v1/photo/ai/ocr", post(ai::vision::ai_ocr))
+        .route(
+            "/api/v1/photo/ai/activities",
+            post(ai::vision::ai_activities),
+        )
+        .route("/api/v1/photo/activities", get(ai::vision::activities_list))
+        .route(
+            "/api/v1/photo/activities/summary",
+            get(ai::vision::activities_summary),
+        )
+        .route(
+            "/api/v1/photo/scenes/summary",
+            get(ai::vision::scenes_summary),
+        )
+        .route(
+            "/api/v1/photo/scene-tags/summary",
+            get(ai::vision::scene_tags_summary),
+        )
+        .route("/api/v1/photo/scene-tags", get(ai::vision::scene_tags_list))
+        .route(
+            "/api/v1/photo/scene-tags/photo",
+            get(ai::vision::scene_tags_photo),
+        )
+        .route("/api/v1/photo/scenes", get(ai::vision::scenes_list))
+        .route("/api/v1/photo/similar", get(ai::vision::similar))
+        .route(
+            "/api/v1/photo/semantic/parse",
+            get(ai::semantic::semantic_parse),
+        )
+        .route(
+            "/api/v1/photo/semantic/search",
+            get(ai::semantic::semantic_search),
+        )
         // albums
         .route(
             "/api/v1/photo/albums",

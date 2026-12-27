@@ -805,7 +805,7 @@ const requests = [
   { name: 'system logs bad level', method: 'GET', url: '/api/v1/system/logs?level=debug', headers: { authorization: A } },
   { name: 'system logs limit=0', method: 'GET', url: '/api/v1/system/logs?limit=0', headers: { authorization: A } },
   { name: 'system logs wrong scope', method: 'GET', url: '/api/v1/system/logs', headers: { authorization: FR } },
-  { name: 'system settings get', method: 'GET', url: '/api/v1/system/settings', headers: { authorization: A } },
+  { name: 'system settings get', method: 'GET', url: '/api/v1/system/settings', headers: { authorization: A }, normKeys: ['apiConcurrency'] },
   { name: 'system settings get wrong scope', method: 'GET', url: '/api/v1/system/settings', headers: { authorization: FR } },
   { name: 'system settings bad port', method: 'POST', url: '/api/v1/system/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ httpPort: 0 }) },
   { name: 'system settings hostname too long', method: 'POST', url: '/api/v1/system/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ hostname: '12345678901' }) },
@@ -1824,10 +1824,10 @@ const requests = [
   { name: 'video library update schema empty name', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', name: '' }) },
   { name: 'video library update spaces name', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', name: '   ' }) },
   { name: 'video library update immutable type', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', libType: 'tv' }) },
-  { name: 'video library update name only', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', name: ' 改名 ' }), normKeys: ['id', 'createdAt'] },
+  { name: 'video library update name only', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', name: ' 改名 ' }), normKeys: ['id', 'createdAt', 'lastScanAt'] },
   { name: 'video library update sources duplicate', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', sources: [{ path: 'newlib2' }, { path: 'newlib2' }] }) },
   { name: 'video library update source missing path', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', path: 'no_such_dir' }) },
-  { name: 'video library update add second source', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', sources: [{ path: 'newlib' }, { path: 'newlib2' }] }), normKeys: ['id', 'createdAt'] },
+  { name: 'video library update add second source', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:newLibId}}', sources: [{ path: 'newlib' }, { path: 'newlib2' }] }), normKeys: ['id', 'createdAt', 'lastScanAt'] },
   { name: 'video library update smb same source no password', method: 'POST', url: '/api/v1/video/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:smbLibId}}', connType: 'smb', host: 'nas', share: 'media', subPath: 'movies' }), normKeys: ['id', 'createdAt'] },
 
   // ---- video 域第十五片（P3-T3o：演员重建 + 批量演员头像 2 路由）
@@ -2587,6 +2587,29 @@ const requests = [
   { name: 'photo cleanup undo', method: 'POST', url: '/api/v1/photo/cleanup/undo', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batchId: '{{cap:photoCleanupBatch}}' }), normKeys: ['batchId'] },
   { name: 'photo cleanup undo missing', method: 'POST', url: '/api/v1/photo/cleanup/undo', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batchId: 'missing' }) },
   { name: 'photo cleanup md5', method: 'POST', url: '/api/v1/photo/cleanup/md5', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 10 }) },
+  // ---- photo AI / 语义（P4-T2）----
+  { name: 'photo semantic parse beach', method: 'GET', url: '/api/v1/photo/semantic/parse?q=' + encodeURIComponent('海滩'), headers: { authorization: A } },
+  { name: 'photo semantic parse pet filtered', method: 'GET', url: '/api/v1/photo/semantic/parse?q=' + encodeURIComponent('猫'), headers: { authorization: A } },
+  { name: 'photo semantic parse unmatched', method: 'GET', url: '/api/v1/photo/semantic/parse?q=12345', headers: { authorization: A } },
+  { name: 'photo semantic search ocr', method: 'GET', url: '/api/v1/photo/semantic/search?q=12345', headers: { authorization: A } },
+  { name: 'photo semantic search beach', method: 'GET', url: '/api/v1/photo/semantic/search?q=' + encodeURIComponent('海滩'), headers: { authorization: A } },
+  { name: 'photo semantic search pet filtered', method: 'GET', url: '/api/v1/photo/semantic/search?q=' + encodeURIComponent('猫'), headers: { authorization: A } },
+  { name: 'photo hybrid search beach', method: 'GET', url: '/api/v1/photo/search/hybrid?q=' + encodeURIComponent('海滩'), headers: { authorization: A } },
+  { name: 'photo hybrid search ocr', method: 'GET', url: '/api/v1/photo/search/hybrid?q=12345', headers: { authorization: A } },
+  { name: 'photo ai analyze validation bad limit', method: 'POST', url: '/api/v1/photo/ai/analyze', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 0 }) },
+  { name: 'photo ai analyze library batch', method: 'POST', url: '/api/v1/photo/ai/analyze', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_ai', limit: 10, force: false, ocr: true, activity: true }), before: photoAiFixtures },
+  { name: 'photo ai analyze library batch again none', method: 'POST', url: '/api/v1/photo/ai/analyze', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_ai', limit: 10, ocr: true, activity: true }) },
+  { name: 'photo scenes list beach', method: 'GET', url: '/api/v1/photo/scenes?label=' + encodeURIComponent('海滩'), headers: { authorization: A } },
+  { name: 'photo scene tags list beach', method: 'GET', url: '/api/v1/photo/scene-tags?label=' + encodeURIComponent('海滩'), headers: { authorization: A } },
+  { name: 'photo scene tags photo ai1', method: 'GET', url: '/api/v1/photo/scene-tags/photo?id=ai1', headers: { authorization: A } },
+  { name: 'photo activities list swim', method: 'GET', url: '/api/v1/photo/activities?label=' + encodeURIComponent('游泳'), headers: { authorization: A } },
+  { name: 'photo scene tags photo invalid empty', method: 'GET', url: '/api/v1/photo/scene-tags/photo?id=', headers: { authorization: A } },
+  { name: 'photo scene tags list validation empty', method: 'GET', url: '/api/v1/photo/scene-tags?label=', headers: { authorization: A } },
+  { name: 'photo semantic parse validation empty', method: 'GET', url: '/api/v1/photo/semantic/parse?q=', headers: { authorization: A } },
+  { name: 'photo similar missing embedding', method: 'GET', url: '/api/v1/photo/similar?id=p2', headers: { authorization: A } },
+  { name: 'photo ai ocr batch force', method: 'POST', url: '/api/v1/photo/ai/ocr', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_ai', limit: 10, force: true }) },
+  { name: 'photo ai activities batch force', method: 'POST', url: '/api/v1/photo/ai/activities', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_ai', limit: 10, force: true }) },
+  { name: 'photo activities list swim after direct batch', method: 'GET', url: '/api/v1/photo/activities?label=' + encodeURIComponent('游泳'), headers: { authorization: A } },
   { name: 'photo trash list', method: 'GET', url: '/api/v1/photo/trash', headers: { authorization: A } },
   { name: 'photo trash batches', method: 'GET', url: '/api/v1/photo/trash/batches', headers: { authorization: A } },
   { name: 'photo trash restore batch', method: 'POST', url: '/api/v1/photo/trash/restore', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batchId: 'db1' }) },
@@ -2599,6 +2622,16 @@ const requests = [
   { name: 'photo trash empty batch', method: 'POST', url: '/api/v1/photo/trash/empty', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batchId: '{{cap:photoDeleteBatch}}' }) },
   { name: 'photo trash batches after empty', method: 'GET', url: '/api/v1/photo/trash/batches', headers: { authorization: A } },
   { name: 'photo trash empty all', method: 'POST', url: '/api/v1/photo/trash/empty', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  // photo.ai.scan 任务：处理剩余全部待办（mock sidecar 返回确定性默认结果）
+  { name: 'photo ai scan validation bad limit', method: 'POST', url: '/api/v1/photo/ai/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 0 }) },
+  { name: 'photo ai scan task full', method: 'POST', url: '/api/v1/photo/ai/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 10, ocr: true, activity: true }), waitTask: true, normKeys: ['jobId'], capture: { aiScanJob: 'jobId' } },
+  { name: 'photo scenes summary after task', method: 'GET', url: '/api/v1/photo/scenes/summary', headers: { authorization: A } },
+  { name: 'photo activities summary after task', method: 'GET', url: '/api/v1/photo/activities/summary', headers: { authorization: A } },
+  { name: 'photo scene tags summary after task', method: 'GET', url: '/api/v1/photo/scene-tags/summary', headers: { authorization: A } },
+  { name: 'photo scenes list default after task', method: 'GET', url: '/api/v1/photo/scenes?label=' + encodeURIComponent('默认'), headers: { authorization: A } },
+  { name: 'photo activities list swim after task', method: 'GET', url: '/api/v1/photo/activities?label=' + encodeURIComponent('游泳'), headers: { authorization: A } },
+  { name: 'photo scene tags list default confident after task', method: 'GET', url: '/api/v1/photo/scene-tags?label=' + encodeURIComponent('默认') + '&onlyConfident=true', headers: { authorization: A } },
+  { name: 'photo ai analyze all done remaining zero', method: 'POST', url: '/api/v1/photo/ai/analyze', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 10 }) },
   { name: 'photo scan missing library', method: 'POST', url: '/api/v1/photo/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'missing' }) },
   { name: 'photo scan library', method: 'POST', url: '/api/v1/photo/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_scan' }) },
   { name: 'photo scan library again skipped', method: 'POST', url: '/api/v1/photo/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_scan' }) },
@@ -2732,6 +2765,41 @@ async function waitJobTerminal(side, spec) {
 }
 // P3-T2 files.index：轮询 /files/index/status 直到索引完成（indexed>0 / batches>0 / running=true）
 // 且核心字段连续两次一致（避免恰好停在最后一批空 done 批次落库前的瞬间）。
+async function waitTaskTerminal(side, spec, resp) {
+  let id = '';
+  try {
+    const j = JSON.parse(resp.body);
+    id = j.jobId || j.taskId || '';
+  } catch {}
+  if (!id) throw new Error('waitTask: no jobId in ' + String(resp.body).slice(0, 200));
+  const deadline = Date.now() + 30000;
+  for (;;) {
+    const r = await side.request({
+      method: 'GET',
+      url: '/api/v1/tasks/' + encodeURIComponent(id),
+      headers: spec.headers || {},
+    });
+    let state = '';
+    try {
+      state = JSON.parse(r.body).state;
+    } catch {}
+    if (['done', 'failed', 'canceled'].includes(state)) {
+      if (state !== 'done') {
+        throw new Error('waitTask ended ' + state + ' ' + String(r.body).slice(0, 300));
+      }
+      return resp;
+    }
+    if (Date.now() > deadline) {
+      let extra = '';
+      try {
+        const lr = await side.request({ method: 'GET', url: '/api/v1/tasks?limit=30', headers: spec.headers || {} });
+        extra = ' tasks=' + String(lr.body).slice(0, 1500);
+      } catch {}
+      throw new Error('waitTask timeout state=' + state + ' body=' + String(r.body).slice(0, 300) + extra);
+    }
+    await new Promise((res) => setTimeout(res, 50));
+  }
+}
 async function waitIndexTerminal(side, spec) {
   const deadline = Date.now() + 20000;
   let lastCore = '';
@@ -2790,6 +2858,9 @@ function startRust(dataDir, filesRoot) {
   const env = Object.assign({}, process.env, {
     COLANAS_DATA_DIR: dataDir,
     PORT: '0',
+    // 测试机上有长跑后台任务（video.actor.profile 等）会占满默认 worker 槽；
+    // 调高并发避免新入队的 photo.ai.scan 在整轮 diff 期间一直 pending。
+    COLANAS_TASK_CONCURRENCY: '8',
     COLANAS_DEV_TOKEN: '1',
     COLANAS_JWT_SECRET: SECRET,
     COLANAS_CONTRACTS_DIR: path.join(root, 'contracts'),
@@ -4379,6 +4450,38 @@ function photoFixtures() {
   }
 }
 
+let photoAiFixturesDone = false;
+function photoAiFixtures() {
+  if (photoAiFixturesDone) return;
+  photoAiFixturesDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  const sides = [
+    { dd: tsDataDir, files: tsFilesDir },
+    { dd: rsDataDir, files: rsFilesDir },
+  ];
+  for (const { dd, files } of sides) {
+    fs.mkdirSync(path.join(files, 'ai'), { recursive: true });
+    for (const n of ['ai1.jpg', 'ai2.jpg', 'ai3.jpg']) {
+      fs.writeFileSync(path.join(files, 'ai', n), 'fakejpeg');
+    }
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(
+      `insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`,
+    ).run('plib_ai', 'AI库', 'ai', 1700000030, null, 3, 'admin');
+    const insItem = db.prepare(`insert or replace into photo_items
+      (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,media_kind,media_ver,ai_done_mask,labels_locked)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const mk = (id, name, taken, locked) =>
+      insItem.run(id, 'plib_ai', `ai/${name}`, taken, 8, taken * 1000, 1000, 1000, 'image/jpeg', now - 10, null, 'image', 3, 0, locked);
+    mk('ai1', 'ai1.jpg', 1700000700, 0);
+    mk('ai2', 'ai2.jpg', 1700000701, 0);
+    mk('ai3', 'ai3.jpg', 1700000702, 1);
+    db.close();
+  }
+}
+
 (async () => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-ts-'));
   const rsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-rs-'));
@@ -4388,6 +4491,40 @@ function photoFixtures() {
   rsFilesDir = path.join(rsDir, 'files');
   setupFiles(tsFilesDir);
   setupFiles(rsFilesDir);
+  // photo AI sidecar mock（P4-T2）：临时模型目录 + 仓库内 mock script，双端共享同一套环境变量
+  const mockModelDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-photo-ai-mock-'));
+  for (const d of ['faces/edgeface', 'places365', 'clip']) {
+    fs.mkdirSync(path.join(mockModelDir, d), { recursive: true });
+  }
+  fs.writeFileSync(path.join(mockModelDir, 'faces', 'edgeface', 'model.onnx'), 'mock');
+  fs.writeFileSync(path.join(mockModelDir, 'places365', 'resnet50_places365.onnx'), 'mock');
+  fs.writeFileSync(
+    path.join(mockModelDir, 'clip', 'query_lexicon.json'),
+    JSON.stringify({
+      dim: 2,
+      entries: [
+        { key: '测试', prompt: '测试', binding: '海滩' },
+        { key: '猫', prompt: '猫', binding: '宠物特写' },
+      ],
+    }),
+  );
+  fs.writeFileSync(
+    path.join(mockModelDir, 'clip', 'query_embeds.bin'),
+    Buffer.from(new Float32Array([1, 0, 0, 1]).buffer),
+  );
+  fs.writeFileSync(
+    path.join(mockModelDir, 'clip', 'text_embeds.json'),
+    JSON.stringify({ dim: 2, labels: ['海滩', '宠物特写'] }),
+  );
+  fs.writeFileSync(
+    path.join(mockModelDir, 'clip', 'text_embeds.bin'),
+    Buffer.from(new Float32Array([1, 0, 0, 1]).buffer),
+  );
+  process.env.COLANAS_MODEL_DIR = mockModelDir;
+  process.env.COLANAS_PHOTO_AI_SIDECAR = path.join(root, 'tool', 'parity', 'mock-photo-ai.js');
+  delete process.env.COLANAS_PHOTO_AI_DISABLED;
+  const mockFfmpeg = path.join(root, 'vendor', 'ffmpeg', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+  if (fs.existsSync(mockFfmpeg)) process.env.COLANAS_FFMPEG = mockFfmpeg;
   const sides = {
     ts: { repl: [tsFilesDir, tsFilesDir.replace(/\\/g, '/'), tsDir, tsDir.replace(/\\/g, '/')] },
     rs: { repl: [rsFilesDir, rsFilesDir.replace(/\\/g, '/'), rsDir, rsDir.replace(/\\/g, '/')] },
@@ -4412,11 +4549,17 @@ function photoFixtures() {
       a = await ts.request(substSpec(spec, caps.ts));
       if (spec.waitJob) a = await waitJobTerminal(ts, spec);
       else if (spec.waitIndex) a = await waitIndexTerminal(ts, spec);
-      else grabCaptures(spec, a, caps.ts);
+      else if (spec.waitTask) {
+        await waitTaskTerminal(ts, spec, a);
+        grabCaptures(spec, a, caps.ts);
+      } else grabCaptures(spec, a, caps.ts);
       b = await rs.request(substSpec(spec, caps.rs));
       if (spec.waitJob) b = await waitJobTerminal(rs, spec);
       else if (spec.waitIndex) b = await waitIndexTerminal(rs, spec);
-      else grabCaptures(spec, b, caps.rs);
+      else if (spec.waitTask) {
+        await waitTaskTerminal(rs, spec, b);
+        grabCaptures(spec, b, caps.rs);
+      } else grabCaptures(spec, b, caps.rs);
     } catch (e) {
       failed++;
       console.log(`[ERR ] ${spec.name}: ${e.message}`);
@@ -4439,7 +4582,7 @@ function photoFixtures() {
   }
   await ts.close();
   await rs.close();
-  for (const d of [tsDir, rsDir]) {
+  for (const d of [tsDir, rsDir, mockModelDir]) {
     try {
       fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     } catch {}

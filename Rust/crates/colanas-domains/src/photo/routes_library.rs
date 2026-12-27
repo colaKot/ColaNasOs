@@ -173,6 +173,7 @@ pub async fn run_photo_scan(
             })),
         );
     }
+    let _ = super::ai::vision::enqueue_scan_once(state, false, None).await;
     Ok(json!({
         "libraries": total_libs,
         "images": total.images,
