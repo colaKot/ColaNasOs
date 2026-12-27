@@ -4718,3 +4718,19 @@ P4-T4 路由 164/164 齐后，补齐 photo 域在内核启动/扫描后的后台
 | 离线包导入阻塞 | `update.rs::import_offline`：离线包 `assemble_version` 拷贝/解包、`verify_tree` 全量 SHA-256 校验、`write_version_meta` 与版本目录替换（`remove_dir_all` + `rename`）整体移入 `spawn_blocking`，只在完成后再执行 `snapshot_db` 与指针切换；数百 MB 离线更新不再占用异步线程 | `clippy -D warnings`、全量单测、kernel-diff 通过 |
 | 门禁 | `cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、debug build 通过；`node tool\verify-rust.js` **6/6（183.8 s）**，kernel-diff **2237/2237**；`node tool\check\installer.js` **57/57** | 通过 |
 | 说明 | 本轮仍为源码修复，未重打安装包、未覆盖运行的 72h soak（保持 2026-12-28 00:50:54 开始计时）；字幕编码修复与阻塞治理随下次打包生效。 | 如实记录 |
+
+### 13.287 四次查缺补漏：媒体库忽略规则补齐、相册扫描并发化与更新自动检查定时器（v285，2026-12-28 第二百八十二轮）
+
+继续按“一次性做完、不拆小批次”要求复查媒体扫描、后台定时器与异步阻塞链路，单批次修复以下缺口/缺陷。
+
+| 项目 | 实施内容 | 验证 |
+| --- | --- | --- |
+| 共享媒体遍历模块 | 新增 `files/walk.rs`（从 `video/scan_engine.rs` 抽取 `.colanasignore`/`.libignore` 解析与匹配、系统垃圾目录/文件过滤、深度上限 32 与排序 DFS 遍历），提供 `load_ignore_patterns` / `ignored_by` / `walk_sorted_files` 供 photo / music / video 共用，消除规则三处不一致风险 | 新增 `files::walk` 2 条单测（规则/系统目录/子目录锚定/limit）通过 |
+| 相册扫描忽略规则缺口 | `photo/scan.rs` 原 `walk_files_blocking` 仅按扩展名过滤，完全未遵守 `.colanasignore`/`.libignore`、系统垃圾目录（`@eaDir`/`#recycle`/`sample`/`node_modules`/`.colanas_ai` 等）及深度 32 上限，用户配置的排除目录仍被索引；现改用共享 walker，从库根加载规则并以库根相对路径匹配，子目录增量扫描同样生效 | 新增 `photo::scan::tests::walk_respects_root_ignore_and_system_dirs` 通过 |
+| 音乐扫描忽略规则缺口 | `music/scan.rs` 原直接使用 `colanas_indexer::walk_entries`，同样不遵守忽略规则/系统目录过滤/深度上限；现改用共享 walker（库根加载规则、支持子目录前缀与 limit），保留按 size/mtime 增量跳过与探测写库逻辑 | 共享 walker 单测与全量单测通过 |
+| 影视子目录增量 ignore 根修复 | `video/scan_engine.rs` 视频/图片两支扫描在子目录增量时从 `base_root`（子目录）加载 `.colanasignore`，根级规则失效；改为一律从库根 `abs_str`（`ignore_root`）加载规则，并以现有 `walk_prefix` 作为库根相对路径参与匹配 | `video::scan_engine` 18 条单测、kernel-diff 通过 |
+| 相册扫描并发化与阻塞隔离 | `photo/scan.rs`：目录配对索引（`build_pair_index` 同步 readdir/stat）整体移入 walk 的 `spawn_blocking` 闭包；媒体元数据解析由逐张串行改为每 4 条并发（对齐 TS parse worker / ffprobe limiter 口径），写入仍按 100 条批量 flush，保持顺序与跳过口径不变；避免大相册扫描阻塞 Tokio worker | `clippy -D warnings`、全量单测、kernel-diff 通过 |
+| 更新自动检查定时器 | 补齐 TS `registerSystemUpdate` 的 6 小时 `autoCheck` 定时器：`update.rs::schedule_auto_check` 在 `system::router` 注册，首次触发在 6 小时后，仅在 `update/settings.json#autoCheck=true` 时于阻塞线程池强制刷新服务端清单缓存（不下载/不安装；`OnceLock` 防止重复启动） | `clippy -D warnings`、全量单测、kernel-diff 通过；默认关闭时无网络行为变化 |
+| 零散异步阻塞与注释清理 | `files/upload.rs::apply_mtime` 的同步 `OpenOptions + set_modified` 移入 `spawn_blocking`；`photo/routes_library.rs::create/update` 的 `std::fs::metadata` 改 `tokio::fs::metadata().await`；更新 `files/thumb.rs`、`video/subtitle_engine.rs`、`update.rs` 过时“待后续片接入”模块注释 | `clippy -D warnings` 通过 |
+| 门禁 | `cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、debug build 通过；`node tool\verify-rust.js` **6/6（217.2 s）**，kernel-diff **2237/2237**；`node tool\check\installer.js` **57/57** | 通过 |
+| 说明 | 本轮仍为源码修复，未重打安装包、未覆盖运行的 72h soak（保持 2026-12-28 00:50:54 开始计时）；新二进制在下次打包时生效。 | 如实记录 |

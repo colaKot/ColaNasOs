@@ -16,6 +16,10 @@ use serde_json::{Value, json};
 use crate::files::fs_root::{
     absolute_input, files_root, is_absolute_input, register_extra_root, resolve_any_path,
 };
+use crate::files::walk::{
+    IgnorePattern, MAX_WALK_DEPTH, ignored_by, is_ignored_dir_name, is_ignored_file_name,
+    load_ignore_patterns,
+};
 use crate::video::ffmpeg_media::probe_video_meta;
 use crate::video::jp::{JpMeta, jp_meta_of};
 use crate::video::library_crud::open_smb_password;
@@ -33,266 +37,12 @@ const VIDEO_EXTS: &[&str] = &[
     "mp4", "m4v", "mkv", "avi", "mov", "wmv", "flv", "webm", "ts", "mpg", "mpeg", "rmvb", "rm",
 ];
 
-const IGNORED_DIR_NAMES: &[&str] = &[
-    "@eadir",
-    "#recycle",
-    ".trash",
-    "$recycle.bin",
-    "system volume information",
-    ".git",
-    "node_modules",
-    "sample",
-    ".colanas_ai",
-];
-const IGNORED_FILE_NAMES: &[&str] = &[".ds_store", "thumbs.db", "desktop.ini", "ehthumbs.db"];
-const MAX_WALK_DEPTH: usize = 32;
-
-fn is_ignored_dir_name(name: &str) -> bool {
-    IGNORED_DIR_NAMES.contains(&name.to_ascii_lowercase().as_str())
-}
-
-fn is_ignored_file_name(name: &str) -> bool {
-    let l = name.to_ascii_lowercase();
-    IGNORED_FILE_NAMES.contains(&l.as_str())
-        || l.starts_with("~$")
-        || l.ends_with(".part")
-        || l.ends_with(".tmp")
-        || l.ends_with(".crdownload")
-}
-
-/// TS 扫描写入的 mtime 统一为 `Math.floor(st.mtimeMs)`（毫秒），列表 taken_at 以 /1000 换算。
 fn mtime_ms_of(meta: &fs::Metadata) -> i64 {
     meta.modified()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
-}
-
-#[derive(Clone, Debug)]
-enum IgnoreTok {
-    Lit(char),
-    AnyChar,
-    Star,
-    AnyAll,
-    AnyDirs,
-}
-
-#[derive(Clone, Debug)]
-struct IgnorePattern {
-    tokens: Vec<IgnoreTok>,
-    anchored: bool,
-    dir_only: bool,
-    negate: bool,
-}
-
-fn lower_chars(s: &str) -> Vec<char> {
-    s.chars().flat_map(|c| c.to_lowercase()).collect()
-}
-
-fn compile_ignore_line(raw: &str) -> Option<IgnorePattern> {
-    let mut p = raw.trim();
-    if p.is_empty() || p.starts_with('#') {
-        return None;
-    }
-    let mut negate = false;
-    if let Some(rest) = p.strip_prefix('!') {
-        negate = true;
-        p = rest.trim();
-        if p.is_empty() {
-            return None;
-        }
-    }
-    p = p.trim_end();
-    let mut anchored = false;
-    if let Some(rest) = p.strip_prefix('/') {
-        anchored = true;
-        p = rest;
-    }
-    let mut dir_only = false;
-    if p.ends_with('/') {
-        dir_only = true;
-        p = p.trim_end_matches('/');
-    }
-    if p.is_empty() {
-        return None;
-    }
-    anchored = anchored || p.contains('/');
-    let chars = lower_chars(p);
-    let mut tokens = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if c == '*' {
-            if chars.get(i + 1) == Some(&'*') {
-                if chars.get(i + 2) == Some(&'/') {
-                    tokens.push(IgnoreTok::AnyDirs);
-                    i += 3;
-                } else {
-                    tokens.push(IgnoreTok::AnyAll);
-                    i += 2;
-                }
-            } else {
-                tokens.push(IgnoreTok::Star);
-                i += 1;
-            }
-        } else if c == '?' {
-            tokens.push(IgnoreTok::AnyChar);
-            i += 1;
-        } else {
-            tokens.push(IgnoreTok::Lit(c));
-            i += 1;
-        }
-    }
-    Some(IgnorePattern {
-        tokens,
-        anchored,
-        dir_only,
-        negate,
-    })
-}
-
-fn parse_ignore_text(text: &str) -> Vec<IgnorePattern> {
-    let mut out = Vec::new();
-    for line in text.split('\n') {
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        if let Some(p) = compile_ignore_line(line) {
-            out.push(p);
-        }
-    }
-    out
-}
-
-fn load_ignore_patterns(root: &Path) -> Vec<IgnorePattern> {
-    for name in [".colanasignore", ".libignore"] {
-        let p = root.join(name);
-        let Ok(md) = fs::metadata(&p) else {
-            continue;
-        };
-        if !md.is_file() {
-            continue;
-        }
-        let Ok(bytes) = fs::read(&p) else {
-            return Vec::new();
-        };
-        let text = String::from_utf8_lossy(&bytes);
-        let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-        return parse_ignore_text(text);
-    }
-    Vec::new()
-}
-
-fn glob_match(tokens: &[IgnoreTok], text: &[char]) -> bool {
-    fn go(
-        tokens: &[IgnoreTok],
-        text: &[char],
-        ti: usize,
-        si: usize,
-        memo: &mut Vec<Vec<u8>>,
-    ) -> bool {
-        let cached = memo[ti][si];
-        if cached != 0 {
-            return cached == 2;
-        }
-        let res = if ti == tokens.len() {
-            si == text.len()
-        } else {
-            match &tokens[ti] {
-                IgnoreTok::Lit(c) => {
-                    si < text.len() && text[si] == *c && go(tokens, text, ti + 1, si + 1, memo)
-                }
-                IgnoreTok::AnyChar => {
-                    si < text.len() && text[si] != '/' && go(tokens, text, ti + 1, si + 1, memo)
-                }
-                IgnoreTok::Star => {
-                    let mut k = si;
-                    loop {
-                        if go(tokens, text, ti + 1, k, memo) {
-                            break true;
-                        }
-                        if k >= text.len() || text[k] == '/' {
-                            break false;
-                        }
-                        k += 1;
-                    }
-                }
-                IgnoreTok::AnyAll => {
-                    let mut k = si;
-                    loop {
-                        if go(tokens, text, ti + 1, k, memo) {
-                            break true;
-                        }
-                        if k >= text.len() {
-                            break false;
-                        }
-                        k += 1;
-                    }
-                }
-                IgnoreTok::AnyDirs => {
-                    if go(tokens, text, ti + 1, si, memo) {
-                        true
-                    } else {
-                        let mut k = si + 1;
-                        let mut ok = false;
-                        while k <= text.len() {
-                            if text[k - 1] == '/' && go(tokens, text, ti + 1, k, memo) {
-                                ok = true;
-                                break;
-                            }
-                            k += 1;
-                        }
-                        ok
-                    }
-                }
-            }
-        };
-        memo[ti][si] = if res { 2 } else { 1 };
-        res
-    }
-    let mut memo = vec![vec![0u8; text.len() + 1]; tokens.len() + 1];
-    go(tokens, text, 0, 0, &mut memo)
-}
-
-fn ignore_matches_self(r: &IgnorePattern, text: &[char]) -> bool {
-    if r.anchored {
-        return glob_match(&r.tokens, text);
-    }
-    if glob_match(&r.tokens, text) {
-        return true;
-    }
-    for i in 1..text.len() {
-        if text[i - 1] == '/' && glob_match(&r.tokens, &text[i..]) {
-            return true;
-        }
-    }
-    false
-}
-
-fn ignore_matches_desc(r: &IgnorePattern, text: &[char]) -> bool {
-    for i in 1..text.len() {
-        if text[i] == '/' && ignore_matches_self(r, &text[..i]) {
-            return true;
-        }
-    }
-    false
-}
-
-fn ignored_by(patterns: &[IgnorePattern], rel: &str, is_dir: bool) -> bool {
-    if patterns.is_empty() {
-        return false;
-    }
-    let norm = rel.replace('\\', "/");
-    let norm = norm.trim_start_matches('/');
-    let text = lower_chars(norm);
-    for r in patterns.iter().rev() {
-        if ignore_matches_desc(r, &text) {
-            return !r.negate;
-        }
-        if ignore_matches_self(r, &text) && (!r.dir_only || is_dir) {
-            return !r.negate;
-        }
-    }
-    false
 }
 
 /// libWatch 白名单：视频 / 图片会入库；`.nfo` 不入库但触发增量扫描（补一份 nfo 界面要刷新）
@@ -1884,9 +1634,10 @@ async fn scan_library_one(
     let mut files: Vec<(String, PathBuf)> = Vec::new();
     if wants_video {
         let walk_root = base_root.clone();
+        let ignore_root = PathBuf::from(&abs_str);
         let walk_prefix = walk_base.to_string();
         files = tokio::task::spawn_blocking(move || {
-            let ignore_patterns = load_ignore_patterns(&walk_root);
+            let ignore_patterns = load_ignore_patterns(&ignore_root);
             let mut out = Vec::new();
             walk_video_files(
                 &walk_root,
@@ -2152,9 +1903,10 @@ async fn scan_library_one(
     }
     if wants_image_scan(&lib_type) {
         let walk_root = base_root.clone();
+        let ignore_root = PathBuf::from(&abs_str);
         let walk_prefix = walk_base.to_string();
         let image_files: Vec<(String, PathBuf)> = tokio::task::spawn_blocking(move || {
-            let ignore_patterns = load_ignore_patterns(&walk_root);
+            let ignore_patterns = load_ignore_patterns(&ignore_root);
             let mut out = Vec::new();
             walk_image_files(
                 &walk_root,
@@ -2393,6 +2145,7 @@ pub(crate) fn scan_totals_json(libraries: i64, sum: &ScanSummary) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::files::walk::parse_ignore_text;
     use crate::video::nfo_ingest::NfoMeta;
 
     fn ing(meta: NfoMeta, mtime: i64, source_nfo: bool) -> NfoIngest {

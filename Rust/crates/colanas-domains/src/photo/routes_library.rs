@@ -208,7 +208,7 @@ pub async fn create(State(state): State<Arc<KernelState>>, req: Request) -> Resp
     if !crate::files::visibility::path_visible(&vis, &abs) {
         return error_response(&ApiError::forbidden("path not authorized"), &rid);
     }
-    let meta = match std::fs::metadata(&abs) {
+    let meta = match tokio::fs::metadata(&abs).await {
         Ok(m) => m,
         Err(_) => return error_response(&ApiError::bad_request("path not found"), &rid),
     };
@@ -359,7 +359,7 @@ pub async fn update(State(state): State<Arc<KernelState>>, req: Request) -> Resp
         Ok(v) => v,
         Err(e) => return error_response(&e, &rid),
     };
-    let meta = match std::fs::metadata(&abs) {
+    let meta = match tokio::fs::metadata(&abs).await {
         Ok(m) => m,
         Err(_) => return error_response(&ApiError::bad_request("path not found"), &rid),
     };

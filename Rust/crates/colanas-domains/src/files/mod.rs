@@ -10,6 +10,7 @@ pub mod thumb;
 pub mod thumb_prewarm;
 pub mod upload;
 pub mod visibility;
+pub(crate) mod walk;
 
 use std::sync::Arc;
 

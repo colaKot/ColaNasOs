@@ -213,9 +213,13 @@ pub async fn apply_mtime(abs: &str, mtime_ms: Option<f64>) {
         return;
     }
     let when = UNIX_EPOCH + Duration::from_secs_f64(ms / 1000.0);
-    if let Ok(f) = std::fs::OpenOptions::new().write(true).open(abs) {
-        let _ = f.set_modified(when);
-    }
+    let abs = abs.to_string();
+    let _ = tokio::task::spawn_blocking(move || {
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&abs) {
+            let _ = f.set_modified(when);
+        }
+    })
+    .await;
 }
 
 async fn is_file(target: &str) -> bool {

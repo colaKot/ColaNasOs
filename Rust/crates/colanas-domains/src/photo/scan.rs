@@ -1,6 +1,6 @@
 //! 相册目录扫描（与 TS `scan.ts` 1:1 对齐）。
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -12,6 +12,7 @@ use super::exif::{
 };
 use super::state::record_deleted_fingerprints;
 use super::util::{in_list, now_sec, q};
+use crate::files::walk::{WalkEntry, load_ignore_patterns, walk_sorted_files};
 
 #[derive(Debug, Clone)]
 pub struct LibraryRow {
@@ -57,48 +58,46 @@ struct Need {
     prev_exists: bool,
 }
 
-fn walk_files_blocking(base: &Path, limit: usize) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut stack: Vec<PathBuf> = vec![base.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        if out.len() >= limit {
-            break;
-        }
-        let Ok(rd) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        let mut entries: Vec<_> = rd.flatten().collect();
-        entries.sort_by_key(|e| e.file_name());
-        let mut subdirs = Vec::new();
-        for e in entries {
-            let Ok(ft) = e.file_type() else { continue };
-            if ft.is_symlink() {
-                continue;
-            }
-            let path = e.path();
-            if ft.is_dir() {
-                subdirs.push(path);
-            } else if ft.is_file() {
-                let name = path.to_string_lossy().to_string();
-                if is_media_file(&name) {
-                    if let Ok(rel) = path.strip_prefix(base) {
-                        out.push(rel.to_string_lossy().replace('\\', "/"));
-                        if out.len() >= limit {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        for d in subdirs.into_iter().rev() {
-            stack.push(d);
-        }
-    }
-    out
+fn walk_files_blocking(base: &Path, root: &Path, rel_prefix: &str, limit: usize) -> Vec<WalkEntry> {
+    let patterns = load_ignore_patterns(root);
+    walk_sorted_files(base, rel_prefix, &patterns, Some(limit), is_media_file)
 }
 
 fn rel_key(rel: &str) -> String {
     rel.replace('\\', "/").to_lowercase()
+}
+
+type PairCache = HashMap<String, Option<super::exif::PairHit>>;
+
+fn build_pair_cache(files: &[WalkEntry], base: &Path) -> (PairCache, HashSet<String>) {
+    let mut pair_index_by_dir: HashMap<String, HashMap<String, super::exif::PairHit>> =
+        HashMap::new();
+    let mut pair_cache: PairCache = HashMap::new();
+    let mut paired_rel: HashSet<String> = HashSet::new();
+    for scanned in files {
+        let abs0 = &scanned.abs;
+        let abs0_str = abs0.to_string_lossy().to_string();
+        if is_video_file(&abs0_str) {
+            continue;
+        }
+        let dir0 = abs0.parent().unwrap_or(Path::new(".")).to_path_buf();
+        let dir_key = dir0.to_string_lossy().to_string();
+        let index = pair_index_by_dir
+            .entry(dir_key)
+            .or_insert_with(|| build_pair_index(&dir0));
+        let stem0 = abs0
+            .file_stem()
+            .map(|x| x.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let hit = index.get(&stem0).cloned();
+        if let Some(h) = &hit {
+            if let Ok(relv) = Path::new(&h.path).strip_prefix(base) {
+                paired_rel.insert(rel_key(&relv.to_string_lossy()));
+            }
+        }
+        pair_cache.insert(abs0_str, hit);
+    }
+    (pair_cache, paired_rel)
 }
 
 pub async fn scan_library(
@@ -139,44 +138,17 @@ pub async fn scan_library(
     };
     let lim = limit.clamp(1, 60000) as usize;
     let base_for_walk = base_abs.clone();
-    let files =
-        tokio::task::spawn_blocking(move || walk_files_blocking(Path::new(&base_for_walk), lim))
-            .await
-            .unwrap_or_default();
-
-    let base_path = Path::new(&base_abs);
-    let mut pair_index_by_dir: HashMap<String, HashMap<String, super::exif::PairHit>> =
-        HashMap::new();
-    let mut pair_cache: HashMap<String, Option<super::exif::PairHit>> = HashMap::new();
-    let mut paired_rel: HashSet<String> = HashSet::new();
-    for scanned in &files {
-        let rel0 = if prefix.is_empty() {
-            scanned.clone()
-        } else {
-            format!("{prefix}/{scanned}")
-        };
-        let abs0 = root_abs_path(&root_abs).join(rel0.replace('/', std::path::MAIN_SEPARATOR_STR));
-        let abs0_str = abs0.to_string_lossy().to_string();
-        if is_video_file(&abs0_str) {
-            continue;
-        }
-        let dir0 = abs0.parent().unwrap_or(Path::new(".")).to_path_buf();
-        let dir_key = dir0.to_string_lossy().to_string();
-        let index = pair_index_by_dir
-            .entry(dir_key)
-            .or_insert_with(|| build_pair_index(&dir0));
-        let stem0 = abs0
-            .file_stem()
-            .map(|x| x.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-        let hit = index.get(&stem0).cloned();
-        if let Some(h) = &hit {
-            if let Ok(relv) = Path::new(&h.path).strip_prefix(base_path) {
-                paired_rel.insert(rel_key(&relv.to_string_lossy()));
-            }
-        }
-        pair_cache.insert(abs0_str, hit);
-    }
+    let root_for_walk = root_abs.clone();
+    let prefix_for_walk = prefix.clone();
+    let (files, pair_cache, paired_rel) = tokio::task::spawn_blocking(move || {
+        let base_path = Path::new(&base_for_walk);
+        let files =
+            walk_files_blocking(base_path, Path::new(&root_for_walk), &prefix_for_walk, lim);
+        let (pair_cache, paired_rel) = build_pair_cache(&files, base_path);
+        (files, pair_cache, paired_rel)
+    })
+    .await
+    .unwrap_or_default();
 
     let lib_id = lib.id.clone();
     let existing_rows: Vec<ExistingRow> = match state
@@ -225,30 +197,18 @@ pub async fn scan_library(
 
     for scanned in &files {
         let rel = if prefix.is_empty() {
-            scanned.clone()
+            scanned.rel.clone()
         } else {
-            format!("{prefix}/{scanned}")
+            format!("{prefix}/{}", scanned.rel)
         };
-        let abs_path =
-            root_abs_path(&root_abs).join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+        let abs_path = scanned.abs.clone();
         let abs = abs_path.to_string_lossy().to_string();
-        let Ok(st) = tokio::fs::metadata(&abs_path).await else {
-            continue;
-        };
-        if !st.is_file() {
-            continue;
-        }
-        let mtime = st
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0);
+        let mtime = scanned.mtime;
         let full_rel = format!("{}/{}", lib.root_path, rel)
             .trim_start_matches('/')
             .to_string();
         seen.insert(full_rel.clone());
-        if is_video_file(&abs) && paired_rel.contains(&rel_key(scanned)) {
+        if is_video_file(&abs) && paired_rel.contains(&rel_key(&scanned.rel)) {
             continue;
         }
         let prev = existing.get(&full_rel);
@@ -274,7 +234,7 @@ pub async fn scan_library(
             && prev.is_some()
             && prev_plausible
             && prev_fresh
-            && prev.map(|p| p.size) == Some(st.len() as i64)
+            && prev.map(|p| p.size) == Some(scanned.size as i64)
             && prev.map(|p| p.mtime) == Some(mtime)
         {
             result.skipped += 1;
@@ -284,7 +244,7 @@ pub async fn scan_library(
             rel,
             full_rel,
             abs,
-            size: st.len(),
+            size: scanned.size,
             mtime,
             paired: paired_now,
             prev_exists: prev.is_some(),
@@ -294,27 +254,36 @@ pub async fn scan_library(
     let mut batch: Vec<super::exif::ImageMeta> = Vec::new();
     let mut batch_meta: Vec<(String, String, u64, i64, bool)> = Vec::new();
     let now = now_sec();
-    for item in needs {
-        let meta = read_media_meta(&item.abs, item.size, item.paired.as_ref()).await;
-        batch.push(meta);
-        batch_meta.push((
-            item.rel.clone(),
-            item.full_rel.clone(),
-            item.size,
-            item.mtime,
-            item.prev_exists,
-        ));
-        if batch.len() >= 100 {
-            flush_batch(
-                state,
-                lib,
-                &mut batch,
-                &mut batch_meta,
-                &mut result,
-                now,
-                scan_now,
-            )
-            .await;
+    // 与 TS parsePool/ffprobe limiter 对齐：小批并发解析，避免逐张串行拖慢大相册扫描，
+    // 同时限制并发文件句柄 / ffprobe 进程数。
+    for chunk in needs.chunks(4) {
+        let metas = futures_util::future::join_all(
+            chunk
+                .iter()
+                .map(|item| read_media_meta(&item.abs, item.size, item.paired.as_ref())),
+        )
+        .await;
+        for (item, meta) in chunk.iter().zip(metas) {
+            batch.push(meta);
+            batch_meta.push((
+                item.rel.clone(),
+                item.full_rel.clone(),
+                item.size,
+                item.mtime,
+                item.prev_exists,
+            ));
+            if batch.len() >= 100 {
+                flush_batch(
+                    state,
+                    lib,
+                    &mut batch,
+                    &mut batch_meta,
+                    &mut result,
+                    now,
+                    scan_now,
+                )
+                .await;
+            }
         }
     }
     if !batch.is_empty() {
@@ -358,10 +327,6 @@ pub async fn scan_library(
         })
         .await;
     result
-}
-
-fn root_abs_path(root_abs: &str) -> PathBuf {
-    PathBuf::from(root_abs)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -527,4 +492,36 @@ async fn prune_missing(state: &KernelState, library_id: &str, rel_paths: &[Strin
         removed += n;
     }
     removed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn walk_respects_root_ignore_and_system_dirs() {
+        let n = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!(
+            "colanas-photo-scan-walk-{}-{n}",
+            std::process::id()
+        ));
+        let sub = root.join("sub");
+        fs::create_dir_all(sub.join("keep")).unwrap();
+        fs::create_dir_all(sub.join("skip")).unwrap();
+        fs::create_dir_all(sub.join("sample")).unwrap();
+        fs::write(sub.join("keep/a.jpg"), b"a").unwrap();
+        fs::write(sub.join("skip/b.jpg"), b"b").unwrap();
+        fs::write(sub.join("sample/c.jpg"), b"c").unwrap();
+        fs::write(sub.join("Thumbs.db"), b"x").unwrap();
+        fs::write(root.join(".colanasignore"), "sub/skip/\n").unwrap();
+        let got = walk_files_blocking(&sub, &root, "sub", 100);
+        let rels: Vec<&str> = got.iter().map(|e| e.rel.as_str()).collect();
+        assert_eq!(rels, vec!["keep/a.jpg"]);
+        let _ = fs::remove_dir_all(&root);
+    }
 }

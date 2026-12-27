@@ -1,8 +1,6 @@
-//! update 域（第一片）：对照 TS `src/modules/system/update.ts` 与 `kernel/update/service.ts`。
-//!
-//! 已迁：`GET /update/status`、`POST /update/cancel`、`GET/PUT /update/config`、
-//! `POST /update/cache/clear`、`POST /update/restart`。
-//! 待后续片：`/update/check`、`/update/install`、`/update/rollback`、`/update/offline`、资产路由。
+//! update 域（对照 TS `src/modules/system/update.ts` 与 `kernel/update/service.ts`）：
+//! status/cancel/config/cache/restart/check/install/rollback/offline、资产与本地更新源、
+//! 6 小时 autoCheck 定时检查及离线包/安装包处理均已迁入。
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -411,6 +409,32 @@ pub async fn update_config_put(State(state): State<Arc<KernelState>>, req: Reque
     let body = body_json(&req);
     let _saved = save_settings(&state.data_dir, &body);
     json_ok(config_response(&state.data_dir))
+}
+
+/// 对齐 TS `registerSystemUpdate` 的 6 小时自动检查定时器：仅在 `autoCheck` 打开时
+/// 刷新服务端更新清单缓存（不下载、不安装）；默认关闭，首次触发在 6 小时后。
+pub(crate) fn schedule_auto_check(state: &Arc<KernelState>) {
+    static STARTED: OnceLock<()> = OnceLock::new();
+    let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    if STARTED.set(()).is_err() {
+        return;
+    }
+    let st = state.clone();
+    handle.spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(6 * 60 * 60)).await;
+            if !settings_of(&st.data_dir).auto_check {
+                continue;
+            }
+            let dd = st.data_dir.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                let _ = check_server(&dd, true);
+            })
+            .await;
+        }
+    });
 }
 
 pub async fn update_cache_clear(State(state): State<Arc<KernelState>>) -> Response {

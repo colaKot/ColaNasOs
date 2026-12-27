@@ -1,6 +1,7 @@
 //! 字幕抓取引擎纯函数底座（迁移自 `subtitle-fetch.ts` / `subtitle-normal.ts`）：
 //! 同目录字幕查找、番号归一、avsubtitles 页面链接/最新中文条目/会话 cookie 解析、
-//! 限流/错密判定与基础解码。HTTP 链路、zip 解压与多源检索在后续子片接入。
+//! 限流/错密判定与编码解码（UTF-16LE BOM / UTF-8 / GBK 兜底）；HTTP 链路、
+//! zip 解压与多源检索见 `subtitle_normal.rs` / `subtitle_sources_test.rs`。
 #![allow(dead_code, clippy::collapsible_if, clippy::chunks_exact_to_as_chunks)]
 
 use std::path::Path;

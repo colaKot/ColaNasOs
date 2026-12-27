@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 
 use super::ffmpeg::{AudioMeta, is_audio_file, probe_audio, title_of};
 use crate::files::fs_root::{files_root, resolve_any_path, resolve_in_root};
+use crate::files::walk::{load_ignore_patterns, walk_sorted_files};
 use crate::video::pinyin::pinyin_key;
 use crate::video::util::now_secs;
 
@@ -357,33 +358,39 @@ pub async fn scan_music_library(
     let mut result = MusicScanResult::default();
     let now_sec = now_secs();
     let mut seen: HashSet<String> = HashSet::new();
-    let capped = limit > 0;
     let mut buffer: Vec<Candidate> = Vec::new();
 
     let walk_root = base_abs.clone();
-    let entries = tokio::task::spawn_blocking(move || colanas_indexer::walk_entries(&walk_root))
-        .await
-        .unwrap_or_default();
+    let ignore_root = root_abs.clone();
+    let walk_prefix = prefix.clone();
+    let lim = if limit > 0 {
+        Some(limit as usize)
+    } else {
+        None
+    };
+    let entries = tokio::task::spawn_blocking(move || {
+        let patterns = load_ignore_patterns(std::path::Path::new(&ignore_root));
+        walk_sorted_files(
+            std::path::Path::new(&walk_root),
+            &walk_prefix,
+            &patterns,
+            lim,
+            is_audio_file,
+        )
+    })
+    .await
+    .unwrap_or_default();
 
     for e in entries {
-        if capped && seen.len() as i64 >= limit {
-            break;
-        }
-        if !is_audio_file(&e.path) {
-            continue;
-        }
         let rel = if prefix.is_empty() {
-            e.path.clone()
+            e.rel
         } else {
-            format!("{prefix}/{}", e.path)
+            format!("{prefix}/{}", e.rel)
         };
-        let abs = std::path::Path::new(&root_abs)
-            .join(rel.split('/').collect::<std::path::PathBuf>())
-            .to_string_lossy()
-            .to_string();
+        let abs = e.abs.to_string_lossy().to_string();
         let full_rel = format!("{}/{}", lib.root_path, rel);
         let full_rel = full_rel.trim_start_matches('/').to_string();
-        let size = e.size;
+        let size = e.size as i64;
         let mtime = e.mtime;
         seen.insert(full_rel.clone());
         result.tracks += 1;

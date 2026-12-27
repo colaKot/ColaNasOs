@@ -1,7 +1,7 @@
-//! GET /api/v1/files/thumb：图片缩略图（对齐 `thumb.ts` + `thumbs-cache.ts`）。
+//! GET /api/v1/files/thumb：图片/视频缩略图（对齐 `thumb.ts` + `thumbs-cache.ts`）。
 //!
-//! P2a 状态：路径解析 / 缓存键 / `photo-thumbs.json` 设置 / 缓存命中直出（ETag / 304 / 占位图）/
-//! 未命中且缺 ffmpeg → 503 全部就绪；**ffmpeg 生成（miss 时调 media sidecar）在 P3-T1（colanas-media）接入**。
+//! 路径解析 / 缓存键 / `photo-thumbs.json` 设置 / 缓存命中直出（ETag / 304 / 占位图）/
+//! 本进程 ffmpeg 生成（缺 ffmpeg 返回 503）/ 配额淘汰 / 旧平铺缓存迁移均已接入。
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};

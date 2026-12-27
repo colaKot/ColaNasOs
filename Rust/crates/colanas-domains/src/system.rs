@@ -195,6 +195,8 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
     // 启动即按已保存的代理初始化（对齐 TS 启动时 configureProxy(settings.proxy)）
     configure_proxy(&read_system_settings(&state.config).proxy);
+    // 对齐 TS registerSystemUpdate：每 6 小时检查一次 autoCheck（默认关闭）
+    super::update::schedule_auto_check(state);
     let mut r = Router::new()
         .route("/api/v1/system/speed", get(system_speed))
         .route("/api/v1/system/lan", get(system_lan))
