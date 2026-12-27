@@ -46,6 +46,7 @@ scrypt = "0.12.0"
 aes-gcm = "0.11.1"
 uuid = { version = "1", features = ["v4"] }
 percent-encoding = "2"
+notify = "9.0.1"
 
 colanas-core = { path = "crates/colanas-core" }
 colanas-db = { path = "crates/colanas-db" }

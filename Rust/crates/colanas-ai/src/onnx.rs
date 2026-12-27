@@ -62,6 +62,13 @@ pub fn session(key: &str, path: &Path) -> Result<Arc<Mutex<Session>>, AiError> {
         // 对齐侧车 graphOptimizationLevel: 'all' → ORT_ENABLE_ALL（注意 ort 的 Level3 是 ORT_ENABLE_LAYOUT，1.20 无此级）
         .with_optimization_level(GraphOptimizationLevel::All)
         .map_err(ort_err)?;
+    // 仅当 `COLANAS_PHOTO_AI_GPU=1` 且构建编入 cuda 时给会话挂 CUDA EP；默认保持 cpu。
+    #[cfg(feature = "cuda")]
+    if config::best_eps().contains(&"cuda") {
+        builder = builder
+            .with_execution_providers([ort::ep::CUDA::default().build()])
+            .map_err(ort_err)?;
+    }
     let session = builder
         .commit_from_file(path)
         .map_err(|e| AiError::Ort(format!("{}: {e}", path.display())))?;

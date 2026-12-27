@@ -13,7 +13,11 @@ use std::sync::OnceLock;
 /// 与侧车一致的 EP 白名单（顺序即优先级）。webgpu 永久排除。
 pub const EP_ALLOW: &[&str] = &["dml", "cuda", "cpu"];
 
-/// 当前构建实际编入的 EP。只有 `cpu` 是无条件可用的；dml/cuda 需后续打开对应 cargo feature。
+/// 当前构建实际编入的 EP：只有 `cpu` 无条件可用；cuda 由 cargo feature `cuda` 打开；
+/// dml 在 ort 2.0.0-rc.15 无对应 EP 实现（feature `dml` 为空占位），永不放行。
+#[cfg(feature = "cuda")]
+const COMPILED_EPS: &[&str] = &["cuda", "cpu"];
+#[cfg(not(feature = "cuda"))]
 const COMPILED_EPS: &[&str] = &["cpu"];
 
 fn env_string(name: &str) -> Option<String> {
@@ -141,24 +145,26 @@ pub fn detect_size(ow: u32, oh: u32) -> u32 {
 }
 
 /// 等比缩放 + 居中 pad 的仿射参数（对齐 `affineOf` 与 ffmpeg 滤镜 `force_original_aspect_ratio=decrease` + `pad=(ow-iw)/2`）。
+/// 全部用 f64 保存：JS 的 `Math.min/Math.round/Math.floor` 都是 double 运算，
+/// 用 f32 会让个别坐标在 `.5` 边界上差 1px（实测 video.png 人脸框宽 140 vs 139）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Affine {
-    pub scale: f32,
-    pub pad_x: f32,
-    pub pad_y: f32,
+    pub scale: f64,
+    pub pad_x: f64,
+    pub pad_y: f64,
 }
 
 pub fn affine_of(ow: u32, oh: u32, target: u32) -> Affine {
-    let (ow_f, oh_f, t_f) = (ow as f32, oh as f32, target as f32);
-    let scale = 1.0_f32.min(t_f / ow_f).min(t_f / oh_f);
+    let (ow_f, oh_f, t_f) = (ow as f64, oh as f64, target as f64);
+    let scale = 1.0_f64.min(t_f / ow_f).min(t_f / oh_f);
     let new_w = ((ow_f * scale).round() as i64).max(1);
     let new_h = ((oh_f * scale).round() as i64).max(1);
-    let pad_x = (target as i64 - new_w) / 2;
-    let pad_y = (target as i64 - new_h) / 2;
+    let pad_x = (((target as i64 - new_w) as f64) / 2.0).floor();
+    let pad_y = (((target as i64 - new_h) as f64) / 2.0).floor();
     Affine {
         scale,
-        pad_x: pad_x as f32,
-        pad_y: pad_y as f32,
+        pad_x,
+        pad_y,
     }
 }
 

@@ -19,7 +19,7 @@ use crate::files::thumb::{
 
 const SCAN_POLICY_KEY: &str = "photo.scanPolicy";
 
-fn read_scan_policy(state: &KernelState) -> (bool, i64, bool) {
+pub(crate) fn read_scan_policy(state: &KernelState) -> (bool, i64, bool) {
     let raw = state.config.get(SCAN_POLICY_KEY);
     let raw = raw.as_ref().and_then(|v| v.as_object());
     let auto_watch = raw
@@ -37,6 +37,29 @@ fn read_scan_policy(state: &KernelState) -> (bool, i64, bool) {
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
     (auto_watch, verify_hours, skip_hidden)
+}
+
+/// `scan-policy.ts#HIDDEN_NAMES`（大小写敏感，与 TS `Set.has(name)` 一致）
+const HIDDEN_NAMES: &[&str] = &[
+    "@eaDir",
+    "#recycle",
+    "#snapshot",
+    "Thumbs.db",
+    "desktop.ini",
+];
+
+/// `scan-policy.ts#isHiddenName`
+pub(crate) fn is_hidden_name(name: &str) -> bool {
+    if name.is_empty() || name.starts_with('.') || HIDDEN_NAMES.contains(&name) {
+        return true;
+    }
+    let lower = name.to_lowercase();
+    lower.ends_with(".tmp") || lower.ends_with(".part") || lower.ends_with(".crdownload")
+}
+
+/// `scan-policy.ts#shouldSkipName`
+pub(crate) fn should_skip_name(state: &KernelState, name: &str) -> bool {
+    read_scan_policy(state).2 && is_hidden_name(name)
 }
 
 fn scan_policy_json(p: (bool, i64, bool)) -> Value {
@@ -68,7 +91,8 @@ pub async fn scan_policy_set(State(state): State<Arc<KernelState>>, req: Request
         .config
         .set(SCAN_POLICY_KEY, scan_policy_json(next))
         .await;
-    // libWatch.refresh()：目录监视尚未迁移（P4-T4 后台任务），策略已落库供后续读取
+    // 改完立即重建监控订阅 / 校验定时器（对齐 TS `await libWatch.refresh()`）
+    state.lib_watch.kick("photo");
     json_ok(scan_policy_json(next))
 }
 

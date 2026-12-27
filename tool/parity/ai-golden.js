@@ -1,13 +1,20 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * P4-T3 golden 对比：TS photo-ai sidecar ↔ Rust colanas-ai（`ai-probe clip`）。
+ * P4-T4 golden 对比：TS photo-ai sidecar ↔ Rust colanas-ai 全管线（`ai-probe analyze --all`）。
  *
- * 判据（计划书 §5.8）：同一样本图片的 CLIP 图像 embedding 余弦 ≥ 0.999。
+ * 判据（计划书 §5.8）：同一样本图片，整份 analyze 结果逐字段对齐：
+ *   - faces：数量、score/quality/pose/box/imgWidth/imgHeight，逐张人脸 embedding 余弦 ≥ 0.999；
+ *   - scenes / sceneGate：标签顺序、exit/reason/scorable、分数与 margin 容差 2e-3；
+ *   - embedding：CLIP 图像 embedding 余弦 ≥ 0.999；
+ *   - ocr：文本与行数/坐标完全一致、行分数容差 2e-2；
+ *   - activity：标签顺序/键/文案完全一致、分数容差 2e-3。
  * 样本目录：`COLANAS_AI_GOLDEN_DIR` 或 `<repo>/.devdata/golden`（递归收集 jpg/jpeg/png/webp/heic/bmp）。
  * 样本为空 → 打印 SKIP 并 exit 0（本机无真实 golden 样本，门禁不虚报通过）。
- * 其它可调：`COLANAS_AI_GOLDEN_LIMIT`（只跑前 N 张）、`COLANAS_AI_PROBE`（探针路径）。
+ * 其它可调：`COLANAS_AI_GOLDEN_LIMIT`（只跑前 N 张）、`COLANAS_AI_PROBE`（探针路径）、
+ * `COLANAS_AI_GOLDEN_COS_MIN`（默认 0.999）、`COLANAS_AI_GOLDEN_EPS`（分数容差，默认 2e-3）。
  *
+ * 注意：门槛要求 ≥200 张真实样本；样本不足 200 张但非空时仍执行对比，并在汇总中标注样本数不足。
  * 运行：`node tool/parity/ai-golden.js`（需要先 `cargo build -p colanas-ai --bin ai-probe`，运行时能加载
  * onnxruntime 1.20 dll —— 默认从 `node_modules/onnxruntime-node/bin/napi-v3/<平台>/<架构>/` 找）。
  */
@@ -18,7 +25,10 @@ const { spawn, spawnSync } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..', '..');
 const SAMPLE_DIR = process.env.COLANAS_AI_GOLDEN_DIR || path.join(ROOT, '.devdata', 'golden');
 const EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.heic', '.bmp']);
-const COS_MIN = 0.999;
+const COS_MIN = Number(process.env.COLANAS_AI_GOLDEN_COS_MIN || 0.999);
+const EPS = Number(process.env.COLANAS_AI_GOLDEN_EPS || 2e-3);
+const OCR_SCORE_EPS = 2e-2;
+const GATE_MIN_SAMPLES = 200;
 
 function collect(dir) {
   const out = [];
@@ -97,6 +107,115 @@ function cosine(a, b) {
   return d / Math.sqrt(na * nb);
 }
 
+function near(a, b, eps) {
+  return typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= eps;
+}
+
+/** 全管线逐字段对比，返回 { ok, issues[], minCos }。 */
+function compareFull(node, rs) {
+  const issues = [];
+  let minCos = 1;
+  const push = (m) => { if (issues.length < 12) issues.push(m); };
+
+  const checkEmb = (label, a, b) => {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      push(`${label}: dim mismatch node=${a && a.length} rust=${b && b.length}`);
+      return;
+    }
+    const cos = cosine(a, b);
+    if (cos < minCos) minCos = cos;
+    if (!(cos >= COS_MIN)) push(`${label}: cosine ${cos.toFixed(7)} < ${COS_MIN}`);
+  };
+
+  // faces
+  const nf = Array.isArray(node.faces) ? node.faces : [];
+  const rf = Array.isArray(rs.faces) ? rs.faces : [];
+  if (nf.length !== rf.length) push(`faces: count node=${nf.length} rust=${rf.length}`);
+  for (let i = 0; i < Math.min(nf.length, rf.length); i += 1) {
+    const a = nf[i] || {}, b = rf[i] || {};
+    if (!near(a.score, b.score, EPS)) push(`faces[${i}].score node=${a.score} rust=${b.score}`);
+    if (a.quality !== b.quality) push(`faces[${i}].quality node=${a.quality} rust=${b.quality}`);
+    const pa = a.pose || {}, pb = b.pose || {};
+    if (!near(pa.yaw, pb.yaw, 0.05) || !near(pa.roll, pb.roll, 0.05) || !near(pa.iod, pb.iod, 1)) {
+      push(`faces[${i}].pose node=${JSON.stringify(pa)} rust=${JSON.stringify(pb)}`);
+    }
+    const ba = a.box || {}, bb = b.box || {};
+    if (ba.left !== bb.left || ba.top !== bb.top || ba.width !== bb.width || ba.height !== bb.height) {
+      push(`faces[${i}].box node=${JSON.stringify(ba)} rust=${JSON.stringify(bb)}`);
+    }
+    if (a.imgWidth !== b.imgWidth || a.imgHeight !== b.imgHeight) {
+      push(`faces[${i}].imgSize node=${a.imgWidth}x${a.imgHeight} rust=${b.imgWidth}x${b.imgHeight}`);
+    }
+    checkEmb(`faces[${i}].emb`, a.emb, b.emb);
+  }
+
+  // scenes
+  const ns = Array.isArray(node.scenes) ? node.scenes : [];
+  const rss = Array.isArray(rs.scenes) ? rs.scenes : [];
+  if (ns.length !== rss.length) push(`scenes: count node=${ns.length} rust=${rss.length}`);
+  for (let i = 0; i < Math.min(ns.length, rss.length); i += 1) {
+    const a = ns[i] || {}, b = rss[i] || {};
+    if (a.label !== b.label) push(`scenes[${i}].label node=${a.label} rust=${b.label}`);
+    if (!near(a.score, b.score, EPS)) push(`scenes[${i}].score node=${a.score} rust=${b.score}`);
+  }
+
+  // sceneGate
+  const ga = node.sceneGate, gb = rs.sceneGate;
+  if ((ga == null) !== (gb == null)) {
+    push(`sceneGate: node=${JSON.stringify(ga)} rust=${JSON.stringify(gb)}`);
+  } else if (ga != null) {
+    if (ga.exit !== gb.exit) push(`sceneGate.exit node=${ga.exit} rust=${gb.exit}`);
+    if (ga.reason !== gb.reason) push(`sceneGate.reason node=${ga.reason} rust=${gb.reason}`);
+    if (ga.scorable !== gb.scorable) push(`sceneGate.scorable node=${ga.scorable} rust=${gb.scorable}`);
+    if (!near(ga.score, gb.score, EPS)) push(`sceneGate.score node=${ga.score} rust=${gb.score}`);
+    if (!near(ga.margin, gb.margin, EPS)) push(`sceneGate.margin node=${ga.margin} rust=${gb.margin}`);
+  }
+
+  // embedding
+  checkEmb('embedding', node.embedding, rs.embedding);
+
+  // ocr
+  const oa = node.ocr, ob = rs.ocr;
+  if ((oa == null) !== (ob == null)) {
+    push(`ocr: node=${oa == null ? 'null' : 'object'} rust=${ob == null ? 'null' : 'object'}`);
+  } else if (oa != null) {
+    if (oa.text !== ob.text) push(`ocr.text node=${JSON.stringify(String(oa.text || '').slice(0, 40))} rust=${JSON.stringify(String(ob.text || '').slice(0, 40))}`);
+    const la = Array.isArray(oa.lines) ? oa.lines : [];
+    const lb = Array.isArray(ob.lines) ? ob.lines : [];
+    if (la.length !== lb.length) push(`ocr.lines: count node=${la.length} rust=${lb.length}`);
+    for (let i = 0; i < Math.min(la.length, lb.length); i += 1) {
+      const a = la[i] || {}, b = lb[i] || {};
+      if (a.text !== b.text) push(`ocr.lines[${i}].text node=${JSON.stringify(a.text)} rust=${JSON.stringify(b.text)}`);
+      if (!near(a.score, b.score, OCR_SCORE_EPS)) push(`ocr.lines[${i}].score node=${a.score} rust=${b.score}`);
+      const xa = a.box || {}, xb = b.box || {};
+      if (xa.x !== xb.x || xa.y !== xb.y || xa.w !== xb.w || xa.h !== xb.h) {
+        push(`ocr.lines[${i}].box node=${JSON.stringify(xa)} rust=${JSON.stringify(xb)}`);
+      }
+    }
+  }
+
+  // activity
+  const aa = node.activity, ab = rs.activity;
+  if ((aa == null) !== (ab == null)) {
+    push(`activity: node=${aa == null ? 'null' : 'object'} rust=${ab == null ? 'null' : 'object'}`);
+  } else if (aa != null) {
+    if (aa.hasActivity !== ab.hasActivity) push(`activity.hasActivity node=${aa.hasActivity} rust=${ab.hasActivity}`);
+    if (!near(aa.topScore, ab.topScore, EPS)) push(`activity.topScore node=${aa.topScore} rust=${ab.topScore}`);
+    const ka = Array.isArray(aa.labels) ? aa.labels : [];
+    const kb = Array.isArray(ab.labels) ? ab.labels : [];
+    if (ka.length !== kb.length) push(`activity.labels: count node=${ka.length} rust=${kb.length}`);
+    for (let i = 0; i < Math.min(ka.length, kb.length); i += 1) {
+      const a = ka[i] || {}, b = kb[i] || {};
+      if (a.key !== b.key || a.label !== b.label) {
+        push(`activity.labels[${i}] node=${a.key}/${a.label} rust=${b.key}/${b.label}`);
+      }
+      if (!near(a.score, b.score, EPS)) push(`activity.labels[${i}].score node=${a.score} rust=${b.score}`);
+    }
+  }
+
+  return { ok: issues.length === 0, issues, minCos };
+}
+
 (async () => {
   let samples = collect(SAMPLE_DIR);
   if (samples.length === 0) {
@@ -116,37 +235,40 @@ function cosine(a, b) {
   const failures = [];
   try {
     for (const src of samples) {
-      let nodeEmb;
+      const name = path.relative(SAMPLE_DIR, src) || path.basename(src);
+      let nodeRes;
       try {
-        const r = await sidecar.invoke('analyze', { src, faces: false, scenes: false, embed: true });
-        nodeEmb = r.embedding;
+        nodeRes = await sidecar.invoke('analyze', {
+          src, faces: true, scenes: true, embed: true, ocr: true, activity: true,
+        });
       } catch (e) {
-        failures.push(`${path.basename(src)}: sidecar ${e.message}`);
+        failures.push(`${name}: sidecar ${e.message}`);
         continue;
       }
-      const p = spawnSync(probe, ['clip', src], { encoding: 'utf8', windowsHide: true });
+      const p = spawnSync(probe, ['analyze', src, '--all'], {
+        encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024,
+      });
       if (p.status !== 0) {
-        failures.push(`${path.basename(src)}: probe ${String(p.stderr || '').trim().slice(0, 200)}`);
+        failures.push(`${name}: probe ${String(p.stderr || '').trim().slice(0, 200)}`);
         continue;
       }
-      let rsEmb;
-      try { rsEmb = JSON.parse(p.stdout).embedding; } catch {
-        failures.push(`${path.basename(src)}: probe bad json`);
+      let rsRes;
+      try { rsRes = JSON.parse(p.stdout); } catch {
+        failures.push(`${name}: probe bad json`);
         continue;
       }
-      if (!Array.isArray(nodeEmb) || !Array.isArray(rsEmb) || nodeEmb.length !== rsEmb.length) {
-        failures.push(`${path.basename(src)}: dim mismatch node=${nodeEmb && nodeEmb.length} rust=${rsEmb && rsEmb.length}`);
-        continue;
-      }
-      const cos = cosine(nodeEmb, rsEmb);
-      if (cos < minCos) minCos = cos;
-      if (cos >= COS_MIN) passed += 1;
-      else failures.push(`${path.basename(src)}: cosine ${cos.toFixed(7)} < ${COS_MIN}`);
+      const cmp = compareFull(nodeRes, rsRes);
+      if (cmp.minCos < minCos) minCos = cmp.minCos;
+      if (cmp.ok) passed += 1;
+      else failures.push(`${name}: ${cmp.issues.join('; ')}`);
     }
   } finally {
     sidecar.close();
   }
-  console.log(`[ai-golden] samples=${samples.length} passed=${passed} minCos=${minCos.toExponential(3)}`);
+  const shortNote = samples.length < GATE_MIN_SAMPLES
+    ? ` (WARN: ${samples.length} < ${GATE_MIN_SAMPLES} required real samples; full gate not met yet)`
+    : '';
+  console.log(`[ai-golden] samples=${samples.length} passed=${passed} minCos=${minCos.toExponential(3)} full=faces+scenes+gate+embedding+ocr+activity${shortNote}`);
   for (const f of failures.slice(0, 20)) console.log(`[ai-golden] FAIL ${f}`);
   if (failures.length > 0) process.exit(1);
 })().catch((e) => { console.error('[ai-golden] error', e); process.exit(1); });

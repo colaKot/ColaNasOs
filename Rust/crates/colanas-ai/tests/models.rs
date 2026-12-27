@@ -102,3 +102,108 @@ fn detect_size_and_affine_match_sidecar() {
     assert_eq!(a.pad_x, 0.0);
     assert_eq!(a.pad_y, 60.0);
 }
+
+/// 人脸 / 场景 / 活动 / OCR / 语义 / 编排全链路冒烟（真模型；缺模型则跳过）。
+#[test]
+fn full_pipelines_real_models() {
+    let model_root = config::model_root();
+    if !model_root.join("clip").join("vision_model.onnx").is_file() {
+        eprintln!("skip: models not found under {}", model_root.display());
+        return;
+    }
+    if config::find_ort_dylib().is_none() {
+        eprintln!("skip: onnxruntime 1.20 dylib not found");
+        return;
+    }
+    let Some(img) = sample_image() else {
+        eprintln!("skip: no sample image");
+        return;
+    };
+
+    // 语义查询解析：纯词典 + 文本嵌入，不依赖图片
+    let sem = colanas_ai::semantic::analyze("海边日落", None).expect("semantic analyze");
+    assert!(sem.ok, "semantic should match a query: {:?}", sem.reason);
+    assert!(!sem.tags.is_empty());
+
+    // 活动识别：默认阈值 0.078、top3
+    let act = colanas_ai::activity::score_file(&img, None, None).expect("activity score");
+    assert_eq!(act.labels.len(), 3);
+    assert!(act.top_score > 0.0);
+
+    // 人脸：样例图无脸时应为空；有脸时框/pose/emb 字段完整
+    let fs = colanas_ai::faces::faces_from_file(&img).expect("faces");
+    if let Some(first) = fs.first() {
+        assert_eq!(first.emb.len(), 512);
+        assert!(first.score > 0.0);
+        assert!(first.pose.iod >= 0.0);
+    }
+    eprintln!("faces={} activity_top={:?}", fs.len(), act.labels[0]);
+
+    // OCR：样例图底部含文字，至少识别出 1 行；text 为各行换行拼接
+    if colanas_ai::ocr::available() {
+        let ocr = colanas_ai::ocr::recognize(&img, None, None).expect("ocr recognize");
+        assert!(!ocr.lines.is_empty(), "sample image should contain text");
+        assert_eq!(
+            ocr.text,
+            ocr.lines
+                .iter()
+                .map(|l| l.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+        for l in &ocr.lines {
+            assert!(l.box_.w > 0 && l.box_.h > 0);
+            assert!(l.score > 0.0 && l.score <= 1.0);
+        }
+        eprintln!(
+            "ocr lines={} first={:?}",
+            ocr.lines.len(),
+            ocr.lines[0].text
+        );
+    } else {
+        eprintln!("skip: ocr models not available");
+    }
+
+    // 编排 analyze：默认 faces/scenes/embed；--ocr/--activity 打开后全字段有值
+    let params = colanas_ai::pipeline::AnalyzeParams {
+        faces: true,
+        scenes: true,
+        embed: true,
+        ocr: colanas_ai::ocr::available(),
+        activity: true,
+        threshold: None,
+        top_k: None,
+    };
+    let r = colanas_ai::pipeline::analyze(&img, &params).expect("pipeline analyze");
+    assert_eq!(r.embedding.len(), 512);
+    assert!(!r.scenes.is_empty());
+    let gate = r.scene_gate.as_ref().expect("scene gate");
+    assert!(!gate.exit.is_empty());
+    if params.ocr {
+        assert!(r.ocr.as_ref().is_some_and(|o| !o.lines.is_empty()));
+    }
+    assert!(r.activity.is_some());
+    let j = r.to_json();
+    for key in [
+        "faces",
+        "scenes",
+        "sceneGate",
+        "embedding",
+        "ocr",
+        "activity",
+    ] {
+        assert!(j.get(key).is_some(), "analyze json missing {key}");
+    }
+}
+
+#[test]
+fn ocr_geometry_and_box_helpers() {
+    // 对齐 ocr.js::geometry：最长边 ≤960 对齐 32 的倍数
+    assert_eq!(colanas_ai::ocr::geometry(1000, 500), (960, 480));
+    assert_eq!(colanas_ai::ocr::geometry(100, 60), (96, 64));
+    assert_eq!(colanas_ai::ocr::geometry(4000, 100), (960, 32));
+    // resize 同尺寸复制：整数像素在 (x+0.5)/(y+0.5) 采样点上保持原值
+    let src = vec![10u8, 20, 30, 40, 50, 60, 70, 80, 90];
+    let out = colanas_ai::ocr::resize_rgb(&src, 1, 3, 1, 3);
+    assert_eq!(out, src);
+}

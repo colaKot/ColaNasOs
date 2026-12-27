@@ -574,8 +574,8 @@ async fn ready_handler(State(state): State<Arc<KernelState>>) -> Response {
         "skipped": ready.skipped,
         "tasksRecovered": state.tasks_recovered,
         "locales": state.i18n.enabled_codes().len(),
-        "watch": {"roots": 0, "subscribers": 0, "events": 0, "batches": 0, "storms": 0},
-        "poll": {"roots": 0, "subscribers": 0, "polls": 0, "events": 0, "batches": 0, "failures": 0},
+        "watch": state.watch.stats(),
+        "poll": state.poll.stats(),
         "background": state.background,
     }))
 }

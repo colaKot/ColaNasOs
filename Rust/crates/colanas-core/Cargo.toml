@@ -23,6 +23,7 @@ scrypt = { workspace = true }
 aes-gcm = { workspace = true }
 uuid = { workspace = true }
 hex = { workspace = true }
+notify = { workspace = true }
 
 [lints]
 workspace = true

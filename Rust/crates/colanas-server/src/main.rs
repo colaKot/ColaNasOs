@@ -207,6 +207,22 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
     init_data_dir(&data_dir).map_err(|e| format!("init data dir {}: {e}", data_dir.display()))?;
     let _log_guard = logging::init_logging(&data_dir);
 
+    // 开发版重叠实例守卫（kernel/dev-instance.ts）：与后续启动阶段并行探活正式内核（默认 7788，800ms）
+    let probe_data_dir = data_dir.clone();
+    let probe_port = resolve_bind_port(args, &data_dir);
+    let bg_probe = if colanas_core::dev_instance::dev_instance_enabled() {
+        Some(tokio::spawn(async move {
+            colanas_core::dev_instance::resolve_background_mode(
+                Some(probe_port),
+                &probe_data_dir,
+                None,
+            )
+            .await
+        }))
+    } else {
+        None
+    };
+
     let db_file = data_dir.join("colanas.sqlite");
     // 测试提速：COLANAS_KERNEL_TEMPLATE 指向「已跑完迁移」的空库目录时直接复制
     if !db_file.exists()
@@ -275,10 +291,28 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
     let queue = TaskQueue::create(db.clone())
         .await
         .map_err(|e| format!("task queue: {e}"))?;
-    let tasks_recovered = queue
-        .recover()
-        .await
-        .map_err(|e| format!("queue recover: {e}"))?;
+    // 重叠模式下跳过任务队列恢复与 worker（与 TS dev-instance 清单一致）
+    let background = match bg_probe {
+        Some(h) => h
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "dev peer probe join failed; assuming normal background mode");
+                colanas_core::dev_instance::BackgroundMode::normal()
+            }),
+        None => colanas_core::dev_instance::BackgroundMode::normal(),
+    };
+    let tasks_recovered = if background.enabled {
+        queue
+            .recover()
+            .await
+            .map_err(|e| format!("queue recover: {e}"))?
+    } else {
+        tracing::info!(
+            peer = ?background.peer,
+            "[dev] 重叠模式：后台任务（queue.recover / queue.start / 监控 / 周期扫描）已跳过"
+        );
+        0
+    };
     tracing::info!(ms = el(t0), "stage: config + i18n + queue ready");
     if tasks_recovered > 0 {
         tracing::warn!(
@@ -320,7 +354,7 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         tracing::info!("sqlite statistics refreshed (ANALYZE)");
     }
 
-    let state = Arc::new(KernelState::new(
+    let mut state = KernelState::new(
         db.clone(),
         config.clone(),
         i18n.clone(),
@@ -333,7 +367,9 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         dev_token_enabled,
         integrity.ok,
         tasks_recovered,
-    ));
+    );
+    state.background = background;
+    let state = Arc::new(state);
     {
         let mut ready = state.ready.write().unwrap_or_else(|e| e.into_inner());
         *ready = ReadyState {
@@ -376,7 +412,9 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         .map(|v| v as usize)
         .unwrap_or(500)
         .max(50);
-    queue.start(task_concurrency, poll_ms);
+    if state.background.enabled {
+        queue.start(task_concurrency, poll_ms);
+    }
 
     let shutdown_state = state.clone();
     axum::serve(
@@ -386,6 +424,9 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
     .with_graceful_shutdown(async move {
         let _ = tokio::signal::ctrl_c().await;
         tracing::info!("shutdown signal received");
+        shutdown_state.lib_watch.stop_all();
+        shutdown_state.watch.stop_all();
+        shutdown_state.poll.stop_all();
         shutdown_state.queue.stop().await;
         shutdown_state.indexer.stop().await;
         colanas_domains::pt::on_shutdown().await;

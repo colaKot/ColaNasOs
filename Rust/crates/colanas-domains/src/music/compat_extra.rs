@@ -1282,8 +1282,8 @@ async fn source_update(State(state): State<Arc<KernelState>>, req: Request) -> R
         return json_ok(json!({ "ok": false, "message": "nothing to update" }));
     }
     if watch_touched {
-        // 已知偏差：TS 在此调用 h.libWatch.refresh() 重建监控订阅 / 间隔定时器；
-        // Rust 侧暂无等价 libWatch，策略已落库，待后续阶段补齐。
+        // 重建监控订阅 / 重排每库间隔定时器（对齐 TS `void h.libWatch.refresh()`）
+        state.lib_watch.kick("music");
     }
     let Some(after) = source_row_by_id(&state, row.index_id).await else {
         return json_ok(json!({ "ok": true }));

@@ -2,17 +2,21 @@
 
 /// `chwTensor`：rgb 0~255 uint8 → CHW float32（按 mean/std 归一化；先 /255）。
 /// `rgb` 长度至少 `size*size*3`；按前 `size*size*3` 字节解释。
-pub fn rgb_to_chw(rgb: &[u8], size: usize, mean: [f32; 3], std: [f32; 3]) -> Vec<f32> {
+///
+/// 注意：JS 侧先在 **double** 里完成 `/255 - mean) / std`，写入 `Float32Array` 时才舍入一次；
+/// 这里必须同样用 f64 中间运算、最后 `as f32`，否则某些样本的末位差异会翻转量化模型边界，
+/// 实测 face1.jpg 上 CLIP 余弦会从 1.0 掉到 0.9949。
+pub fn rgb_to_chw(rgb: &[u8], size: usize, mean: [f64; 3], std: [f64; 3]) -> Vec<f32> {
     let hw = size * size;
     let mut out = vec![0.0_f32; 3 * hw];
     let n = hw.min(rgb.len() / 3);
     for i in 0..n {
-        let r = rgb[i * 3] as f32 / 255.0;
-        let g = rgb[i * 3 + 1] as f32 / 255.0;
-        let b = rgb[i * 3 + 2] as f32 / 255.0;
-        out[i] = (r - mean[0]) / std[0];
-        out[hw + i] = (g - mean[1]) / std[1];
-        out[2 * hw + i] = (b - mean[2]) / std[2];
+        let r = rgb[i * 3] as f64 / 255.0;
+        let g = rgb[i * 3 + 1] as f64 / 255.0;
+        let b = rgb[i * 3 + 2] as f64 / 255.0;
+        out[i] = ((r - mean[0]) / std[0]) as f32;
+        out[hw + i] = ((g - mean[1]) / std[1]) as f32;
+        out[2 * hw + i] = ((b - mean[2]) / std[2]) as f32;
     }
     out
 }
@@ -105,9 +109,9 @@ pub fn edgeface_chw(rgb112: &[u8]) -> Vec<f32> {
     let hw = DST * DST;
     let mut out = vec![0.0_f32; 3 * hw];
     for i in 0..hw {
-        out[i] = (rgb112[i * 3] as f32 - 127.5) / 127.5;
-        out[hw + i] = (rgb112[i * 3 + 1] as f32 - 127.5) / 127.5;
-        out[2 * hw + i] = (rgb112[i * 3 + 2] as f32 - 127.5) / 127.5;
+        out[i] = ((rgb112[i * 3] as f64 - 127.5) / 127.5) as f32;
+        out[hw + i] = ((rgb112[i * 3 + 1] as f64 - 127.5) / 127.5) as f32;
+        out[2 * hw + i] = ((rgb112[i * 3 + 2] as f64 - 127.5) / 127.5) as f32;
     }
     out
 }

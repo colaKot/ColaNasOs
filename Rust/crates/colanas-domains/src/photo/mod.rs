@@ -14,6 +14,7 @@ pub mod growth;
 pub mod home;
 pub mod journey;
 pub mod label_backup;
+pub mod library_watch;
 pub mod memories;
 pub mod retrieval;
 pub mod routes_albums;
@@ -1072,6 +1073,12 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     tokio::spawn(async move {
         init_extra_roots(st).await;
     });
+    // P4-T4：媒体库目录监控接线（本地 notify / 远程轮询 / 6h 周期校验）；先注册再后台 refresh
+    let lib_watch = library_watch::bind(state);
+    state
+        .lib_watch
+        .register("photo", Arc::new(lib_watch.clone()));
+    lib_watch.kick_refresh();
     // P4-T4g：内核启动后台任务（AI 自动续跑 / 内容指纹回填 / 回收站过期清理）
     if state.background.enabled {
         background::spawn_startup(state);

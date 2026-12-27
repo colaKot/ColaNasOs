@@ -7,6 +7,7 @@ pub mod compat;
 pub mod compat_extra;
 pub mod ffmpeg;
 pub mod lastfm;
+pub mod library_watch;
 pub mod lyrics;
 pub mod md5;
 pub mod net;
@@ -127,6 +128,12 @@ fn start_pinyin_backfill(state: &Arc<KernelState>) {
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_db_extra_roots(state);
     scan::register_tasks(state);
+    // P4-T4：音乐库目录监控接线（本地 notify / 每库间隔扫描 / 6h 周期校验）
+    let lib_watch = library_watch::bind(state);
+    state
+        .lib_watch
+        .register("music", Arc::new(lib_watch.clone()));
+    lib_watch.kick_refresh();
     scan::enqueue_startup_scan(state);
     start_pinyin_backfill(state);
     Router::new()

@@ -220,6 +220,7 @@ async fn library_create(State(state): State<Arc<KernelState>>, req: Request) -> 
     if let Err(e) = res {
         return internal(&rid, e);
     }
+    state.lib_watch.kick("music");
     json_ok(json!({
         "id": id,
         "name": name,
@@ -279,7 +280,10 @@ async fn library_remove(State(state): State<Arc<KernelState>>, req: Request) -> 
         })
         .await;
     match res {
-        Ok(()) => json_ok(json!({ "ok": true })),
+        Ok(()) => {
+            state.lib_watch.kick("music");
+            json_ok(json!({ "ok": true }))
+        }
         Err(e) => internal(&rid, e),
     }
 }

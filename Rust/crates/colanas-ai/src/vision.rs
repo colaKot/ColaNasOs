@@ -14,13 +14,13 @@ use crate::ffmpeg;
 use crate::onnx;
 use crate::preprocess::{l2_normalize, rgb_to_chw};
 
-/// CLIP 预处理均值/方差（OpenAI CLIP / 侧车 `embed()`）。
-pub const CLIP_MEAN: [f32; 3] = [0.481_454_66, 0.457_827_5, 0.408_210_73];
-pub const CLIP_STD: [f32; 3] = [0.268_629_54, 0.261_302_6, 0.275_777_1];
+/// CLIP 预处理均值/方差（OpenAI CLIP / 侧车 `embed()`）。f64 以对齐 JS double 中间运算。
+pub const CLIP_MEAN: [f64; 3] = [0.481_454_66, 0.457_827_5, 0.408_210_73];
+pub const CLIP_STD: [f64; 3] = [0.268_629_54, 0.261_302_58, 0.275_777_11];
 
 /// places365（ResNet50）ImageNet 归一化参数（侧车 `scenes()`）。
-pub const PLACES_MEAN: [f32; 3] = [0.485, 0.456, 0.406];
-pub const PLACES_STD: [f32; 3] = [0.229, 0.224, 0.225];
+pub const PLACES_MEAN: [f64; 3] = [0.485, 0.456, 0.406];
+pub const PLACES_STD: [f64; 3] = [0.229, 0.224, 0.225];
 
 pub const CLIP_SIZE: u32 = 224;
 

@@ -1,0 +1,172 @@
+//! video 域 libWatch 接线（对齐 TS `src/modules/video/index.ts` 的 `bindLibraryWatch` 调用）。
+//!
+//! - 一个库 N 个来源 → 展开成 N 条订阅记录（复合键 `id|watchRoot`，事件里仍报真实库 id）；
+//! - 本地来源走 `state.watch`（notify），SMB 来源（`unc_path_of` 非空）走 `state.poll`；
+//! - 白名单：视频 / 图片 / `.nfo`（nfo 不入库但补一份也要触发增量扫描）；
+//! - 触发扫描：`scan_library_basic_for_source(state, lib, Some(watchRoot), 200000, prune=true)`
+//!   —— 只扫该来源并清理已删条目（等价 TS `{ sourceRoot, prune: true }`）。
+//!
+//! 已知差异：Rust 扫描引擎当前只支持整来源扫描（无 `subDir` 增量），因此监控事件一律按
+//! 来源整扫；扫描后自动刮削 / 图集 / 字幕钩子仍由任务入口负责，本回调暂不重复入队。
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use colanas_http::state::KernelState;
+use serde_json::{Value, json};
+
+use crate::library_watch::{BoxFut, LibraryWatch, LibraryWatchSpec, WatchLib};
+
+use super::scan_engine::{scan_library_basic_for_source, watch_accept_name};
+use super::sources::{LibraryRow, SourceRow, fallback_source, sources_of_many, unc_path_of};
+
+#[derive(Clone)]
+pub struct VideoWatchLib {
+    pub id: String,
+    pub name: String,
+    pub lib: LibraryRow,
+    pub watch_root: String,
+    pub remote: Option<String>,
+}
+
+impl WatchLib for VideoWatchLib {
+    fn watch_key(&self) -> String {
+        format!("{}|{}", self.id, self.watch_root)
+    }
+    fn watch_id(&self) -> String {
+        self.id.clone()
+    }
+    fn watch_name(&self) -> String {
+        self.name.clone()
+    }
+    fn watch_root(&self) -> String {
+        self.watch_root.clone()
+    }
+    fn watch_remote_root(&self) -> Option<String> {
+        self.remote.clone()
+    }
+}
+
+fn row_to_lib(r: &rusqlite::Row<'_>) -> rusqlite::Result<LibraryRow> {
+    use crate::video::util::{opt_i64, opt_str};
+    Ok(LibraryRow {
+        id: opt_str(r, "id")?.unwrap_or_default(),
+        root_path: opt_str(r, "root_path")?.unwrap_or_default(),
+        lib_type: opt_str(r, "lib_type")?,
+        jp_movie: opt_i64(r, "jp_movie")?,
+        conn_type: opt_str(r, "conn_type")?,
+        host: opt_str(r, "host")?,
+        share: opt_str(r, "share")?,
+        sub_path: opt_str(r, "sub_path")?,
+        unc_path: opt_str(r, "unc_path")?,
+        smb_user: opt_str(r, "smb_user")?,
+        smb_password_enc: opt_str(r, "smb_password_enc")?,
+        online_state: opt_i64(r, "online_state")?,
+        online_checked_at: opt_i64(r, "online_checked_at")?,
+        items: opt_i64(r, "items")?,
+        last_scan_at: opt_i64(r, "last_scan_at")?,
+        created_at: opt_i64(r, "created_at")?,
+    })
+}
+
+type LibRows = Vec<(LibraryRow, String)>;
+type SourcesByLib = HashMap<String, Vec<SourceRow>>;
+type LoadedRows = (LibRows, SourcesByLib);
+
+pub fn bind(state: &Arc<KernelState>) -> LibraryWatch<VideoWatchLib> {
+    let st_load = state.clone();
+    let load = Arc::new(move || -> BoxFut<Result<Vec<VideoWatchLib>, String>> {
+        let st = st_load.clone();
+        Box::pin(async move {
+            let loaded: LoadedRows = st
+                .db
+                .read(|conn| {
+                    let mut stmt = conn.prepare(
+                        "select id, coalesce(name,'') as name, root_path, lib_type, jp_movie, conn_type, host,
+                                share, sub_path, unc_path, smb_user, smb_password_enc, online_state,
+                                online_checked_at, items, last_scan_at, created_at
+                           from video_libraries",
+                    )?;
+                    let mapped = stmt.query_map([], |r| {
+                        Ok((row_to_lib(r)?, r.get::<_, String>("name")?))
+                    })?;
+                    let mut libs: Vec<(LibraryRow, String)> = Vec::new();
+                    for r in mapped {
+                        libs.push(r?);
+                    }
+                    let ids: Vec<String> = libs.iter().map(|(l, _)| l.id.clone()).collect();
+                    let by_lib = sources_of_many(conn, &ids)?;
+                    Ok((libs, by_lib))
+                })
+                .await
+                .map_err(|e| e.to_string())?;
+            let (libs, by_lib) = loaded;
+            let mut out: Vec<VideoWatchLib> = Vec::new();
+            for (lib, name) in libs {
+                let srcs = by_lib.get(&lib.id).cloned().unwrap_or_default();
+                if srcs.is_empty() {
+                    let fb = fallback_source(&lib);
+                    let remote = unc_path_of(&fb);
+                    out.push(VideoWatchLib {
+                        id: lib.id.clone(),
+                        name: if name.is_empty() {
+                            lib.id.clone()
+                        } else {
+                            name
+                        },
+                        watch_root: fb.root_path.clone(),
+                        remote,
+                        lib,
+                    });
+                    continue;
+                }
+                for src in srcs {
+                    let remote = unc_path_of(&src);
+                    out.push(VideoWatchLib {
+                        id: lib.id.clone(),
+                        name: if name.is_empty() {
+                            lib.id.clone()
+                        } else {
+                            name.clone()
+                        },
+                        watch_root: src.root_path.clone(),
+                        remote,
+                        lib: lib.clone(),
+                    });
+                }
+            }
+            Ok(out)
+        })
+    });
+    let st_scan = state.clone();
+    let scan = Arc::new(
+        move |lib: VideoWatchLib, _sub_dir: Option<String>| -> BoxFut<Result<Value, String>> {
+            let st = st_scan.clone();
+            Box::pin(async move {
+                let r = scan_library_basic_for_source(
+                    &st,
+                    &lib.lib,
+                    Some(&lib.watch_root),
+                    200000,
+                    true,
+                )
+                .await;
+                Ok(json!({
+                    "videos": r.videos,
+                    "images": r.images,
+                    "added": r.added,
+                    "updated": r.updated,
+                    "skipped": r.skipped,
+                    "probed": r.probed,
+                    "nfoFilled": r.nfo_filled,
+                    "missing": r.missing,
+                    "pruned": r.pruned,
+                    "errors": r.errors,
+                }))
+            })
+        },
+    );
+    let accept = Arc::new(|name: &str| watch_accept_name(name));
+    let spec = LibraryWatchSpec::new("video", load, scan, accept);
+    LibraryWatch::bind(state, spec)
+}

@@ -559,6 +559,7 @@ async fn create(State(state): State<Arc<KernelState>>, req: Request) -> Response
         auto_scrape: None,
         auto_subtitle: None,
     });
+    state.lib_watch.kick("video");
     json_ok(library_item_of(&row, &sources))
 }
 
@@ -797,6 +798,7 @@ async fn update(State(state): State<Arc<KernelState>>, req: Request) -> Response
     for s in &next {
         register_extra_root_if_abs(&s.root_path);
     }
+    state.lib_watch.kick("video");
     json_ok(library_item_of(&row, &next))
 }
 

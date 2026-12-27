@@ -23,6 +23,7 @@ pub mod discover;
 pub mod discover_remote;
 pub mod files;
 pub mod integrations;
+pub mod library_watch;
 pub mod monitor;
 pub mod music;
 pub mod offline_download;

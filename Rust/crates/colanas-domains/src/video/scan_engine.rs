@@ -295,6 +295,13 @@ fn ignored_by(patterns: &[IgnorePattern], rel: &str, is_dir: bool) -> bool {
     false
 }
 
+/// libWatch 白名单：视频 / 图片会入库；`.nfo` 不入库但触发增量扫描（补一份 nfo 界面要刷新）
+pub(crate) fn watch_accept_name(name: &str) -> bool {
+    video_container(name).is_some()
+        || image_mime_of(name).is_some()
+        || name.to_ascii_lowercase().ends_with(".nfo")
+}
+
 fn video_container(name: &str) -> Option<String> {
     let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
     if VIDEO_EXTS.contains(&ext.as_str()) {
@@ -1735,17 +1742,37 @@ pub(crate) async fn scan_library_basic(
     limit: i64,
     prune: bool,
 ) -> ScanSummary {
+    scan_library_basic_for_source(state, lib, None, limit, prune).await
+}
+
+/// 同 `scan_library_basic`，但 `source_root` 非空时只扫该来源（libWatch 多来源按来源订阅）。
+pub(crate) async fn scan_library_basic_for_source(
+    state: &std::sync::Arc<colanas_http::state::KernelState>,
+    lib: &LibraryRow,
+    source_root: Option<&str>,
+    limit: i64,
+    prune: bool,
+) -> ScanSummary {
     let lib_owned = lib.clone();
     let sources: Vec<SourceRow> = state
         .db
         .read(move |conn| Ok(effective_sources(conn, &lib_owned)?))
         .await
         .unwrap_or_default();
-    let targets: Vec<SourceRow> = if sources.is_empty() {
+    let mut targets: Vec<SourceRow> = if sources.is_empty() {
         vec![fallback_source(lib)]
     } else {
         sources
     };
+    if let Some(want) = source_root {
+        let norm = |s: &str| {
+            s.replace('\\', "/")
+                .trim_end_matches('/')
+                .to_ascii_lowercase()
+        };
+        let w = norm(want);
+        targets.retain(|t| norm(&t.root_path) == w);
+    }
     let mut acc = empty_scan_summary();
     for src in targets {
         let root = src.root_path.clone();

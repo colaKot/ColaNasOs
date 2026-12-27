@@ -308,6 +308,7 @@ async fn libraries_flags(State(state): State<Arc<KernelState>>, req: Request) ->
             )
             .await;
     }
+    state.lib_watch.kick("video");
     json_ok(library_item_of(&updated.0, &updated.1))
 }
 

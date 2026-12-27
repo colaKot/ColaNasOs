@@ -101,7 +101,8 @@ async fn library_remove(State(state): State<Arc<KernelState>>, req: Request) -> 
     let dir = std::path::Path::new(&trickplay_root(&state)).join(&id);
     let _ = std::fs::remove_dir_all(dir);
 
-    // TS 这里还会调用 libWatch.refresh()；Rust 侧尚未接入文件监控，等价于无事可做。
+    // 库删除后退订其监控根（对齐 TS `void h.libWatch.refresh()`）
+    state.lib_watch.kick("video");
     json_ok(json!({ "ok": true }))
 }
 

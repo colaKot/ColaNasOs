@@ -39,6 +39,7 @@ pub mod jp_sources_route;
 pub mod library;
 pub mod library_crud;
 pub mod library_ops;
+pub mod library_watch;
 pub mod list;
 pub mod list_cache;
 pub mod misc_tasks;
@@ -646,6 +647,12 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     pending_video_tasks::register_tasks(state);
     trickplay_task::register_tasks(state);
     trickplay_task::schedule_startup_import(state);
+    // P4-T4：影视库目录监控接线（每来源一条订阅；本机 notify / SMB 轮询 / 6h 周期校验）
+    let lib_watch = library_watch::bind(state);
+    state
+        .lib_watch
+        .register("video", Arc::new(lib_watch.clone()));
+    lib_watch.kick_refresh();
     Router::new()
         .merge(collections::routes())
         .merge(smart_albums::routes())

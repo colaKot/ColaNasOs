@@ -250,6 +250,7 @@ pub async fn create(State(state): State<Arc<KernelState>>, req: Request) -> Resp
                     Ok(())
                 })
                 .await;
+            state.lib_watch.kick("photo");
             return json_ok(library_json(&found, true));
         }
         return error_response(
@@ -301,6 +302,7 @@ pub async fn create(State(state): State<Arc<KernelState>>, req: Request) -> Resp
                     Ok(())
                 })
                 .await;
+            state.lib_watch.kick("photo");
             return json_ok(library_json(&found, true));
         }
         return error_response(
@@ -331,6 +333,7 @@ pub async fn create(State(state): State<Arc<KernelState>>, req: Request) -> Resp
             Ok(())
         })
         .await;
+    state.lib_watch.kick("photo");
     json_ok(library_json(&new_lib, false))
 }
 
@@ -395,6 +398,7 @@ pub async fn update(State(state): State<Arc<KernelState>>, req: Request) -> Resp
     let mut out = lib.clone();
     out.root_path = rel;
     out.shared = false;
+    state.lib_watch.kick("photo");
     json_ok(library_json(&out, false))
 }
 
@@ -475,6 +479,7 @@ pub async fn remove(State(state): State<Arc<KernelState>>, req: Request) -> Resp
                 Ok(())
             })
             .await;
+        state.lib_watch.kick("photo");
         return json_ok(json!({"ok": true}));
     }
     let id_c = lib.id.clone();
@@ -510,6 +515,7 @@ pub async fn remove(State(state): State<Arc<KernelState>>, req: Request) -> Resp
             Ok(())
         })
         .await;
+    state.lib_watch.kick("photo");
     json_ok(json!({"ok": true}))
 }
 

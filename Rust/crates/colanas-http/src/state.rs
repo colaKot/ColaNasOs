@@ -10,35 +10,17 @@ use colanas_core::cache_stats::CacheStats;
 use colanas_core::config::ConfigStore;
 use colanas_core::events::EventBus;
 use colanas_core::i18n::I18nRegistry;
+use colanas_core::library_watch_registry::LibraryWatchRegistry;
+use colanas_core::poll::PollService;
 use colanas_core::queue::TaskQueue;
+use colanas_core::watch::WatchService;
 use colanas_db::Db;
 use colanas_indexer::IndexerService;
-use serde::Serialize;
 use serde_json::Value;
 
+pub use colanas_core::dev_instance::BackgroundMode;
+
 use crate::meta::RouteMeta;
-
-/// `/ready.background`：正式版恒为 `{enabled:true, reason:'normal', skipped:[]}`；
-/// 开发重叠实例命中 peer 时为 `{enabled:false, reason:'peer-instance', peer, skipped:[...]}`。
-#[derive(Debug, Clone, Serialize)]
-pub struct BackgroundMode {
-    pub enabled: bool,
-    pub reason: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub peer: Option<Value>,
-    pub skipped: Vec<String>,
-}
-
-impl BackgroundMode {
-    pub fn normal() -> Self {
-        BackgroundMode {
-            enabled: true,
-            reason: "normal".to_string(),
-            peer: None,
-            skipped: Vec::new(),
-        }
-    }
-}
 
 #[derive(Debug, Clone)]
 pub struct ReadyState {
@@ -73,6 +55,10 @@ pub struct KernelState {
     pub integrity_ok: bool,
     pub tasks_recovered: usize,
     pub background: BackgroundMode,
+    pub watch: std::sync::Arc<WatchService>,
+    pub poll: std::sync::Arc<PollService>,
+    /// 域级 libWatch 注册表（photo/music/video 监控订阅刷新入口）
+    pub lib_watch: std::sync::Arc<LibraryWatchRegistry>,
     pub ready: RwLock<ReadyState>,
     pub web_dir: Option<PathBuf>,
     /// 路由元数据表（key = `"<METHOD> <axum MatchedPath>"`）：内核路由 + 各域登记的路由
@@ -113,6 +99,18 @@ impl KernelState {
             integrity_ok,
             tasks_recovered,
             background: BackgroundMode::normal(),
+            watch: std::sync::Arc::new({
+                let mut opts = colanas_core::watch::WatchOptions::default();
+                if let Ok(v) = std::env::var("COLANAS_WATCH_DEBOUNCE_MS")
+                    && let Ok(ms) = v.trim().parse::<u64>()
+                    && ms > 0
+                {
+                    opts.debounce_ms = ms;
+                }
+                WatchService::with_options(opts)
+            }),
+            poll: std::sync::Arc::new(PollService::new()),
+            lib_watch: std::sync::Arc::new(LibraryWatchRegistry::new()),
             ready: RwLock::new(ReadyState::default()),
             route_meta: RwLock::new(HashMap::new()),
             ip_rules: RwLock::new(None),
