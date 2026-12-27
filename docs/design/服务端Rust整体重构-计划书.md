@@ -4705,3 +4705,16 @@ P4-T4 路由 164/164 齐后，补齐 photo 域在内核启动/扫描后的后台
 | 全仓扫描结果 | 再次扫描域内 async 函数：除本地字幕目录枚举（`list_subtitles`）外，已无同步网络调用直落 async；OpenAPI 517 操作仍 0 路由缺失；历史计划书中的 `kickJourneyThumbPrewarm`、建/改库 manifest 导出、`content_md5` 整文件读取、上传整块缓冲、`sync` 整文件哈希等偏差已逐项关闭 | 源码扫描 + 测试确认 |
 | 门禁 | `cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、debug build 通过；`node tool\verify-rust.js` **6/6（162.5 s）**，kernel-diff **2237/2237**；`node tool\check\installer.js` **57/57** | 通过 |
 | 说明 | 本轮仍为源码修复，未重打安装包、未覆盖运行的 72h soak（保持 2026-12-28 00:50:54 开始计时）；旧 plan 中的 `kickJourneyThumbPrewarm` / create-update manifest / upload 缓冲等偏差已实现，打包时随新二进制生效。 | 如实记录 |
+
+### 13.286 三次查缺补漏：字幕 GBK/GB18030 解码修复与缩略图/离线更新阻塞治理（v284，2026-12-28 第二百八十一轮）
+
+继续按“一次性做完、不拆小批次”要求复查字幕解码、离线更新与缩略图维护链路，单批次修完以下缺陷。
+
+| 项目 | 实施内容 | 验证 |
+| --- | --- | --- |
+| 字幕 GBK 解码缺口 | `video/subtitle_engine.rs::decode_subtitle_bytes`（对应 TS `subtitle-fetch.ts#decodeSubtitle`）此前遇到非法 UTF-8 直接返回含 U+FFFD 的 lossy 文本，缺少 TS 的 `TextDecoder('gbk')` 兜底，GBK 中文字幕会乱码；现于 Windows 分支复用 `video/subtitles.rs::win_decode` 以 CP54936（GB18030）解码，并去除 BOM，解码失败才回退 lossy；新增 `decode_subtitle_bytes_encodings` 单测覆盖 UTF-16LE BOM、UTF-8 BOM 与 GBK 字节 `D6 D0 CE C4 → 中文` | `cargo test -p colanas-domains --lib video::subtitle_engine` 4 passed；全量 `cargo test --workspace` 通过 |
+| GB18030 代码页 flags 修复 | `video/subtitles.rs::win_decode` 对 CP54936 也传了 `MB_ERR_INVALID_CHARS`；按 Win32 约束 GB18030 代码页要求 `dwFlags=0`，否则 `MultiByteToWideChar` 返回 `ERROR_INVALID_FLAGS`，导致原有 GB18030 字幕回退实际失效；现仅 CP54936 使用 flags=0，并在 `decode_subtitle_text` 中对解码结果含 U+FFFD 视为非合法 GB18030/Big5 继续尝试下一种编码，对齐 TS `TextDecoder(..., { fatal: true })` 顺序（UTF-8 → GB18030 → Big5） | 新增 GBK 单测通过；全量单测与 kernel-diff 通过 |
+| 缩略图统计/清空异步阻塞 | `photo/routes_misc.rs`：`thumbs_payload` 改 async，`thumbs_stats` 的递归扫盘、`clear_thumbs` 的递归删除文件全部移入 `spawn_blocking`（`thumbs_cache_get/set/clear` 改为 await），避免大缓存目录阻塞 Tokio worker | `clippy -D warnings`、全量单测、kernel-diff 通过 |
+| 离线包导入阻塞 | `update.rs::import_offline`：离线包 `assemble_version` 拷贝/解包、`verify_tree` 全量 SHA-256 校验、`write_version_meta` 与版本目录替换（`remove_dir_all` + `rename`）整体移入 `spawn_blocking`，只在完成后再执行 `snapshot_db` 与指针切换；数百 MB 离线更新不再占用异步线程 | `clippy -D warnings`、全量单测、kernel-diff 通过 |
+| 门禁 | `cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、debug build 通过；`node tool\verify-rust.js` **6/6（183.8 s）**，kernel-diff **2237/2237**；`node tool\check\installer.js` **57/57** | 通过 |
+| 说明 | 本轮仍为源码修复，未重打安装包、未覆盖运行的 72h soak（保持 2026-12-28 00:50:54 开始计时）；字幕编码修复与阻塞治理随下次打包生效。 | 如实记录 |

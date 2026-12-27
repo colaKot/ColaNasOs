@@ -1447,21 +1447,36 @@ async fn import_offline(
     let target_id = version_id(vnum);
     let versions = data_dir.join("versions");
     let staging = versions.join(format!(".staging-{target_id}"));
-    let _ = std::fs::remove_dir_all(&staging);
-    assemble_version(&staging, &files_dir, &parsed_files, &mf_text, &mf_sig)?;
-    let errs = verify_tree(&staging, &parsed_files);
-    if !errs.is_empty() {
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(format!(
-            "离线包校验失败: {}",
-            errs.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
-        ));
-    }
     let semver = server.get("semver").cloned().unwrap_or(Value::Null);
-    write_version_meta(&staging, &semver, &server_version);
-    let dest = versions.join(&target_id);
-    let _ = std::fs::remove_dir_all(&dest);
-    std::fs::rename(&staging, &dest).map_err(|e| e.to_string())?;
+    let staging_c = staging.clone();
+    let files_dir_c = files_dir.clone();
+    let parsed_c = parsed_files.clone();
+    let mf_text_c = mf_text.clone();
+    let mf_sig_c = mf_sig.clone();
+    let target_c = target_id.clone();
+    let versions_c = versions.clone();
+    let semver_c = semver.clone();
+    let server_version_c = server_version.clone();
+    let staged = tokio::task::spawn_blocking(move || -> Result<(), String> {
+        let _ = std::fs::remove_dir_all(&staging_c);
+        assemble_version(&staging_c, &files_dir_c, &parsed_c, &mf_text_c, &mf_sig_c)?;
+        let errs = verify_tree(&staging_c, &parsed_c);
+        if !errs.is_empty() {
+            let _ = std::fs::remove_dir_all(&staging_c);
+            return Err(format!(
+                "离线包校验失败: {}",
+                errs.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
+            ));
+        }
+        write_version_meta(&staging_c, &semver_c, &server_version_c);
+        let dest = versions_c.join(&target_c);
+        let _ = std::fs::remove_dir_all(&dest);
+        std::fs::rename(&staging_c, &dest).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .await
+    .unwrap_or_else(|e| Err(e.to_string()));
+    staged?;
     // beforeActivate：切指针前做一次 DB 快照（失败不拦更新，对齐 TS 的尽力快照）
     snapshot_db(db, data_dir, &target_id).await;
     write_pointer(data_dir, &target_id).map_err(|e| e.to_string())?;

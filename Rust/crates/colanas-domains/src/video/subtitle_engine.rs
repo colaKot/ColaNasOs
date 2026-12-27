@@ -176,7 +176,7 @@ pub(crate) fn is_wrong_password_body(text: &str) -> bool {
     text.to_lowercase().contains("wrong username or password")
 }
 
-/// `subtitle-fetch.ts#decodeSubtitle` 的 UTF-16LE BOM 与 UTF-8 分支（无 BOM 非法 UTF-8 暂按 U+FFFD 保留）。
+/// `subtitle-fetch.ts#decodeSubtitle`：UTF-16LE BOM → UTF-8 校验 → GBK 兜底。
 pub(crate) fn decode_subtitle_bytes(buf: &[u8]) -> String {
     if buf.len() >= 2 && buf[0] == 0xFF && buf[1] == 0xFE {
         let units: Vec<u16> = buf[2..]
@@ -187,7 +187,11 @@ pub(crate) fn decode_subtitle_bytes(buf: &[u8]) -> String {
     }
     let text = String::from_utf8_lossy(buf).to_string();
     if text.contains('\u{FFFD}') {
-        // GBK 兜底依赖 Windows 代码页；此处先保留 lossy 结果并在后续引擎子片补齐。
+        // Node `TextDecoder('gbk')`（WHATWG 映射到 GB18030 解码器）：Windows 用 CP54936。
+        #[cfg(windows)]
+        if let Some(s) = crate::video::subtitles::win_decode(buf, 54936) {
+            return s.strip_prefix('\u{FEFF}').unwrap_or(&s).to_string();
+        }
         return text;
     }
     text.strip_prefix('\u{FEFF}').unwrap_or(&text).to_string()
@@ -470,5 +474,20 @@ mod tests {
         let got = find_subtitle_beside(dir.join("Movie.MKV").to_string_lossy().as_ref());
         assert!(got.unwrap().to_lowercase().ends_with("movie.srt"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn decode_subtitle_bytes_encodings() {
+        // UTF-16LE BOM
+        let mut u16le = vec![0xFF, 0xFE];
+        for u in "字幕".encode_utf16() {
+            u16le.extend_from_slice(&u.to_le_bytes());
+        }
+        assert_eq!(decode_subtitle_bytes(&u16le), "字幕");
+        // UTF-8（带 BOM 去 BOM）
+        assert_eq!(decode_subtitle_bytes(b"\xEF\xBB\xBFhello"), "hello");
+        // GBK 兜底（Windows 使用系统代码页解码）
+        #[cfg(windows)]
+        assert_eq!(decode_subtitle_bytes(&[0xD6, 0xD0, 0xCE, 0xC4]), "中文");
     }
 }

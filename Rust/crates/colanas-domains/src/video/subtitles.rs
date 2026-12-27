@@ -491,10 +491,15 @@ fn decode_subtitle_text(buf: &[u8]) -> String {
     }
     #[cfg(windows)]
     {
-        if let Some(s) = win_decode(body, 54936) {
+        // 与 TS `TextDecoder('gb18030', { fatal: true })` 一致：解出替换符视为失败，继续试 Big5。
+        if let Some(s) = win_decode(body, 54936)
+            && !s.contains('\u{FFFD}')
+        {
             return s;
         }
-        if let Some(s) = win_decode(body, 950) {
+        if let Some(s) = win_decode(body, 950)
+            && !s.contains('\u{FFFD}')
+        {
             return s;
         }
     }
@@ -502,7 +507,7 @@ fn decode_subtitle_text(buf: &[u8]) -> String {
 }
 
 #[cfg(windows)]
-fn win_decode(bytes: &[u8], cp: u32) -> Option<String> {
+pub(crate) fn win_decode(bytes: &[u8], cp: u32) -> Option<String> {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn MultiByteToWideChar(
@@ -518,31 +523,15 @@ fn win_decode(bytes: &[u8], cp: u32) -> Option<String> {
     if bytes.is_empty() {
         return Some(String::new());
     }
+    // GB18030（54936）要求 dwFlags=0，否则 MultiByteToWideChar 直接 ERROR_INVALID_FLAGS。
+    let flags = if cp == 54936 { 0 } else { MB_ERR_INVALID_CHARS };
     let len = i32::try_from(bytes.len()).ok()?;
-    let n = unsafe {
-        MultiByteToWideChar(
-            cp,
-            MB_ERR_INVALID_CHARS,
-            bytes.as_ptr(),
-            len,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
+    let n = unsafe { MultiByteToWideChar(cp, flags, bytes.as_ptr(), len, std::ptr::null_mut(), 0) };
     if n <= 0 {
         return None;
     }
     let mut w = vec![0u16; n as usize];
-    let m = unsafe {
-        MultiByteToWideChar(
-            cp,
-            MB_ERR_INVALID_CHARS,
-            bytes.as_ptr(),
-            len,
-            w.as_mut_ptr(),
-            n,
-        )
-    };
+    let m = unsafe { MultiByteToWideChar(cp, flags, bytes.as_ptr(), len, w.as_mut_ptr(), n) };
     if m <= 0 {
         return None;
     }

@@ -96,10 +96,13 @@ pub async fn scan_policy_set(State(state): State<Arc<KernelState>>, req: Request
     json_ok(scan_policy_json(next))
 }
 
-fn thumbs_payload(state: &KernelState, can_manage: bool) -> Value {
+async fn thumbs_payload(state: &KernelState, can_manage: bool) -> Value {
     let data_dir = state.data_dir.to_string_lossy().to_string();
     let s: ThumbsSettings = read_thumbs_settings(&data_dir);
-    let (files, bytes) = thumbs_stats(&s.dir);
+    let dir_for_stats = s.dir.clone();
+    let (files, bytes) = tokio::task::spawn_blocking(move || thumbs_stats(&dir_for_stats))
+        .await
+        .unwrap_or((0, 0));
     let (dir, custom_dir, default_dir) = if can_manage {
         (
             s.dir.to_string_lossy().to_string(),
@@ -123,7 +126,7 @@ fn thumbs_payload(state: &KernelState, can_manage: bool) -> Value {
 
 pub async fn thumbs_cache_get(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     let payload = crate::video::payload_of(&req);
-    json_ok(thumbs_payload(&state, is_full_access(&payload)))
+    json_ok(thumbs_payload(&state, is_full_access(&payload)).await)
 }
 
 pub async fn thumbs_cache_set(State(state): State<Arc<KernelState>>, req: Request) -> Response {
@@ -135,7 +138,7 @@ pub async fn thumbs_cache_set(State(state): State<Arc<KernelState>>, req: Reques
     let body = body_json(&req);
     let data_dir = state.data_dir.to_string_lossy().to_string();
     match write_thumbs_settings(&data_dir, &body) {
-        Ok(_) => json_ok(thumbs_payload(&state, true)),
+        Ok(_) => json_ok(thumbs_payload(&state, true).await),
         // TS 路由的 400 响应声明 PhotoErrorResponse（error 必填），但 catch 分支只回 `{message}`，
         // fast-json-stringify 序列化时抛 `"error" is required!` → 最终 500；按现状 1:1 对齐。
         Err(_) => error_response(&ApiError::internal("\"error\" is required!"), &rid),
@@ -150,7 +153,10 @@ pub async fn thumbs_cache_clear(State(state): State<Arc<KernelState>>, req: Requ
     }
     let data_dir = state.data_dir.to_string_lossy().to_string();
     let s = read_thumbs_settings(&data_dir);
-    let (files, bytes) = clear_thumbs(&s.dir);
+    let dir_for_clear = s.dir.clone();
+    let (files, bytes) = tokio::task::spawn_blocking(move || clear_thumbs(&dir_for_clear))
+        .await
+        .unwrap_or((0, 0));
     state.cache.reset();
     json_ok(json!({"ok": true, "files": files, "freedBytes": bytes}))
 }
