@@ -761,3 +761,192 @@ pub fn _not_trashed_ref(uid: &str) -> String {
 pub fn _q_ref(s: &str) -> String {
     q(s)
 }
+
+/// 单簇的成员级匹配统计（对齐 TS `ClusterMatch`）：best / 命中数 / 前 3 均值。
+#[derive(Debug, Clone)]
+pub struct ClusterMatchStats {
+    pub best: f64,
+    pub count: i64,
+    pub score: f64,
+    pub top: Vec<f64>,
+}
+
+/// 对齐 `FaceVectorIndex.matchClusters`：每个簇的「最佳成员相似度 + 命中数 + 前 3 均值」。
+/// 返回顺序 = 首次遇到该簇的扫描顺序（短名单开启时 = 簇首次出现顺序）。
+pub fn match_clusters(
+    vec: &[f32],
+    min_sim: f64,
+    min_quality: f64,
+    exclude: Option<&HashSet<String>>,
+    shortlist: usize,
+) -> Vec<(String, ClusterMatchStats)> {
+    let guard = index().lock().unwrap_or_else(|e| e.into_inner());
+    let faces = &guard.faces;
+    let n = faces.len();
+    let mut out: Vec<(String, ClusterMatchStats)> = Vec::new();
+    if n == 0 {
+        return out;
+    }
+    let mut raw = vec.to_vec();
+    raw.resize(EMB_DIM, 0.0);
+    let qv = center_vec(&guard.mean, &raw);
+
+    let mut slots: Vec<usize> = Vec::new();
+    let use_shortlist = shortlist > 0;
+    if use_shortlist {
+        // 按「簇首次出现顺序」分组（对齐 JS Map 的插入序）
+        let mut order: Vec<String> = Vec::new();
+        let mut sums: HashMap<String, (Vec<f64>, usize, Vec<usize>)> = HashMap::new();
+        for (i, f) in faces.iter().enumerate() {
+            if f.cluster_id.is_empty() {
+                continue;
+            }
+            if !sums.contains_key(&f.cluster_id) {
+                order.push(f.cluster_id.clone());
+            }
+            let rec = sums
+                .entry(f.cluster_id.clone())
+                .or_insert_with(|| (vec![0f64; EMB_DIM], 0, Vec::new()));
+            for d in 0..EMB_DIM {
+                rec.0[d] += f.centered.get(d).copied().unwrap_or(0.0) as f64;
+            }
+            rec.1 += 1;
+            rec.2.push(i);
+        }
+        let mut scored: Vec<(String, f64)> = Vec::new();
+        for cid in &order {
+            let Some(rec) = sums.get(cid) else { continue };
+            if rec.1 == 0 {
+                continue;
+            }
+            let mut c = vec![0f64; EMB_DIM];
+            let mut norm = 0f64;
+            for d in 0..EMB_DIM {
+                c[d] = rec.0[d] / rec.1 as f64;
+                norm += c[d] * c[d];
+            }
+            let norm = {
+                let s = norm.sqrt();
+                if s > 0.0 { s } else { 1.0 }
+            };
+            let mut sim = 0f64;
+            for d in 0..EMB_DIM {
+                sim += (c[d] / norm) * qv.get(d).copied().unwrap_or(0.0) as f64;
+            }
+            scored.push((cid.clone(), sim));
+        }
+        let mut top: Vec<(String, f64)> = Vec::new();
+        for (cid, sim) in scored {
+            if top.len() < shortlist {
+                top.push((cid, sim));
+                if top.len() == shortlist {
+                    top.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+                }
+            } else if sim > top[0].1 {
+                top[0] = (cid, sim);
+                top.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+            }
+        }
+        let picked: HashSet<String> = top.into_iter().map(|x| x.0).collect();
+        for cid in &order {
+            if !picked.contains(cid) {
+                continue;
+            }
+            if let Some(rec) = sums.get(cid) {
+                for &m in &rec.2 {
+                    slots.push(m);
+                }
+            }
+        }
+    }
+
+    let total = if use_shortlist { slots.len() } else { n };
+    let mut pos_map: HashMap<String, usize> = HashMap::new();
+    for s in 0..total {
+        let i = if use_shortlist { slots[s] } else { s };
+        let f = &faces[i];
+        let cid = f.cluster_id.clone();
+        if cid.is_empty() {
+            continue;
+        }
+        if let Some(ex) = exclude {
+            if ex.contains(&cid) {
+                continue;
+            }
+        }
+        if min_quality > 0.0 && f.quality < min_quality {
+            continue;
+        }
+        let mut sim = 0f64;
+        for d in 0..EMB_DIM {
+            sim += f.centered.get(d).copied().unwrap_or(0.0) as f64
+                * qv.get(d).copied().unwrap_or(0.0) as f64;
+        }
+        if sim < min_sim {
+            continue;
+        }
+        if let Some(&pos) = pos_map.get(&cid) {
+            let rec = &mut out[pos].1;
+            rec.count += 1;
+            if sim > rec.best {
+                rec.best = sim;
+            }
+            if rec.top.len() < 3 {
+                rec.top.push(sim);
+                rec.top
+                    .sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+            } else if sim > rec.top[2] {
+                rec.top[2] = sim;
+                rec.top
+                    .sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+            }
+            rec.score = rec.top.iter().sum::<f64>() / rec.top.len() as f64;
+        } else {
+            pos_map.insert(cid.clone(), out.len());
+            out.push((
+                cid,
+                ClusterMatchStats {
+                    best: sim,
+                    count: 1,
+                    score: sim,
+                    top: vec![sim],
+                },
+            ));
+        }
+    }
+    out
+}
+
+/// 对齐 `faceIndex.neighbors(vec, k)`：全局 top-K 近邻的 (clusterId, sim)，按相似度降序。
+pub fn neighbor_clusters(vec: &[f32], k: usize) -> Vec<(String, f64)> {
+    let guard = index().lock().unwrap_or_else(|e| e.into_inner());
+    let faces = &guard.faces;
+    let n = faces.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let mut raw = vec.to_vec();
+    raw.resize(EMB_DIM, 0.0);
+    let qv = center_vec(&guard.mean, &raw);
+    let limit = k.max(1).min(n);
+    let mut best: Vec<(String, f64)> = Vec::new();
+    for f in faces.iter() {
+        if f.cluster_id.is_empty() {
+            continue;
+        }
+        let mut sim = 0f64;
+        for d in 0..EMB_DIM {
+            sim += f.centered.get(d).copied().unwrap_or(0.0) as f64
+                * qv.get(d).copied().unwrap_or(0.0) as f64;
+        }
+        if best.len() < limit {
+            best.push((f.cluster_id.clone(), sim));
+            best.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        } else if sim > best[0].1 {
+            best[0] = (f.cluster_id.clone(), sim);
+            best.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        }
+    }
+    best.reverse();
+    best
+}

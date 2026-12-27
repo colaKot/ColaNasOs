@@ -252,7 +252,12 @@ impl ApiError {
         for (k, v) in &self.extra {
             map.insert(k.clone(), v.clone());
         }
-        map.insert("code".into(), Value::String(error_field));
+        // 业务可显式携带自定义 code（对齐 TS 里 `{ error, message, code: 'trip-not-found' }` 的写法）
+        let code_field = match self.extra.get("code") {
+            Some(Value::String(s)) => s.clone(),
+            _ => error_field.clone(),
+        };
+        map.insert("code".into(), Value::String(code_field));
         map.insert("traceId".into(), Value::String(trace_id.to_string()));
         let mut details = Map::new();
         for key in DETAIL_KEYS {

@@ -3666,6 +3666,429 @@ const Q_PHOTO_MAP_TILE: Obj = Obj {
     ],
 };
 
+const Q_PHOTO_MAP_BOUNDS: Obj = Obj {
+    required: &["minLat", "minLng", "maxLat", "maxLng"],
+    props: &[
+        ("minLat", Ty::num(None, None)),
+        ("minLng", Ty::num(None, None)),
+        ("maxLat", Ty::num(None, None)),
+        ("maxLng", Ty::num(None, None)),
+        ("zoom", Ty::num(None, None)),
+        ("limit", Ty::int(Some(1), Some(2000))),
+        ("libraryId", Ty::str_plain()),
+    ],
+};
+const Q_PHOTO_MAP_JOURNEY: Obj = Obj {
+    required: &[],
+    props: &[
+        ("from", Ty::int(None, None)),
+        ("to", Ty::int(None, None)),
+        ("libraryId", Ty::str_plain()),
+        ("gapHours", Ty::int(Some(1), Some(720))),
+        ("maxPoints", Ty::int(Some(2), Some(5000))),
+    ],
+};
+const Q_PHOTO_MAP_CELLS: Obj = Obj {
+    required: &["keys", "precision"],
+    props: &[
+        ("keys", Ty::str_len(Some(1), None)),
+        ("precision", Ty::int(Some(2), Some(7))),
+        ("limit", Ty::int(Some(1), Some(500))),
+        ("cursor", Ty::str_plain()),
+    ],
+};
+const Q_PHOTO_MAP_PLACE: Obj = Obj {
+    required: &["geohash"],
+    props: &[
+        ("geohash", Ty::str_len(Some(1), None)),
+        ("lat", Ty::num(None, None)),
+        ("lng", Ty::num(None, None)),
+        ("locale", Ty::str_plain()),
+    ],
+};
+const B_PHOTO_MAP_TILE_SERVER: Obj = Obj {
+    required: &[],
+    props: &[
+        ("id", Ty::str_plain()),
+        ("name", Ty::str_plain()),
+        ("url", Ty::str_len(Some(1), None)),
+        ("coordinate", Ty::str_plain()),
+        ("maxLevel", Ty::int(Some(1), Some(22))),
+    ],
+};
+
+const B_PHOTO_SEARCH_SUGGEST: Obj = Obj {
+    required: &[],
+    props: &[
+        ("q", Ty::str_len(None, Some(128))),
+        ("limit", Ty::str_plain()),
+    ],
+};
+const Q_PHOTO_GROWTH_PERSON: Obj = Obj {
+    required: &[],
+    props: &[("limit", Ty::int(Some(1), Some(50)))],
+};
+const Q_PHOTO_GROWTH_ITEMS: Obj = Obj {
+    required: &["person"],
+    props: &[
+        ("person", Ty::str_len(Some(1), None)),
+        ("order", Ty::str_plain()),
+        ("granularity", Ty::str_plain()),
+        ("cursor", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(100))),
+    ],
+};
+const Q_PHOTO_GROWTH_STAGE_PHOTOS: Obj = Obj {
+    required: &["stageId"],
+    props: &[
+        ("stageId", Ty::str_len(Some(1), None)),
+        ("cursor", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const Q_PHOTO_GROWTH_BATCH: Obj = Obj {
+    required: &["stageIds"],
+    props: &[
+        ("stageIds", Ty::str_len(Some(1), Some(4000))),
+        ("limit", Ty::int(Some(1), Some(12))),
+    ],
+};
+const Q_PHOTO_GROWTH_CANDIDATES: Obj = Obj {
+    required: &["stageId"],
+    props: &[("stageId", Ty::str_len(Some(1), None))],
+};
+const B_PHOTO_GROWTH_REPIN: Obj = Obj {
+    required: &["stageId", "assetId"],
+    props: &[
+        ("stageId", Ty::str_len(Some(1), None)),
+        ("assetId", Ty::str_len(Some(1), None)),
+    ],
+};
+const B_PHOTO_GROWTH_REBUILD: Obj = Obj {
+    required: &["person"],
+    props: &[
+        ("person", Ty::str_len(Some(1), None)),
+        ("granularity", Ty::str_plain()),
+    ],
+};
+const B_PHOTO_MODEL_API_BODY: Obj = Obj {
+    required: &[],
+    props: &[
+        ("baseUrl", Ty::str_len(None, Some(300))),
+        ("model", Ty::str_len(None, Some(120))),
+        ("apiKey", Ty::str_len(None, Some(400))),
+        ("enabled", Ty::Bool),
+    ],
+};
+const B_PHOTO_MODEL_API_TEST_BODY: Obj = Obj {
+    required: &[],
+    props: &[
+        ("baseUrl", Ty::str_len(None, Some(300))),
+        ("model", Ty::str_len(None, Some(120))),
+        ("apiKey", Ty::str_len(None, Some(400))),
+    ],
+};
+const B_PHOTO_ASK_BODY: Obj = Obj {
+    required: &["question"],
+    props: &[("question", Ty::str_len(Some(1), Some(400)))],
+};
+const B_PHOTO_SEARCH_HOT_BODY: Obj = Obj {
+    required: &[],
+    props: &[("limit", Ty::int(Some(1), Some(20)))],
+};
+const Q_PHOTO_ON_THIS_DAY: Obj = Obj {
+    required: &[],
+    props: &[
+        ("month", Ty::int(Some(1), Some(12))),
+        ("day", Ty::int(Some(1), Some(31))),
+        ("perYear", Ty::int(Some(1), Some(200))),
+    ],
+};
+const Q_PHOTO_FACES_RELATIONS: Obj = Obj {
+    required: &[],
+    props: &[("limit", Ty::str_plain()), ("offset", Ty::str_plain())],
+};
+const PHOTO_IDS_MIN1_MAX5000: Ty = Ty::Arr {
+    min_items: Some(1),
+    max_items: Some(5000),
+    items: &PHOTO_ID_MIN1,
+};
+const B_PHOTO_TRASH_IDS: Obj = Obj {
+    required: &["ids"],
+    props: &[("ids", PHOTO_IDS_MIN1_MAX5000)],
+};
+const B_PHOTO_OPERATION_UNDO: Obj = Obj {
+    required: &["id"],
+    props: &[("id", PHOTO_ID_MIN1)],
+};
+const Q_PHOTO_OPERATION_RECENT: Obj = Obj {
+    required: &[],
+    props: &[("limit", Ty::str_plain())],
+};
+const B_PHOTO_AI_RERUN: Obj = Obj {
+    required: &["photoId"],
+    props: &[
+        ("photoId", PHOTO_ID_MIN1),
+        ("face", Ty::Bool),
+        ("place", Ty::Bool),
+        ("ocr", Ty::Bool),
+        ("activity", Ty::Bool),
+    ],
+};
+
+// ---- P4-T4k: photo 人脸簇管理 15 路由 ----
+const PHOTO_STR_MIN1: Ty = Ty::str_len(Some(1), None);
+const Q_PHOTO_FACE_CLUSTERS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("minCount", Ty::int(Some(1), Some(1000))),
+        ("limit", Ty::int(Some(1), Some(5000))),
+        ("cursor", Ty::int(Some(0), None)),
+        ("includeHidden", Ty::Bool),
+    ],
+};
+const Q_PHOTO_FACES: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", PHOTO_STR_MIN1),
+        ("limit", Ty::int(Some(1), Some(5000))),
+        ("cursor", Ty::int(Some(0), None)),
+        ("togetherWith", PHOTO_STR_MIN1),
+    ],
+};
+const Q_PHOTO_FACE_IMAGE: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", PHOTO_STR_MIN1),
+        ("size", Ty::int(Some(48), Some(512))),
+    ],
+};
+const B_PHOTO_FACE_BACKFILL: Obj = Obj {
+    required: &[],
+    props: &[
+        ("limit", Ty::int(Some(1), Some(5000))),
+        (
+            "photoIds",
+            Ty::Arr {
+                min_items: None,
+                max_items: Some(2000),
+                items: &PHOTO_STR_MIN1,
+            },
+        ),
+    ],
+};
+const B_PHOTO_FACE_DISSOLVE: Obj = Obj {
+    required: &["clusterId"],
+    props: &[("clusterId", PHOTO_STR_MIN1)],
+};
+const B_PHOTO_FACE_HIDE: Obj = Obj {
+    required: &["ids"],
+    props: &[
+        (
+            "ids",
+            Ty::Arr {
+                min_items: Some(1),
+                max_items: Some(200),
+                items: &PHOTO_STR_MIN1,
+            },
+        ),
+        ("hidden", Ty::Bool),
+    ],
+};
+const B_PHOTO_FACE_SWEEP: Obj = Obj {
+    required: &[],
+    props: &[
+        ("fragmentMax", Ty::int(Some(0), Some(20))),
+        ("limit", Ty::int(Some(0), None)),
+        ("onlyNamed", Ty::Bool),
+        ("dryRun", Ty::Bool),
+    ],
+};
+const B_PHOTO_FACE_NAME: Obj = Obj {
+    required: &["clusterId", "name"],
+    props: &[
+        ("clusterId", PHOTO_STR_MIN1),
+        ("name", Ty::str_len(None, Some(64))),
+    ],
+};
+const B_PHOTO_FACE_MERGE: Obj = Obj {
+    required: &["fromId", "toId"],
+    props: &[("fromId", PHOTO_STR_MIN1), ("toId", PHOTO_STR_MIN1)],
+};
+const PHOTO_NULLABLE_STR_MIN1: Ty = Ty::Nullable(&PHOTO_STR_MIN1);
+const B_PHOTO_FACE_MOVE: Obj = Obj {
+    required: &["faceId"],
+    props: &[
+        ("faceId", PHOTO_STR_MIN1),
+        ("toClusterId", PHOTO_NULLABLE_STR_MIN1),
+    ],
+};
+const B_PHOTO_FACE_BATCH_MOVE: Obj = Obj {
+    required: &["faceIds"],
+    props: &[
+        (
+            "faceIds",
+            Ty::Arr {
+                min_items: Some(1),
+                max_items: Some(500),
+                items: &PHOTO_STR_MIN1,
+            },
+        ),
+        ("toClusterId", PHOTO_NULLABLE_STR_MIN1),
+    ],
+};
+const B_PHOTO_FACE_BATCH_REMOVE: Obj = Obj {
+    required: &["faceIds"],
+    props: &[(
+        "faceIds",
+        Ty::Arr {
+            min_items: Some(1),
+            max_items: Some(500),
+            items: &PHOTO_STR_MIN1,
+        },
+    )],
+};
+const B_PHOTO_FACE_COVER: Obj = Obj {
+    required: &["clusterId", "photoId"],
+    props: &[("clusterId", PHOTO_STR_MIN1), ("photoId", PHOTO_STR_MIN1)],
+};
+const B_PHOTO_FACE_MERGE_CANDIDATES: Obj = Obj {
+    required: &[],
+    props: &[
+        ("minSim", Ty::num(Some(0.3), Some(0.99))),
+        ("minEvidence", Ty::int(Some(1), Some(50))),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const B_PHOTO_FACE_MERGE_UNDO: Obj = Obj {
+    required: &[],
+    props: &[
+        (
+            "ids",
+            Ty::Arr {
+                min_items: None,
+                max_items: Some(100),
+                items: &PHOTO_STR_MIN1,
+            },
+        ),
+        ("limit", Ty::int(Some(1), Some(100))),
+    ],
+};
+
+// ---- P4-T4l: photo 旅程回放 14 路由 ----
+const Q_PHOTO_JOURNEY_TRIPS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("from", Ty::int(None, None)),
+        ("to", Ty::int(None, None)),
+        ("libraryId", Ty::str_plain()),
+        ("minStops", Ty::int(Some(1), Some(50))),
+        ("crossCity", Ty::Bool),
+        ("sort", Ty::str_plain()),
+        ("includeHidden", Ty::Bool),
+        ("cursor", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(100))),
+    ],
+};
+const Q_PHOTO_JOURNEY_FRAMES: Obj = Obj {
+    required: &[],
+    props: &[
+        ("from", Ty::int(None, None)),
+        ("to", Ty::int(None, None)),
+        ("libraryId", Ty::str_plain()),
+        ("cursor", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+        ("stopId", Ty::str_plain()),
+    ],
+};
+const B_PHOTO_JOURNEY_RENAME: Obj = Obj {
+    required: &["title"],
+    props: &[("title", Ty::str_len(Some(1), Some(60)))],
+};
+const B_PHOTO_JOURNEY_HIDE: Obj = Obj {
+    required: &["hidden"],
+    props: &[("hidden", Ty::Bool)],
+};
+const B_PHOTO_JOURNEY_MERGE: Obj = Obj {
+    required: &["tripIds"],
+    props: &[
+        (
+            "tripIds",
+            Ty::Arr {
+                min_items: Some(2),
+                max_items: Some(8),
+                items: &Ty::str_plain(),
+            },
+        ),
+        ("title", Ty::str_len(None, Some(60))),
+        ("force", Ty::Bool),
+    ],
+};
+const B_PHOTO_JOURNEY_SPLIT: Obj = Obj {
+    required: &["at"],
+    props: &[("at", Ty::int(None, None))],
+};
+const B_PHOTO_JOURNEY_STOP_RENAME: Obj = Obj {
+    required: &["name"],
+    props: &[("name", Ty::str_len(Some(1), Some(40)))],
+};
+const B_PHOTO_JOURNEY_HOME: Obj = Obj {
+    required: &["province", "city"],
+    props: &[
+        ("province", Ty::str_len(Some(1), Some(40))),
+        ("city", Ty::str_len(Some(1), Some(40))),
+        ("block", Ty::Bool),
+    ],
+};
+
+// ---- P4-T4m: photo 记忆 10 路由 ----
+const Q_PHOTO_DAY_FRAMES: Obj = Obj {
+    required: &[],
+    props: &[
+        ("days", Ty::int(Some(1), Some(365))),
+        ("locale", Ty::str_plain()),
+    ],
+};
+const Q_PHOTO_CHAPTER: Obj = Obj {
+    required: &[],
+    props: &[
+        ("year", Ty::int(Some(1900), Some(2200))),
+        ("locale", Ty::str_plain()),
+        ("limitDays", Ty::int(Some(1), Some(366))),
+    ],
+};
+const Q_PHOTO_TICKETS: Obj = Obj {
+    required: &[],
+    props: &[("limit", Ty::int(Some(1), Some(500)))],
+};
+const Q_PHOTO_YEAR_REPORT: Obj = Obj {
+    required: &[],
+    props: &[
+        ("year", Ty::int(Some(1900), Some(2200))),
+        ("locale", Ty::str_plain()),
+    ],
+};
+const Q_PHOTO_MEMORIES: Obj = Obj {
+    required: &[],
+    props: &[
+        ("days", Ty::int(Some(1), Some(3650))),
+        ("minPhotos", Ty::int(Some(1), Some(100))),
+        ("limit", Ty::int(Some(1), Some(100))),
+        ("offset", Ty::int(Some(0), None)),
+    ],
+};
+const B_PHOTO_MEMORY_SAVE: Obj = Obj {
+    required: &["date"],
+    props: &[
+        ("date", Ty::str_len(Some(8), Some(10))),
+        ("note", Ty::str_len(None, Some(500))),
+    ],
+};
+const B_PHOTO_MEMORY_TARGET: Obj = Obj {
+    required: &["date"],
+    props: &[("date", Ty::str_len(Some(8), Some(10)))],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "music.library_create" => (None, Some(&B_MUSIC_LIBRARY_CREATE)),
@@ -3983,6 +4406,62 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "photo.geo_vision_apply" => (None, Some(&B_PHOTO_GEO_VISION_APPLY)),
         "photo.geo_vision_reject" => (None, Some(&B_PHOTO_GEO_VISION_REJECT)),
         "photo.map_tile" => (Some(&Q_PHOTO_MAP_TILE), None),
+        "photo.map_bounds" => (Some(&Q_PHOTO_MAP_BOUNDS), None),
+        "photo.map_journey" => (Some(&Q_PHOTO_MAP_JOURNEY), None),
+        "photo.map_cells" => (Some(&Q_PHOTO_MAP_CELLS), None),
+        "photo.map_place" => (Some(&Q_PHOTO_MAP_PLACE), None),
+        "photo.map_tile_server" => (None, Some(&B_PHOTO_MAP_TILE_SERVER)),
+        "photo.search_suggest" => (None, Some(&B_PHOTO_SEARCH_SUGGEST)),
+        "photo.faces_relations" => (Some(&Q_PHOTO_FACES_RELATIONS), None),
+        "photo.trash_ids" => (None, Some(&B_PHOTO_TRASH_IDS)),
+        "photo.operation_undo" => (None, Some(&B_PHOTO_OPERATION_UNDO)),
+        "photo.operation_recent" => (Some(&Q_PHOTO_OPERATION_RECENT), None),
+        "photo.ai_rerun" => (None, Some(&B_PHOTO_AI_RERUN)),
+        "photo.on_this_day_query" => (Some(&Q_PHOTO_ON_THIS_DAY), None),
+        "photo.model_api_body" => (None, Some(&B_PHOTO_MODEL_API_BODY)),
+        "photo.growth_person_query" => (Some(&Q_PHOTO_GROWTH_PERSON), None),
+        "photo.growth_items_query" => (Some(&Q_PHOTO_GROWTH_ITEMS), None),
+        "photo.growth_stage_photos_query" => (Some(&Q_PHOTO_GROWTH_STAGE_PHOTOS), None),
+        "photo.growth_batch_query" => (Some(&Q_PHOTO_GROWTH_BATCH), None),
+        "photo.growth_candidates_query" => (Some(&Q_PHOTO_GROWTH_CANDIDATES), None),
+        "photo.growth_repin_body" => (None, Some(&B_PHOTO_GROWTH_REPIN)),
+        "photo.growth_rebuild_body" => (None, Some(&B_PHOTO_GROWTH_REBUILD)),
+        "photo.model_api_test_body" => (None, Some(&B_PHOTO_MODEL_API_TEST_BODY)),
+        "photo.ask_body" => (None, Some(&B_PHOTO_ASK_BODY)),
+        "photo.search_hot_body" => (None, Some(&B_PHOTO_SEARCH_HOT_BODY)),
+        // P4-T4k: 人脸簇管理
+        "photo.face_clusters" => (Some(&Q_PHOTO_FACE_CLUSTERS), None),
+        "photo.faces" => (Some(&Q_PHOTO_FACES), None),
+        "photo.face_image" => (Some(&Q_PHOTO_FACE_IMAGE), None),
+        "photo.face_backfill" => (None, Some(&B_PHOTO_FACE_BACKFILL)),
+        "photo.face_dissolve" => (None, Some(&B_PHOTO_FACE_DISSOLVE)),
+        "photo.face_hide" => (None, Some(&B_PHOTO_FACE_HIDE)),
+        "photo.face_sweep" => (None, Some(&B_PHOTO_FACE_SWEEP)),
+        "photo.face_name" => (None, Some(&B_PHOTO_FACE_NAME)),
+        "photo.face_merge" => (None, Some(&B_PHOTO_FACE_MERGE)),
+        "photo.face_move" => (None, Some(&B_PHOTO_FACE_MOVE)),
+        "photo.face_batch_move" => (None, Some(&B_PHOTO_FACE_BATCH_MOVE)),
+        "photo.face_batch_remove" => (None, Some(&B_PHOTO_FACE_BATCH_REMOVE)),
+        "photo.face_cover" => (None, Some(&B_PHOTO_FACE_COVER)),
+        "photo.face_merge_candidates" => (None, Some(&B_PHOTO_FACE_MERGE_CANDIDATES)),
+        "photo.face_merge_undo" => (None, Some(&B_PHOTO_FACE_MERGE_UNDO)),
+        // P4-T4l: 旅程回放
+        "photo.journey_trips_query" => (Some(&Q_PHOTO_JOURNEY_TRIPS), None),
+        "photo.journey_frames_query" => (Some(&Q_PHOTO_JOURNEY_FRAMES), None),
+        "photo.journey_rename_body" => (None, Some(&B_PHOTO_JOURNEY_RENAME)),
+        "photo.journey_hide_body" => (None, Some(&B_PHOTO_JOURNEY_HIDE)),
+        "photo.journey_merge_body" => (None, Some(&B_PHOTO_JOURNEY_MERGE)),
+        "photo.journey_split_body" => (None, Some(&B_PHOTO_JOURNEY_SPLIT)),
+        "photo.journey_stop_rename_body" => (None, Some(&B_PHOTO_JOURNEY_STOP_RENAME)),
+        "photo.journey_home_body" => (None, Some(&B_PHOTO_JOURNEY_HOME)),
+        // P4-T4m: 记忆
+        "photo.day_frames_query" => (Some(&Q_PHOTO_DAY_FRAMES), None),
+        "photo.chapter_query" => (Some(&Q_PHOTO_CHAPTER), None),
+        "photo.tickets_query" => (Some(&Q_PHOTO_TICKETS), None),
+        "photo.year_report_query" => (Some(&Q_PHOTO_YEAR_REPORT), None),
+        "photo.memories_query" => (Some(&Q_PHOTO_MEMORIES), None),
+        "photo.memory_save_body" => (None, Some(&B_PHOTO_MEMORY_SAVE)),
+        "photo.memory_target_body" => (None, Some(&B_PHOTO_MEMORY_TARGET)),
         _ => return None,
     };
     Some(Spec { query, body })

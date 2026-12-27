@@ -225,3 +225,23 @@ pub fn face_min_width_ratio() -> f64 {
     let v = env_num("COLANAS_FACE_MIN_WIDTH_RATIO", 0.015);
     if v > 0.0 { v } else { 0.015 }
 }
+/// 二轮收割（sweep）门槛（对齐 `photo/ai/config.ts`）。
+pub fn face_sweep_sim() -> f64 {
+    env_num("COLANAS_FACE_SWEEP_SIM", 0.52)
+}
+pub fn face_sweep_margin() -> f64 {
+    env_num("COLANAS_FACE_SWEEP_MARGIN", 0.03)
+}
+pub fn face_sweep_third_sim() -> f64 {
+    env_num("COLANAS_FACE_SWEEP_THIRD_SIM", 0.5)
+}
+pub fn face_sweep_only_named() -> bool {
+    env_num("COLANAS_FACE_SWEEP_ONLY_NAMED", 1.0) > 0.0
+}
+pub fn face_sweep_fragment_max() -> f64 {
+    env_num("COLANAS_FACE_SWEEP_FRAGMENT_MAX", 2.0)
+}
+/// 簇级合并相似度下限（TS `CLUSTER_MERGE_SIM` = 0.76，可用 COLANAS_FACE_MERGE_SIM 覆盖）。
+pub fn face_merge_sim() -> f64 {
+    env_num("COLANAS_FACE_MERGE_SIM", 0.76)
+}

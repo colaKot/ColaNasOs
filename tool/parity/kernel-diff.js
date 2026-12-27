@@ -122,6 +122,29 @@ const SW = 'Bearer ' + makeToken(['system:write']);
 const FW = 'Bearer ' + tokFilesWrite;
 const PHOTO_R = 'Bearer ' + makeToken(['photo:read']);
 const PHOTO_W = 'Bearer ' + makeToken(['photo:write']);
+const GROW_R = 'Bearer ' + makeToken(['photo:read'], 'ug');
+const GROW_W = 'Bearer ' + makeToken(['photo:write'], 'ug');
+const MEM_R = 'Bearer ' + makeToken(['photo:read'], 'um');
+const MEM_W = 'Bearer ' + makeToken(['photo:write'], 'um');
+const MEMD_R = 'Bearer ' + makeToken(['photo:read'], 'un');
+const JRN_R = 'Bearer ' + makeToken(['photo:read'], 'uj');
+const JRN_W = 'Bearer ' + makeToken(['photo:write'], 'uj');
+const FACE_R = 'Bearer ' + makeToken(['photo:read'], 'uf');
+const FACE_W = 'Bearer ' + makeToken(['photo:write'], 'uf');
+const MEM_T_A = kdLocalSec(2, 10, 0);
+const MEM_D_A = kdYmdLocal(MEM_T_A);
+const MEM_T_B = kdLocalSec(10, 11, 0);
+const MEM_D_B = kdYmdLocal(MEM_T_B);
+const MEM_T_C = kdLocalSec(20, 9, 30);
+const MEM_D_C = kdYmdLocal(MEM_T_C);
+const MEM_T_D = kdLocalSec(30, 9, 0);
+const MEM_D_D = kdYmdLocal(MEM_T_D);
+const MEM_T_E = kdLocalSec(400, 9, 0);
+const MEM_D_E = kdYmdLocal(MEM_T_E);
+const MEM_DAY_B_BODY = JSON.stringify({ date: MEM_D_B, note: '带宝宝去公园' });
+const JRN_T0 = kdLocalSec(6, 9, 0);
+const JRN_T2 = JRN_T0 + 10 * 86400;
+const JRN_SPLIT_AT = JRN_T0 + 4 * 3600 + 1800;
 const BACKUP_CONTENT = 'backup-content-a';
 const BACKUP_MD5 = crypto.createHash('md5').update(BACKUP_CONTENT).digest('hex');
 const DEAD_X_MD5 = crypto.createHash('md5').update('dead-x').digest('hex');
@@ -2922,6 +2945,103 @@ const requests = [
     body: JSON.stringify({ id: 'nope' }),
   },
   { name: 'photo geo vision candidates empty', method: 'GET', url: '/api/v1/photo/geo/vision/candidates', headers: { authorization: PHOTO_R } },
+  { name: 'photo map bounds', method: 'GET', url: '/api/v1/photo/map/bounds?minLat=39.8&minLng=116.3&maxLat=40.0&maxLng=116.5&limit=50&libraryId=plib_geo', headers: { authorization: PHOTO_R } },
+  { name: 'photo map bounds validation', method: 'GET', url: '/api/v1/photo/map/bounds?minLat=39.8&minLng=116.3&maxLat=40.0', headers: { authorization: PHOTO_R } },
+  { name: 'photo map journey', method: 'GET', url: '/api/v1/photo/map/journey?libraryId=plib_geo&gapHours=1&maxPoints=10', headers: { authorization: PHOTO_R } },
+  { name: 'photo map journey range', method: 'GET', url: '/api/v1/photo/map/journey?libraryId=plib_geo&from=1700000950&to=1700001050', headers: { authorization: PHOTO_R } },
+  { name: 'photo map journey validation', method: 'GET', url: '/api/v1/photo/map/journey?gapHours=0', headers: { authorization: PHOTO_R } },
+  { name: 'photo map cells first', method: 'GET', url: '/api/v1/photo/map/cells?keys=wx4g0&precision=5&limit=1', headers: { authorization: PHOTO_R }, capture: { mapCellsCur: 'nextCursor' } },
+  { name: 'photo map cells second', method: 'GET', url: '/api/v1/photo/map/cells?keys=wx4g0&precision=5&limit=1&cursor={{cap:mapCellsCur}}', headers: { authorization: PHOTO_R } },
+  { name: 'photo map cells invalid cursor', method: 'GET', url: '/api/v1/photo/map/cells?keys=wx4g0&precision=5&cursor=bad', headers: { authorization: PHOTO_R } },
+  { name: 'photo map cells validation', method: 'GET', url: '/api/v1/photo/map/cells?precision=5', headers: { authorization: PHOTO_R } },
+  { name: 'photo map place china', method: 'GET', url: '/api/v1/photo/map/place?geohash=wx4g0&lat=39.9042&lng=116.4074&locale=zh-CN', headers: { authorization: PHOTO_R } },
+  { name: 'photo map place hash only', method: 'GET', url: '/api/v1/photo/map/place?geohash=wx4g0', headers: { authorization: PHOTO_R } },
+  { name: 'photo map tile-servers list', method: 'GET', url: '/api/v1/photo/map/tile-servers', headers: { authorization: A } },
+  { name: 'photo map tile-server set validation', method: 'POST', url: '/api/v1/photo/map/tile-servers/current', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'photo map tile-server set builtin', method: 'POST', url: '/api/v1/photo/map/tile-servers/current', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'esri' }) },
+  { name: 'photo map tile-servers list after builtin', method: 'GET', url: '/api/v1/photo/map/tile-servers', headers: { authorization: A } },
+  { name: 'photo map tile-server set custom', method: 'POST', url: '/api/v1/photo/map/tile-servers/current', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'my-tiles', name: '我的底图', url: 'https://example.test/{z}/{x}/{y}.png', coordinate: 'WGS-84', maxLevel: 20 }) },
+  { name: 'photo map tile-servers list after custom', method: 'GET', url: '/api/v1/photo/map/tile-servers', headers: { authorization: A } },
+  { name: 'photo map tile-server set maxLevel validation', method: 'POST', url: '/api/v1/photo/map/tile-servers/current', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'x', url: 'https://x/{z}', maxLevel: 0 }) },
+  // ---- P4-T4g: 检索联想 / 人物关系 / 回收站操作 / 操作日志 / 人脸重扫预览 / 单张重识别 ----
+  { name: 'photo search suggest hot', method: 'POST', url: '/api/v1/photo/search/suggest', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: '{}', before: retrievalFixtures },
+  { name: 'photo search suggest scene', method: 'POST', url: '/api/v1/photo/search/suggest', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ q: '海滩', limit: '2' }) },
+  { name: 'photo search suggest ocr fts', method: 'POST', url: '/api/v1/photo/search/suggest', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ q: 'ZZZ', limit: '5' }) },
+  { name: 'photo search suggest validation', method: 'POST', url: '/api/v1/photo/search/suggest', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ q: 'x'.repeat(129) }) },
+  { name: 'photo faces relations first', method: 'GET', url: '/api/v1/photo/faces/relations?limit=10&offset=0', headers: { authorization: PHOTO_R } },
+  { name: 'photo faces relations offset', method: 'GET', url: '/api/v1/photo/faces/relations?limit=1&offset=1', headers: { authorization: PHOTO_R } },
+  // ---- P4-T4: 记忆 10 路由 ----
+  { name: 'photo memories day frames', method: 'GET', url: '/api/v1/photo/memories/day-frames?days=60&locale=zh-CN', headers: { authorization: MEM_R }, before: memFixtures, normKeys: ['today'] },
+  { name: 'photo memories day frames bad param', method: 'GET', url: '/api/v1/photo/memories/day-frames?days=0', headers: { authorization: MEM_R } },
+  { name: 'photo memories chapters', method: 'GET', url: '/api/v1/photo/memories/chapters?year=2023&locale=zh-CN', headers: { authorization: MEM_R } },
+  { name: 'photo memories chapters default year', method: 'GET', url: '/api/v1/photo/memories/chapters?locale=zh-CN', headers: { authorization: MEM_R } },
+  { name: 'photo memories chapters validation', method: 'GET', url: '/api/v1/photo/memories/chapters?year=1800', headers: { authorization: MEM_R } },
+  { name: 'photo memories tickets', method: 'GET', url: '/api/v1/photo/memories/tickets?limit=50', headers: { authorization: MEM_R } },
+  { name: 'photo memories tickets degraded', method: 'GET', url: '/api/v1/photo/memories/tickets', headers: { authorization: MEMD_R } },
+  { name: 'photo memories year report', method: 'GET', url: '/api/v1/photo/memories/year-report?year=2023&locale=zh-CN', headers: { authorization: MEM_R } },
+  { name: 'photo memories year report empty', method: 'GET', url: '/api/v1/photo/memories/year-report?year=2019', headers: { authorization: MEM_R } },
+  { name: 'photo memories list default', method: 'GET', url: '/api/v1/photo/memories', headers: { authorization: MEM_R }, normKeys: ['updatedAt'] },
+  { name: 'photo memories list min2', method: 'GET', url: '/api/v1/photo/memories?minPhotos=2&limit=5', headers: { authorization: MEM_R }, normKeys: ['updatedAt'] },
+  { name: 'photo memories list min2 offset', method: 'GET', url: '/api/v1/photo/memories?minPhotos=2&limit=2&offset=1', headers: { authorization: MEM_R }, normKeys: ['updatedAt'] },
+  { name: 'photo memories save', method: 'POST', url: '/api/v1/photo/memories/save', headers: { authorization: MEM_W, 'content-type': JSON_CT }, body: MEM_DAY_B_BODY },
+  { name: 'photo memories save bad body', method: 'POST', url: '/api/v1/photo/memories/save', headers: { authorization: MEM_W, 'content-type': JSON_CT }, body: JSON.stringify({ date: '2026' }) },
+  { name: 'photo memories list after save', method: 'GET', url: '/api/v1/photo/memories?minPhotos=2&limit=10', headers: { authorization: MEM_R }, normKeys: ['updatedAt'] },
+  { name: 'photo memories ignore', method: 'POST', url: '/api/v1/photo/memories/ignore', headers: { authorization: MEM_W, 'content-type': JSON_CT }, body: JSON.stringify({ date: MEM_D_A }) },
+  { name: 'photo memories list after ignore', method: 'GET', url: '/api/v1/photo/memories?minPhotos=2&limit=10', headers: { authorization: MEM_R }, normKeys: ['updatedAt'] },
+  { name: 'photo memories restore', method: 'POST', url: '/api/v1/photo/memories/restore', headers: { authorization: MEM_W, 'content-type': JSON_CT }, body: JSON.stringify({ date: MEM_D_A }) },
+  { name: 'photo memories remove', method: 'POST', url: '/api/v1/photo/memories/remove', headers: { authorization: MEM_W, 'content-type': JSON_CT }, body: JSON.stringify({ date: MEM_D_B }) },
+  { name: 'photo memories save many', method: 'POST', url: '/api/v1/photo/memories/save-many', headers: { authorization: MEM_W, 'content-type': JSON_CT }, body: JSON.stringify({ dates: [MEM_D_A, MEM_D_C, 'bad', MEM_D_D] }) },
+  { name: 'photo memories save many empty', method: 'POST', url: '/api/v1/photo/memories/save-many', headers: { authorization: MEM_W, 'content-type': JSON_CT }, body: JSON.stringify({ dates: ['x'] }) },
+  { name: 'photo memories list final', method: 'GET', url: '/api/v1/photo/memories?minPhotos=2&limit=10', headers: { authorization: MEM_R }, normKeys: ['updatedAt'] },
+  { name: 'photo memories day frames after marks', method: 'GET', url: '/api/v1/photo/memories/day-frames?days=60&locale=en-US', headers: { authorization: MEM_R }, normKeys: ['today'] },
+  { name: 'photo home summary', method: 'GET', url: '/api/v1/photo/home/summary', headers: { authorization: PHOTO_R } },
+  { name: 'photo on this day', method: 'GET', url: '/api/v1/photo/on-this-day?month=11&day=15&perYear=2', headers: { authorization: PHOTO_R } },
+  { name: 'photo on this day validation', method: 'GET', url: '/api/v1/photo/on-this-day?month=13', headers: { authorization: PHOTO_R } },
+  { name: 'photo time contrast', method: 'GET', url: '/api/v1/photo/time-contrast?month=11&day=15', headers: { authorization: PHOTO_R } },
+  { name: 'photo ai model api get', method: 'GET', url: '/api/v1/photo/ai/model-api', headers: { authorization: PHOTO_R } },
+  { name: 'photo ai model api set forbidden', method: 'POST', url: '/api/v1/photo/ai/model-api', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'photo ai model api set empty', method: 'POST', url: '/api/v1/photo/ai/model-api', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'photo ai model api set validation', method: 'POST', url: '/api/v1/photo/ai/model-api', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ baseUrl: 'x'.repeat(301) }) },
+  { name: 'photo ai model api test validation', method: 'POST', url: '/api/v1/photo/ai/model-api/test', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: 'x'.repeat(401) }) },
+  { name: 'photo ai ask count', method: 'POST', url: '/api/v1/photo/ai/ask', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ question: '一共拍了多少张' }) },
+  { name: 'photo ai ask scenes', method: 'POST', url: '/api/v1/photo/ai/ask', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ question: '最常拍什么场景' }) },
+  { name: 'photo ai ask places', method: 'POST', url: '/api/v1/photo/ai/ask', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ question: '去过哪些地方' }) },
+  { name: 'photo ai ask year', method: 'POST', url: '/api/v1/photo/ai/ask', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ question: '哪一年拍得最多' }) },
+  { name: 'photo ai ask fallback', method: 'POST', url: '/api/v1/photo/ai/ask', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ question: '你好' }) },
+  { name: 'photo ai ask validation', method: 'POST', url: '/api/v1/photo/ai/ask', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ question: '' }) },
+  { name: 'photo search hot default', method: 'POST', url: '/api/v1/photo/search/hot', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'photo search hot limit', method: 'POST', url: '/api/v1/photo/search/hot', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 2 }) },
+  { name: 'photo search hot validation', method: 'POST', url: '/api/v1/photo/search/hot', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 0 }) },
+  { name: 'photo growth persons', method: 'GET', url: '/api/v1/photo/growth/persons?limit=20', headers: { authorization: GROW_R }, before: growthFixtures },
+  { name: 'photo growth items', method: 'GET', url: '/api/v1/photo/growth/items?person=pg', headers: { authorization: GROW_R } },
+  { name: 'photo growth items missing person', method: 'GET', url: '/api/v1/photo/growth/items', headers: { authorization: GROW_R } },
+  { name: 'photo growth items invalid cursor', method: 'GET', url: '/api/v1/photo/growth/items?person=pg&cursor=bad', headers: { authorization: GROW_R } },
+  { name: 'photo growth stage photos', method: 'GET', url: '/api/v1/photo/growth/stage/photos?stageId=gs1&limit=2', headers: { authorization: GROW_R } },
+  { name: 'photo growth stage photos missing', method: 'GET', url: '/api/v1/photo/growth/stage/photos?stageId=nope', headers: { authorization: GROW_R } },
+  { name: 'photo growth stage photos batch', method: 'GET', url: '/api/v1/photo/growth/stage/photos/batch?stageIds=gs1&limit=5', headers: { authorization: GROW_R } },
+  { name: 'photo growth stage photos batch missing ids', method: 'GET', url: '/api/v1/photo/growth/stage/photos/batch', headers: { authorization: GROW_R } },
+  { name: 'photo growth stage candidates', method: 'GET', url: '/api/v1/photo/growth/stage/candidates?stageId=gs1', headers: { authorization: GROW_R } },
+  { name: 'photo growth stage candidates missing', method: 'GET', url: '/api/v1/photo/growth/stage/candidates?stageId=nope', headers: { authorization: GROW_R } },
+  { name: 'photo growth stage repin', method: 'POST', url: '/api/v1/photo/growth/stage/repin', headers: { authorization: GROW_W, 'content-type': JSON_CT }, body: JSON.stringify({ stageId: 'gs1', assetId: 'gr2' }) },
+  { name: 'photo growth stage repin missing asset', method: 'POST', url: '/api/v1/photo/growth/stage/repin', headers: { authorization: GROW_W, 'content-type': JSON_CT }, body: JSON.stringify({ stageId: 'gs1', assetId: 'nope' }) },
+  { name: 'photo growth rebuild', method: 'POST', url: '/api/v1/photo/growth/rebuild', headers: { authorization: GROW_W, 'content-type': JSON_CT }, body: JSON.stringify({ person: 'pg' }) },
+  { name: 'photo growth rebuild missing person', method: 'POST', url: '/api/v1/photo/growth/rebuild', headers: { authorization: GROW_W, 'content-type': JSON_CT }, body: JSON.stringify({ person: '' }) },
+  { name: 'photo growth items after rebuild', method: 'GET', url: '/api/v1/photo/growth/items?person=pg', headers: { authorization: GROW_R }, normKeys: ['id'] },
+  { name: 'photo trash preview', method: 'POST', url: '/api/v1/photo/trash/preview', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['ret1', 'missing'] }) },
+  { name: 'photo trash preview validation empty', method: 'POST', url: '/api/v1/photo/trash/preview', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ ids: [] }) },
+  { name: 'photo trash apply', method: 'POST', url: '/api/v1/photo/trash/apply', headers: { authorization: PHOTO_W, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['ret1', 'ret1'] }), normKeys: ['operationId'], capture: { retOpId: 'operationId' } },
+  { name: 'photo operation recent after apply', method: 'GET', url: '/api/v1/photo/operation/recent?limit=5', headers: { authorization: PHOTO_R }, normKeys: ['id', 'createdAt', 'undoneAt'] },
+  { name: 'photo operation undo', method: 'POST', url: '/api/v1/photo/operation/undo', headers: { authorization: PHOTO_W, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:retOpId}}' }) },
+  { name: 'photo operation undo again', method: 'POST', url: '/api/v1/photo/operation/undo', headers: { authorization: PHOTO_W, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:retOpId}}' }) },
+  { name: 'photo operation undo missing', method: 'POST', url: '/api/v1/photo/operation/undo', headers: { authorization: PHOTO_W, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'photo operation recent after undo', method: 'GET', url: '/api/v1/photo/operation/recent?limit=5', headers: { authorization: PHOTO_R }, normKeys: ['id', 'createdAt', 'undoneAt'] },
+  { name: 'photo trash preview after undo', method: 'POST', url: '/api/v1/photo/trash/preview', headers: { authorization: PHOTO_R, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['ret1'] }) },
+  { name: 'photo faces rescan preview', method: 'POST', url: '/api/v1/photo/faces/rescan/preview', headers: { authorization: PHOTO_R } },
+  { name: 'photo ai rerun unknown', method: 'POST', url: '/api/v1/photo/ai/rerun', headers: { authorization: PHOTO_W, 'content-type': JSON_CT }, body: JSON.stringify({ photoId: 'nope' }) },
+  { name: 'photo ai rerun nothing selected', method: 'POST', url: '/api/v1/photo/ai/rerun', headers: { authorization: PHOTO_W, 'content-type': JSON_CT }, body: JSON.stringify({ photoId: 'ret2', face: false, place: false }) },
+  { name: 'photo ai rerun locked', method: 'POST', url: '/api/v1/photo/ai/rerun', headers: { authorization: PHOTO_W, 'content-type': JSON_CT }, body: JSON.stringify({ photoId: 'ret2' }) },
+  { name: 'photo ai rerun all', method: 'POST', url: '/api/v1/photo/ai/rerun', headers: { authorization: PHOTO_W, 'content-type': JSON_CT }, body: JSON.stringify({ photoId: 'ret1', face: true, place: true, ocr: true, activity: true }) },
+  { name: 'photo faces relations after rerun', method: 'GET', url: '/api/v1/photo/faces/relations', headers: { authorization: PHOTO_R } },
   {
     name: 'photo map tile cached',
     method: 'GET',
@@ -2933,6 +3053,115 @@ const requests = [
   { name: 'photo map tile missing z validation', method: 'GET', url: '/api/v1/photo/map/tile?x=0&y=0', headers: { authorization: A } },
   { name: 'photo map tile z high validation', method: 'GET', url: '/api/v1/photo/map/tile?z=20&x=0&y=0', headers: { authorization: A } },
   { name: 'photo map tile out of range', method: 'GET', url: '/api/v1/photo/map/tile?z=1&x=2&y=0&server=esri', headers: { authorization: A } },
+
+  // ---- P4-T4: 旅程回放 14 路由 ----
+  { name: 'photo journey state empty', method: 'GET', url: '/api/v1/photo/journey/state', headers: { authorization: JRN_R }, before: jrnFixtures },
+  { name: 'photo journey home unset', method: 'GET', url: '/api/v1/photo/journey/home', headers: { authorization: JRN_R } },
+  { name: 'photo journey regions', method: 'GET', url: '/api/v1/photo/journey/regions', headers: { authorization: JRN_R } },
+  { name: 'photo journey trips live', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&limit=10', headers: { authorization: JRN_R }, capture: { jrTrip1: 'items.1.id', jrTrip2: 'items.0.id' } },
+  { name: 'photo journey trips live folded', method: 'GET', url: '/api/v1/photo/journey/trips', headers: { authorization: JRN_R } },
+  { name: 'photo journey trips live crossCity', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&crossCity=true', headers: { authorization: JRN_R } },
+  { name: 'photo journey trips live sort km', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&sort=km', headers: { authorization: JRN_R } },
+  { name: 'photo journey trips live sort photos', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&sort=photos', headers: { authorization: JRN_R } },
+  { name: 'photo journey trips bad cursor', method: 'GET', url: '/api/v1/photo/journey/trips?cursor=***', headers: { authorization: JRN_R } },
+  { name: 'photo journey trips bad range', method: 'GET', url: '/api/v1/photo/journey/trips?from=200&to=100', headers: { authorization: JRN_R } },
+  { name: 'photo journey trips other library', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&libraryId=plib_other', headers: { authorization: JRN_R } },
+  { name: 'photo journey rebuild', method: 'POST', url: '/api/v1/photo/journey/rebuild', headers: { authorization: JRN_W }, normKeys: ['builtAt'] },
+  { name: 'photo journey state ready', method: 'GET', url: '/api/v1/photo/journey/state', headers: { authorization: JRN_R }, normKeys: ['builtAt'] },
+  { name: 'photo journey trips stored', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&limit=1', headers: { authorization: JRN_R }, capture: { jrCur: 'nextCursor' } },
+  { name: 'photo journey trips stored page2', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&limit=1&cursor={{cap:jrCur}}', headers: { authorization: JRN_R } },
+  { name: 'photo journey trip detail', method: 'GET', url: '/api/v1/photo/journey/trips/{{cap:jrTrip1}}', headers: { authorization: JRN_R }, capture: { jrStop1: 'stops.0.id' } },
+  { name: 'photo journey trip detail trip2', method: 'GET', url: '/api/v1/photo/journey/trips/{{cap:jrTrip2}}', headers: { authorization: JRN_R } },
+  { name: 'photo journey trip detail missing', method: 'GET', url: '/api/v1/photo/journey/trips/nope', headers: { authorization: JRN_R } },
+  { name: 'photo journey frames page1', method: 'GET', url: '/api/v1/photo/journey/trips/{{cap:jrTrip1}}/frames?limit=2', headers: { authorization: JRN_R }, capture: { jrFrameCur: 'nextCursor' } },
+  { name: 'photo journey frames page2', method: 'GET', url: '/api/v1/photo/journey/trips/{{cap:jrTrip1}}/frames?limit=2&cursor={{cap:jrFrameCur}}', headers: { authorization: JRN_R } },
+  { name: 'photo journey frames by stop', method: 'GET', url: '/api/v1/photo/journey/trips/{{cap:jrTrip1}}/frames?stopId={{cap:jrStop1}}&limit=10', headers: { authorization: JRN_R } },
+  { name: 'photo journey frames missing trip', method: 'GET', url: '/api/v1/photo/journey/trips/nope/frames', headers: { authorization: JRN_R } },
+  { name: 'photo journey frames bad cursor', method: 'GET', url: '/api/v1/photo/journey/trips/{{cap:jrTrip1}}/frames?cursor=zzz', headers: { authorization: JRN_R } },
+  { name: 'photo journey rename', method: 'POST', url: '/api/v1/photo/journey/trips/{{cap:jrTrip1}}/rename', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ title: '北京上海五日游' }) },
+  { name: 'photo journey rename empty', method: 'POST', url: '/api/v1/photo/journey/trips/{{cap:jrTrip1}}/rename', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ title: '   ' }) },
+  { name: 'photo journey rename missing', method: 'POST', url: '/api/v1/photo/journey/trips/nope/rename', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ title: 'x' }) },
+  { name: 'photo journey hide', method: 'POST', url: '/api/v1/photo/journey/trips/{{cap:jrTrip1}}/hide', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ hidden: true }) },
+  { name: 'photo journey trips after hide', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1', headers: { authorization: JRN_R } },
+  { name: 'photo journey trips include hidden', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&includeHidden=true', headers: { authorization: JRN_R } },
+  { name: 'photo journey hide missing', method: 'POST', url: '/api/v1/photo/journey/trips/nope/hide', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ hidden: true }) },
+  { name: 'photo journey unhide', method: 'POST', url: '/api/v1/photo/journey/trips/{{cap:jrTrip1}}/hide', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ hidden: false }) },
+  { name: 'photo journey stop rename', method: 'POST', url: '/api/v1/photo/journey/trips/{{cap:jrTrip1}}/stops/{{cap:jrStop1}}/rename', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ name: '天安门' }) },
+  { name: 'photo journey stop rename missing', method: 'POST', url: '/api/v1/photo/journey/trips/{{cap:jrTrip1}}/stops/nope/rename', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'x' }) },
+  { name: 'photo journey split edge', method: 'POST', url: '/api/v1/photo/journey/trips/{{cap:jrTrip1}}/split', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ at: 20 }) },
+  { name: 'photo journey split', method: 'POST', url: '/api/v1/photo/journey/trips/{{cap:jrTrip1}}/split', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ at: JRN_SPLIT_AT }) },
+  { name: 'photo journey trips after split', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&limit=20', headers: { authorization: JRN_R }, capture: { jrLeft: 'items.2.id', jrRight: 'items.1.id' } },
+  { name: 'photo journey trip detail right', method: 'GET', url: '/api/v1/photo/journey/trips/{{cap:jrRight}}', headers: { authorization: JRN_R } },
+  { name: 'photo journey merge adjacent', method: 'POST', url: '/api/v1/photo/journey/trips/merge', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ tripIds: ['{{cap:jrLeft}}', '{{cap:jrRight}}'] }), capture: { jrMerged: 'trip.id' } },
+  { name: 'photo journey trips after merge', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&limit=20', headers: { authorization: JRN_R } },
+  { name: 'photo journey dissolve merged', method: 'POST', url: '/api/v1/photo/journey/trips/{{cap:jrMerged}}/dissolve', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'photo journey trips after dissolve', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&limit=20', headers: { authorization: JRN_R }, capture: { jrLeft2: 'items.2.id', jrRight2: 'items.1.id' } },
+  { name: 'photo journey dissolve single stop', method: 'POST', url: '/api/v1/photo/journey/trips/{{cap:jrRight2}}/dissolve', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'photo journey dissolve missing', method: 'POST', url: '/api/v1/photo/journey/trips/nope/dissolve', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'photo journey merge far apart', method: 'POST', url: '/api/v1/photo/journey/trips/merge', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ tripIds: ['{{cap:jrLeft2}}', '{{cap:jrTrip2}}'] }) },
+  { name: 'photo journey merge force', method: 'POST', url: '/api/v1/photo/journey/trips/merge', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ tripIds: ['{{cap:jrLeft2}}', '{{cap:jrTrip2}}'], force: true, title: '大环线' }), capture: { jrBig: 'trip.id' } },
+  { name: 'photo journey trips after force merge', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&limit=20', headers: { authorization: JRN_R } },
+  { name: 'photo journey dissolve big', method: 'POST', url: '/api/v1/photo/journey/trips/{{cap:jrBig}}/dissolve', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'photo journey home put', method: 'PUT', url: '/api/v1/photo/journey/home', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ province: '广东省', city: '广州市' }), normKeys: ['builtAt'] },
+  { name: 'photo journey home get', method: 'GET', url: '/api/v1/photo/journey/home', headers: { authorization: JRN_R } },
+  { name: 'photo journey trips after home', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&limit=20', headers: { authorization: JRN_R } },
+  { name: 'photo journey trips after home include hidden', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&limit=20&includeHidden=true', headers: { authorization: JRN_R } },
+  { name: 'photo journey trip detail home filtered', method: 'GET', url: '/api/v1/photo/journey/trips/{{cap:jrTrip2}}', headers: { authorization: JRN_R } },
+  { name: 'photo journey home put invalid', method: 'PUT', url: '/api/v1/photo/journey/home', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ province: '火星省', city: '未知市' }) },
+  { name: 'photo journey home put validation', method: 'PUT', url: '/api/v1/photo/journey/home', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ province: '广东省' }) },
+  { name: 'photo journey home put block off', method: 'PUT', url: '/api/v1/photo/journey/home', headers: { authorization: JRN_W, 'content-type': JSON_CT }, body: JSON.stringify({ province: '广东省', city: '广州市', block: false }) },
+  { name: 'photo journey home get block off', method: 'GET', url: '/api/v1/photo/journey/home', headers: { authorization: JRN_R } },
+  { name: 'photo journey trips block off', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&limit=20', headers: { authorization: JRN_R } },
+  { name: 'photo journey rebuild again', method: 'POST', url: '/api/v1/photo/journey/rebuild', headers: { authorization: JRN_W }, normKeys: ['builtAt'] },
+  { name: 'photo journey trips final', method: 'GET', url: '/api/v1/photo/journey/trips?minStops=1&limit=20', headers: { authorization: JRN_R } },
+
+  // ---- P4-T4: 人脸簇管理 15 路由 ----
+  { name: 'photo face clusters first', method: 'GET', url: '/api/v1/photo/faces/clusters?minCount=1&limit=50', headers: { authorization: FACE_R }, before: faceMgmtFixtures },
+  { name: 'photo face clusters hidden', method: 'GET', url: '/api/v1/photo/faces/clusters?minCount=1&includeHidden=true&limit=50', headers: { authorization: FACE_R } },
+  { name: 'photo face clusters page1', method: 'GET', url: '/api/v1/photo/faces/clusters?minCount=1&limit=2', headers: { authorization: FACE_R }, capture: { faceClCur: 'nextCursor' } },
+  { name: 'photo face clusters page2', method: 'GET', url: '/api/v1/photo/faces/clusters?minCount=1&limit=2&cursor={{cap:faceClCur}}', headers: { authorization: FACE_R } },
+  { name: 'photo face clusters validation', method: 'GET', url: '/api/v1/photo/faces/clusters?minCount=0', headers: { authorization: FACE_R } },
+  { name: 'photo faces list fcA', method: 'GET', url: '/api/v1/photo/faces?id=fcA&limit=2', headers: { authorization: FACE_R }, capture: { faceListCur: 'nextCursor' } },
+  { name: 'photo faces list fcA page2', method: 'GET', url: '/api/v1/photo/faces?id=fcA&limit=2&cursor={{cap:faceListCur}}', headers: { authorization: FACE_R } },
+  { name: 'photo faces list together', method: 'GET', url: '/api/v1/photo/faces?id=fcA&togetherWith=fcC', headers: { authorization: FACE_R } },
+  { name: 'photo faces list validation', method: 'GET', url: '/api/v1/photo/faces', headers: { authorization: FACE_R } },
+  { name: 'photo face image redirect no box', method: 'GET', url: '/api/v1/photo/face/image?id=fu3', headers: { authorization: FACE_R }, checkHeaders: ['location'] },
+  { name: 'photo face image missing', method: 'GET', url: '/api/v1/photo/face/image?id=nope', headers: { authorization: FACE_R } },
+  { name: 'photo face image validation', method: 'GET', url: '/api/v1/photo/face/image?id=', headers: { authorization: FACE_R } },
+  { name: 'photo face sweep dry', method: 'POST', url: '/api/v1/photo/faces/sweep', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ dryRun: true }), normKeys: ['elapsedMs'] },
+  { name: 'photo face sweep run', method: 'POST', url: '/api/v1/photo/faces/sweep', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 10 }), normKeys: ['elapsedMs'] },
+  { name: 'photo face sweep dry2', method: 'POST', url: '/api/v1/photo/faces/sweep', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ dryRun: true }), normKeys: ['elapsedMs'] },
+  { name: 'photo face clusters after sweep', method: 'GET', url: '/api/v1/photo/faces/clusters?minCount=1&includeHidden=true&limit=50', headers: { authorization: FACE_R } },
+  { name: 'photo face name', method: 'POST', url: '/api/v1/photo/faces/name', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ clusterId: 'fcB', name: '阿蓝改' }) },
+  { name: 'photo face name clear', method: 'POST', url: '/api/v1/photo/faces/name', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ clusterId: 'fcB', name: '' }) },
+  { name: 'photo face name missing', method: 'POST', url: '/api/v1/photo/faces/name', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ clusterId: 'nope', name: 'x' }) },
+  { name: 'photo face hide', method: 'POST', url: '/api/v1/photo/faces/hide', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['fcD', 'fcE'], hidden: false }) },
+  { name: 'photo face hide empty', method: 'POST', url: '/api/v1/photo/faces/hide', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ ids: [] }) },
+  { name: 'photo face clusters after unhide', method: 'GET', url: '/api/v1/photo/faces/clusters?minCount=1&limit=50', headers: { authorization: FACE_R } },
+  { name: 'photo face merge candidates default', method: 'POST', url: '/api/v1/photo/faces/merge-candidates', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'photo face merge candidates params', method: 'POST', url: '/api/v1/photo/faces/merge-candidates', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ minSim: 0.3, minEvidence: 3, limit: 4 }) },
+  { name: 'photo face dissolve fcG', method: 'POST', url: '/api/v1/photo/faces/dissolve', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ clusterId: 'fcG' }) },
+  { name: 'photo face dissolve missing', method: 'POST', url: '/api/v1/photo/faces/dissolve', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ clusterId: 'nope' }) },
+  { name: 'photo face merge', method: 'POST', url: '/api/v1/photo/faces/merge', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ fromId: 'fcE', toId: 'fcA' }) },
+  { name: 'photo face merge missing', method: 'POST', url: '/api/v1/photo/faces/merge', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ fromId: 'nope', toId: 'fcA' }) },
+  { name: 'photo face clusters after merge', method: 'GET', url: '/api/v1/photo/faces/clusters?minCount=1&includeHidden=true&limit=50', headers: { authorization: FACE_R } },
+  { name: 'photo face merge undo', method: 'POST', url: '/api/v1/photo/faces/merge-undo', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 1 }) },
+  { name: 'photo face clusters after undo', method: 'GET', url: '/api/v1/photo/faces/clusters?minCount=1&includeHidden=true&limit=50', headers: { authorization: FACE_R } },
+  { name: 'photo face merge undo empty', method: 'POST', url: '/api/v1/photo/faces/merge-undo', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 5 }) },
+  { name: 'photo face move to cluster', method: 'POST', url: '/api/v1/photo/faces/move', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ faceId: 'fa4', toClusterId: 'fcB' }) },
+  { name: 'photo face move to null', method: 'POST', url: '/api/v1/photo/faces/move', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ faceId: 'fa4', toClusterId: null }) },
+  { name: 'photo face move same', method: 'POST', url: '/api/v1/photo/faces/move', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ faceId: 'fa2', toClusterId: 'fcA' }) },
+  { name: 'photo face move missing', method: 'POST', url: '/api/v1/photo/faces/move', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ faceId: 'nope' }) },
+  { name: 'photo face move bad target', method: 'POST', url: '/api/v1/photo/faces/move', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ faceId: 'fa2', toClusterId: 'nope' }) },
+  { name: 'photo face batch move', method: 'POST', url: '/api/v1/photo/faces/batch-move', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ faceIds: ['fb3', 'fb4', 'nope'], toClusterId: 'fcA' }) },
+  { name: 'photo face batch move to null', method: 'POST', url: '/api/v1/photo/faces/batch-move', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ faceIds: ['fb3'], toClusterId: null }) },
+  { name: 'photo face batch remove', method: 'POST', url: '/api/v1/photo/faces/batch-remove', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ faceIds: ['fb4', 'nope'] }) },
+  { name: 'photo face batch remove missing', method: 'POST', url: '/api/v1/photo/faces/batch-remove', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ faceIds: ['nope'] }) },
+  { name: 'photo face batch remove validation', method: 'POST', url: '/api/v1/photo/faces/batch-remove', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ faceIds: [] }) },
+  { name: 'photo face cover', method: 'POST', url: '/api/v1/photo/faces/cover', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ clusterId: 'fcA', photoId: 'fpA3' }) },
+  { name: 'photo face cover not in cluster', method: 'POST', url: '/api/v1/photo/faces/cover', headers: { authorization: FACE_W, 'content-type': JSON_CT }, body: JSON.stringify({ clusterId: 'fcA', photoId: 'fpB1' }) },
+  { name: 'photo face clusters final', method: 'GET', url: '/api/v1/photo/faces/clusters?minCount=1&includeHidden=true&limit=50', headers: { authorization: FACE_R } },
+  { name: 'photo faces list fcA final', method: 'GET', url: '/api/v1/photo/faces?id=fcA&limit=50', headers: { authorization: FACE_R } },
 
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
@@ -4974,18 +5203,113 @@ function geoFixtures() {
       `insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`,
     ).run('plib_geo', 'GPS库', 'geosrc', 1700000080, null, 3, 'u1');
     const ins = db.prepare(`insert or replace into photo_items
-      (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,orig_size,media_kind,media_ver,ai_done_mask,labels_locked,latitude,longitude,geohash,geohash5)
-      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-    const mk = (id, rel, taken, lat, lng, gh5) =>
-      ins.run(id, 'plib_geo', rel, taken, 10, taken * 1000, 100, 100, 'image/jpeg', now - 3, null, 0, 'image', 3, 0, 0, lat, lng, gh5, gh5);
+      (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,orig_size,media_kind,media_ver,ai_done_mask,labels_locked,latitude,longitude,geohash,geohash2,geohash3,geohash4,geohash5,geohash6,geohash7)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const mk = (id, rel, taken, lat, lng, gh) =>
+      ins.run(
+        id, 'plib_geo', rel, taken, 10, taken * 1000, 100, 100, 'image/jpeg', now - 3,
+        null, 0, 'image', 3, 0, 0, lat, lng, gh,
+        gh ? gh.slice(0, 2) : null,
+        gh ? gh.slice(0, 3) : null,
+        gh ? gh.slice(0, 4) : null,
+        gh ? gh.slice(0, 5) : null,
+        gh ? gh.slice(0, 6) : null,
+        gh ? gh.slice(0, 7) : null,
+      );
     mk('geo1', 'geosrc/g1.jpg', 1700001000, null, null, null);
-    mk('geo2', 'geosrc/g2.jpg', 1700000900, 39.9042, 116.4074, 'wx4g0');
+    mk('geo2', 'geosrc/g2.jpg', 1700000900, 39.9042, 116.4074, 'wx4g0b7x');
     mk('geo3', 'geosrc/g3.jpg', 1700000990, null, null, null);
     const insC = db.prepare(
       `insert or replace into photo_gps_candidates (id,owner_id,photo_id,anchor_id,latitude,longitude,similarity,status,created_at) values (?,?,?,?,?,?,?,?,?)`,
     );
     insC.run('gc1', 'u1', 'geo1', 'geo2', 39.9042, 116.4074, 0.95, 'pending', now - 1);
     insC.run('gc2', 'u1', 'geo3', 'geo2', 39.9042, 116.4074, 0.88, 'pending', now - 1);
+    db.close();
+  }
+}
+
+let retrievalFixturesDone = false;
+function retrievalFixtures() {
+  if (retrievalFixturesDone) return;
+  retrievalFixturesDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  for (const [dd, files] of [
+    [tsDataDir, tsFilesDir],
+    [rsDataDir, rsFilesDir],
+  ]) {
+    fs.mkdirSync(path.join(files, 'retsrc'), { recursive: true });
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(
+      `insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`,
+    ).run('plib_ret', '检索库', 'retsrc', 1700000085, null, 2, 'u1');
+    const ins = db.prepare(`insert or replace into photo_items
+      (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,orig_size,media_kind,media_ver,ai_done_mask,labels_locked,camera)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    ins.run('ret1', 'plib_ret', 'retsrc/a.jpg', 1700002000, 100, 1700002000000, 100, 100, 'image/jpeg', now - 2, null, 0, 'image', 3, 0, 0, 'Canon R5');
+    ins.run('ret2', 'plib_ret', 'retsrc/b.jpg', 1700001900, 100, 1700001900000, 100, 100, 'image/jpeg', now - 2, null, 0, 'image', 3, 0, 1, 'Sony A7');
+    ins.run('ret3', 'plib_ret', 'retsrc/c.jpg', 1668482400, 100, 1668482400000, 100, 100, 'image/jpeg', now - 2, null, 0, 'image', 3, 0, 0, 'Canon R5');
+    db.prepare(
+      `insert or replace into photo_face_clusters (id,name,size,cover_photo_id,centroid,created_at,updated_at,cover_face_id,hidden) values (?,?,?,?,?,?,?,?,?)`,
+    ).run('ra', '人物甲', 2, 'ret1', Buffer.alloc(4), 1700000100, 1700000100, 'fa', 0);
+    db.prepare(
+      `insert or replace into photo_face_clusters (id,name,size,cover_photo_id,centroid,created_at,updated_at,cover_face_id,hidden) values (?,?,?,?,?,?,?,?,?)`,
+    ).run('rb', '人物乙', 1, 'ret1', Buffer.alloc(4), 1700000100, 1700000100, 'fb', 0);
+    const insFace = db.prepare(
+      `insert or replace into photo_faces (id,photo_id,emb,cluster_id,score,created_at,box_left,box_top,box_width,box_height,img_width,img_height) values (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    );
+    insFace.run('fa', 'ret1', Buffer.from([0, 0, 0, 0]), 'ra', 0.9, 1700000100, 0, 0, 10, 10, 100, 100);
+    insFace.run('fb', 'ret1', Buffer.from([0, 0, 0, 0]), 'rb', 0.8, 1700000101, 0, 0, 20, 20, 100, 100);
+    insFace.run('fc', 'ret2', Buffer.from([0, 0, 0, 0]), 'ra', 0.7, 1700000102, 0, 0, 15, 15, 100, 100);
+    insFace.run('fd', 'ret3', Buffer.from([0, 0, 0, 0]), 'ra', 0.85, 1700000103, 0, 0, 12, 12, 100, 100);
+    db.prepare(
+      `insert or replace into photo_scenes (photo_id,label,score,updated_at) values (?,?,?,?)`,
+    ).run('ret1', '海滩', 0.9, 1700000100);
+    db.prepare(
+      `insert or replace into photo_scenes (photo_id,label,score,updated_at) values (?,?,?,?)`,
+    ).run('ret2', '宠物', 0.8, 1700000100);
+    db.prepare(
+      `insert or replace into photo_activities (photo_id,label,score,updated_at) values (?,?,?,?)`,
+    ).run('ret1', '游泳', 0.9, 1700000100);
+    db.prepare(
+      `insert or replace into photo_ocr (photo_id,text,updated_at) values (?,?,?)`,
+    ).run('ret1', 'ZZZ_OCR_UNIQUE', 1700000100);
+    db.close();
+  }
+}
+
+let growthFixturesDone = false;
+function growthFixtures() {
+  if (growthFixturesDone) return;
+  growthFixturesDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  for (const [dd, files] of [[tsDataDir, tsFilesDir], [rsDataDir, rsFilesDir]]) {
+    fs.mkdirSync(path.join(files, 'growsrc'), { recursive: true });
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(`insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`).run('plib_grow', '成长库', 'growsrc', now - 10, null, 3, 'ug');
+    const ins = db.prepare(`insert or replace into photo_items
+      (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,orig_size,media_kind,media_ver,ai_done_mask,labels_locked,camera,latitude,longitude,geohash4,geohash5)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    ins.run('gr1', 'plib_grow', 'growsrc/a.jpg', 1700002000, 100, 1700002000000, 100, 100, 'image/jpeg', now - 2, null, 0, 'image', 3, 0, 0, 'Canon', 39.9, 116.4, 'wx4g', 'wx4g0');
+    ins.run('gr2', 'plib_grow', 'growsrc/b.jpg', 1700600000, 100, 1700600000000, 100, 100, 'image/jpeg', now - 2, null, 0, 'image', 3, 0, 0, 'Canon', 39.9, 116.4, 'wx4g', 'wx4g0');
+    ins.run('gr3', 'plib_grow', 'growsrc/c.jpg', 1701200000, 100, 1701200000000, 100, 100, 'image/jpeg', now - 2, null, 0, 'image', 3, 0, 0, 'Canon', 39.9, 116.4, 'wx4g', 'wx4g0');
+    db.prepare(`insert or replace into photo_face_clusters (id,name,size,cover_photo_id,centroid,created_at,updated_at,cover_face_id,hidden) values (?,?,?,?,?,?,?,?,?)`).run('pg', '宝宝', 3, 'gr1', Buffer.alloc(4), now - 5, now - 5, 'fg1', 0);
+    const insFace = db.prepare(`insert or replace into photo_faces (id,photo_id,emb,cluster_id,score,created_at,box_left,box_top,box_width,box_height,img_width,img_height,quality) values (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insFace.run('fg1', 'gr1', Buffer.from([0, 0, 0, 0]), 'pg', 0.9, now - 5, 10, 10, 10, 10, 100, 100, 80);
+    insFace.run('fg2', 'gr2', Buffer.from([0, 0, 0, 0]), 'pg', 0.9, now - 5, 10, 10, 10, 10, 100, 100, 90);
+    insFace.run('fg3', 'gr3', Buffer.from([0, 0, 0, 0]), 'pg', 0.9, now - 5, 10, 10, 10, 10, 100, 100, 85);
+    db.prepare(`insert or replace into photo_scenes (photo_id,label,score,updated_at) values (?,?,?,?)`).run('gr1', '公园', 0.9, now - 5);
+    db.prepare(`insert or replace into photo_growth_stages
+      (id,owner_id,person_id,granularity,seq,start_at,end_at,place_key,place_name,span_kind,title,subtitle,cover_asset_id,cover_path,secondary_path,cover_score,reason_json,photo_count,milestone,hint,locked,hidden,version,created_at,updated_at)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run('gs1', 'ug', 'pg', 'auto', 1, 1700002000, 1701200000, '北京市 北京市', '北京市', 'auto', '北京市', '', 'gr1', 'growsrc/a.jpg', 'growsrc/b.jpg', 0.8, '{"grade":"scenePortrait"}', 3, 'firstPlace', '', 0, 0, 2, now - 5, now - 5);
+    const insAsset = db.prepare(`insert or replace into photo_growth_stage_assets (stage_id,asset_id,rank,score,reason_json) values (?,?,?,?,?)`);
+    insAsset.run('gs1', 'gr1', 1, 0.9, '{"grade":"scenePortrait"}');
+    insAsset.run('gs1', 'gr2', 2, 0.8, '{"grade":"portrait"}');
+    insAsset.run('gs1', 'gr3', 3, 0.7, '{"grade":"portrait"}');
+    db.prepare(`insert or replace into photo_growth_track_state (owner_id,person_id,granularity,asset_count,last_asset_at,version,built_at) values (?,?,?,?,?,?,?)`).run('ug', 'pg', 'auto', 3, 1701200000, 2, now - 5);
     db.close();
   }
 }
@@ -5023,6 +5347,211 @@ function faceLowScoreFixture() {
     db.prepare(
       `insert or replace into photo_faces (id,photo_id,emb,cluster_id,score,created_at,box_left,box_top,box_width,box_height,img_width,img_height) values (?,?,?,?,?,?,?,?,?,?,?,?)`,
     ).run('flowscore', 'p1', Buffer.from([0, 0, 0, 0]), null, 0.1, now, 0, 0, 10, 10, 100, 100);
+    db.close();
+  }
+}
+
+// ---- P4-T4：记忆 / 旅程 / 人脸管理 夹具与工具 ----
+function kdLocalSec(daysAgo, h, m) {
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  d.setDate(d.getDate() - daysAgo);
+  return Math.floor(d.getTime() / 1000);
+}
+function kdYmdLocal(sec) {
+  const d = new Date(sec * 1000);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function kdLocalMonth(y, m, d, h) {
+  return Math.floor(new Date(y, m - 1, d, h ?? 12, 0, 0).getTime() / 1000);
+}
+function kdEmb512(sig) {
+  const a = new Array(512).fill(0);
+  a[500] = 1;
+  for (let i = 0; i < sig.length; i += 1) a[i] = sig[i];
+  return Buffer.from(new Float32Array(a).buffer);
+}
+
+let memFixturesDone = false;
+function memFixtures() {
+  if (memFixturesDone) return;
+  memFixturesDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  const fixed = now - 100;
+  for (const [dd, files] of [
+    [tsDataDir, tsFilesDir],
+    [rsDataDir, rsFilesDir],
+  ]) {
+    fs.mkdirSync(path.join(files, 'memsrc'), { recursive: true });
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(`insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`)
+      .run('plib_mem', '记忆库', 'memsrc', now - 500, null, 0, 'um');
+    const ins = db.prepare(`insert or replace into photo_items
+      (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,orig_size,media_kind,media_ver,ai_done_mask,labels_locked,latitude,longitude,geohash5,camera)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const mk = (id, taken, w, h, extra = {}) =>
+      ins.run(id, 'plib_mem', `memsrc/${id}.jpg`, taken, 100, taken * 1000, w, h, 'image/jpeg', fixed, null, 0, 'image', 3, 0, 0, extra.lat ?? null, extra.lng ?? null, extra.gh ?? null, extra.camera ?? null);
+    for (let i = 0; i < 13; i += 1) {
+      mk(`mA${i + 1}`, MEM_T_A + i * 1500, i % 2 === 0 ? 1600 : 900, i % 2 === 0 ? 900 : 1600, { lat: 39.9042, lng: 116.4074, gh: 'wx4g0', camera: 'Canon R5' });
+    }
+    const insScene = db.prepare(`insert or replace into photo_scenes (photo_id,label,score,updated_at) values (?,?,?,?)`);
+    insScene.run('mA1', '海滩', 0.9, fixed);
+    insScene.run('mA2', '山', 0.8, fixed);
+    insScene.run('mA4', '海滩', 0.6, fixed);
+    const insAct = db.prepare(`insert or replace into photo_activities (photo_id,label,score,updated_at) values (?,?,?,?)`);
+    insAct.run('mA1', '游泳', 0.9, fixed);
+    insAct.run('mA2', '徒步', 0.7, fixed);
+    for (let i = 0; i < 4; i += 1) mk(`mB${i + 1}`, MEM_T_B + i * 1200, 1600, 900, { lat: 31.2304, lng: 121.4737, gh: 'wtw3s' });
+    mk('mC1', MEM_T_C, 1200, 800, { lat: 23.1291, lng: 113.2644, gh: 'ws0e9' });
+    mk('mC2', MEM_T_C + 600, 800, 1200, { lat: 23.1291, lng: 113.2644, gh: 'ws0e9' });
+    mk('mD1', MEM_T_D, 1000, 1000, { lat: 30.5728, lng: 104.0668, gh: 'wm6n2' });
+    const places = [
+      [39.9042, 116.4074, 'wx4g0'], [39.9042, 116.4074, 'wx4g0'],
+      [31.2304, 121.4737, 'wtw3s'], [31.2304, 121.4737, 'wtw3s'],
+      [23.1291, 113.2644, 'ws0e9'], [23.1291, 113.2644, 'ws0e9'],
+      [30.5728, 104.0668, 'wm6n2'], [30.5728, 104.0668, 'wm6n2'],
+      [30.2741, 120.1551, 'wtmkn'], [30.2741, 120.1551, 'wtmkn'],
+      [39.9042, 116.4074, 'wx4g0'], [39.9042, 116.4074, 'wx4g0'],
+    ];
+    const sceneLabels = ['海滩', '山', '夜景', '城市', '美食', '宠物'];
+    const actLabels = ['徒步', '游泳', '跑步', '骑行'];
+    const cams = ['Canon R5', 'Canon R5', 'Sony A7M4', 'Sony A7M4', 'iPhone 15 Pro', 'iPhone 15 Pro'];
+    for (let m = 1; m <= 12; m += 1) {
+      const id = `yr${m}`;
+      const p = places[m - 1];
+      mk(id, kdLocalMonth(2023, m, 15, 12), m % 2 === 0 ? 1600 : 900, m % 2 === 0 ? 900 : 1600, { lat: p[0], lng: p[1], gh: p[2], camera: cams[(m - 1) % 6] });
+      insScene.run(id, sceneLabels[(m - 1) % 6], 0.5 + (m % 5) * 0.05, fixed);
+      insAct.run(id, actLabels[(m - 1) % 4], 0.6, fixed);
+      insAct.run(id, actLabels[m % 4], 0.4, fixed);
+    }
+    const insOcr = db.prepare(`insert or replace into photo_ocr (photo_id,text,updated_at) values (?,?,?)`);
+    mk('tk1', kdLocalMonth(2023, 5, 1, 8), 1600, 900);
+    mk('tk2', kdLocalMonth(2023, 5, 3, 14), 1600, 900);
+    mk('tk3', kdLocalMonth(2023, 10, 2, 9), 1600, 900);
+    mk('tk4', kdLocalMonth(2023, 6, 1, 10), 1600, 900);
+    mk('tk5', kdLocalMonth(2023, 6, 2, 10), 1600, 900);
+    mk('tk6', kdLocalMonth(2023, 8, 8, 10), 1600, 900);
+    insOcr.run('tk1', '铁路电子客票 G102次 北京南站 上海虹桥站 2023-05-01 08:30 二等座 08车12F 票价:553.0元 检票口A12', fixed);
+    insOcr.run('tk2', '车次 G105 上海虹桥站 北京南站 2023年5月3日 14:05 一等座 03车05A ￥933', fixed);
+    insOcr.run('tk3', '登机牌 航班 CZ3101 广州白云机场 北京首都机场 2023-10-02 09:40 经济舱 座位 32A 票价 1200', fixed);
+    insOcr.run('tk4', '故宫博物院 门票 入场券 取票码 8899 2023-06-01 09:00', fixed);
+    insOcr.run('tk5', '超市小票 合计 23.50 元 谢谢惠顾 2023-06-02', fixed);
+    insOcr.run('tk6', '登机口 32B 登机牌 CA1301 北京首都机场 广州白云机场 2023/08/08 10:20 公务舱 座位号 02A', fixed);
+    const insMark = db.prepare(`insert or replace into photo_memory_marks (id,owner_id,day,status,note,created_at,updated_at) values (?,?,?,?,?,?,?)`);
+    insMark.run('mk_c', 'um', MEM_D_C, 'saved', '宝宝第一次走路', fixed, fixed);
+    insMark.run('mk_d', 'um', MEM_D_D, 'ignored', '', fixed, fixed);
+    insMark.run('mk_e', 'um', MEM_D_E, 'saved', '', fixed, fixed);
+    db.prepare(`insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`)
+      .run('plib_memdeg', '无OCR库', 'memsrc', now - 500, null, 0, 'un');
+    db.prepare(`insert or replace into photo_items
+      (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,orig_size,media_kind,media_ver,ai_done_mask,labels_locked)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run('mdeg1', 'plib_memdeg', 'memsrc/mdeg1.jpg', MEM_T_A, 100, MEM_T_A * 1000, 1600, 900, 'image/jpeg', fixed, null, 0, 'image', 3, 0, 0);
+    db.close();
+  }
+}
+
+let jrnFixturesDone = false;
+function jrnFixtures() {
+  if (jrnFixturesDone) return;
+  jrnFixturesDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  for (const [dd, files] of [
+    [tsDataDir, tsFilesDir],
+    [rsDataDir, rsFilesDir],
+  ]) {
+    fs.mkdirSync(path.join(files, 'jrsrc'), { recursive: true });
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    for (const t of ['photo_journey_trips', 'photo_journey_stops', 'photo_journey_frames', 'photo_journey_trip_ops', 'photo_journey_trip_alias', 'photo_journey_state', 'photo_journey_home', 'photo_journey_place_names']) {
+      try { db.prepare(`delete from ${t}`).run(); } catch {}
+    }
+    db.prepare(`insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`)
+      .run('plib_jr', '旅程库', 'jrsrc', now - 400, null, 0, 'uj');
+    const ins = db.prepare(`insert or replace into photo_items
+      (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,orig_size,media_kind,media_ver,ai_done_mask,labels_locked,latitude,longitude,geohash5,favorite)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const mk = (id, rel, taken, lat, lng, gh, w, h, fav = 0) =>
+      ins.run(id, 'plib_jr', rel, taken, 100, taken * 1000, w, h, 'image/jpeg', now - 50, null, 0, 'image', 3, 0, 0, lat, lng, gh, fav);
+    const bj = [39.9042, 116.4074, 'wx4g0'];
+    const sh = [31.2304, 121.4737, 'wtw3s'];
+    const gz = [23.1291, 113.2644, 'ws0e9'];
+    mk('jrA1', 'jrsrc/a1.jpg', JRN_T0, ...bj, 1600, 900, 1);
+    mk('jrA2', 'jrsrc/a2.jpg', JRN_T0 + 1800, ...bj, 1600, 900);
+    mk('jrA3', 'jrsrc/a3.jpg', JRN_T0 + 7200, ...bj, 900, 1600);
+    mk('jrA4', 'jrsrc/a4.jpg', JRN_T0 + 10800, ...bj, 1600, 900);
+    mk('jrA5', 'jrsrc/a5.jpg', JRN_T0 + 5 * 3600, ...sh, 1600, 900);
+    mk('jrA6', 'jrsrc/a6.jpg', JRN_T0 + 5 * 3600 + 1800, ...sh, 1600, 900);
+    mk('jrA7', 'jrsrc/a7.jpg', JRN_T0 + 7 * 3600, ...sh, 1600, 900);
+    mk('jrN1', 'jrsrc/nogps.jpg', JRN_T0 + 2400, null, null, null, 1600, 900);
+    mk('jrS1', 'jrsrc/Screenshot_1.jpg', JRN_T0 + 2700, ...bj, 1600, 900);
+    mk('jrB1', 'jrsrc/b1.jpg', JRN_T2, ...gz, 1600, 900);
+    mk('jrB2', 'jrsrc/b2.jpg', JRN_T2 + 1800, ...gz, 1600, 900);
+    mk('jrB3', 'jrsrc/b3.jpg', JRN_T2 + 5400, ...gz, 1600, 900);
+    mk('jrB4', 'jrsrc/b4.jpg', JRN_T2 + 7200, ...gz, 1600, 900);
+    db.close();
+  }
+}
+
+let faceMgmtFixturesDone = false;
+function faceMgmtFixtures() {
+  if (faceMgmtFixturesDone) return;
+  faceMgmtFixturesDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  for (const [dd, files] of [
+    [tsDataDir, tsFilesDir],
+    [rsDataDir, rsFilesDir],
+  ]) {
+    fs.mkdirSync(path.join(files, 'fmsrc'), { recursive: true });
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    for (const t of ['photo_faces', 'photo_face_clusters', 'photo_face_merge_log']) {
+      try { db.prepare(`delete from ${t}`).run(); } catch {}
+    }
+    db.prepare(`insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`)
+      .run('plib_fm', '人脸库', 'fmsrc', now - 300, null, 0, 'uf');
+    const insItem = db.prepare(`insert or replace into photo_items
+      (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,orig_size,media_kind,media_ver,ai_done_mask,labels_locked)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const photos = ['fpA1', 'fpA2', 'fpA3', 'fpA4', 'fpA5', 'fpB1', 'fpB2', 'fpB3', 'fpB4', 'fpC1', 'fpC2', 'fpD1', 'fpD2', 'fpE1', 'fpE2', 'fpF1', 'fpU1', 'fpU2', 'fpU3', 'fpG1'];
+    photos.forEach((id, i) => insItem.run(id, 'plib_fm', `fmsrc/${id}.jpg`, now - 20000 + i * 100, 100, (now - 20000) * 1000 + i * 100000, 200, 200, 'image/jpeg', now - 50, null, 0, 'image', 3, 0, 0));
+    const insC = db.prepare(`insert or replace into photo_face_clusters (id,name,size,cover_photo_id,centroid,created_at,updated_at,cover_face_id,hidden) values (?,?,?,?,?,?,?,?,?)`);
+    insC.run('fcA', '阿明', 4, 'fpA1', kdEmb512([1, 0, 0]), now - 100, now - 100, 'fa1', 0);
+    insC.run('fcB', '阿蓝', 4, 'fpB1', kdEmb512([0.1, 0.99, 0]), now - 100, now - 100, 'fb1', 0);
+    insC.run('fcC', null, 2, 'fpC1', kdEmb512([0, 0, 1]), now - 100, now - 100, 'fc1', 0);
+    insC.run('fcD', '隐藏人', 2, 'fpD1', kdEmb512([0, 0, -1]), now - 100, now - 100, 'fd1', 1);
+    insC.run('fcE', '小美', 2, 'fpE1', kdEmb512([0.95, 0.3, 0]), now - 100, now - 100, 'fe1', 0);
+    insC.run('fcF', '撞脸', 1, 'fpF1', kdEmb512([0.9, 0.42, 0]), now - 100, now - 100, 'ff1', 0);
+    insC.run('fcG', '小刚', 1, 'fpG1', kdEmb512([0.2, 0.3, 0.9]), now - 100, now - 100, 'fg1', 0);
+    const insF = db.prepare(`insert or replace into photo_faces (id,photo_id,emb,cluster_id,score,created_at,box_left,box_top,box_width,box_height,img_width,img_height,quality) values (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const mkF = (id, photo, sig, cid, score, off, box, quality = 80) => {
+      if (box === null) insF.run(id, photo, kdEmb512(sig), cid, score, now - 100 + off, null, null, null, null, null, null, quality);
+      else insF.run(id, photo, kdEmb512(sig), cid, score, now - 100 + off, box[0], box[1], box[2], box[3], 200, 200, quality);
+    };
+    mkF('fa1', 'fpA1', [1, 0, 0], 'fcA', 0.95, 1, [10, 10, 40, 40]);
+    mkF('fa2', 'fpA2', [0.99, 0.05, 0], 'fcA', 0.9, 2, [30, 20, 30, 30]);
+    mkF('fa3', 'fpA3', [0.98, 0.1, 0], 'fcA', 0.85, 3, [20, 30, 50, 50]);
+    mkF('fa4', 'fpA4', [0.97, 0.12, 0], 'fcA', 0.8, 4, [5, 5, 20, 20]);
+    mkF('fb1', 'fpB1', [0.1, 0.99, 0], 'fcB', 0.9, 5, [10, 10, 40, 40]);
+    mkF('fb2', 'fpB2', [0.12, 0.98, 0], 'fcB', 0.88, 6, [10, 10, 45, 45]);
+    mkF('fb3', 'fpB3', [0.15, 0.97, 0], 'fcB', 0.86, 7, [10, 10, 35, 35]);
+    mkF('fb4', 'fpB4', [0.2, 0.96, 0], 'fcB', 0.84, 8, [10, 10, 30, 30]);
+    mkF('fc1', 'fpC1', [0, 0, 1], 'fcC', 0.7, 9, [12, 12, 20, 20]);
+    mkF('fc1b', 'fpA2', [0, 0, -1], 'fcC', 0.6, 10, [12, 12, 22, 22]);
+    mkF('fd1', 'fpD1', [0, 0, -1], 'fcD', 0.9, 11, [14, 14, 20, 20]);
+    mkF('fd2', 'fpD2', [0, 0.1, -0.9], 'fcD', 0.8, 12, [14, 14, 20, 20]);
+    mkF('fe1', 'fpE1', [0.95, 0.3, 0], 'fcE', 0.92, 13, [16, 16, 30, 30]);
+    mkF('fe2', 'fpE2', [0.93, 0.35, 0], 'fcE', 0.9, 14, [16, 16, 30, 30]);
+    mkF('ff1', 'fpA1', [0.9, 0.42, 0], 'fcF', 0.75, 15, [60, 60, 20, 20]);
+    mkF('fu1', 'fpU1', [0.99, 0.06, 0], null, 0.9, 16, [18, 18, 25, 25]);
+    mkF('fu2', 'fpU2', [0.62, 0.58, 0], null, 0.8, 17, [18, 18, 25, 25]);
+    mkF('fu3', 'fpU3', [0, 0, 0.5], null, 0.5, 18, null);
+    mkF('fg1', 'fpG1', [0.2, 0.3, 0.9], 'fcG', 0.7, 19, [18, 18, 25, 25]);
     db.close();
   }
 }

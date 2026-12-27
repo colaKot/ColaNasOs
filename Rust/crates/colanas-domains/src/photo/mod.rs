@@ -3,18 +3,26 @@
 
 pub mod ai;
 pub mod album_rules;
+pub mod assistant;
 pub mod captions;
 pub mod content_md5;
 pub mod deleted_fp;
 pub mod exif;
 pub mod geo;
+pub mod growth;
+pub mod home;
+pub mod journey;
 pub mod label_backup;
+pub mod memories;
+pub mod retrieval;
 pub mod routes_albums;
 pub mod routes_backup;
 pub mod routes_cleanup;
+pub mod routes_faces;
 pub mod routes_geo;
 pub mod routes_library;
 pub mod routes_live;
+pub mod routes_map;
 pub mod routes_map_tile;
 pub mod routes_misc;
 pub mod routes_timeline;
@@ -27,7 +35,7 @@ pub mod util;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use colanas_core::queue::{FnHandler, TaskContext};
 use colanas_http::meta::{BodyMode, RouteMeta};
 use colanas_http::state::KernelState;
@@ -440,6 +448,179 @@ fn register_metas(state: &KernelState) {
             .error_schemas(&[400, 404, 502]),
     );
     m(
+        "GET",
+        "/api/v1/photo/map/bounds",
+        RouteMeta::new("photo:read")
+            .schema("photo.map_bounds")
+            .error_schemas(E400),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/map/journey",
+        RouteMeta::new("photo:read")
+            .schema("photo.map_journey")
+            .error_schemas(E400),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/map/cells",
+        RouteMeta::new("photo:read")
+            .schema("photo.map_cells")
+            .error_schemas(E400),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/map/place",
+        RouteMeta::new("photo:read").schema("photo.map_place"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/map/tile-servers",
+        RouteMeta::new("photo:read"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/map/tile-servers/current",
+        RouteMeta::new("photo:write")
+            .schema("photo.map_tile_server")
+            .error_schemas(E400),
+    );
+    // P4-T4j: 成长轨迹
+    m(
+        "GET",
+        "/api/v1/photo/growth/persons",
+        RouteMeta::new("photo:read").schema("photo.growth_person_query"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/growth/items",
+        RouteMeta::new("photo:read")
+            .schema("photo.growth_items_query")
+            .error_schemas(E400),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/growth/stage/photos",
+        RouteMeta::new("photo:read")
+            .schema("photo.growth_stage_photos_query")
+            .error_schemas(E400),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/growth/stage/photos/batch",
+        RouteMeta::new("photo:read")
+            .schema("photo.growth_batch_query")
+            .error_schemas(E400),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/growth/stage/candidates",
+        RouteMeta::new("photo:read")
+            .schema("photo.growth_candidates_query")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/growth/stage/repin",
+        RouteMeta::new("photo:write")
+            .schema("photo.growth_repin_body")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/growth/rebuild",
+        RouteMeta::new("photo:write")
+            .schema("photo.growth_rebuild_body")
+            .error_schemas(E400),
+    );
+    // P4-T4i: 相册助手 / 模型 API / 热搜推荐
+    m(
+        "GET",
+        "/api/v1/photo/ai/model-api",
+        RouteMeta::new("photo:read"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/ai/model-api",
+        RouteMeta::new("system:write").schema("photo.model_api_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/ai/model-api/test",
+        RouteMeta::new("photo:read").schema("photo.model_api_test_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/ai/ask",
+        RouteMeta::new("photo:read").schema("photo.ask_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/search/hot",
+        RouteMeta::new("photo:read").schema("photo.search_hot_body"),
+    ); // P4-T4h: 相册首页看板 / 那年今日 / 时光对照
+    m(
+        "GET",
+        "/api/v1/photo/home/summary",
+        RouteMeta::new("photo:read"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/on-this-day",
+        RouteMeta::new("photo:read").schema("photo.on_this_day_query"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/time-contrast",
+        RouteMeta::new("photo:read").schema("photo.on_this_day_query"),
+    ); // P4-T4g: 检索联想 / 人物关系 / 回收站操作 / 操作日志 / 人脸重扫预览 / 单张重识别
+    m(
+        "POST",
+        "/api/v1/photo/search/suggest",
+        RouteMeta::new("photo:read").schema("photo.search_suggest"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/faces/relations",
+        RouteMeta::new("photo:read").schema("photo.faces_relations"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/trash/preview",
+        RouteMeta::new("photo:read").schema("photo.trash_ids"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/trash/apply",
+        RouteMeta::new("photo:write")
+            .schema("photo.trash_ids")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/operation/undo",
+        RouteMeta::new("photo:write")
+            .schema("photo.operation_undo")
+            .error_schemas(&[404, 409]),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/operation/recent",
+        RouteMeta::new("photo:read").schema("photo.operation_recent"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/rescan/preview",
+        RouteMeta::new("photo:read"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/ai/rerun",
+        RouteMeta::new("photo:write")
+            .schema("photo.ai_rerun")
+            .error_schemas(&[400, 404]),
+    );
+    m(
         "POST",
         "/api/v1/photo/albums",
         RouteMeta::new("photo:write")
@@ -598,6 +779,236 @@ fn register_metas(state: &KernelState) {
         "POST",
         "/api/v1/photo/trash/empty",
         RouteMeta::new("photo:write").schema("photo.trash_empty"),
+    );
+    // P4-T4k: 人脸簇管理 15 路由
+    m(
+        "GET",
+        "/api/v1/photo/faces/clusters",
+        RouteMeta::new("photo:read").schema("photo.face_clusters"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/faces",
+        RouteMeta::new("photo:read").schema("photo.faces"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/face/image",
+        RouteMeta::new("photo:read").schema("photo.face_image"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/backfill",
+        RouteMeta::new("photo:write").schema("photo.face_backfill"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/dissolve",
+        RouteMeta::new("photo:write")
+            .schema("photo.face_dissolve")
+            .error_schemas(E404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/hide",
+        RouteMeta::new("photo:write").schema("photo.face_hide"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/sweep",
+        RouteMeta::new("photo:write").schema("photo.face_sweep"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/name",
+        RouteMeta::new("photo:write")
+            .schema("photo.face_name")
+            .error_schemas(E404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/merge",
+        RouteMeta::new("photo:write")
+            .schema("photo.face_merge")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/move",
+        RouteMeta::new("photo:write")
+            .schema("photo.face_move")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/batch-move",
+        RouteMeta::new("photo:write")
+            .schema("photo.face_batch_move")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/batch-remove",
+        RouteMeta::new("photo:write")
+            .schema("photo.face_batch_remove")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/cover",
+        RouteMeta::new("photo:write")
+            .schema("photo.face_cover")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/merge-candidates",
+        RouteMeta::new("photo:write").schema("photo.face_merge_candidates"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/merge-undo",
+        RouteMeta::new("photo:write").schema("photo.face_merge_undo"),
+    );
+    // P4-T4m: 记忆 10 路由
+    m(
+        "GET",
+        "/api/v1/photo/memories/day-frames",
+        RouteMeta::new("photo:read").schema("photo.day_frames_query"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/memories/chapters",
+        RouteMeta::new("photo:read").schema("photo.chapter_query"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/memories/tickets",
+        RouteMeta::new("photo:read")
+            .schema("photo.tickets_query")
+            .error_schemas(&[503]),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/memories/year-report",
+        RouteMeta::new("photo:read").schema("photo.year_report_query"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/memories",
+        RouteMeta::new("photo:read").schema("photo.memories_query"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/memories/save",
+        RouteMeta::new("photo:write").schema("photo.memory_save_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/memories/ignore",
+        RouteMeta::new("photo:write").schema("photo.memory_target_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/memories/restore",
+        RouteMeta::new("photo:write").schema("photo.memory_target_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/memories/remove",
+        RouteMeta::new("photo:write").schema("photo.memory_target_body"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/memories/save-many",
+        RouteMeta::new("photo:write"),
+    );
+    // P4-T4l: 旅程回放 14 路由
+    m(
+        "GET",
+        "/api/v1/photo/journey/trips",
+        RouteMeta::new("photo:read")
+            .schema("photo.journey_trips_query")
+            .error_schemas(E400),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/journey/trips/{id}",
+        RouteMeta::new("photo:read").error_schemas(E400_404),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/journey/trips/{id}/frames",
+        RouteMeta::new("photo:read")
+            .schema("photo.journey_frames_query")
+            .error_schemas(E400_404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/journey/trips/{id}/rename",
+        RouteMeta::new("photo:write")
+            .schema("photo.journey_rename_body")
+            .error_schemas(E400_404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/journey/trips/{id}/hide",
+        RouteMeta::new("photo:write")
+            .schema("photo.journey_hide_body")
+            .error_schemas(E400_404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/journey/trips/merge",
+        RouteMeta::new("photo:write")
+            .schema("photo.journey_merge_body")
+            .error_schemas(E400_404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/journey/trips/{id}/split",
+        RouteMeta::new("photo:write")
+            .schema("photo.journey_split_body")
+            .error_schemas(E400_404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/journey/trips/{id}/stops/{stopId}/rename",
+        RouteMeta::new("photo:write")
+            .schema("photo.journey_stop_rename_body")
+            .error_schemas(E400_404),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/journey/state",
+        RouteMeta::new("photo:read").error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/journey/trips/{id}/dissolve",
+        RouteMeta::new("photo:write").error_schemas(E400_404),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/journey/regions",
+        RouteMeta::new("photo:read"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/journey/home",
+        RouteMeta::new("photo:read"),
+    );
+    m(
+        "PUT",
+        "/api/v1/photo/journey/home",
+        RouteMeta::new("photo:write")
+            .schema("photo.journey_home_body")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/journey/rebuild",
+        RouteMeta::new("photo:write").error_schemas(E400),
     );
 }
 
@@ -843,6 +1254,79 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
             post(routes_geo::geo_vision_reject),
         )
         .route("/api/v1/photo/map/tile", get(routes_map_tile::map_tile))
+        .route("/api/v1/photo/map/bounds", get(routes_map::map_bounds))
+        .route("/api/v1/photo/map/journey", get(routes_map::map_journey))
+        .route("/api/v1/photo/map/cells", get(routes_map::map_cells))
+        .route("/api/v1/photo/map/place", get(routes_map::map_place))
+        .route(
+            "/api/v1/photo/map/tile-servers",
+            get(routes_map::map_tile_servers),
+        )
+        .route(
+            "/api/v1/photo/map/tile-servers/current",
+            post(routes_map::map_tile_server_set),
+        )
+        // P4-T4j: 成长轨迹
+        .route("/api/v1/photo/growth/persons", get(growth::persons))
+        .route("/api/v1/photo/growth/items", get(growth::items))
+        .route(
+            "/api/v1/photo/growth/stage/photos",
+            get(growth::stage_photos),
+        )
+        .route(
+            "/api/v1/photo/growth/stage/photos/batch",
+            get(growth::stage_photos_batch),
+        )
+        .route(
+            "/api/v1/photo/growth/stage/candidates",
+            get(growth::stage_candidates),
+        )
+        .route(
+            "/api/v1/photo/growth/stage/repin",
+            post(growth::stage_repin),
+        )
+        .route("/api/v1/photo/growth/rebuild", post(growth::rebuild))
+        // P4-T4i: 相册助手 / 模型 API / 热搜推荐
+        .route(
+            "/api/v1/photo/ai/model-api",
+            get(assistant::model_api_get).post(assistant::model_api_set),
+        )
+        .route(
+            "/api/v1/photo/ai/model-api/test",
+            post(assistant::model_api_test),
+        )
+        .route("/api/v1/photo/ai/ask", post(assistant::ask))
+        .route("/api/v1/photo/search/hot", post(assistant::search_hot)) // P4-T4h: 相册首页看板 / 那年今日 / 时光对照
+        .route("/api/v1/photo/home/summary", get(home::home_summary))
+        .route("/api/v1/photo/on-this-day", get(home::on_this_day))
+        .route("/api/v1/photo/time-contrast", get(home::time_contrast))
+        // P4-T4g: 检索联想 / 人物关系 / 回收站操作 / 操作日志 / 人脸重扫预览 / 单张重识别
+        .route(
+            "/api/v1/photo/search/suggest",
+            post(retrieval::search_suggest),
+        )
+        .route(
+            "/api/v1/photo/faces/relations",
+            get(retrieval::faces_relations),
+        )
+        .route(
+            "/api/v1/photo/trash/preview",
+            post(retrieval::trash_preview),
+        )
+        .route("/api/v1/photo/trash/apply", post(retrieval::trash_apply))
+        .route(
+            "/api/v1/photo/operation/undo",
+            post(retrieval::operation_undo),
+        )
+        .route(
+            "/api/v1/photo/operation/recent",
+            get(retrieval::operation_recent),
+        )
+        .route(
+            "/api/v1/photo/faces/rescan/preview",
+            post(retrieval::faces_rescan_preview),
+        )
+        .route("/api/v1/photo/ai/rerun", post(retrieval::ai_rerun))
         // albums
         .route(
             "/api/v1/photo/albums",
@@ -929,5 +1413,118 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         .route(
             "/api/v1/photo/trash/empty",
             post(routes_cleanup::trash_empty),
+        )
+        // P4-T4k: 人脸簇管理 15 路由
+        .route(
+            "/api/v1/photo/faces/clusters",
+            get(routes_faces::face_clusters),
+        )
+        .route("/api/v1/photo/faces", get(routes_faces::faces_list))
+        .route("/api/v1/photo/face/image", get(routes_faces::face_image))
+        .route(
+            "/api/v1/photo/faces/backfill",
+            post(routes_faces::face_backfill),
+        )
+        .route(
+            "/api/v1/photo/faces/dissolve",
+            post(routes_faces::face_dissolve),
+        )
+        .route("/api/v1/photo/faces/hide", post(routes_faces::face_hide))
+        .route("/api/v1/photo/faces/sweep", post(routes_faces::face_sweep))
+        .route("/api/v1/photo/faces/name", post(routes_faces::face_name))
+        .route("/api/v1/photo/faces/merge", post(routes_faces::face_merge))
+        .route("/api/v1/photo/faces/move", post(routes_faces::face_move))
+        .route(
+            "/api/v1/photo/faces/batch-move",
+            post(routes_faces::face_batch_move),
+        )
+        .route(
+            "/api/v1/photo/faces/batch-remove",
+            post(routes_faces::face_batch_remove),
+        )
+        .route("/api/v1/photo/faces/cover", post(routes_faces::face_cover))
+        .route(
+            "/api/v1/photo/faces/merge-candidates",
+            post(routes_faces::face_merge_candidates),
+        )
+        .route(
+            "/api/v1/photo/faces/merge-undo",
+            post(routes_faces::face_merge_undo),
+        )
+        // P4-T4m: 记忆 10 路由
+        .route(
+            "/api/v1/photo/memories/day-frames",
+            get(memories::day_frames),
+        )
+        .route("/api/v1/photo/memories/chapters", get(memories::chapters))
+        .route("/api/v1/photo/memories/tickets", get(memories::tickets))
+        .route(
+            "/api/v1/photo/memories/year-report",
+            get(memories::year_report),
+        )
+        .route("/api/v1/photo/memories", get(memories::memories_list))
+        .route("/api/v1/photo/memories/save", post(memories::memory_save))
+        .route(
+            "/api/v1/photo/memories/ignore",
+            post(memories::memory_ignore),
+        )
+        .route(
+            "/api/v1/photo/memories/restore",
+            post(memories::memory_restore),
+        )
+        .route(
+            "/api/v1/photo/memories/remove",
+            post(memories::memory_remove),
+        )
+        .route(
+            "/api/v1/photo/memories/save-many",
+            post(memories::memory_save_many),
+        )
+        // P4-T4l: 旅程回放 14 路由
+        .route("/api/v1/photo/journey/trips", get(journey::journey_trips))
+        .route(
+            "/api/v1/photo/journey/trips/{id}",
+            get(journey::journey_trip),
+        )
+        .route(
+            "/api/v1/photo/journey/trips/{id}/frames",
+            get(journey::journey_frames),
+        )
+        .route(
+            "/api/v1/photo/journey/trips/{id}/rename",
+            post(journey::journey_rename),
+        )
+        .route(
+            "/api/v1/photo/journey/trips/{id}/hide",
+            post(journey::journey_hide),
+        )
+        .route(
+            "/api/v1/photo/journey/trips/merge",
+            post(journey::journey_merge),
+        )
+        .route(
+            "/api/v1/photo/journey/trips/{id}/split",
+            post(journey::journey_split),
+        )
+        .route(
+            "/api/v1/photo/journey/trips/{id}/stops/{stopId}/rename",
+            post(journey::journey_stop_rename),
+        )
+        .route("/api/v1/photo/journey/state", get(journey::journey_state))
+        .route(
+            "/api/v1/photo/journey/trips/{id}/dissolve",
+            post(journey::journey_dissolve),
+        )
+        .route(
+            "/api/v1/photo/journey/regions",
+            get(journey::journey_regions),
+        )
+        .route(
+            "/api/v1/photo/journey/home",
+            get(journey::journey_home_get).put(journey::journey_home_put),
+        )
+        .route(
+            "/api/v1/photo/journey/rebuild",
+            post(journey::journey_rebuild),
         )
 }
