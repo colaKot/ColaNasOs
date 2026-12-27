@@ -3,8 +3,11 @@
 
 pub mod ai;
 pub mod album_rules;
+pub mod content_md5;
+pub mod deleted_fp;
 pub mod exif;
 pub mod routes_albums;
+pub mod routes_backup;
 pub mod routes_cleanup;
 pub mod routes_library;
 pub mod routes_misc;
@@ -310,6 +313,26 @@ fn register_metas(state: &KernelState) {
         "POST",
         "/api/v1/photo/faces/purge",
         RouteMeta::new("photo:write").schema("photo.face_purge"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/backup/check",
+        RouteMeta::new("photo:read").schema("photo.backup_check"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/backup/check_content",
+        RouteMeta::new("photo:read").schema("photo.backup_check_content"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/backup/commit",
+        RouteMeta::new("photo:write").schema("photo.backup_commit"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/backup/status",
+        RouteMeta::new("photo:read").schema("photo.backup_status"),
     );
     m(
         "POST",
@@ -644,6 +667,23 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         )
         .route("/api/v1/photo/faces/reset", post(ai::settings::face_reset))
         .route("/api/v1/photo/faces/purge", post(ai::settings::face_purge))
+        // P4-T4b: 手机相册备份 / 内容去重
+        .route(
+            "/api/v1/photo/backup/check",
+            post(routes_backup::backup_check),
+        )
+        .route(
+            "/api/v1/photo/backup/check_content",
+            post(routes_backup::backup_check_content),
+        )
+        .route(
+            "/api/v1/photo/backup/commit",
+            post(routes_backup::backup_commit),
+        )
+        .route(
+            "/api/v1/photo/backup/status",
+            get(routes_backup::backup_status),
+        )
         // albums
         .route(
             "/api/v1/photo/albums",

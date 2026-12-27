@@ -3567,6 +3567,68 @@ const B_PHOTO_FACE_MERGE_SIMILAR: Obj = Obj {
     props: &[("dryRun", Ty::Bool), ("rounds", Ty::int(Some(1), Some(5)))],
 };
 
+const BACKUP_CHECK_FILE: Obj = Obj {
+    required: &["name", "size"],
+    props: &[
+        ("name", Ty::str_len(Some(1), Some(255))),
+        ("size", Ty::int(Some(0), None)),
+        (
+            "md5",
+            Ty::Nullable(&Ty::Str {
+                min: None,
+                max: Some(64),
+            }),
+        ),
+    ],
+};
+const BACKUP_CHECK_FILE_TY: Ty = Ty::Obj(&BACKUP_CHECK_FILE);
+const B_PHOTO_BACKUP_CHECK: Obj = Obj {
+    required: &["files"],
+    props: &[(
+        "files",
+        Ty::Arr {
+            min_items: Some(1),
+            max_items: Some(2000),
+            items: &BACKUP_CHECK_FILE_TY,
+        },
+    )],
+};
+const BACKUP_CONTENT_ITEM: Obj = Obj {
+    required: &["size"],
+    props: &[
+        ("size", Ty::int(Some(0), None)),
+        (
+            "md5",
+            Ty::Nullable(&Ty::Str {
+                min: None,
+                max: Some(64),
+            }),
+        ),
+    ],
+};
+const BACKUP_CONTENT_ITEM_TY: Ty = Ty::Obj(&BACKUP_CONTENT_ITEM);
+const B_PHOTO_BACKUP_CHECK_CONTENT: Obj = Obj {
+    required: &["items"],
+    props: &[(
+        "items",
+        Ty::Arr {
+            min_items: Some(1),
+            max_items: Some(2000),
+            items: &BACKUP_CONTENT_ITEM_TY,
+        },
+    )],
+};
+const B_PHOTO_BACKUP_COMMIT: Obj = Obj {
+    required: &["total", "uploaded", "skipped", "bytes"],
+    props: &[
+        ("source", Ty::str_len(None, Some(64))),
+        ("total", Ty::int(Some(0), None)),
+        ("uploaded", Ty::int(Some(0), None)),
+        ("skipped", Ty::int(Some(0), None)),
+        ("bytes", Ty::int(Some(0), None)),
+    ],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "music.library_create" => (None, Some(&B_MUSIC_LIBRARY_CREATE)),
@@ -3875,6 +3937,10 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "photo.face_tuning" => (None, Some(&B_PHOTO_FACE_TUNING)),
         "photo.face_rescan" => (None, Some(&B_PHOTO_FACE_RESCAN)),
         "photo.face_merge_similar" => (None, Some(&B_PHOTO_FACE_MERGE_SIMILAR)),
+        "photo.backup_check" => (None, Some(&B_PHOTO_BACKUP_CHECK)),
+        "photo.backup_check_content" => (None, Some(&B_PHOTO_BACKUP_CHECK_CONTENT)),
+        "photo.backup_commit" => (None, Some(&B_PHOTO_BACKUP_COMMIT)),
+        "photo.backup_status" => (None, None),
         _ => return None,
     };
     Some(Spec { query, body })

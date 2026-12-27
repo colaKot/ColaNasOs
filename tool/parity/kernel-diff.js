@@ -122,6 +122,10 @@ const SW = 'Bearer ' + makeToken(['system:write']);
 const FW = 'Bearer ' + tokFilesWrite;
 const PHOTO_R = 'Bearer ' + makeToken(['photo:read']);
 const PHOTO_W = 'Bearer ' + makeToken(['photo:write']);
+const BACKUP_CONTENT = 'backup-content-a';
+const BACKUP_MD5 = crypto.createHash('md5').update(BACKUP_CONTENT).digest('hex');
+const DEAD_X_MD5 = crypto.createHash('md5').update('dead-x').digest('hex');
+const BACKUP_ANY_MD5 = 'a'.repeat(32);
 const JSON_CT = 'application/json';
 
 /** 把两套文件根里 `.colanas-trash/<时间戳批次>` 统一改名为 B1、B2…（便于对照批次名） */
@@ -2667,6 +2671,49 @@ const requests = [
   { name: 'photo thumbs cache clear non admin 403', method: 'POST', url: '/api/v1/photo/thumbs/cache/clear', headers: { authorization: PHOTO_W } },
   { name: 'photo thumbs cache clear admin', method: 'POST', url: '/api/v1/photo/thumbs/cache/clear', headers: { authorization: A } },
   { name: 'photo thumbs cache get after clear', method: 'GET', url: '/api/v1/photo/thumbs/cache', headers: { authorization: A } },
+  // ---- P4-T4b: 手机相册备份 / 内容去重 ----
+  { name: 'photo backup status empty', method: 'GET', url: '/api/v1/photo/backup/status', headers: { authorization: A } },
+  { name: 'photo backup check_content validation empty', method: 'POST', url: '/api/v1/photo/backup/check_content', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ items: [] }) },
+  {
+    name: 'photo backup check_content first',
+    method: 'POST',
+    url: '/api/v1/photo/backup/check_content',
+    headers: { authorization: A, 'content-type': JSON_CT },
+    body: JSON.stringify({ items: [{ size: BACKUP_CONTENT.length, md5: BACKUP_MD5 }, { size: 888, md5: DEAD_X_MD5 }, { size: 777, md5: BACKUP_ANY_MD5 }, { size: 999, md5: null }] }),
+    before: photoBackupFixtures,
+  },
+  {
+    name: 'photo backup check_content second',
+    method: 'POST',
+    url: '/api/v1/photo/backup/check_content',
+    headers: { authorization: A, 'content-type': JSON_CT },
+    body: JSON.stringify({ items: [{ size: BACKUP_CONTENT.length, md5: BACKUP_MD5 }, { size: 888, md5: DEAD_X_MD5 }, { size: 777, md5: BACKUP_ANY_MD5 }, { size: 999, md5: null }] }),
+  },
+  { name: 'photo backup check validation empty', method: 'POST', url: '/api/v1/photo/backup/check', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ files: [] }) },
+  {
+    name: 'photo backup check legacy',
+    method: 'POST',
+    url: '/api/v1/photo/backup/check',
+    headers: { authorization: A, 'content-type': JSON_CT },
+    body: JSON.stringify({
+      files: [
+        { name: 'a.jpg', size: BACKUP_CONTENT.length, md5: BACKUP_MD5 },
+        { name: 'a.jpg', size: BACKUP_CONTENT.length },
+        { name: 'b.jpg', size: 5, md5: 'c'.repeat(32) },
+        { name: 'x.jpg', size: 7 },
+      ],
+    }),
+  },
+  { name: 'photo backup commit validation', method: 'POST', url: '/api/v1/photo/backup/commit', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ total: 1 }) },
+  {
+    name: 'photo backup commit',
+    method: 'POST',
+    url: '/api/v1/photo/backup/commit',
+    headers: { authorization: A, 'content-type': JSON_CT },
+    body: JSON.stringify({ source: 'mobile-test', total: 2, uploaded: 1, skipped: 1, bytes: 123 }),
+    normKeys: ['id', 'createdAt', 'finishedAt'],
+  },
+  { name: 'photo backup status after commit', method: 'GET', url: '/api/v1/photo/backup/status', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'finishedAt'] },
   { name: 'photo scan missing library', method: 'POST', url: '/api/v1/photo/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'missing' }) },
   { name: 'photo scan library', method: 'POST', url: '/api/v1/photo/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_scan' }) },
   { name: 'photo scan library again skipped', method: 'POST', url: '/api/v1/photo/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_scan' }) },
@@ -4513,6 +4560,54 @@ function photoAiFixtures() {
     mk('ai1', 'ai1.jpg', 1700000700, 0);
     mk('ai2', 'ai2.jpg', 1700000701, 0);
     mk('ai3', 'ai3.jpg', 1700000702, 1);
+    db.close();
+  }
+}
+
+let photoBackupFixturesDone = false;
+function photoBackupFixtures() {
+  if (photoBackupFixturesDone) return;
+  photoBackupFixturesDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  for (const [dd, files] of [
+    [tsDataDir, tsFilesDir],
+    [rsDataDir, rsFilesDir],
+  ]) {
+    fs.mkdirSync(path.join(files, 'bak'), { recursive: true });
+    fs.writeFileSync(path.join(files, 'bak', 'a.jpg'), BACKUP_CONTENT);
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(
+      `insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`,
+    ).run('plib_bak', '备份库', 'bak', 1700000040, null, 1, 'admin');
+    db.prepare(
+      `insert or replace into photo_items
+       (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,orig_size,media_kind,media_ver,ai_done_mask,labels_locked)
+       values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).run(
+      'pb1',
+      'plib_bak',
+      'bak/a.jpg',
+      1700000800,
+      BACKUP_CONTENT.length,
+      1700000800000,
+      100,
+      100,
+      'image/jpeg',
+      now - 5,
+      null,
+      0,
+      'image',
+      3,
+      0,
+      0,
+    );
+    const insFp = db.prepare(
+      `insert into photo_deleted_fp (owner_id,size,orig_size,content_md5,created_at) values (?,?,?,?,?)`,
+    );
+    insFp.run('admin', 888, 0, DEAD_X_MD5, now);
+    insFp.run('admin', 777, 0, '', now);
     db.close();
   }
 }
