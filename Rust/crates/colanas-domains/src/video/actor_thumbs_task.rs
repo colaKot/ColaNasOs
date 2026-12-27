@@ -163,6 +163,14 @@ pub(crate) fn schedule_startup_chain(state: &Arc<KernelState>) {
         tracing::info!("[dev] 重叠模式：跳过影视演员头像启动任务");
         return;
     }
+    if std::env::var("COLANAS_DISABLE_STARTUP_TASK_CHAIN")
+        .ok()
+        .as_deref()
+        == Some("1")
+    {
+        tracing::info!("[test] COLANAS_DISABLE_STARTUP_TASK_CHAIN=1：跳过影视演员头像启动任务");
+        return;
+    }
     let Ok(handle) = tokio::runtime::Handle::try_current() else {
         return;
     };

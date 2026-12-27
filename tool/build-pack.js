@@ -29,6 +29,14 @@ const lite = args.includes('--lite');
 const dir = args.includes('--dir');
 const rust = args.includes('--rust');
 
+// P5-T2/T3：`--rust` 走自定义 Rust 托盘壳 + NSIS 安装器，不再经过 Electron / electron-builder。
+if (rust) {
+  const { main } = require('./build-pack-rust.js');
+  const passthrough = args.filter((a) => a !== '--rust');
+  process.argv = [process.argv[0], process.argv[1], ...passthrough];
+  process.exit(main());
+}
+
 const electron = path.join(
   root,
   'node_modules',
@@ -107,31 +115,6 @@ if (!lite) {
   }
 }
 
-if (rust) {
-  const cargo = process.env.CARGO || path.join(process.env.USERPROFILE || process.env.HOME || '', '.cargo', 'bin', process.platform === 'win32' ? 'cargo.exe' : 'cargo');
-  console.log('[build-pack] 构建 Rust 内核 release（cargo build --release -p colanas-server）...');
-  const cargoEnv = { ...process.env };
-  const cargoBin = path.dirname(cargo);
-  if (cargoEnv.PATH && !cargoEnv.PATH.toLowerCase().includes(cargoBin.toLowerCase())) {
-    cargoEnv.PATH = `${cargoBin}${path.delimiter}${cargoEnv.PATH}`;
-  }
-  const build = spawnSync(cargo, ['build', '--release', '-p', 'colanas-server'], {
-    cwd: path.join(root, 'Rust'),
-    stdio: 'inherit',
-    env: cargoEnv,
-  });
-  if (build.status !== 0) {
-    console.error('[build-pack] Rust 内核构建失败');
-    process.exit(build.status ?? 1);
-  }
-  const builtExe = path.join(root, 'Rust', 'target', 'release', process.platform === 'win32' ? 'colanas-server_Rust.exe' : 'colanas-server_Rust');
-  const outDir = path.join(root, 'dist_installer');
-  fs.mkdirSync(outDir, { recursive: true });
-  const outExe = path.join(outDir, path.basename(builtExe));
-  fs.copyFileSync(builtExe, outExe);
-  console.log(`[build-pack] 已复制 Rust 内核到 ${outExe}`);
-}
-
 const cliArgs = [
   path.join(root, 'node_modules', 'electron-builder', 'cli.js'),
   '--publish',
@@ -142,6 +125,6 @@ if (dir) cliArgs.push('--dir');
 const result = spawnSync(process.execPath, cliArgs, {
   cwd: root,
   stdio: 'inherit',
-  env: { ...process.env, ...(lite ? { COLANAS_LITE: '1' } : {}), ...(rust ? { COLANAS_KERNEL: 'rust' } : {}) },
+  env: { ...process.env, ...(lite ? { COLANAS_LITE: '1' } : {}),  },
 });
 process.exit(result.status ?? 1);

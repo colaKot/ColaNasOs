@@ -5597,6 +5597,14 @@ function faceMgmtFixtures() {
   process.env.COLANAS_MODEL_DIR = mockModelDir;
   process.env.COLANAS_PHOTO_AI_SIDECAR = path.join(root, 'tool', 'parity', 'mock-photo-ai.js');
   delete process.env.COLANAS_PHOTO_AI_DISABLED;
+  // 门禁稳定性：关闭文件监控/轮询与 8s 演员头像启动任务链，避免定时后台任务
+  // 在对照中途改变库 items / 任务列表，造成同一提交时过时不过的竞态误报。
+  process.env.COLANAS_WATCH = '0';
+  process.env.COLANAS_POLL_INTERVAL_MS = '0';
+  process.env.COLANAS_DISABLE_STARTUP_TASK_CHAIN = '1';
+  // TS 侧默认任务并发只有 1（systemSettings 缺省），长任务会堵住 photo.ai.scan；
+  // 与 Rust 侧启动 env 对齐为 8，避免双端队列进度不一致造成任务类用例竞态。
+  process.env.COLANAS_TASK_CONCURRENCY = '8';
   const mockFfmpeg = path.join(root, 'vendor', 'ffmpeg', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
   if (fs.existsSync(mockFfmpeg)) process.env.COLANAS_FFMPEG = mockFfmpeg;
   const sides = {

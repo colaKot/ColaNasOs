@@ -751,7 +751,7 @@ export const video: ServerModule = {
     // 演员头像本地化：升级后首次启动在后台补一趟（把第三方 CDN 的头像抓进
     // <dataDir>/actor-avatars）。没缺口时任务里是一次 SQL 秒退，重复启动无成本。
     // 延时 8s 让扫描 / 索引这类真正的启动任务先跑，别抢带宽。
-    if (k.background.enabled) {
+    if (k.background.enabled && process.env.COLANAS_DISABLE_STARTUP_TASK_CHAIN !== '1') {
       const timer = setTimeout(() => {
         // 先 GFriends（日本演员的主力来源，命中率最高）→ 再 TMDB 补剩下的
         // → 最后统一下载落盘。队列串行执行，三个任务的顺序就是这里的顺序。

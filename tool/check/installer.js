@@ -22,33 +22,24 @@ const check = (name, ok, detail) => results.push({ name, ok, detail: detail || '
 
 const configPath = path.join(root, 'electron-builder.js');
 
-/** 按 LITE / RUST 模式加载同一份配置（清 require 缓存，让环境变量重新参与计算）。 */
-function loadConfig(lite, rust) {
+/** 按 LITE 模式加载配置（清 require 缓存，让环境变量重新参与计算）。 */
+function loadConfig(lite) {
   const prevLite = process.env.COLANAS_LITE;
-  const prevKernel = process.env.COLANAS_KERNEL;
   if (lite) process.env.COLANAS_LITE = '1';
   else delete process.env.COLANAS_LITE;
-  if (rust) process.env.COLANAS_KERNEL = 'rust';
-  else delete process.env.COLANAS_KERNEL;
   delete require.cache[require.resolve(configPath)];
   const cfg = require(configPath);
   if (prevLite === undefined) delete process.env.COLANAS_LITE;
   else process.env.COLANAS_LITE = prevLite;
-  if (prevKernel === undefined) delete process.env.COLANAS_KERNEL;
-  else process.env.COLANAS_KERNEL = prevKernel;
   return cfg;
 }
 
 /** 1. 配置 */
 let cfg = {};
 let liteCfg = {};
-let rustCfg = {};
-let rustLiteCfg = {};
 try {
-  cfg = loadConfig(false, false);
-  liteCfg = loadConfig(true, false);
-  rustCfg = loadConfig(false, true);
-  rustLiteCfg = loadConfig(true, true);
+  cfg = loadConfig(false);
+  liteCfg = loadConfig(true);
 } catch (err) {
   check('config', false, `electron-builder.js 加载失败：${err.message}`);
 }
@@ -202,51 +193,104 @@ check(
 
 const serverNsh = read('resources/installer.nsh');
 
-/** 4.1 P5-T1 过渡期 Rust 分支（COLANAS_KERNEL=rust → _Rust 并行安装包） */
+/** 4.1 P5-T2/T3 Rust 托盘壳 + 自定义 NSIS 安装器（_Rust 包不再包含 Electron） */
+const rustPackSrc = read('tool/build-pack-rust.js');
+const rustNsis = read('resources/installer-rust.nsi');
+const shellCargo = read('Rust/crates/colanas-shell/Cargo.toml');
+const shellMain = read('Rust/crates/colanas-shell/src/main.rs');
 check(
-  'rust_app_id',
-  rustCfg.appId === 'com.colanas.os.rust',
-  `rust appId=${rustCfg.appId}`,
-);
-check(
-  'rust_product_name',
-  rustCfg.productName === 'ColaNasOs 服务端_Rust' && rustCfg.executableName === 'ColaNasOs_Rust',
-  `rust productName=${rustCfg.productName} exe=${rustCfg.executableName}`,
-);
-check(
-  'rust_artifact_name',
-  String((rustCfg.win || {}).artifactName || '') ===
-    'ColaNasOs-Server-${version}_Rust-Setup.${ext}',
-  `rust artifactName=${(rustCfg.win || {}).artifactName}`,
+  'rust_shell_crate',
+  shellCargo.includes('name = "colanas-shell"') &&
+    shellCargo.includes('name = "ColaNasOs_Rust"') &&
+    shellCargo.includes('tray-icon') &&
+    shellCargo.includes('winit'),
+  'colanas-shell 应为 tray-icon + winit 的 ColaNasOs_Rust 托盘壳',
 );
 check(
-  'rust_lite_artifact_name',
-  String((rustLiteCfg.win || {}).artifactName || '').includes('lite_Rust'),
-  `rust lite artifactName=${(rustLiteCfg.win || {}).artifactName}`,
-);
-const rustExtra = rustCfg.extraResources || [];
-const rustExeEntry = rustExtra.find(
-  (e) => e && e.to === 'rust' && (e.filter || []).includes('colanas-server_Rust.exe'),
-);
-check(
-  'rust_exe_shipped',
-  Boolean(rustExeEntry) && rustExeEntry.from === 'Rust/target/release',
-  rustExeEntry ? `from=${rustExeEntry.from} to=${rustExeEntry.to}` : 'Rust 分支未把 colanas-server_Rust.exe 送到 resources/rust',
-);
-const rustOrtEntry = rustExtra.find(
-  (e) => e && e.to === 'rust' && (e.filter || []).includes('onnxruntime.dll'),
-);
-check('rust_ort_shipped', Boolean(rustOrtEntry), 'Rust 分支应随包携带 onnxruntime.dll（本地 AI 推理）');
-check(
-  'rust_shortcut_uninstall',
-  (rustCfg.nsis || {}).shortcutName === 'ColaNasOs 服务端_Rust' &&
-    String((rustCfg.nsis || {}).uninstallDisplayName || '').includes('ColaNasOs 服务端_Rust'),
-  `shortcut=${(rustCfg.nsis || {}).shortcutName} uninstall=${(rustCfg.nsis || {}).uninstallDisplayName}`,
+  'rust_shell_tray',
+  shellMain.includes('TrayIconBuilder') &&
+    shellMain.includes('打开 Web 页面') &&
+    shellMain.includes('开机自动启动') &&
+    shellMain.includes('检查更新') &&
+    shellMain.includes('退出'),
+  '托盘菜单应包含版本 / 打开 Web 页面 / 开机自动启动 / 检查更新 / 退出',
 );
 check(
-  'rust_install_dir_ascii',
-  serverNsh.includes('ColaNasOsServer_Rust') && serverNsh.includes('com.colanas.os.rust'),
-  'resources/installer.nsh 必须为 Rust 分支固定 ASCII 安装目录 ColaNasOsServer_Rust',
+  'rust_shell_single_instance',
+  shellMain.includes('CreateMutexW') && shellMain.includes('GET /health HTTP/1.1'),
+  '托盘壳应使用命名互斥 + /health 探活实现单实例',
+);
+check(
+  'rust_shell_autostart',
+  shellMain.includes('RegSetValueExW') &&
+    shellMain.includes('colanas-codesign') === false &&
+    shellMain.includes('CurrentVersion') && shellMain.includes('RegDeleteValueW'),
+  '托盘壳应写 HKCU Run 开机自启注册表',
+);
+check(
+  'rust_shell_kernel_guard',
+  shellMain.includes('LISTENING ') &&
+    shellMain.includes('COLANAS_SHUTDOWN_TOKEN') &&
+    shellMain.includes('COLANAS_PARENT_PID') &&
+    shellMain.includes('/__colanas/shutdown') &&
+    shellMain.includes('MAX_RESTARTS'),
+  '托盘壳应解析 LISTENING 端口、带令牌优雅关停并限制重启次数',
+);
+check(
+  'rust_shell_lifecycle_log',
+  shellMain.includes('lifecycle.log') && shellMain.includes('COLANAS_LAUNCH_LOG'),
+  '托盘壳应写 lifecycle.log 并支持 COLANAS_LAUNCH_LOG',
+);
+check(
+  'rust_pack_staging',
+  rustPackSrc.includes('colanas-shell') &&
+    rustPackSrc.includes('ColaNasOs_Rust.exe') &&
+    rustPackSrc.includes('colanas-server_Rust.exe') &&
+    rustPackSrc.includes('onnxruntime.dll') &&
+    rustPackSrc.includes('!qwen3-tts') === false &&
+    rustPackSrc.includes("['kokoro', 'qwen3-tts', 'mt']"),
+  'build-pack-rust 应构建壳+内核并暂存完整的 resources 与模型过滤',
+);
+check(
+  'rust_pack_no_electron',
+  !rustPackSrc.includes("'electron-builder', 'cli.js'") &&
+    !rustPackSrc.includes('require(\'electron-builder\')') &&
+    rustPackSrc.includes('installer-rust.nsi') &&
+    rustPackSrc.includes('makensis'),
+  '_Rust 包必须走自定义 NSIS，不再经过 electron-builder',
+);
+check(
+  'rust_nsis_meta',
+  rustNsis.includes('Unicode true') &&
+    rustNsis.includes('ColaNasOs 服务端_Rust') &&
+    rustNsis.includes('ColaNasOsServer_Rust') &&
+    rustNsis.includes('Uninstall ColaNasOs_Rust.exe') &&
+    rustNsis.includes('Uninstall\\ColaNasOs_Rust'),
+  'installer-rust.nsi 应使用独立安装目录与卸载注册表',
+);
+check(
+  'rust_nsis_upgrade_rollback',
+  rustNsis.includes('$INSTDIR.prev') &&
+    rustNsis.includes('Rename "$INSTDIR" "$INSTDIR.prev"') &&
+    rustNsis.includes('extract_failed') &&
+    rustNsis.includes('WriteUninstaller'),
+  '安装器应支持升级备份 / 解压失败回滚 / 写卸载器',
+);
+check(
+  'rust_nsis_uninstall',
+  rustNsis.includes('DeleteRegValue HKCU "${RUN_KEY}" "${RUN_VALUE}"') &&
+    rustNsis.includes('DeleteRegKey HKCU "${REG_UNINSTALL}"') &&
+    rustNsis.includes('RMDir /r "$INSTDIR"') &&
+    !rustNsis.includes('Delete "$APPDATA'),
+  '卸载器应删快捷方式 / 自启 / 注册表 / 安装目录，且保留 %APPDATA% 数据目录',
+);
+check(
+  'rust_signing_support',
+  rustPackSrc.includes('.devcert') &&
+    rustPackSrc.includes('sign.json') &&
+    rustPackSrc.includes('signtool') &&
+    rustPackSrc.includes('--sign'),
+  'build-pack-rust 应支持 --sign 签名壳体 / 内核 / 安装器',
 );
 check(
   'kernel_switch_main',
@@ -284,8 +328,10 @@ check(
     Boolean(scripts.dist) &&
     Boolean(scripts['dist:lite']) &&
     Boolean(scripts['dist:rust']) &&
+    Boolean(scripts['dist:rust:signed']) &&
     Boolean(scripts['pack:rust']) &&
-    Boolean(scripts['smoke:packaged']),
+    Boolean(scripts['smoke:packaged']) &&
+    Boolean(scripts['smoke:install:rust']),
   `pack=${Boolean(scripts.pack)} dist=${Boolean(scripts.dist)} lite=${Boolean(scripts['dist:lite'])} rust=${Boolean(scripts['dist:rust'])}`,
 );
 check(
@@ -366,14 +412,26 @@ if (fs.existsSync(unpacked)) {
     fs.existsSync(resLocales),
     `resources/contracts/locales.json ${fs.existsSync(resLocales) ? '存在' : '缺失（内核启动会 ENOENT）'}`,
   );
-  check('unpacked_asar', fs.existsSync(asar), `app.asar ${fs.existsSync(asar) ? '存在' : '缺失'}`);
   if (unpackedExeName === 'ColaNasOs_Rust.exe') {
     const rustKernel = path.join(unpackedDir, 'resources', 'rust', 'colanas-server_Rust.exe');
+    const rustOrt = path.join(unpackedDir, 'resources', 'rust', 'onnxruntime.dll');
     check(
       'unpacked_rust_kernel',
       fs.existsSync(rustKernel),
       `resources/rust/colanas-server_Rust.exe ${fs.existsSync(rustKernel) ? '存在' : '缺失'}`,
     );
+    check(
+      'unpacked_rust_ort',
+      fs.existsSync(rustOrt),
+      `resources/rust/onnxruntime.dll ${fs.existsSync(rustOrt) ? '存在' : '缺失'}`,
+    );
+    check(
+      'unpacked_rust_no_electron',
+      !fs.existsSync(asar) && !fs.existsSync(path.join(unpackedDir, 'ffmpeg.dll')),
+      'Rust 托盘壳包不应再包含 Electron 运行时 / app.asar',
+    );
+  } else {
+    check('unpacked_asar', fs.existsSync(asar), `app.asar ${fs.existsSync(asar) ? '存在' : '缺失'}`);
   }
   console.log(`[info]   unpacked_models     ${fs.existsSync(resModels) ? '存在（完整包）' : '缺失（精简包）'}`);
 }

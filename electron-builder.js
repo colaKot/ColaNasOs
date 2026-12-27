@@ -19,8 +19,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const LITE = process.env.COLANAS_LITE === '1';
-// 过渡期（P5-T1）：`COLANAS_KERNEL=rust` 产出带 `_Rust` 后缀、独立 appId / 安装目录 / 数据目录的并行安装包。
-const RUST = process.env.COLANAS_KERNEL === 'rust';
 
 const extraResources = [
   {
@@ -101,30 +99,13 @@ if (!LITE) {
   extraResources.push({ from: 'vendor/ffmpeg', to: 'ffmpeg' });
 }
 
-if (RUST) {
-  // 过渡期 Rust 内核随包：`resources/rust/colanas-server_Rust.exe`（+ 可选 onnxruntime.dll，P4 本地 AI 推理需要）。
-  const exeRel = 'Rust/target/release/colanas-server_Rust.exe';
-  if (!fs.existsSync(path.join(__dirname, exeRel))) {
-    throw new Error(`[electron-builder] 缺少 ${exeRel}；请先在 Rust/ 下执行 cargo build --release -p colanas-server`);
-  }
-  extraResources.push({ from: 'Rust/target/release', to: 'rust', filter: ['colanas-server_Rust.exe'] });
-  const ortRel = 'node_modules/onnxruntime-node/bin/napi-v3/win32/x64';
-  if (fs.existsSync(path.join(__dirname, ortRel, 'onnxruntime.dll'))) {
-    extraResources.push({ from: ortRel, to: 'rust', filter: ['onnxruntime.dll'] });
-  }
-}
-
-const PRODUCT_NAME = RUST ? 'ColaNasOs 服务端_Rust' : 'ColaNasOs 服务端';
-const ARTIFACT_NAME = RUST
-  ? LITE
-    ? 'ColaNasOs-Server-${version}-${arch}-lite_Rust-setup.${ext}'
-    : 'ColaNasOs-Server-${version}_Rust-Setup.${ext}'
-  : LITE
-    ? 'ColaNasOs-Server-${version}-${arch}-lite-setup.${ext}'
-    : 'ColaNasOs-Server-${version}-Setup.${ext}';
+const PRODUCT_NAME = 'ColaNasOs 服务端';
+const ARTIFACT_NAME = LITE
+  ? 'ColaNasOs-Server-${version}-${arch}-lite-setup.${ext}'
+  : 'ColaNasOs-Server-${version}-Setup.${ext}';
 
 module.exports = {
-  appId: RUST ? 'com.colanas.os.rust' : 'com.colanas.os',
+  appId: 'com.colanas.os',
   // 这个包只是**服务端**（托盘 + 内核 + Web 界面），不含 Flutter 桌面客户端。
   // 客户端安装包由 tool/build-client-installer.js 单独产出，两者产品名刻意不同，
   // 免得用户装完分不清自己装的是哪一个。
@@ -136,7 +117,7 @@ module.exports = {
   },
   // 可执行文件名保持 ASCII：脚本 / 防火墙规则 / 任务管理器里看到的是稳定的 ColaNasOs.exe，
   // 只有安装目录、快捷方式、卸载项带「服务端」。
-  executableName: RUST ? 'ColaNasOs_Rust' : 'ColaNasOs',
+  executableName: 'ColaNasOs',
   // 不相信 electron-builder 的全量 rebuild：
   //   - node-pty 1.1 是 N-API（node-addon-api），系统 Node 与 Electron ABI 都能加载，
   //     而它的源码编译在本机需要 VS 的 Spectre 缓解库（缺失即 MSB8040，整包失败）；
@@ -193,7 +174,7 @@ module.exports = {
     target: ['dmg'],
     artifactName: (LITE
       ? 'ColaNasOs-Server-${version}-${arch}-lite'
-      : 'ColaNasOs-Server-${version}') + (RUST ? '_Rust' : '') + '.${ext}',
+      : 'ColaNasOs-Server-${version}') + '.${ext}',
   },
   linux: {
     icon: 'resources/icon.png',
@@ -201,6 +182,6 @@ module.exports = {
     target: ['AppImage'],
     artifactName: (LITE
       ? 'ColaNasOs-Server-${version}-${arch}-lite'
-      : 'ColaNasOs-Server-${version}') + (RUST ? '_Rust' : '') + '.${ext}',
+      : 'ColaNasOs-Server-${version}') + '.${ext}',
   },
 };

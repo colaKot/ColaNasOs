@@ -13,6 +13,7 @@ members = [
   "crates/colanas-sys",
   "crates/colanas-domains",
   "crates/colanas-server",
+  "crates/colanas-shell",
 ]
 default-members = ["crates/colanas-server"]
 
