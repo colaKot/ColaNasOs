@@ -26,6 +26,7 @@ pub mod integrations;
 pub mod monitor;
 pub mod music;
 pub mod offline_download;
+pub mod photo;
 pub mod pt;
 pub mod pty;
 pub mod rss;
@@ -54,6 +55,7 @@ pub fn routers(state: &Arc<KernelState>) -> Vec<Router<Arc<KernelState>>> {
         video_player::router(state),
         music::router(state),
         pt::router(state),
+        photo::router(state),
         blog::router(state),
         offline_download::router(state),
     ]

@@ -2507,6 +2507,107 @@ const requests = [
   { name: 'offline cleanup all conservative', method: 'POST', url: '/api/v1/offline-downloads/storage/cleanup', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ olderThanDays: 0 }) },
   { name: 'offline cleanup all force', method: 'POST', url: '/api/v1/offline-downloads/storage/cleanup', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ olderThanDays: 0, force: true }) },
 
+  // ---- photo 域核心（P4-T1）----
+  { name: 'photo library create validation empty name', method: 'POST', url: '/api/v1/photo/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '', path: 'newlib' }), before: photoFixtures },
+  { name: 'photo library create path escapes root', method: 'POST', url: '/api/v1/photo/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '库', path: '../escape' }) },
+  { name: 'photo library create path not found', method: 'POST', url: '/api/v1/photo/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '库', path: 'missing-dir' }) },
+  { name: 'photo library create valid', method: 'POST', url: '/api/v1/photo/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '新库', path: 'newlib' }), normKeys: ['id', 'createdAt', 'lastScanAt'], capture: { photoLibId: 'id' } },
+  { name: 'photo library create duplicate 409', method: 'POST', url: '/api/v1/photo/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '新库2', path: 'newlib' }) },
+  { name: 'photo library list', method: 'GET', url: '/api/v1/photo/libraries', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'lastScanAt'] },
+  { name: 'photo library update validation empty path', method: 'POST', url: '/api/v1/photo/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: '' }) },
+  { name: 'photo library update valid', method: 'POST', url: '/api/v1/photo/libraries/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ path: 'newlib2' }), normKeys: ['id', 'createdAt', 'lastScanAt'] },
+  { name: 'photo library remove captured', method: 'POST', url: '/api/v1/photo/libraries/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:photoLibId}}' }) },
+  { name: 'photo library remove missing', method: 'POST', url: '/api/v1/photo/libraries/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'missing' }) },
+  { name: 'photo fs roots', method: 'GET', url: '/api/v1/photo/fs/roots', headers: { authorization: A } },
+  { name: 'photo fs list root', method: 'GET', url: '/api/v1/photo/fs/list', headers: { authorization: A } },
+  { name: 'photo fs list not found', method: 'GET', url: '/api/v1/photo/fs/list?path=' + encodeURIComponent(path.join(tsFilesDir, 'nope')), headers: { authorization: A } },
+  { name: 'photo fs list dir', method: 'GET', url: '/api/v1/photo/fs/list?path=' + encodeURIComponent(path.join(tsFilesDir, 'newlib')), headers: { authorization: A } },
+  { name: 'photo timeline default', method: 'GET', url: '/api/v1/photo/timeline', headers: { authorization: A } },
+  { name: 'photo timeline asc limit2', method: 'GET', url: '/api/v1/photo/timeline?order=asc&limit=2', headers: { authorization: A }, capture: { photoTimelineCursor: 'nextCursor' } },
+  { name: 'photo timeline cursor next', method: 'GET', url: '/api/v1/photo/timeline?order=asc&limit=2&cursor={{cap:photoTimelineCursor}}', headers: { authorization: A } },
+  { name: 'photo timeline favorite', method: 'GET', url: '/api/v1/photo/timeline?favorite=true', headers: { authorization: A } },
+  { name: 'photo timeline folder', method: 'GET', url: '/api/v1/photo/timeline?folder=%2Fphotos%2Fsub%2F', headers: { authorization: A } },
+  { name: 'photo timeline invalid cursor', method: 'GET', url: '/api/v1/photo/timeline?cursor=not-base64!', headers: { authorization: A } },
+  { name: 'photo timeline limit validation', method: 'GET', url: '/api/v1/photo/timeline?limit=0', headers: { authorization: A } },
+  { name: 'photo timeline wrong scope', method: 'GET', url: '/api/v1/photo/timeline', headers: { authorization: 'Bearer ' + tokTasksRead } },
+  { name: 'photo favorite validation empty ids', method: 'POST', url: '/api/v1/photo/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: [], favorite: true }) },
+  { name: 'photo favorite set p3', method: 'POST', url: '/api/v1/photo/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['p3', 'p3', 'missing'], favorite: true }) },
+  { name: 'photo timeline favorite after set', method: 'GET', url: '/api/v1/photo/timeline?favorite=true', headers: { authorization: A } },
+  { name: 'photo favorite unset p3', method: 'POST', url: '/api/v1/photo/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['p3'], favorite: false }) },
+  { name: 'photo item p1', method: 'GET', url: '/api/v1/photo/item?id=p1', headers: { authorization: A } },
+  { name: 'photo item missing', method: 'GET', url: '/api/v1/photo/item?id=missing', headers: { authorization: A } },
+  { name: 'photo exif p1', method: 'GET', url: '/api/v1/photo/exif?id=p1', headers: { authorization: A } },
+  { name: 'photo exif missing', method: 'GET', url: '/api/v1/photo/exif?id=missing', headers: { authorization: A } },
+  { name: 'photo search keyword', method: 'GET', url: '/api/v1/photo/search?q=c.png', headers: { authorization: A } },
+  { name: 'photo search range', method: 'GET', url: '/api/v1/photo/search?from=1700000300&to=1700000400', headers: { authorization: A } },
+  { name: 'photo search invalid cursor', method: 'GET', url: '/api/v1/photo/search?cursor=xyz', headers: { authorization: A } },
+  { name: 'photo hybrid validation empty q', method: 'GET', url: '/api/v1/photo/search/hybrid?q=', headers: { authorization: A } },
+  { name: 'photo stats', method: 'GET', url: '/api/v1/photo/stats', headers: { authorization: A } },
+  { name: 'photo calendar 2023', method: 'GET', url: '/api/v1/photo/calendar?year=2023', headers: { authorization: A } },
+  { name: 'photo year covers', method: 'GET', url: '/api/v1/photo/year-covers', headers: { authorization: A } },
+  { name: 'photo folders photos', method: 'GET', url: '/api/v1/photo/folders?path=photos', headers: { authorization: A } },
+  { name: 'photo folders root', method: 'GET', url: '/api/v1/photo/folders', headers: { authorization: A } },
+  { name: 'photo folder roots', method: 'GET', url: '/api/v1/photo/folders/roots', headers: { authorization: A } },
+  { name: 'photo ai models', method: 'GET', url: '/api/v1/photo/ai/models', headers: { authorization: A } },
+  { name: 'photo albums list', method: 'GET', url: '/api/v1/photo/albums', headers: { authorization: A } },
+  { name: 'photo album create validation empty name', method: 'POST', url: '/api/v1/photo/albums', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '' }) },
+  { name: 'photo album create valid', method: 'POST', url: '/api/v1/photo/albums', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '新相册', itemIds: ['p1', 'p3', 'p1'], coverItemId: 'p3' }), normKeys: ['id', 'createdAt'], capture: { photoAlbumId: 'id' } },
+  { name: 'photo albums list after create', method: 'GET', url: '/api/v1/photo/albums', headers: { authorization: A }, normKeys: ['id', 'createdAt'] },
+  { name: 'photo album items seeded', method: 'GET', url: '/api/v1/photo/albums/items?albumId=palb1', headers: { authorization: A } },
+  { name: 'photo album items invalid cursor', method: 'GET', url: '/api/v1/photo/albums/items?albumId=palb1&cursor=zzz', headers: { authorization: A } },
+  { name: 'photo album items missing', method: 'GET', url: '/api/v1/photo/albums/items?albumId=missing', headers: { authorization: A } },
+  { name: 'photo album update fields', method: 'POST', url: '/api/v1/photo/albums/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ albumId: '{{cap:photoAlbumId}}', name: '改名相册', description: ' 新简介 ', sortOrder: 7, rules: [{ kind: 'date', from: 1700000000, to: 1700000350 }] }), normKeys: ['id', 'createdAt'] },
+  { name: 'photo album update missing', method: 'POST', url: '/api/v1/photo/albums/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ albumId: 'missing', name: 'x' }) },
+  { name: 'photo album reapply', method: 'POST', url: '/api/v1/photo/albums/reapply', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ albumId: '{{cap:photoAlbumId}}' }), normKeys: ['id', 'createdAt'] },
+  { name: 'photo album add member', method: 'POST', url: '/api/v1/photo/albums/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ albumId: '{{cap:photoAlbumId}}', itemIds: ['p5'] }) },
+  { name: 'photo album update cover not member', method: 'POST', url: '/api/v1/photo/albums/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ albumId: '{{cap:photoAlbumId}}', coverItemId: 'p4' }) },
+  { name: 'photo album remove member', method: 'POST', url: '/api/v1/photo/albums/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ albumId: '{{cap:photoAlbumId}}', itemIds: ['p5'] }) },
+  { name: 'photo album delete', method: 'POST', url: '/api/v1/photo/albums/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ albumId: '{{cap:photoAlbumId}}' }) },
+  { name: 'photo album delete missing', method: 'POST', url: '/api/v1/photo/albums/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ albumId: '{{cap:photoAlbumId}}' }) },
+  { name: 'photo smart rules list', method: 'GET', url: '/api/v1/photo/smart-rules', headers: { authorization: A } },
+  { name: 'photo smart rule create validation empty name', method: 'POST', url: '/api/v1/photo/smart-rules', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '', conditions: { scene: '海滩' } }) },
+  { name: 'photo smart rule create empty conditions', method: 'POST', url: '/api/v1/photo/smart-rules', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '空', conditions: {} }) },
+  { name: 'photo smart rule create from>to', method: 'POST', url: '/api/v1/photo/smart-rules', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '坏时间', conditions: { from: 20, to: 10 } }) },
+  { name: 'photo smart rule create valid', method: 'POST', url: '/api/v1/photo/smart-rules', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '海滩', conditions: { scene: '海滩' } }), normKeys: ['id', 'createdAt', 'updatedAt'], capture: { photoRuleId: 'id' } },
+  { name: 'photo smart rule items', method: 'GET', url: '/api/v1/photo/smart-rules/items?id={{cap:photoRuleId}}', headers: { authorization: A } },
+  { name: 'photo smart rule items missing', method: 'GET', url: '/api/v1/photo/smart-rules/items?id=missing', headers: { authorization: A } },
+  { name: 'photo smart rule update name', method: 'POST', url: '/api/v1/photo/smart-rules/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:photoRuleId}}', name: '海滩改名' }), normKeys: ['id', 'createdAt', 'updatedAt'] },
+  { name: 'photo smart rule update missing', method: 'POST', url: '/api/v1/photo/smart-rules/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'missing', name: 'x' }) },
+  { name: 'photo smart rule delete', method: 'POST', url: '/api/v1/photo/smart-rules/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:photoRuleId}}' }) },
+  { name: 'photo smart rule delete missing', method: 'POST', url: '/api/v1/photo/smart-rules/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'missing' }) },
+  { name: 'photo filter scene condition', method: 'POST', url: '/api/v1/photo/filter', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ conditions: { scene: '海滩' } }) },
+  { name: 'photo filter empty conditions', method: 'POST', url: '/api/v1/photo/filter', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ conditions: {} }) },
+  { name: 'photo filter keyword ocr', method: 'POST', url: '/api/v1/photo/filter', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ conditions: { scene: '海滩' }, q: '票号' }) },
+  { name: 'photo filter keyword no match', method: 'POST', url: '/api/v1/photo/filter', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ conditions: { scene: '海滩' }, q: 'zzz' }) },
+  { name: 'photo filter validation missing conditions', method: 'POST', url: '/api/v1/photo/filter', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ q: 'x' }) },
+  { name: 'photo cleanup preview', method: 'POST', url: '/api/v1/photo/cleanup/preview', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'photo cleanup preview no similar', method: 'POST', url: '/api/v1/photo/cleanup/preview', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ includeSimilar: false, limit: 2 }) },
+  { name: 'photo cleanup apply', method: 'POST', url: '/api/v1/photo/cleanup/apply', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ kind: 'similar', groups: [{ key: 'k1', keepId: 'p8', removeIds: ['p5'] }] }), normKeys: ['batchId'], capture: { photoCleanupBatch: 'batchId' } },
+  { name: 'photo cleanup batches', method: 'GET', url: '/api/v1/photo/cleanup/batches', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'undoneAt'] },
+  { name: 'photo cleanup undo', method: 'POST', url: '/api/v1/photo/cleanup/undo', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batchId: '{{cap:photoCleanupBatch}}' }), normKeys: ['batchId'] },
+  { name: 'photo cleanup undo missing', method: 'POST', url: '/api/v1/photo/cleanup/undo', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batchId: 'missing' }) },
+  { name: 'photo cleanup md5', method: 'POST', url: '/api/v1/photo/cleanup/md5', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 10 }) },
+  { name: 'photo trash list', method: 'GET', url: '/api/v1/photo/trash', headers: { authorization: A } },
+  { name: 'photo trash batches', method: 'GET', url: '/api/v1/photo/trash/batches', headers: { authorization: A } },
+  { name: 'photo trash restore batch', method: 'POST', url: '/api/v1/photo/trash/restore', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batchId: 'db1' }) },
+  { name: 'photo trash list after restore', method: 'GET', url: '/api/v1/photo/trash', headers: { authorization: A } },
+  { name: 'photo trash restore validation empty', method: 'POST', url: '/api/v1/photo/trash/restore', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: [] }) },
+  { name: 'photo delete validation empty ids', method: 'POST', url: '/api/v1/photo/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: [] }) },
+  { name: 'photo delete to trash', method: 'POST', url: '/api/v1/photo/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ids: ['p4', 'p4'], toTrash: true }), normKeys: ['batchId'], capture: { photoDeleteBatch: 'batchId' } },
+  { name: 'photo trash list after delete', method: 'GET', url: '/api/v1/photo/trash', headers: { authorization: A }, normKeys: ['deletedAt', 'batchId'] },
+  { name: 'photo trash batches after delete', method: 'GET', url: '/api/v1/photo/trash/batches', headers: { authorization: A }, normKeys: ['batchId', 'createdAt', 'daysLeft'] },
+  { name: 'photo trash empty batch', method: 'POST', url: '/api/v1/photo/trash/empty', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batchId: '{{cap:photoDeleteBatch}}' }) },
+  { name: 'photo trash batches after empty', method: 'GET', url: '/api/v1/photo/trash/batches', headers: { authorization: A } },
+  { name: 'photo trash empty all', method: 'POST', url: '/api/v1/photo/trash/empty', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'photo scan missing library', method: 'POST', url: '/api/v1/photo/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'missing' }) },
+  { name: 'photo scan library', method: 'POST', url: '/api/v1/photo/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_scan' }) },
+  { name: 'photo scan library again skipped', method: 'POST', url: '/api/v1/photo/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_scan' }) },
+  { name: 'photo scan library force updated', method: 'POST', url: '/api/v1/photo/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_scan', force: true }) },
+  { name: 'photo timeline scanned library', method: 'GET', url: '/api/v1/photo/timeline?libraryId=plib_scan', headers: { authorization: A } },
+  { name: 'photo scan task validation', method: 'POST', url: '/api/v1/photo/scan/task', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 0 }) },
+  { name: 'photo scan task enqueue', method: 'POST', url: '/api/v1/photo/scan/task', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_scan' }), normKeys: ['taskId'] },
+  { name: 'photo phash status', method: 'GET', url: '/api/v1/photo/cleanup/phash/status', headers: { authorization: A } },
+
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 
@@ -4200,6 +4301,80 @@ function blogOfflineFixtures() {
     insJob.run('job_seed_tr', '', 'voff_1', 'vlib_off', null, 'cache_z', '{}', 'create', null, null, 'transcoding', 5, null, 1700000499, 1700000499);
     db.prepare(`insert or replace into tasks (id,type,payload,state,priority,attempts,max_attempts,progress,error,created_at) values (?,?,?,?,?,?,?,?,?,?)`)
       .run('task-failed-1', 'offline.encode', '{}', 'failed', 9, 1, 1, 0, 'boom', 1700000503);
+    db.close();
+  }
+}
+
+let photoFixturesDone = false;
+function photoFixtures() {
+  if (photoFixturesDone) return;
+  photoFixturesDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  const sides = [
+    { dd: tsDataDir, files: tsFilesDir },
+    { dd: rsDataDir, files: rsFilesDir },
+  ];
+  let PNG = PNG_1X1;
+  for (const { dd, files } of sides) {
+    for (const d of ['photos/sub', 'photos/sub2', 'photos/copy', 'newlib', 'newlib2', 'scansrc', 'other']) {
+      fs.mkdirSync(path.join(files, d), { recursive: true });
+    }
+    fs.writeFileSync(path.join(files, 'photos/sub2/c.png'), PNG);
+    fs.writeFileSync(path.join(files, 'scansrc/IMG_20240102_123456.jpg'), 'fakejpeg');
+    fs.writeFileSync(path.join(files, 'newlib/.keep'), '');
+    fs.writeFileSync(path.join(files, 'newlib2/.keep'), '');
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    for (const t of [
+      'photo_phash_groups', 'photo_cleanup_items', 'photo_cleanup_batches', 'photo_delete_batches',
+      'photo_smart_rules', 'photo_albums', 'photo_album_items', 'photo_item_user_state', 'photo_deleted_fp',
+      'photo_embeddings', 'photo_ocr', 'photo_scenes', 'photo_activities', 'photo_faces', 'photo_face_clusters',
+      'photo_libraries', 'photo_library_shares', 'photo_items',
+    ]) {
+      try { db.prepare(`delete from ${t}`).run(); } catch {}
+    }
+    const insLib = db.prepare(`insert into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`);
+    insLib.run('plib1', '照片库', 'photos', 1700000000, null, 6, 'admin');
+    insLib.run('plib_scan', '扫描源', 'scansrc', 1700000010, null, 0, 'admin');
+    insLib.run('plib_other', '别人的库', 'other', 1700000020, null, 1, 'u2');
+    const insItem = db.prepare(`insert into photo_items
+      (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,media_kind,media_ver)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insItem.run('p1', 'plib1', 'photos/a.jpg', 1700000100, 100, 1700000100000, 10, 10, 'image/jpeg', now - 10, 'a'.repeat(32), 'image', 3);
+    insItem.run('p2', 'plib1', 'photos/b.jpg', 1700000200, 110, 1700000200000, 11, 11, 'image/jpeg', now - 10, 'd'.repeat(32), 'image', 3);
+    insItem.run('p3', 'plib1', 'photos/sub/c.png', 1700000300, 200, 1700000300000, 1, 1, 'image/png', now - 10, 'b'.repeat(32), 'image', 3);
+    insItem.run('p4', 'plib1', 'photos/sub2/c.png', 1700000400, 200, 1700000400000, 1, 1, 'image/png', now - 10, null, 'image', 3);
+    insItem.run('p5', 'plib1', 'photos/IMG_20230102_030405.jpg', 1700000500, 300, 1700000500000, 30, 20, 'image/jpeg', now - 10, 'c'.repeat(32), 'image', 3);
+    insItem.run('p8', 'plib1', 'photos/copy/dup.jpg', 1700000250, 300, 1700000250000, 30, 20, 'image/jpeg', now - 10, 'c'.repeat(32), 'image', 3);
+    insItem.run('p7', 'plib1', 'photos/hidden.jpg', 1700000150, 60, 1700000150000, 5, 5, 'image/jpeg', now - 10, 'f'.repeat(32), 'image', 3);
+    insItem.run('p6', 'plib_other', 'other/x.jpg', 1700000600, 50, 1700000600000, 4, 4, 'image/jpeg', now - 10, 'e'.repeat(32), 'image', 3);
+    const insState = db.prepare(`insert into photo_item_user_state (owner_id,item_id,favorite,in_trash,deleted_at,delete_batch_id,removed,updated_at) values (?,?,?,?,?,?,?,?)`);
+    insState.run('admin', 'p1', 1, 0, null, null, 0, 1700000001);
+    insState.run('admin', 'p2', 0, 1, 1700001000, 'db1', 0, 1700001000);
+    insState.run('admin', 'p7', 0, 0, null, null, 1, 1700001000);
+    db.prepare(`insert into photo_delete_batches (id,owner_id,kind,item_count,created_at) values (?,?,?,?,?)`)
+      .run('db1', 'admin', 'delete', 1, 1700001000);
+    db.prepare(`insert into photo_scenes (photo_id,label,score,updated_at) values (?,?,?,?)`).run('p1', '海滩', 0.9, 1700000001);
+    db.prepare(`insert into photo_activities (photo_id,label,score,updated_at) values (?,?,?,?)`).run('p2', '游泳', 0.5, 1700000001);
+    db.prepare(`insert into photo_ocr (photo_id,text,updated_at) values (?,?,?)`).run('p1', '票号 12345', 1700000001);
+    const vec = (arr) => Buffer.from(new Float32Array(arr).buffer);
+    db.prepare(`insert into photo_embeddings (photo_id,dim,vec,updated_at) values (?,?,?,?)`).run('p1', 2, vec([1, 0]), 1700000001);
+    db.prepare(`insert into photo_embeddings (photo_id,dim,vec,updated_at) values (?,?,?,?)`).run('p3', 2, vec([1, 0.1]), 1700000001);
+    db.prepare(`insert into photo_embeddings (photo_id,dim,vec,updated_at) values (?,?,?,?)`).run('p5', 2, vec([-1, 0]), 1700000001);
+    db.prepare(`insert into photo_embeddings (photo_id,dim,vec,updated_at) values (?,?,?,?)`).run('p8', 2, vec([0, 1]), 1700000001);
+    db.prepare(`insert into photo_face_clusters (id,name,size,cover_photo_id,centroid,created_at,updated_at,cover_face_id,hidden) values (?,?,?,?,?,?,?,?,?)`)
+      .run('cl1', '小明', 1, 'p3', Buffer.from([0, 0, 0, 0]), 1700000001, 1700000001, 'f1', 0);
+    db.prepare(`insert into photo_faces (id,photo_id,emb,cluster_id,score,created_at,box_left,box_top,box_width,box_height,img_width,img_height) values (?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run('f1', 'p3', Buffer.from([0, 1, 2, 3]), 'cl1', 0.9, 1700000001, 0, 0, 10, 10, 100, 100);
+    db.prepare(`insert into photo_phash_groups (id,owner_id,leader_id,member_ids,distance,created_at) values (?,?,?,?,?,?)`)
+      .run('pg_seed1', 'admin', 'p8', JSON.stringify(['p5', 'p8']), 2, 1700000001);
+    db.prepare(`insert into photo_albums (id,name,owner_id,created_at,updated_at,description,cover_item_id,sort_order,rules_json) values (?,?,?,?,?,?,?,?,?)`)
+      .run('palb1', '旅行', 'admin', 1700000000, 1700000001, '简介', 'p3', 5, '[]');
+    db.prepare(`insert into photo_album_items (album_id,item_id,added_at) values (?,?,?)`).run('palb1', 'p1', 100);
+    db.prepare(`insert into photo_album_items (album_id,item_id,added_at) values (?,?,?)`).run('palb1', 'p3', 200);
+    db.prepare(`insert into photo_smart_rules (id,owner_id,name,conditions,created_at,updated_at) values (?,?,?,?,?,?)`)
+      .run('sr1', 'admin', '海滩规则', JSON.stringify({ scene: '海滩' }), 1700000001, 1700000002);
     db.close();
   }
 }

@@ -1,0 +1,500 @@
+//! photo 域核心（P4-T1）：库 / 时间轴 / 搜索 / 相册 / 智能规则 / 清理 / 回收站 / pHash / 扫描。
+#![allow(clippy::all, dead_code, unused_imports, unused_variables)]
+
+pub mod album_rules;
+pub mod exif;
+pub mod routes_albums;
+pub mod routes_cleanup;
+pub mod routes_library;
+pub mod routes_timeline;
+pub mod scan;
+pub mod state;
+pub mod util;
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::routing::{get, post};
+use colanas_core::queue::{FnHandler, TaskContext};
+use colanas_http::meta::RouteMeta;
+use colanas_http::state::KernelState;
+use serde_json::Value;
+
+const E400: &[u16] = &[400];
+const E404: &[u16] = &[404];
+const E400_404: &[u16] = &[400, 404];
+const E400_409: &[u16] = &[400, 409];
+const E400_404_409: &[u16] = &[400, 404, 409];
+
+fn register_metas(state: &KernelState) {
+    let m = |method: &str, path: &str, meta: RouteMeta| state.register_meta(method, path, meta);
+    m(
+        "POST",
+        "/api/v1/photo/libraries",
+        RouteMeta::new("photo:write")
+            .schema("photo.library_create")
+            .error_schemas(E400_409),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/libraries/update",
+        RouteMeta::new("photo:write")
+            .schema("photo.library_update")
+            .error_schemas(E400_404),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/libraries",
+        RouteMeta::new("photo:read").schema("photo.library_list"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/libraries/remove",
+        RouteMeta::new("photo:write")
+            .schema("photo.library_remove")
+            .error_schemas(E404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/scan",
+        RouteMeta::new("photo:write")
+            .schema("photo.scan")
+            .error_schemas(E404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/scan/task",
+        RouteMeta::new("photo:write")
+            .schema("photo.scan")
+            .error_schemas(E404),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/fs/roots",
+        RouteMeta::new("photo:write").schema("photo.fs_roots"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/fs/list",
+        RouteMeta::new("photo:write")
+            .schema("photo.fs_list")
+            .error_schemas(E400),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/timeline",
+        RouteMeta::new("photo:read")
+            .schema("photo.timeline")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/favorite",
+        RouteMeta::new("photo:write").schema("photo.favorite"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/item",
+        RouteMeta::new("photo:read")
+            .schema("photo.item")
+            .error_schemas(E404),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/exif",
+        RouteMeta::new("photo:read")
+            .schema("photo.exif")
+            .error_schemas(E404),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/search",
+        RouteMeta::new("photo:read")
+            .schema("photo.search")
+            .error_schemas(E400),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/search/hybrid",
+        RouteMeta::new("photo:read")
+            .schema("photo.hybrid")
+            .error_schemas(E400),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/stats",
+        RouteMeta::new("photo:read").schema("photo.stats"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/calendar",
+        RouteMeta::new("photo:read").schema("photo.calendar"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/year-covers",
+        RouteMeta::new("photo:read").schema("photo.year_covers"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/folders",
+        RouteMeta::new("photo:read").schema("photo.folders"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/folders/roots",
+        RouteMeta::new("photo:read").schema("photo.folder_roots"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/ai/models",
+        RouteMeta::new("photo:read").schema("photo.models"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/albums",
+        RouteMeta::new("photo:write")
+            .schema("photo.album_create")
+            .error_schemas(E400),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/albums",
+        RouteMeta::new("photo:read").schema("photo.album_list"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/albums/update",
+        RouteMeta::new("photo:write")
+            .schema("photo.album_update")
+            .error_schemas(E400_404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/albums/reapply",
+        RouteMeta::new("photo:write")
+            .schema("photo.album_reapply")
+            .error_schemas(E404),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/albums/items",
+        RouteMeta::new("photo:read")
+            .schema("photo.album_items")
+            .error_schemas(E400_404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/albums/add",
+        RouteMeta::new("photo:write")
+            .schema("photo.album_add")
+            .error_schemas(E404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/albums/remove",
+        RouteMeta::new("photo:write")
+            .schema("photo.album_remove")
+            .error_schemas(E404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/albums/delete",
+        RouteMeta::new("photo:write")
+            .schema("photo.album_delete")
+            .error_schemas(E404),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/smart-rules",
+        RouteMeta::new("photo:read").schema("photo.smart_list"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/smart-rules",
+        RouteMeta::new("photo:write")
+            .schema("photo.smart_create")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/smart-rules/update",
+        RouteMeta::new("photo:write")
+            .schema("photo.smart_update")
+            .error_schemas(E400_404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/smart-rules/delete",
+        RouteMeta::new("photo:write")
+            .schema("photo.smart_delete")
+            .error_schemas(E404),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/smart-rules/items",
+        RouteMeta::new("photo:read")
+            .schema("photo.smart_items")
+            .error_schemas(E404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/filter",
+        RouteMeta::new("photo:read")
+            .schema("photo.filter")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/delete",
+        RouteMeta::new("photo:write")
+            .schema("photo.delete")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/cleanup/preview",
+        RouteMeta::new("photo:read").schema("photo.cleanup_preview"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/cleanup/apply",
+        RouteMeta::new("photo:write")
+            .schema("photo.cleanup_apply")
+            .error_schemas(E400),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/cleanup/undo",
+        RouteMeta::new("photo:write")
+            .schema("photo.cleanup_undo")
+            .error_schemas(E404),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/cleanup/batches",
+        RouteMeta::new("photo:read").schema("photo.cleanup_batches"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/cleanup/md5",
+        RouteMeta::new("photo:write").schema("photo.cleanup_md5"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/cleanup/phash/status",
+        RouteMeta::new("photo:read").schema("photo.phash_status"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/cleanup/phash/scan",
+        RouteMeta::new("photo:write").schema("photo.phash_scan"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/trash",
+        RouteMeta::new("photo:read").schema("photo.trash"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/trash/batches",
+        RouteMeta::new("photo:read").schema("photo.trash_batches"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/trash/restore",
+        RouteMeta::new("photo:write").schema("photo.trash_restore"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/trash/empty",
+        RouteMeta::new("photo:write").schema("photo.trash_empty"),
+    );
+}
+
+fn register_task(state: &Arc<KernelState>) {
+    let st = state.clone();
+    let _ = state.queue.register(
+        "photo.scan",
+        Arc::new(FnHandler(move |payload: Value, _ctx: TaskContext| {
+            let st = st.clone();
+            async move {
+                let uid = payload
+                    .get("uid")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let body = match payload.as_object() {
+                    Some(m) => m.clone(),
+                    None => serde_json::Map::new(),
+                };
+                match routes_library::run_photo_scan(&st, &body, &uid).await {
+                    Ok(v) => {
+                        let added = v.get("added").and_then(|x| x.as_i64()).unwrap_or(0);
+                        let updated = v.get("updated").and_then(|x| x.as_i64()).unwrap_or(0);
+                        Ok(serde_json::json!(added + updated))
+                    }
+                    Err(e) => Err(format!("{e:?}")),
+                }
+            }
+        })),
+        false,
+    );
+}
+
+async fn init_extra_roots(state: Arc<KernelState>) {
+    let rows = state
+        .db
+        .read(|conn| {
+            let mut st = conn.prepare("select distinct root_path from photo_libraries")?;
+            let mapped = st.query_map([], |r| r.get::<_, String>(0))?;
+            let mut out = Vec::new();
+            for r in mapped {
+                out.push(r?);
+            }
+            Ok(out)
+        })
+        .await
+        .unwrap_or_default();
+    for root_path in rows {
+        if crate::files::fs_root::is_absolute_input(Some(&root_path)) {
+            crate::files::fs_root::register_extra_root(&root_path);
+        }
+    }
+}
+
+pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
+    register_metas(state);
+    register_task(state);
+    let st = state.clone();
+    tokio::spawn(async move {
+        init_extra_roots(st).await;
+    });
+    Router::new()
+        // library / scan / fs
+        .route(
+            "/api/v1/photo/libraries",
+            post(routes_library::create).get(routes_library::list),
+        )
+        .route(
+            "/api/v1/photo/libraries/update",
+            post(routes_library::update),
+        )
+        .route(
+            "/api/v1/photo/libraries/remove",
+            post(routes_library::remove),
+        )
+        .route("/api/v1/photo/scan", post(routes_library::scan))
+        .route("/api/v1/photo/scan/task", post(routes_library::scan_task))
+        .route("/api/v1/photo/fs/roots", get(routes_library::fs_roots))
+        .route("/api/v1/photo/fs/list", get(routes_library::fs_list))
+        // timeline / search / stats / folders
+        .route("/api/v1/photo/timeline", get(routes_timeline::timeline))
+        .route("/api/v1/photo/favorite", post(routes_timeline::favorite))
+        .route("/api/v1/photo/item", get(routes_timeline::item))
+        .route("/api/v1/photo/exif", get(routes_timeline::exif))
+        .route("/api/v1/photo/search", get(routes_timeline::search))
+        .route(
+            "/api/v1/photo/search/hybrid",
+            get(routes_timeline::search_hybrid),
+        )
+        .route("/api/v1/photo/stats", get(routes_timeline::stats))
+        .route("/api/v1/photo/calendar", get(routes_timeline::calendar))
+        .route(
+            "/api/v1/photo/year-covers",
+            get(routes_timeline::year_covers),
+        )
+        .route("/api/v1/photo/folders", get(routes_timeline::folders))
+        .route(
+            "/api/v1/photo/folders/roots",
+            get(routes_timeline::folder_roots),
+        )
+        .route("/api/v1/photo/ai/models", get(routes_timeline::ai_models))
+        // albums
+        .route(
+            "/api/v1/photo/albums",
+            post(routes_albums::albums_create).get(routes_albums::albums_list),
+        )
+        .route(
+            "/api/v1/photo/albums/update",
+            post(routes_albums::albums_update),
+        )
+        .route(
+            "/api/v1/photo/albums/reapply",
+            post(routes_albums::albums_reapply),
+        )
+        .route(
+            "/api/v1/photo/albums/items",
+            get(routes_albums::albums_items),
+        )
+        .route("/api/v1/photo/albums/add", post(routes_albums::albums_add))
+        .route(
+            "/api/v1/photo/albums/remove",
+            post(routes_albums::albums_remove),
+        )
+        .route(
+            "/api/v1/photo/albums/delete",
+            post(routes_albums::albums_delete),
+        )
+        // smart rules / filter
+        .route(
+            "/api/v1/photo/smart-rules",
+            get(routes_albums::smart_list).post(routes_albums::smart_create),
+        )
+        .route(
+            "/api/v1/photo/smart-rules/update",
+            post(routes_albums::smart_update),
+        )
+        .route(
+            "/api/v1/photo/smart-rules/delete",
+            post(routes_albums::smart_delete),
+        )
+        .route(
+            "/api/v1/photo/smart-rules/items",
+            get(routes_albums::smart_items),
+        )
+        .route("/api/v1/photo/filter", post(routes_albums::filter))
+        // delete / cleanup / trash / phash
+        .route("/api/v1/photo/delete", post(routes_cleanup::photo_delete))
+        .route(
+            "/api/v1/photo/cleanup/preview",
+            post(routes_cleanup::cleanup_preview),
+        )
+        .route(
+            "/api/v1/photo/cleanup/apply",
+            post(routes_cleanup::cleanup_apply),
+        )
+        .route(
+            "/api/v1/photo/cleanup/undo",
+            post(routes_cleanup::cleanup_undo),
+        )
+        .route(
+            "/api/v1/photo/cleanup/batches",
+            get(routes_cleanup::cleanup_batches),
+        )
+        .route(
+            "/api/v1/photo/cleanup/md5",
+            post(routes_cleanup::cleanup_md5),
+        )
+        .route(
+            "/api/v1/photo/cleanup/phash/status",
+            get(routes_cleanup::phash_status),
+        )
+        .route(
+            "/api/v1/photo/cleanup/phash/scan",
+            post(routes_cleanup::phash_scan),
+        )
+        .route("/api/v1/photo/trash", get(routes_cleanup::trash_list))
+        .route(
+            "/api/v1/photo/trash/batches",
+            get(routes_cleanup::trash_batches),
+        )
+        .route(
+            "/api/v1/photo/trash/restore",
+            post(routes_cleanup::trash_restore),
+        )
+        .route(
+            "/api/v1/photo/trash/empty",
+            post(routes_cleanup::trash_empty),
+        )
+}

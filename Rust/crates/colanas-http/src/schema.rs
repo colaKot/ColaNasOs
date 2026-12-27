@@ -3164,6 +3164,286 @@ const B_OFF_CLEANUP: Obj = Obj {
     ],
 };
 
+// ---------------------------------------------------------------------------
+// photo 域（P4-T1 核心）
+// ---------------------------------------------------------------------------
+const PHOTO_PLACE: Obj = Obj {
+    required: &["latitude", "longitude"],
+    props: &[
+        ("latitude", Ty::num(Some(-90.0), Some(90.0))),
+        ("longitude", Ty::num(Some(-180.0), Some(180.0))),
+        ("radiusKm", Ty::num(Some(0.1), Some(500.0))),
+    ],
+};
+const PHOTO_CONDITIONS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("scene", Ty::str_len(None, Some(64))),
+        ("activity", Ty::str_len(None, Some(64))),
+        ("faceClusterId", Ty::str_len(None, Some(64))),
+        ("place", Ty::Obj(&PHOTO_PLACE)),
+        ("from", Ty::int(Some(0), None)),
+        ("to", Ty::int(Some(0), None)),
+        ("favorite", Ty::Bool),
+    ],
+};
+const PHOTO_ALBUM_RULE: Obj = Obj {
+    required: &["kind"],
+    props: &[
+        ("kind", Ty::Enum(&["face", "scene", "activity", "date"])),
+        ("value", Ty::str_len(None, Some(128))),
+        ("from", Ty::int(None, None)),
+        ("to", Ty::int(None, None)),
+    ],
+};
+const PHOTO_ALBUM_RULES: Ty = Ty::Arr {
+    min_items: None,
+    max_items: Some(20),
+    items: &Ty::Obj(&PHOTO_ALBUM_RULE),
+};
+const PHOTO_ID_MIN1: Ty = Ty::str_len(Some(1), None);
+const PHOTO_IDS_MIN1_MAX500: Ty = Ty::Arr {
+    min_items: Some(1),
+    max_items: Some(500),
+    items: &PHOTO_ID_MIN1,
+};
+const PHOTO_CLEANUP_APPLY_GROUP: Obj = Obj {
+    required: &["keepId", "removeIds"],
+    props: &[
+        ("key", Ty::str_plain()),
+        ("keepId", PHOTO_ID_MIN1),
+        (
+            "removeIds",
+            Ty::Arr {
+                min_items: Some(1),
+                max_items: Some(500),
+                items: &PHOTO_ID_MIN1,
+            },
+        ),
+    ],
+};
+const B_PHOTO_LIB_CREATE: Obj = Obj {
+    required: &["name", "path"],
+    props: &[
+        ("name", Ty::str_len(Some(1), Some(64))),
+        ("path", Ty::str_len(Some(1), None)),
+    ],
+};
+const B_PHOTO_LIB_UPDATE: Obj = Obj {
+    required: &["path"],
+    props: &[("path", PHOTO_ID_MIN1)],
+};
+const B_PHOTO_LIB_REMOVE: Obj = Obj {
+    required: &["id"],
+    props: &[("id", PHOTO_ID_MIN1)],
+};
+const B_PHOTO_SCAN: Obj = Obj {
+    required: &[],
+    props: &[
+        ("libraryId", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(60000))),
+        ("prune", Ty::Bool),
+        ("force", Ty::Bool),
+    ],
+};
+const Q_PHOTO_FS_LIST: Obj = Obj {
+    required: &[],
+    props: &[("path", Ty::str_plain())],
+};
+const Q_PHOTO_TIMELINE: Obj = Obj {
+    required: &[],
+    props: &[
+        ("libraryId", Ty::str_plain()),
+        ("favorite", Ty::Bool),
+        ("folder", Ty::str_plain()),
+        ("order", Ty::Enum(&["asc", "desc"])),
+        ("cursor", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const B_PHOTO_FAVORITE: Obj = Obj {
+    required: &["ids", "favorite"],
+    props: &[("ids", PHOTO_IDS_MIN1_MAX500), ("favorite", Ty::Bool)],
+};
+const Q_PHOTO_ITEM: Obj = Obj {
+    required: &["id"],
+    props: &[("id", PHOTO_ID_MIN1)],
+};
+const Q_PHOTO_SEARCH: Obj = Obj {
+    required: &[],
+    props: &[
+        ("q", Ty::str_len(None, Some(200))),
+        ("from", Ty::int(None, None)),
+        ("to", Ty::int(None, None)),
+        ("libraryId", Ty::str_plain()),
+        ("folder", Ty::str_plain()),
+        ("order", Ty::Enum(&["asc", "desc"])),
+        ("cursor", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const Q_PHOTO_HYBRID: Obj = Obj {
+    required: &["q"],
+    props: &[
+        ("q", Ty::str_len(Some(1), Some(200))),
+        ("offset", Ty::int(Some(0), None)),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const Q_PHOTO_CALENDAR: Obj = Obj {
+    required: &[],
+    props: &[("year", Ty::int(Some(1970), Some(2200)))],
+};
+const Q_PHOTO_FOLDER: Obj = Obj {
+    required: &[],
+    props: &[("path", Ty::str_plain())],
+};
+const B_PHOTO_ALBUM_CREATE: Obj = Obj {
+    required: &["name"],
+    props: &[
+        ("name", Ty::str_len(Some(1), Some(64))),
+        (
+            "itemIds",
+            Ty::Arr {
+                min_items: None,
+                max_items: Some(500),
+                items: &PHOTO_ID_MIN1,
+            },
+        ),
+        ("coverItemId", Ty::Nullable(&PHOTO_ID_MIN1)),
+        ("rules", PHOTO_ALBUM_RULES),
+    ],
+};
+const B_PHOTO_ALBUM_UPDATE: Obj = Obj {
+    required: &["albumId"],
+    props: &[
+        ("albumId", PHOTO_ID_MIN1),
+        ("name", Ty::str_len(Some(1), Some(64))),
+        (
+            "description",
+            Ty::Nullable(&Ty::Str {
+                min: None,
+                max: Some(500),
+            }),
+        ),
+        ("coverItemId", Ty::Nullable(&PHOTO_ID_MIN1)),
+        ("sortOrder", Ty::int(Some(0), Some(99999))),
+        ("rules", PHOTO_ALBUM_RULES),
+    ],
+};
+const B_PHOTO_ALBUM_MEMBERS: Obj = Obj {
+    required: &["albumId", "itemIds"],
+    props: &[
+        ("albumId", PHOTO_ID_MIN1),
+        ("itemIds", PHOTO_IDS_MIN1_MAX500),
+    ],
+};
+const Q_PHOTO_ALBUM_ITEMS: Obj = Obj {
+    required: &["albumId"],
+    props: &[
+        ("albumId", PHOTO_ID_MIN1),
+        ("cursor", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const B_PHOTO_ALBUM_DELETE: Obj = Obj {
+    required: &["albumId"],
+    props: &[("albumId", PHOTO_ID_MIN1)],
+};
+const B_PHOTO_SMART_CREATE: Obj = Obj {
+    required: &["name", "conditions"],
+    props: &[
+        ("name", Ty::str_len(Some(1), Some(64))),
+        ("conditions", Ty::Obj(&PHOTO_CONDITIONS)),
+    ],
+};
+const B_PHOTO_SMART_UPDATE: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", PHOTO_ID_MIN1),
+        ("name", Ty::str_len(Some(1), Some(64))),
+        ("conditions", Ty::Obj(&PHOTO_CONDITIONS)),
+    ],
+};
+const B_PHOTO_SMART_DELETE: Obj = Obj {
+    required: &["id"],
+    props: &[("id", PHOTO_ID_MIN1)],
+};
+const Q_PHOTO_SMART_ITEMS: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", PHOTO_ID_MIN1),
+        ("cursor", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const B_PHOTO_FILTER: Obj = Obj {
+    required: &["conditions"],
+    props: &[
+        ("conditions", Ty::Obj(&PHOTO_CONDITIONS)),
+        ("q", Ty::str_len(None, Some(100))),
+        ("cursor", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+        ("order", Ty::Enum(&["asc", "desc"])),
+    ],
+};
+const B_PHOTO_DELETE: Obj = Obj {
+    required: &["ids"],
+    props: &[
+        (
+            "ids",
+            Ty::Arr {
+                min_items: Some(1),
+                max_items: Some(500),
+                items: &Ty::str_plain(),
+            },
+        ),
+        ("toTrash", Ty::Bool),
+    ],
+};
+const B_PHOTO_CLEANUP_PREVIEW: Obj = Obj {
+    required: &[],
+    props: &[
+        ("limit", Ty::int(Some(1), Some(200))),
+        ("similarity", Ty::num(Some(0.5), Some(0.999))),
+        ("includeSimilar", Ty::Bool),
+    ],
+};
+const B_PHOTO_CLEANUP_APPLY: Obj = Obj {
+    required: &["kind", "groups"],
+    props: &[
+        ("kind", Ty::str_len(None, Some(32))),
+        (
+            "groups",
+            Ty::Arr {
+                min_items: Some(1),
+                max_items: Some(200),
+                items: &Ty::Obj(&PHOTO_CLEANUP_APPLY_GROUP),
+            },
+        ),
+    ],
+};
+const B_PHOTO_CLEANUP_UNDO: Obj = Obj {
+    required: &["batchId"],
+    props: &[("batchId", PHOTO_ID_MIN1)],
+};
+const B_PHOTO_CLEANUP_MD5: Obj = Obj {
+    required: &[],
+    props: &[("limit", Ty::int(Some(1), Some(5000)))],
+};
+const Q_PHOTO_TRASH: Obj = Obj {
+    required: &[],
+    props: &[
+        ("limit", Ty::int(Some(1), Some(200))),
+        ("cursor", Ty::str_plain()),
+        ("batchId", Ty::str_plain()),
+    ],
+};
+const B_PHOTO_TRASH_RESTORE: Obj = Obj {
+    required: &[],
+    props: &[("ids", PHOTO_IDS_MIN1_MAX500), ("batchId", PHOTO_ID_MIN1)],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "music.library_create" => (None, Some(&B_MUSIC_LIBRARY_CREATE)),
@@ -3408,6 +3688,48 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "offline.artifact_download" => (None, None),
         "blog.tts_model" | "blog.mt_model" | "blog.settings_get" | "blog.voices"
         | "blog.warmup" | "blog.news" | "blog.local_sources" | "blog.collections" => (None, None),
+        "photo.library_create" => (None, Some(&B_PHOTO_LIB_CREATE)),
+        "photo.library_update" => (None, Some(&B_PHOTO_LIB_UPDATE)),
+        "photo.library_remove" => (None, Some(&B_PHOTO_LIB_REMOVE)),
+        "photo.library_list" => (None, None),
+        "photo.scan" => (None, Some(&B_PHOTO_SCAN)),
+        "photo.fs_roots" => (None, None),
+        "photo.fs_list" => (Some(&Q_PHOTO_FS_LIST), None),
+        "photo.timeline" => (Some(&Q_PHOTO_TIMELINE), None),
+        "photo.favorite" => (None, Some(&B_PHOTO_FAVORITE)),
+        "photo.item" => (Some(&Q_PHOTO_ITEM), None),
+        "photo.exif" => (Some(&Q_PHOTO_ITEM), None),
+        "photo.search" => (Some(&Q_PHOTO_SEARCH), None),
+        "photo.hybrid" => (Some(&Q_PHOTO_HYBRID), None),
+        "photo.stats" => (None, None),
+        "photo.calendar" => (Some(&Q_PHOTO_CALENDAR), None),
+        "photo.year_covers" => (None, None),
+        "photo.folders" => (Some(&Q_PHOTO_FOLDER), None),
+        "photo.folder_roots" => (None, None),
+        "photo.models" => (None, None),
+        "photo.album_create" => (None, Some(&B_PHOTO_ALBUM_CREATE)),
+        "photo.album_list" => (None, None),
+        "photo.album_update" => (None, Some(&B_PHOTO_ALBUM_UPDATE)),
+        "photo.album_reapply" => (None, Some(&B_PHOTO_ALBUM_DELETE)),
+        "photo.album_items" => (Some(&Q_PHOTO_ALBUM_ITEMS), None),
+        "photo.album_add" | "photo.album_remove" => (None, Some(&B_PHOTO_ALBUM_MEMBERS)),
+        "photo.album_delete" => (None, Some(&B_PHOTO_ALBUM_DELETE)),
+        "photo.smart_list" => (None, None),
+        "photo.smart_create" => (None, Some(&B_PHOTO_SMART_CREATE)),
+        "photo.smart_update" => (None, Some(&B_PHOTO_SMART_UPDATE)),
+        "photo.smart_delete" => (None, Some(&B_PHOTO_SMART_DELETE)),
+        "photo.smart_items" => (Some(&Q_PHOTO_SMART_ITEMS), None),
+        "photo.filter" => (None, Some(&B_PHOTO_FILTER)),
+        "photo.delete" => (None, Some(&B_PHOTO_DELETE)),
+        "photo.cleanup_preview" => (None, Some(&B_PHOTO_CLEANUP_PREVIEW)),
+        "photo.cleanup_apply" => (None, Some(&B_PHOTO_CLEANUP_APPLY)),
+        "photo.cleanup_undo" => (None, Some(&B_PHOTO_CLEANUP_UNDO)),
+        "photo.cleanup_batches" => (None, None),
+        "photo.cleanup_md5" => (None, Some(&B_PHOTO_CLEANUP_MD5)),
+        "photo.trash" => (Some(&Q_PHOTO_TRASH), None),
+        "photo.trash_batches" => (None, None),
+        "photo.trash_restore" => (None, Some(&B_PHOTO_TRASH_RESTORE)),
+        "photo.trash_empty" | "photo.phash_status" | "photo.phash_scan" => (None, None),
         _ => return None,
     };
     Some(Spec { query, body })
