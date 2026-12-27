@@ -14,6 +14,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
 const root = path.join(__dirname, '..');
 const outDir = path.join(root, 'docs', 'sbom');
@@ -68,6 +69,7 @@ function collect() {
       license = pj ? licenseOf(null, pj) : 'UNKNOWN';
     }
     comps.push({
+      ecosystem: 'npm',
       name,
       version: meta.version,
       license: typeof license === 'string' ? license : 'UNKNOWN',
@@ -80,6 +82,61 @@ function collect() {
 
   comps.sort((a, b) => (a.name === b.name ? a.version.localeCompare(b.version) : a.name.localeCompare(b.name)));
   return comps;
+}
+
+/**
+ * Rust 服务端依赖（P6）：以 `cargo metadata`（--locked --offline）解析 Windows x64
+ * 发行目标的完整依赖图并取 license 字段。Cargo.lock 含 macOS/Linux/Android 等
+ * 其他平台的 144 个包，不进 Windows 安装包，也不进本清单。
+ */
+function collectRust() {
+  const rustDir = path.join(root, 'Rust');
+  const lockFile = path.join(rustDir, 'Cargo.lock');
+  if (!fs.existsSync(lockFile)) return [];
+  const cargo =
+    process.env.CARGO ||
+    (fs.existsSync(
+      path.join(process.env.USERPROFILE || process.env.HOME || '', '.cargo', 'bin', process.platform === 'win32' ? 'cargo.exe' : 'cargo'),
+    )
+      ? path.join(
+          process.env.USERPROFILE || process.env.HOME || '',
+          '.cargo',
+          'bin',
+          process.platform === 'win32' ? 'cargo.exe' : 'cargo',
+        )
+      : 'cargo');
+  const r = spawnSync(
+    cargo,
+    [
+      'metadata',
+      '--manifest-path',
+      path.join(rustDir, 'Cargo.toml'),
+      '--format-version',
+      '1',
+      '--locked',
+      '--offline',
+      '--filter-platform',
+      'x86_64-pc-windows-msvc',
+    ],
+    { cwd: root, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, timeout: 120000 },
+  );
+  if (r.status !== 0) {
+    console.error(`[FATAL] cargo metadata 失败（需要 Rust 工具链与已下载的 Windows 目标依赖）：${(r.stderr || r.error || '').toString().slice(0, 500)}`);
+    process.exit(2);
+  }
+  const meta = JSON.parse(r.stdout);
+  return meta.packages
+    .map((p) => ({
+      ecosystem: 'cargo',
+      name: p.name,
+      version: p.version,
+      license: p.license || 'UNKNOWN',
+      dev: false,
+      optional: false,
+      resolved: `pkg:cargo/${encodeURIComponent(p.name)}@${encodeURIComponent(p.version)}`,
+      path: p.source || 'workspace',
+    }))
+    .sort((a, b) => (a.name === b.name ? a.version.localeCompare(b.version) : a.name.localeCompare(b.name)));
 }
 
 function buildCdx(comps) {
@@ -97,7 +154,7 @@ function buildCdx(comps) {
     },
     components: comps.map((c) => ({
       type: 'library',
-      'bom-ref': `${c.name}@${c.version}`,
+      'bom-ref': c.ecosystem === 'cargo' ? `cargo:${c.name}@${c.version}` : `${c.name}@${c.version}`,
       name: c.name,
       version: c.version,
       scope: c.dev ? 'excluded' : 'required',
@@ -118,12 +175,13 @@ function buildLicenses(comps) {
   const total = comps.length;
   const prod = comps.filter((c) => !c.dev).length;
   const unknown = comps.filter((c) => c.license === 'UNKNOWN');
+  const rustCount = comps.filter((c) => c.ecosystem === 'cargo').length;
   const lines = [
     '# 第三方许可清单',
     '',
     '> 自动生成，请勿手改；更新依赖后执行 `npm run sbom`。',
     '',
-    `- 组件总数：**${total}**（运行时 ${prod} / 开发期 ${total - prod}）`,
+    `- 组件总数：**${total}**（npm ${total - rustCount}：运行时 ${prod - rustCount} / 开发期 ${total - prod}；Rust ${rustCount}：Windows x64 依赖图）`,
     `- 许可未知：**${unknown.length}**`,
     '',
     '## 按许可汇总',
@@ -135,14 +193,14 @@ function buildLicenses(comps) {
     lines.push(`| ${lic} | ${list.length} |`);
   }
 
-  lines.push('', '## 明细', '', '| 组件 | 版本 | 许可 | 范围 |', '| --- | --- | --- | --- |');
+  lines.push('', '## 明细', '', '| 组件 | 版本 | 许可 | 生态 | 范围 |', '| --- | --- | --- | --- | --- |');
   for (const c of comps) {
-    lines.push(`| ${c.name} | ${c.version} | ${c.license} | ${c.dev ? 'dev' : 'runtime'} |`);
+    lines.push(`| ${c.name} | ${c.version} | ${c.license} | ${c.ecosystem} | ${c.dev ? 'dev' : 'runtime'} |`);
   }
 
   if (unknown.length) {
-    lines.push('', '## 待补许可', '', '> 这些组件未在 package.json 中声明 license，发布前需人工确认：', '');
-    for (const c of unknown) lines.push(`- \`${c.name}@${c.version}\`（${c.path}）`);
+    lines.push('', '## 待补许可', '', '> 这些组件未声明 license，发布前需人工确认：', '');
+    for (const c of unknown) lines.push(`- \`${c.name}@${c.version}\`（${c.ecosystem}: ${c.path}）`);
   }
   lines.push('');
   return lines.join('\n');
@@ -152,7 +210,13 @@ function stableJson(obj) {
   return JSON.stringify(obj, null, 2) + '\n';
 }
 
-const comps = collect();
+const comps = [...collect(), ...collectRust()].sort((a, b) =>
+  a.ecosystem !== b.ecosystem
+    ? a.ecosystem.localeCompare(b.ecosystem)
+    : a.name === b.name
+      ? a.version.localeCompare(b.version)
+      : a.name.localeCompare(b.name),
+);
 const cdx = stableJson(buildCdx(comps));
 const lic = buildLicenses(comps);
 

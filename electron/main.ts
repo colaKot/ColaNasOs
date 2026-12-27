@@ -31,8 +31,8 @@ import {
  *   - 退出前让内核优雅收尾：停种子（发 tracker 的 stopped）→ 停内置 transmission
  */
 
-/** 内核模式：默认 TS（P6 才切默认）；`COLANAS_KERNEL=rust` 启用过渡期 Rust 内核。 */
-const KERNEL_MODE: 'ts' | 'rust' = process.env.COLANAS_KERNEL === 'rust' ? 'rust' : 'ts';
+/** 内核模式：默认 Rust（P6 已切换）；`COLANAS_KERNEL=ts` 保留过渡期 TS 回退。 */
+const KERNEL_MODE: 'ts' | 'rust' = process.env.COLANAS_KERNEL === 'ts' ? 'ts' : 'rust';
 const RUST_MODE = KERNEL_MODE === 'rust';
 const DATA_DIR_NAME = RUST_MODE ? 'colanas_os_server_rust' : 'colanas_os_server';
 const DEFAULT_PORT = RUST_MODE ? 7789 : 7788;

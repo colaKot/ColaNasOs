@@ -11,6 +11,27 @@ dev.bat
 - 开两个窗口：`tool/dev/watch-kernel.js`（`tsc --watch` + 自动重启内核，**7888**）+ `tool/dev/flutter-dev.js`（托管 `flutter run -d chrome --web-port 5173`，Dart 热重载）。
 - 改服务端 1s 内自动重启，改 Flutter 保存即热重载，不需要反复 release 构建。
 - `dev.bat` 会显式设置 `COLANAS_DEV_TOKEN=1` 与开发期 CORS；测试联调就用它。
+- ⚠️ **服务端主实现已切换为 Rust（2026-12-27，P6 / ADR-0010）**：`dev.bat` 里的 `watch-kernel.js`
+  仍是旧 TS 内核（`COLANAS_KERNEL=ts` 回退链路）；Electron 过渡外壳与 `electron/kernel-host.ts`
+  默认 `KERNEL_MODE=rust`（数据目录 `%APPDATA%\colanas_os_server_rust`、端口 **7789**），
+  只有显式 `COLANAS_KERNEL=ts` 才回退 TS 内核（旧数据目录 `colanas_os_server`、端口 7788）。
+  Rust 主实现默认安装包是 `dist_installer\ColaNasOs-Server-<版本>_Rust-Setup.exe`（无 Electron）。
+
+### 1.2 Rust 服务端常用命令（主实现）
+
+```bash
+cd Rust && cargo build                    # debug 内核：Rust/target/debug/colanas-server_Rust.exe
+node tool/verify-rust.js                  # Rust 门禁：parity 冻结 / fmt / clippy -D warnings / cargo test / kernel-diff
+node tool/parity/kernel-diff.js --verbose # TS oracle ↔ Rust 逐接口对照（2237 条，mock 端口 45917）
+npm run dist:rust:signed                  # 自签 Rust 托盘壳 + 自定义 NSIS 安装包
+npm run smoke:install:rust                # 安装 / 覆盖升级 / 回滚 / 卸载冒烟
+COLANAS_KERNEL=ts npm run dev             # soak 期紧急回退到旧 TS 内核
+```
+
+- Rust workspace 在 `Rust/`（13 个 crate：`colanas-server`/`colanas-shell`/`colanas-core`/`colanas-db`/`colanas-http`/`colanas-contract`/`colanas-domains`/`colanas-ai`/`colanas-media`/`colanas-indexer`/`colanas-llm`/`colanas-update`/`colanas-sys`）。
+- `colanas-ai` 动态加载与旧侧车相同的 `onnxruntime.dll`（ORT 1.20，`ort 2.0.0-rc.15` `load-dynamic + api-20`），**不要**换成默认下载的 ORT 1.31，否则量化算子精度会漂移。
+- 默认切换后需完成 **72h soak + 一周日常使用** 才能执行计划书 §12 的 TS 删除/去 `_Rust` 改名；完成前不要删 `kernel/`、`src/modules/`、`sidecars/`、`electron/` 或改 Rust 二进制名。
+- 迁移/架构现状文档：`docs/01-架构总览.md` §4.2、`docs/02-服务端内核.md` §5.0、`docs/03-契约与接口.md` §9.0、`docs/adr/0010-rust-server-cutover.md`。
 
 ### 1.1 「按 R」不用人敲（`tool/dev/flutter-dev.js`）
 
@@ -44,7 +65,7 @@ curl -s -X POST "http://127.0.0.1:5174/hot-reload?token=colanas-dev-ctl"    # �
 | 脚本            | 它做什么                                                                                                                                          | 什么时候用                                                                             |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `dev.bat`       | 双窗口：`tool/dev/watch-kernel.js` + `tool/dev/flutter-dev.js`（托管 flutter，带 5174 控制口）                                                    | **默认**：本地调试、联调、跑手工验收                                                   |
-| `start.bat`     | `npm start` → Electron 外壳 + 内核；窗口直接加载 `http://127.0.0.1:7788/`（不再是 `/health`）；缺 `dist/kernel/index.js` 会先自动 `npm run build` | 只在需要验证「桌面形态 / 生产配置（无 dev-token、无 CORS）」时用                       |
+| `start.bat`     | `npm start` → Electron 外壳 + 内核（默认 Rust，端口 7789；`COLANAS_KERNEL=ts` 回退 TS 7788）；窗口直接加载 `http://127.0.0.1:<port>/`（不再是 `/health`）；TS 回退缺 `dist/kernel/index.js` 会先自动 `npm run build`；Rust 需先有 `Rust/target/{release,debug}` 内核 | 只在需要验证「桌面形态 / 生产配置（无 dev-token、无 CORS）」时用 |
 | `build-web.bat` | `flutter build web --release --no-wasm-dry-run` → `apps/colanas_os/build/web`                                                                     | **只在交付 / 打包 / 验收**需要刷新 7788 的正式产物时用；`dev.bat` 在跑时**不要**跑它（全量 30s，开发循环靠 5173 热重载） |
 | `pack.bat`      | `npm run pack` → `dist_installer/win-unpacked`，随后跑 `installer.check`                                                                          | 只需验证打包形态、做安装前自检时用                                                     |
 | `dist.bat`      | `npm run dist` → `dist_installer/ColaNasOs-Server-<版本>-Setup.exe`（**服务端**：托盘 + 内核 + Web，含本地模型），随后跑 `installer.check` | 交付服务端安装器时用；出包前先跑 `build-web.bat`                                        |
@@ -99,8 +120,9 @@ Flutter **3.47.8** 的 Gradle 校验会读 AGP 内置 Kotlin 的版本，而 AGP
 
 ## 3. 端口与同源
 
-- 内核 **7788**（`PORT` 可改），`GET /health` 探活；`http://127.0.0.1:7788/` 由内核托管 `apps/colanas_os/build/web`。
-- 开发期页面在 **5173**，客户端默认服务地址取「页面同源」；`dev.bat` 用 `--dart-define=COLANAS_API_BASE=http://127.0.0.1:7888` 把 API 固定到开发内核（正式服务端仍是 7788，两套可同时开）。
+- **Rust 默认内核（P6 起）**：过渡期端口 **7789**（`PORT` 可改），数据目录 `%APPDATA%\colanas_os_server_rust`；`GET /health` 探活；`http://127.0.0.1:7789/` 由内核托管 `apps/colanas_os/build/web`。旧 Electron 服务端（7788 / `colanas_os_server`）在切换前仍可能与它并行运行，互不共用数据库。
+- **TS 回退（`COLANAS_KERNEL=ts`）**：内核 **7788**（`PORT` 可改），数据目录 `%APPDATA%\colanas_os_server`；`dev.bat` 的 7888 仍走 TS 开发内核。
+- 开发期页面在 **5173**，客户端默认服务地址取「页面同源」；`dev.bat` 用 `--dart-define=COLANAS_API_BASE=http://127.0.0.1:7888` 把 API 固定到开发内核（正式服务端仍是 7788/7789，两套可同时开）。
 
 ### 3.1 客户端本地日志与卡死看门狗（2026-11-30 起）
 
@@ -118,6 +140,8 @@ Flutter **3.47.8** 的 Gradle 校验会读 AGP 内置 Kotlin 的版本，而 AGP
 
 > **CI 只在发布时跑**（打 `v*` tag 或手动 `workflow_dispatch`），日常提交不触发、不等 CI。
 > 开发循环用 `dev.bat`（保存即热重载）；改完一个功能跑 `verify:fast`；提交前跑 `verify`。
+> **P6 过渡说明**：Rust 主实现改动跑 `node tool/verify-rust.js`；`npm run verify` 仍是旧 TS 全量门禁
+> （内部已包含 `verify:rust` 一步），待 72h soak + 一周无回归后执行计划书 §12 时再切换为 Rust 版 `verify`。
 
 > **给 AI 助手：不要每个功能都跑 `verify` / `verify:full`，更不要跑 CI。**
 > 一个功能改完 → `npm run verify:fast`；跨域改动或用户说要提交 → 才 `npm run verify`。
@@ -154,7 +178,8 @@ npm run gen:template     # 重建内核迁移模板（迁移改了会自动失�
 
 | 改动 | 跑什么 |
 | --- | --- |
-| `src/modules/<域>/**` | `npm run verify:fast`（只跑该域 smoke + 该域 behavior，契约层照跑） |
+| `Rust/**` / `tool/parity/**` / `tool/verify-rust.js` | `node tool/verify-rust.js`（Rust 主实现门禁，~106s） |
+| `src/modules/<域>/**`（旧 TS 回退） | `npm run verify:fast`（只跑该域 smoke + 该域 behavior，契约层照跑） |
 | `apps/**` `packages/**` `sdk/**` | `npm run verify:fast`（dart-pkgs + dart 契约） |
 | `contracts/**` | `npm run verify:fast`（全部 `gen.*.check` + `smoke:dart` / `smoke:i18n`） |
 | `kernel/**` `tool/**` `electron/**` `package*.json` | `npm run verify`（全量，选择器会强制退全量） |
@@ -197,8 +222,10 @@ npm run gen:template     # 重建内核迁移模板（迁移改了会自动失�
 
 ```bash
 npm run cert:dev       # 一次性：生成 .devcert/colanas-codesign.pfx + 导入当前用户信任区（不需要管理员）
-npm run dist:signed    # 打包（electron-builder 内部签名）→ 自动校验签名状态与 latest.yml 哈希
-node tool/dist-signed.js --verify-only   # 只校验已有安装包，不重打（578MB 一趟 6 分钟，别白跑）
+npm run dist:rust:signed  # 【P6 主实现】Rust 托盘壳 + 自定义 NSIS 安装器（先签壳/内核→NSIS→签安装器）
+npm run smoke:install:rust # Rust 安装包静默安装 / 覆盖升级 / 回滚 / 卸载冒烟
+npm run dist:signed    # 旧 Electron 过渡包（默认内核 rust；electron-builder 内部签名）
+node tool/dist-signed.js --verify-only   # 只校验已有 Electron 安装包，不重打（578MB 一趟 6 分钟，别白跑）
 ```
 
 - **必须在 electron-builder 内部签**（`CSC_LINK`/`CSC_KEY_PASSWORD` 由 `tool/dist-signed.js` 注入）：打完再补 `Set-AuthenticodeSignature` 会让 `latest.yml`/`.blockmap` 的哈希与文件对不上，增量更新直接坏。

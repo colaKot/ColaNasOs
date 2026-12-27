@@ -70,6 +70,13 @@ const extraResources = [
     filter: ['**/*', '!**/node_modules/**'],
   },
   {
+    // P6：Electron 过渡外壳默认 Rust 内核，需随包带 resources/rust/{colanas-server_Rust.exe,onnxruntime.dll}
+    // （由 tool/build-pack.js 暂存；TS 回退仍可用 COLANAS_KERNEL=ts 显式启用）
+    from: 'dist_installer/electron-rust',
+    to: 'rust',
+    filter: ['**/*'],
+  },
+  {
     from: 'resources',
     to: '.',
     filter: ['tray.png', 'tray16.png', 'icon.png', 'icon.ico'],

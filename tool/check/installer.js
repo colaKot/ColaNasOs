@@ -294,29 +294,33 @@ check(
 );
 check(
   'kernel_switch_main',
-  main.includes('COLANAS_KERNEL') &&
+  main.includes("process.env.COLANAS_KERNEL === 'ts' ? 'ts' : 'rust'") &&
     main.includes("'colanas_os_server_rust'") &&
     main.includes('DEFAULT_PORT = RUST_MODE ? 7789 : 7788') &&
     main.includes('COLANAS_RUST_SERVER_EXE') &&
-    main.includes('COLANAS_ORT_DYLIB'),
-  'main.ts 未按 COLANAS_KERNEL=rust 切换数据目录 / 端口 / Rust exe 环境变量',
+    main.includes('COLANAS_ORT_DYLIB') &&
+    read('tool/build-pack.js').includes('stageElectronRustAssets') &&
+    read('electron-builder.js').includes('electron-rust'),
+  'main.ts 应默认 Rust（COLANAS_KERNEL=ts 回退），并在过渡 Electron 包内带上 resources/rust 内核',
 );
 check(
   'kernel_switch_host',
-  host.includes("COLANAS_KERNEL === 'rust'") &&
+  host.includes("process.env.COLANAS_KERNEL === 'ts' ? 'ts' : 'rust'") &&
     host.includes('function startRustKernel') &&
     host.includes("spawn(exe, ['serve']") &&
     host.includes('COLANAS_SHUTDOWN_TOKEN') &&
     host.includes('COLANAS_PARENT_PID'),
-  'kernel-host.ts 未实现 Rust 内核启动/关停/心跳分支',
+  'kernel-host.ts 应默认 Rust（COLANAS_KERNEL=ts 回退）并实现 Rust 内核启动/关停/心跳',
 );
 const autostartSrc = read('electron/autostart.ts');
 const versionedSrc = read('electron/versioned.ts');
 check(
   'rust_data_dir_isolated',
   autostartSrc.includes('colanas_os_server_rust') &&
-    versionedSrc.includes('colanas_os_server_rust'),
-  'autostart.ts / versioned.ts 未在 rust 模式切到 colanas_os_server_rust',
+    versionedSrc.includes('colanas_os_server_rust') &&
+    autostartSrc.includes("process.env.COLANAS_KERNEL === 'ts'") &&
+    versionedSrc.includes("process.env.COLANAS_KERNEL === 'ts'"),
+  'autostart.ts / versioned.ts 应默认切到 colanas_os_server_rust（COLANAS_KERNEL=ts 才回退旧目录）',
 );
 
 /** 5. 脚本与版本 */

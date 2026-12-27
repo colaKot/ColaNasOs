@@ -115,6 +115,70 @@ if (!lite) {
   }
 }
 
+// P6：Electron 过渡外壳默认内核已切 Rust（COLANAS_KERNEL=ts 才回退 TS）。
+// 打包时把 Rust 内核与 ORT 动态库暂存进安装包 resources/rust，避免旧外壳找不到内核。
+function stageElectronRustAssets() {
+  const stage = path.join(root, 'dist_installer', 'electron-rust');
+  const exeName = process.platform === 'win32' ? 'colanas-server_Rust.exe' : 'colanas-server_Rust';
+  const target = path.join(root, 'Rust', 'target', 'release', exeName);
+  const newestSource = () => {
+    let newest = 0;
+    const walk = (dir) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, ent.name);
+        if (ent.isDirectory()) walk(p);
+        else if (/\.(rs|toml)$/.test(ent.name)) newest = Math.max(newest, fs.statSync(p).mtimeMs);
+      }
+    };
+    for (const dir of ['crates']) {
+      const d = path.join(root, 'Rust', dir);
+      if (fs.existsSync(d)) walk(d);
+    }
+    for (const f of ['Cargo.toml', 'Cargo.lock']) {
+      const p = path.join(root, 'Rust', f);
+      if (fs.existsSync(p)) newest = Math.max(newest, fs.statSync(p).mtimeMs);
+    }
+    return newest;
+  };
+  const needBuild = !fs.existsSync(target) || fs.statSync(target).mtimeMs < newestSource();
+  if (needBuild) {
+    const cargo =
+      process.env.CARGO ||
+      (process.platform === 'win32'
+        ? path.join(process.env.USERPROFILE || '', '.cargo', 'bin', 'cargo.exe')
+        : path.join(process.env.HOME || '', '.cargo', 'bin', 'cargo'));
+    console.log('[build-pack] Rust 内核缺失或已过期，执行 cargo build --release -p colanas-server ...');
+    const r = spawnSync(fs.existsSync(cargo) ? cargo : 'cargo', ['build', '--release', '-p', 'colanas-server'], {
+      cwd: path.join(root, 'Rust'),
+      stdio: 'inherit',
+    });
+    if (r.status !== 0) {
+      console.error('[build-pack] Rust 内核构建失败，无法继续打 Electron 过渡包（可改用 npm run dist:rust）');
+      process.exit(1);
+    }
+  }
+  fs.rmSync(stage, { recursive: true, force: true });
+  fs.mkdirSync(stage, { recursive: true });
+  fs.copyFileSync(target, path.join(stage, exeName));
+  const ortDll = path.join(
+    root,
+    'node_modules',
+    'onnxruntime-node',
+    'bin',
+    'napi-v3',
+    'win32',
+    'x64',
+    'onnxruntime.dll',
+  );
+  if (fs.existsSync(ortDll)) {
+    fs.copyFileSync(ortDll, path.join(stage, 'onnxruntime.dll'));
+  } else {
+    console.warn('[build-pack] [!] 缺少 onnxruntime.dll：Electron 过渡包的本地 AI 推理不可用');
+  }
+  console.log(`[build-pack] 已暂存 Rust 内核资源到 ${path.relative(root, stage)}`);
+}
+stageElectronRustAssets();
+
 const cliArgs = [
   path.join(root, 'node_modules', 'electron-builder', 'cli.js'),
   '--publish',

@@ -9,7 +9,8 @@ import { initDataDir } from '../kernel/updater';
 import { markHealthy } from '../kernel/update/boot';
 import type { WatchdogMetrics } from '../kernel/watchdog';
 
-const KERNEL_MODE: 'ts' | 'rust' = process.env.COLANAS_KERNEL === 'rust' ? 'rust' : 'ts';
+/** 内核模式：默认 Rust（P6 已切换）；`COLANAS_KERNEL=ts` 保留过渡期 TS 回退。 */
+const KERNEL_MODE: 'ts' | 'rust' = process.env.COLANAS_KERNEL === 'ts' ? 'ts' : 'rust';
 const RUST_MODE = KERNEL_MODE === 'rust';
 const base = process.env.APPDATA || path.join(os.homedir(), '.config');
 const dataDir =

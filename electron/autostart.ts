@@ -19,7 +19,8 @@ import { app } from 'electron';
 
 export function dataDir(): string {
   const base = process.env.APPDATA || path.join(os.homedir(), '.config');
-  const dirName = process.env.COLANAS_KERNEL === 'rust' ? 'colanas_os_server_rust' : 'colanas_os_server';
+  // P6 默认 Rust 数据目录；仅显式 COLANAS_KERNEL=ts 时回退旧目录。
+  const dirName = process.env.COLANAS_KERNEL === 'ts' ? 'colanas_os_server' : 'colanas_os_server_rust';
   return process.env.COLANAS_DATA_DIR || path.join(base, dirName);
 }
 
