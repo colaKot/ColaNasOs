@@ -3629,6 +3629,43 @@ const B_PHOTO_BACKUP_COMMIT: Obj = Obj {
     ],
 };
 
+const Q_PHOTO_GEO_MISSING: Obj = Obj {
+    required: &[],
+    props: &[
+        ("limit", Ty::int(Some(1), Some(200))),
+        ("cursor", Ty::str_plain()),
+    ],
+};
+const B_PHOTO_GEO_SET: Obj = Obj {
+    required: &["ids", "latitude", "longitude"],
+    props: &[
+        ("ids", PHOTO_IDS_MIN1_MAX500),
+        ("latitude", Ty::num(Some(-90.0), Some(90.0))),
+        ("longitude", Ty::num(Some(-180.0), Some(180.0))),
+    ],
+};
+const B_PHOTO_GEO_VISION_APPLY: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", PHOTO_ID_MIN1),
+        ("latitude", Ty::num(None, None)),
+        ("longitude", Ty::num(None, None)),
+    ],
+};
+const B_PHOTO_GEO_VISION_REJECT: Obj = Obj {
+    required: &["id"],
+    props: &[("id", PHOTO_ID_MIN1)],
+};
+const Q_PHOTO_MAP_TILE: Obj = Obj {
+    required: &["z", "x", "y"],
+    props: &[
+        ("z", Ty::int(Some(0), Some(19))),
+        ("x", Ty::int(Some(0), None)),
+        ("y", Ty::int(Some(0), None)),
+        ("server", Ty::str_len(None, Some(64))),
+    ],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "music.library_create" => (None, Some(&B_MUSIC_LIBRARY_CREATE)),
@@ -3941,6 +3978,11 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "photo.backup_check_content" => (None, Some(&B_PHOTO_BACKUP_CHECK_CONTENT)),
         "photo.backup_commit" => (None, Some(&B_PHOTO_BACKUP_COMMIT)),
         "photo.backup_status" => (None, None),
+        "photo.geo_missing" => (Some(&Q_PHOTO_GEO_MISSING), None),
+        "photo.geo_set" => (None, Some(&B_PHOTO_GEO_SET)),
+        "photo.geo_vision_apply" => (None, Some(&B_PHOTO_GEO_VISION_APPLY)),
+        "photo.geo_vision_reject" => (None, Some(&B_PHOTO_GEO_VISION_REJECT)),
+        "photo.map_tile" => (Some(&Q_PHOTO_MAP_TILE), None),
         _ => return None,
     };
     Some(Spec { query, body })

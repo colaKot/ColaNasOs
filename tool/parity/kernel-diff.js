@@ -2862,6 +2862,77 @@ const requests = [
     headers: { authorization: A, range: 'bytes=0-9', 'if-range': '"nope"' },
     checkHeaders: ['content-length', 'content-type'],
   },
+  // ---- P4-T4e: GPS 补全 / 视觉候选 / 底图瓦片 ----
+  { name: 'photo geo missing first page', method: 'GET', url: '/api/v1/photo/geo/missing?limit=1', headers: { authorization: PHOTO_R }, before: geoFixtures },
+  { name: 'photo geo missing second page', method: 'GET', url: '/api/v1/photo/geo/missing?limit=1&cursor=1', headers: { authorization: PHOTO_R } },
+  { name: 'photo geo missing validation limit', method: 'GET', url: '/api/v1/photo/geo/missing?limit=0', headers: { authorization: PHOTO_R } },
+  {
+    name: 'photo geo set validation lat',
+    method: 'POST',
+    url: '/api/v1/photo/geo/set',
+    headers: { authorization: PHOTO_W, 'content-type': JSON_CT },
+    body: JSON.stringify({ ids: ['geo1'], latitude: 100, longitude: 1 }),
+  },
+  {
+    name: 'photo geo set validation empty ids',
+    method: 'POST',
+    url: '/api/v1/photo/geo/set',
+    headers: { authorization: PHOTO_W, 'content-type': JSON_CT },
+    body: JSON.stringify({ ids: [], latitude: 1, longitude: 1 }),
+  },
+  {
+    name: 'photo geo set ok',
+    method: 'POST',
+    url: '/api/v1/photo/geo/set',
+    headers: { authorization: PHOTO_W, 'content-type': JSON_CT },
+    body: JSON.stringify({ ids: ['geo1', 'missing'], latitude: 39.9042, longitude: 116.4074 }),
+  },
+  { name: 'photo geo missing after set', method: 'GET', url: '/api/v1/photo/geo/missing?limit=10', headers: { authorization: PHOTO_R } },
+  { name: 'photo geo references', method: 'GET', url: '/api/v1/photo/geo/references?limit=5', headers: { authorization: PHOTO_R } },
+  { name: 'photo geo vision status initial', method: 'GET', url: '/api/v1/photo/geo/vision/status', headers: { authorization: PHOTO_R } },
+  { name: 'photo geo vision candidates', method: 'GET', url: '/api/v1/photo/geo/vision/candidates?limit=10', headers: { authorization: PHOTO_R } },
+  { name: 'photo geo vision scan start', method: 'POST', url: '/api/v1/photo/geo/vision/scan', headers: { authorization: PHOTO_W } },
+  {
+    name: 'photo geo vision apply unknown',
+    method: 'POST',
+    url: '/api/v1/photo/geo/vision/apply',
+    headers: { authorization: PHOTO_W, 'content-type': JSON_CT },
+    body: JSON.stringify({ id: 'nope' }),
+  },
+  {
+    name: 'photo geo vision apply gc1',
+    method: 'POST',
+    url: '/api/v1/photo/geo/vision/apply',
+    headers: { authorization: PHOTO_W, 'content-type': JSON_CT },
+    body: JSON.stringify({ id: 'gc1' }),
+  },
+  { name: 'photo geo vision candidates after apply', method: 'GET', url: '/api/v1/photo/geo/vision/candidates', headers: { authorization: PHOTO_R } },
+  {
+    name: 'photo geo vision reject gc2',
+    method: 'POST',
+    url: '/api/v1/photo/geo/vision/reject',
+    headers: { authorization: PHOTO_W, 'content-type': JSON_CT },
+    body: JSON.stringify({ id: 'gc2' }),
+  },
+  {
+    name: 'photo geo vision reject unknown',
+    method: 'POST',
+    url: '/api/v1/photo/geo/vision/reject',
+    headers: { authorization: PHOTO_W, 'content-type': JSON_CT },
+    body: JSON.stringify({ id: 'nope' }),
+  },
+  { name: 'photo geo vision candidates empty', method: 'GET', url: '/api/v1/photo/geo/vision/candidates', headers: { authorization: PHOTO_R } },
+  {
+    name: 'photo map tile cached',
+    method: 'GET',
+    url: '/api/v1/photo/map/tile?z=1&x=0&y=0&server=esri',
+    headers: { authorization: A },
+    checkHeaders: ['content-type', 'cache-control', 'content-length'],
+  },
+  { name: 'photo map tile unknown server', method: 'GET', url: '/api/v1/photo/map/tile?z=1&x=0&y=0&server=nope', headers: { authorization: A } },
+  { name: 'photo map tile missing z validation', method: 'GET', url: '/api/v1/photo/map/tile?x=0&y=0', headers: { authorization: A } },
+  { name: 'photo map tile z high validation', method: 'GET', url: '/api/v1/photo/map/tile?z=20&x=0&y=0', headers: { authorization: A } },
+  { name: 'photo map tile out of range', method: 'GET', url: '/api/v1/photo/map/tile?z=1&x=2&y=0&server=esri', headers: { authorization: A } },
 
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
@@ -4880,6 +4951,41 @@ function uploadLiveFixtures() {
     mk('lv_offset', 'live/offset.jpg', 100, 'image/jpeg', 'motion', 30, 10);
     mk('lv_apple', 'live/apple.heic', 60, 'image/heic', 'apple', null, null);
     mk('lv_badsize', 'live/badsize.jpg', 100, 'image/jpeg', 'motion', 1000, null);
+    db.close();
+  }
+}
+
+let geoFixturesDone = false;
+function geoFixtures() {
+  if (geoFixturesDone) return;
+  geoFixturesDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  for (const [dd, files] of [
+    [tsDataDir, tsFilesDir],
+    [rsDataDir, rsFilesDir],
+  ]) {
+    fs.mkdirSync(path.join(files, 'geosrc'), { recursive: true });
+    fs.mkdirSync(path.join(dd, 'photo-tiles', 'esri', '1', '0'), { recursive: true });
+    fs.writeFileSync(path.join(dd, 'photo-tiles', 'esri', '1', '0', '0.png'), 'PNGDATA');
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(
+      `insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`,
+    ).run('plib_geo', 'GPS库', 'geosrc', 1700000080, null, 3, 'u1');
+    const ins = db.prepare(`insert or replace into photo_items
+      (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,orig_size,media_kind,media_ver,ai_done_mask,labels_locked,latitude,longitude,geohash,geohash5)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const mk = (id, rel, taken, lat, lng, gh5) =>
+      ins.run(id, 'plib_geo', rel, taken, 10, taken * 1000, 100, 100, 'image/jpeg', now - 3, null, 0, 'image', 3, 0, 0, lat, lng, gh5, gh5);
+    mk('geo1', 'geosrc/g1.jpg', 1700001000, null, null, null);
+    mk('geo2', 'geosrc/g2.jpg', 1700000900, 39.9042, 116.4074, 'wx4g0');
+    mk('geo3', 'geosrc/g3.jpg', 1700000990, null, null, null);
+    const insC = db.prepare(
+      `insert or replace into photo_gps_candidates (id,owner_id,photo_id,anchor_id,latitude,longitude,similarity,status,created_at) values (?,?,?,?,?,?,?,?,?)`,
+    );
+    insC.run('gc1', 'u1', 'geo1', 'geo2', 39.9042, 116.4074, 0.95, 'pending', now - 1);
+    insC.run('gc2', 'u1', 'geo3', 'geo2', 39.9042, 116.4074, 0.88, 'pending', now - 1);
     db.close();
   }
 }

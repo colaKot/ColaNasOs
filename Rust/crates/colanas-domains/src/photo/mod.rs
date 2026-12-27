@@ -7,17 +7,21 @@ pub mod captions;
 pub mod content_md5;
 pub mod deleted_fp;
 pub mod exif;
+pub mod geo;
 pub mod label_backup;
 pub mod routes_albums;
 pub mod routes_backup;
 pub mod routes_cleanup;
+pub mod routes_geo;
 pub mod routes_library;
 pub mod routes_live;
+pub mod routes_map_tile;
 pub mod routes_misc;
 pub mod routes_timeline;
 pub mod routes_upload;
 pub mod scan;
 pub mod state;
+pub mod tile_servers;
 pub mod util;
 
 use std::sync::Arc;
@@ -382,6 +386,58 @@ fn register_metas(state: &KernelState) {
         "GET",
         "/api/v1/photo/live",
         RouteMeta::new("photo:read").schema("photo.item"),
+    );
+    // P4-T4e: GPS 补全 / 视觉候选 / 底图瓦片
+    m(
+        "GET",
+        "/api/v1/photo/geo/missing",
+        RouteMeta::new("photo:read").schema("photo.geo_missing"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/geo/set",
+        RouteMeta::new("photo:write")
+            .schema("photo.geo_set")
+            .error_schemas(E400),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/geo/references",
+        RouteMeta::new("photo:read").schema("photo.geo_missing"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/geo/vision/status",
+        RouteMeta::new("photo:read"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/geo/vision/candidates",
+        RouteMeta::new("photo:read").schema("photo.geo_missing"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/geo/vision/scan",
+        RouteMeta::new("photo:write"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/geo/vision/apply",
+        RouteMeta::new("photo:write")
+            .schema("photo.geo_vision_apply")
+            .error_schemas(E404),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/geo/vision/reject",
+        RouteMeta::new("photo:write").schema("photo.geo_vision_reject"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/map/tile",
+        RouteMeta::new("photo:read")
+            .schema("photo.map_tile")
+            .error_schemas(&[400, 404, 502]),
     );
     m(
         "POST",
@@ -759,6 +815,34 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
         // P4-T4d: 上传 / 动态照片流
         .route("/api/v1/photo/upload", post(routes_upload::photo_upload))
         .route("/api/v1/photo/live", get(routes_live::photo_live))
+        // P4-T4e: GPS 补全 / 视觉候选 / 底图瓦片
+        .route("/api/v1/photo/geo/missing", get(routes_geo::geo_missing))
+        .route("/api/v1/photo/geo/set", post(routes_geo::geo_set))
+        .route(
+            "/api/v1/photo/geo/references",
+            get(routes_geo::geo_references),
+        )
+        .route(
+            "/api/v1/photo/geo/vision/status",
+            get(routes_geo::geo_vision_status),
+        )
+        .route(
+            "/api/v1/photo/geo/vision/candidates",
+            get(routes_geo::geo_vision_candidates),
+        )
+        .route(
+            "/api/v1/photo/geo/vision/scan",
+            post(routes_geo::geo_vision_scan),
+        )
+        .route(
+            "/api/v1/photo/geo/vision/apply",
+            post(routes_geo::geo_vision_apply),
+        )
+        .route(
+            "/api/v1/photo/geo/vision/reject",
+            post(routes_geo::geo_vision_reject),
+        )
+        .route("/api/v1/photo/map/tile", get(routes_map_tile::map_tile))
         // albums
         .route(
             "/api/v1/photo/albums",
