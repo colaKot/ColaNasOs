@@ -59,6 +59,10 @@ pub struct HlsOptions {
     pub src_audio_codec: Option<String>,
     pub seek_ms: Option<f64>,
     pub limit_ms: Option<f64>,
+    /// videoPlayer 透传：转码设置里的 hwaccel（auto/nvenc/qsv/amf/cpu）
+    pub hwaccel: Option<String>,
+    /// 片源高度（sidecar 时代取 min(片源, 档位)，矮片源不放大）
+    pub height: Option<f64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -316,9 +320,8 @@ impl MediaBridge {
             src_audio_codec: opts.src_audio_codec,
             seek_ms: opts.seek_ms,
             limit_ms: opts.limit_ms,
-            // media-bridge.ts 的 HlsOptions 没有 hwaccel；引擎层的自动选择保持不变
-            hwaccel: None,
-            height: None,
+            hwaccel: opts.hwaccel,
+            height: opts.height,
             video_kbps: None,
         };
         let r = self.engine.hls(params).await?;

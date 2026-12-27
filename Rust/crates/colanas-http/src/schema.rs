@@ -2304,6 +2304,60 @@ const Q_VIDEO_SERIES_LIST: Obj = Obj {
     ],
 };
 
+// ---- videoPlayer（PlayerSessionCreateBody / PlayerSessionQuery，对照 src/modules/videoPlayer/schemas.ts）----
+const PLAYER_PRESET_VALUES: &[&str] = &[
+    "original",
+    "2160p_15m",
+    "1440p_10m",
+    "1440p_8m",
+    "1440p_5m",
+    "1440p_3m",
+    "1080p_8m",
+    "1080p_5m",
+    "1080p_3m",
+    "1080p_2m",
+    "720p_3m",
+    "720p_2m",
+    "720p_1m",
+    "480p_1m",
+];
+const PLAYER_CODEC_VALUES: &[&str] = &["h264", "h265", "av1"];
+const B_PLAYER_SESSION_CREATE: Obj = Obj {
+    required: &["id"],
+    props: &[
+        (
+            "id",
+            Ty::Str {
+                min: Some(1),
+                max: None,
+            },
+        ),
+        ("preset", Ty::Enum(PLAYER_PRESET_VALUES)),
+        ("codec", Ty::Enum(PLAYER_CODEC_VALUES)),
+        ("subtitle", Ty::str_plain()),
+        ("audioNormalize", Ty::Bool),
+        ("audioDownmix", Ty::Bool),
+        ("audioIndex", Ty::int(Some(0), None)),
+        ("toneMap", Ty::Bool),
+        ("forceSdr", Ty::Bool),
+        ("leadMinutes", Ty::int(None, Some(60))),
+        ("startMs", Ty::int(Some(0), None)),
+    ],
+};
+const Q_PLAYER_SESSION_GET: Obj = Obj {
+    required: &["id"],
+    props: &[
+        (
+            "id",
+            Ty::Str {
+                min: Some(1),
+                max: None,
+            },
+        ),
+        ("pos", Ty::num(Some(0.0), None)),
+    ],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "video.collection_upsert" => (None, Some(&B_VIDEO_COLLECTION_UPSERT)),
@@ -2371,6 +2425,8 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "video.id_query" => (Some(&Q_VIDEO_ID), None),
         "video.series_items_query" => (Some(&Q_VIDEO_SERIES_ITEMS), None),
         "video.series_list_query" => (Some(&Q_VIDEO_SERIES_LIST), None),
+        "player.session_create" => (None, Some(&B_PLAYER_SESSION_CREATE)),
+        "player.session_get" => (Some(&Q_PLAYER_SESSION_GET), None),
         "files.list" => (Some(&Q_LIST), None),
         "files.check" => (None, Some(&B_CHECK)),
         "files.merge" => (None, Some(&B_MERGE)),

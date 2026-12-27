@@ -32,6 +32,7 @@ pub mod system;
 pub mod transfer;
 pub mod update;
 pub mod video;
+pub mod video_player;
 
 /// 已迁移到 Rust 的域路由（P2a-T1：files）。未迁移的域暂由 TS 内核占位（无路由）。
 pub fn routers(state: &Arc<KernelState>) -> Vec<Router<Arc<KernelState>>> {
@@ -46,6 +47,7 @@ pub fn routers(state: &Arc<KernelState>) -> Vec<Router<Arc<KernelState>>> {
         rss::router(state),
         discover::router(state),
         video::router(state),
+        video_player::router(state),
     ]
 }
 

@@ -66,8 +66,8 @@ fn js_round(n: f64) -> f64 {
 // ---------------------------------------------------------------- 字幕解析
 
 #[derive(Clone)]
-struct SubFile {
-    name: String,
+pub(crate) struct SubFile {
+    pub(crate) name: String,
     lang: Option<String>,
     format: String,
     size: i64,
@@ -84,7 +84,7 @@ impl SubFile {
     }
 }
 
-fn list_subtitles(abs_video: &Path) -> Vec<SubFile> {
+pub(crate) fn list_subtitles(abs_video: &Path) -> Vec<SubFile> {
     let dir = match abs_video.parent() {
         Some(p) => p,
         None => return Vec::new(),
@@ -590,7 +590,7 @@ fn parsed_json(p: &ParsedSubtitle) -> Value {
 
 // ---------------------------------------------------------------- 内嵌字幕
 
-fn embedded_index(name: &str) -> Option<i64> {
+pub(crate) fn embedded_index(name: &str) -> Option<i64> {
     let rest = name.strip_prefix(EMBEDDED_PREFIX)?;
     if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -652,17 +652,15 @@ fn embedded_cache_path(data_dir: &Path, src: &str, mtime: i64, index: i64) -> st
         .join(format!("emb-{}.srt", &hex[..32]))
 }
 
-async fn read_embedded_subtitle(
+/// 抽内嵌字幕轨到缓存 SRT（对齐 TS `ensureEmbeddedFile`）：有轨才抽，成功后返回缓存文件路径。
+pub(crate) async fn ensure_embedded_file(
     data_dir: &Path,
     abs: &str,
     mtime: i64,
     index: i64,
-) -> Option<ParsedSubtitle> {
+) -> Option<std::path::PathBuf> {
     let tracks = tracks_of(abs, mtime).await;
-    let track = tracks
-        .iter()
-        .find(|t| t.index as i64 == index && t.text)?
-        .clone();
+    tracks.iter().find(|t| t.index as i64 == index && t.text)?;
     let dst = embedded_cache_path(data_dir, abs, mtime, index);
     let has_cache = fs::metadata(&dst).is_ok_and(|m| m.len() > 0);
     if !has_cache {
@@ -689,6 +687,21 @@ async fn read_embedded_subtitle(
             return None;
         }
     }
+    Some(dst)
+}
+
+async fn read_embedded_subtitle(
+    data_dir: &Path,
+    abs: &str,
+    mtime: i64,
+    index: i64,
+) -> Option<ParsedSubtitle> {
+    let tracks = tracks_of(abs, mtime).await;
+    let track = tracks
+        .iter()
+        .find(|t| t.index as i64 == index && t.text)?
+        .clone();
+    let dst = ensure_embedded_file(data_dir, abs, mtime, index).await?;
     let bytes = fs::read(&dst).ok()?;
     let size = fs::metadata(&dst).ok()?.len() as i64;
     let raw = decode_subtitle_text(&bytes);
