@@ -8,6 +8,11 @@ rust-version.workspace = true
 authors.workspace = true
 
 [dependencies]
+# 对齐计划书 §5.8：运行时动态加载 onnxruntime 1.20（与 onnxruntime-node 1.20.0 同一个 dll），
+# 用 api-20 特性把 ort 的 API 面锁到 1.20，避免 1.31 量化算子在 golden 对比里漂移。
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-20"] }
+thiserror.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true
