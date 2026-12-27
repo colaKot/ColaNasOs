@@ -24,6 +24,7 @@ pub mod files;
 pub mod integrations;
 pub mod monitor;
 pub mod music;
+pub mod pt;
 pub mod pty;
 pub mod rss;
 pub mod sync;
@@ -50,6 +51,7 @@ pub fn routers(state: &Arc<KernelState>) -> Vec<Router<Arc<KernelState>>> {
         video::router(state),
         video_player::router(state),
         music::router(state),
+        pt::router(state),
     ]
 }
 

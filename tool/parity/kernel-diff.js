@@ -2311,6 +2311,70 @@ const requests = [
   { name: 'music favorite remove mt2', method: 'POST', url: '/api/v1/music/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'mt2', favorite: false }) },
   { name: 'music playlists rename pl1', method: 'POST', url: '/api/v1/music/playlists/rename', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ playlistId: 'pl1', name: '晨跑歌单2' }) },
   { name: 'music playlists list after rename', method: 'GET', url: '/api/v1/music/playlists', headers: { authorization: A } },
+  // ---- P3-T5 pt 域 ----
+  { name: 'pt sites list initial', method: 'GET', url: '/api/v1/pt/sites', headers: { authorization: A }, before: ptFixtures },
+  { name: 'pt site test missing', method: 'POST', url: '/api/v1/pt/sites/no-such/test', headers: { authorization: A } },
+  { name: 'pt site test mteam no credential', method: 'POST', url: '/api/v1/pt/sites/pts_mt/test', headers: { authorization: A }, normKeys: ['elapsedMs'] },
+  { name: 'pt site test html no credential', method: 'POST', url: '/api/v1/pt/sites/pts_html/test', headers: { authorization: A }, normKeys: ['elapsedMs'] },
+  { name: 'pt sites list after tests', method: 'GET', url: '/api/v1/pt/sites', headers: { authorization: A }, normKeys: ['lastTestAt'] },
+  { name: 'pt site upsert update', method: 'POST', url: '/api/v1/pt/sites/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'pts_mt', name: 'M-Team 二号', priority: 15 }) },
+  { name: 'pt site upsert bad baseUrl', method: 'POST', url: '/api/v1/pt/sites/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'pts_mt', baseUrl: 'ftp://bad' }) },
+  { name: 'pt site upsert missing baseUrl', method: 'POST', url: '/api/v1/pt/sites/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '新站缺地址' }) },
+  { name: 'pt site upsert update missing', method: 'POST', url: '/api/v1/pt/sites/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope', name: 'x' }) },
+  { name: 'pt site upsert create disabled', method: 'POST', url: '/api/v1/pt/sites/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '新站', baseUrl: 'https://new.invalid/', kind: 'mteam', enabled: false, priority: 40, timeoutMs: 5000 }) },
+  { name: 'pt sites list after create', method: 'GET', url: '/api/v1/pt/sites', headers: { authorization: A }, normKeys: ['id', 'lastTestAt'] },
+  { name: 'pt limit rules default', method: 'GET', url: '/api/v1/pt/limit-rules', headers: { authorization: A } },
+  { name: 'pt limit rules set', method: 'POST', url: '/api/v1/pt/limit-rules', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ items: [{ id: ' light ', name: ' 低负载 ', downMB: 10.26, upMB: 0, preset: true }, { id: 'light', name: '重复', downMB: 1, upMB: 1, preset: false }, { id: 'zero', name: '全零', downMB: 0, upMB: 0, preset: false }, { id: 'seed', name: '做种优先', downMB: 0, upMB: 1.55, preset: false }, { id: 'reserve', name: '保留带宽这是一条非常非常长的规则名称超过二十个字', downMB: 5.04, upMB: 0.55, preset: false }, { id: '', name: '空 id', downMB: 1, upMB: 1, preset: false }] }) },
+  { name: 'pt limit rules get after set', method: 'GET', url: '/api/v1/pt/limit-rules', headers: { authorization: A } },
+  { name: 'pt download settings default', method: 'GET', url: '/api/v1/pt/download/settings', headers: { authorization: A } },
+  { name: 'pt download settings unknown movie lib', method: 'POST', url: '/api/v1/pt/download/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ movieLibraryId: 'no-such-lib' }) },
+  { name: 'pt download settings unknown tv lib', method: 'POST', url: '/api/v1/pt/download/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ tvLibraryId: 'no-such-tv' }) },
+  { name: 'pt download settings movie lib escape', method: 'POST', url: '/api/v1/pt/download/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ movieLibraryId: 'libEsc' }) },
+  { name: 'pt download settings tv lib escape', method: 'POST', url: '/api/v1/pt/download/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ tvLibraryId: 'libEsc' }) },  { name: 'pt download settings set', method: 'POST', url: '/api/v1/pt/download/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ movieLibraryId: 'libA', tvLibraryId: 'libB', siteIds: ['pts_mt'], quality: '1080p', hdr: 'hdr', audioLangs: ['zh', 'en', 'zh', '', ' en '], maxSizeBytes: 1000, minSeeders: 4, excludedKeywords: ['cam', 'ts'], scanIntervalMin: 30, autoDownload: false }) },
+  { name: 'pt download settings get after set', method: 'GET', url: '/api/v1/pt/download/settings', headers: { authorization: A } },
+  { name: 'pt subscriptions list initial', method: 'GET', url: '/api/v1/pt/subscriptions', headers: { authorization: A } },
+  { name: 'pt subscription upsert create', method: 'POST', url: '/api/v1/pt/subscriptions/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ mediaTitle: '默认筛选订阅', mediaType: 'tv', season: 2, mediaYear: '2024', posterPath: '/p2.jpg', libraryId: 'libB' }) },
+  { name: 'pt subscriptions list after create', method: 'GET', url: '/api/v1/pt/subscriptions', headers: { authorization: A }, normKeys: ['id'], capture: { ptSubNew: 'items.0.id' } },
+  { name: 'pt subscription upsert update', method: 'POST', url: '/api/v1/pt/subscriptions/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:ptSubNew}}', mediaTitle: '改订阅', mediaType: 'movie', season: 1, quality: '4k', hdr: 'dolby', resolutionOrder: ['4k', '1080p'], audioLangs: [], minSeeders: 9, maxSizeBytes: 0, excludedKeywords: ['x'], enabled: false }) },
+  { name: 'pt subscriptions list after update', method: 'GET', url: '/api/v1/pt/subscriptions', headers: { authorization: A }, normKeys: ['id'] },
+  { name: 'pt subscription delete created', method: 'POST', url: '/api/v1/pt/subscriptions/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:ptSubNew}}' }) },
+  { name: 'pt subscriptions list after delete', method: 'GET', url: '/api/v1/pt/subscriptions', headers: { authorization: A }, normKeys: ['id'] },
+  { name: 'pt subscription run unknown', method: 'POST', url: '/api/v1/pt/subscriptions/run', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'pt subscription upsert update missing', method: 'POST', url: '/api/v1/pt/subscriptions/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope', mediaTitle: 'x' }) },
+  { name: 'pt subscription delete unknown', method: 'POST', url: '/api/v1/pt/subscriptions/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'pt subscription upsert dedup media id', method: 'POST', url: '/api/v1/pt/subscriptions/upsert', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ mediaId: 438631, mediaType: 'movie', mediaTitle: '沙丘 重绑', ruleId: 'pr_seed1', libraryId: 'libB', posterPath: '/p9.jpg' }) },
+  { name: 'pt subscriptions list after dedup', method: 'GET', url: '/api/v1/pt/subscriptions', headers: { authorization: A }, normKeys: ['id'] },  { name: 'pt rules list initial', method: 'POST', url: '/api/v1/pt/rules/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'pt rules add', method: 'POST', url: '/api/v1/pt/rules/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '规则新增', enabled: false, priority: 30, quality: '4k', hdr: 'hdr10', resolutionOrder: ['4k'], audioLangs: ['ja'], minSeeders: 2, maxSizeBytes: 0, excludedKeywords: ['bad'] }), normKeys: ['id'], capture: { ptRuleNew: 'id' } },
+  { name: 'pt rules list after add', method: 'POST', url: '/api/v1/pt/rules/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}), normKeys: ['id', 'createdAt', 'updatedAt'] },
+  { name: 'pt rules update created', method: 'POST', url: '/api/v1/pt/rules/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:ptRuleNew}}', name: '规则改名', enabled: true, priority: 60 }) },
+  { name: 'pt rules list after update', method: 'POST', url: '/api/v1/pt/rules/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}), normKeys: ['id', 'createdAt', 'updatedAt'] },
+  { name: 'pt rules update unknown', method: 'POST', url: '/api/v1/pt/rules/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope', name: 'x' }) },
+  { name: 'pt rules delete created', method: 'POST', url: '/api/v1/pt/rules/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: '{{cap:ptRuleNew}}' }) },
+  { name: 'pt rules delete seed', method: 'POST', url: '/api/v1/pt/rules/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'pr_seed1' }) },
+  { name: 'pt rules list after delete', method: 'POST', url: '/api/v1/pt/rules/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'pt rules add missing name', method: 'POST', url: '/api/v1/pt/rules/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ priority: 1 }) },
+  { name: 'pt downloads list', method: 'GET', url: '/api/v1/pt/downloads', headers: { authorization: A } },
+  { name: 'pt downloads action unknown', method: 'POST', url: '/api/v1/pt/downloads/action', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope', action: 'pause' }) },
+  { name: 'pt downloads submit duplicate candidate', method: 'POST', url: '/api/v1/pt/downloads/submit', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ candidateId: 777 }) },
+  { name: 'pt downloads submit missing', method: 'POST', url: '/api/v1/pt/downloads/submit', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'pt downloads preview empty', method: 'POST', url: '/api/v1/pt/downloads/preview', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'pt downloads preview blank keyword', method: 'POST', url: '/api/v1/pt/downloads/preview', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ keyword: '   ', title: '  ' }) },
+  { name: 'pt downloads preview keyword no sites result', method: 'POST', url: '/api/v1/pt/downloads/preview', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ keyword: '测试片', year: '2024' }) },
+  { name: 'pt search no credential', method: 'POST', url: '/api/v1/pt/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ title: '另一部片', originalTitle: 'Another' }) },
+  { name: 'pt torrents action empty hashes schema', method: 'POST', url: '/api/v1/pt/torrents/action', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ hashes: [], action: 'pause' }) },
+  { name: 'pt connection invalid port high', method: 'POST', url: '/api/v1/pt/connection', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ peerPort: 70000 }) },
+  { name: 'pt connection invalid port low', method: 'POST', url: '/api/v1/pt/connection', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ peerPort: 80 }) },
+  { name: 'pt favorites list', method: 'GET', url: '/api/v1/pt/favorites', headers: { authorization: A } },
+  { name: 'pt favorites list downloading empty', method: 'GET', url: '/api/v1/pt/favorites?state=downloading', headers: { authorization: A } },
+  { name: 'pt favorites list downloaded', method: 'GET', url: '/api/v1/pt/favorites?state=downloaded', headers: { authorization: A } },
+  { name: 'pt favorites scan auto download off', method: 'POST', url: '/api/v1/pt/favorites/scan', headers: { authorization: A } },
+  { name: 'pt settings set transmission', method: 'POST', url: '/api/v1/pt/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: ' http://127.0.0.1:19999/transmission/rpc ', username: 'u', password: 'p' }) },
+  { name: 'pt webui unauthorized index', method: 'GET', url: '/transmission/web/', headers: {} },
+  { name: 'pt webui unauthorized asset', method: 'GET', url: '/transmission/web/css/style.css', headers: {} },
+  { name: 'pt webui rpc unauthorized', method: 'POST', url: '/transmission/rpc', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ method: 'session-get' }) },
+  { name: 'pt webui upload unauthorized', method: 'POST', url: '/transmission/upload', headers: { 'content-type': JSON_CT }, body: '{}' },  { name: 'pt site delete disabled', method: 'POST', url: '/api/v1/pt/sites/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'pts_disabled' }) },
+  { name: 'pt site delete unknown', method: 'POST', url: '/api/v1/pt/sites/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'pt sites list final', method: 'GET', url: '/api/v1/pt/sites', headers: { authorization: A }, normKeys: ['id', 'lastTestAt'] },
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -3866,6 +3930,42 @@ function musicFixtures() {
       '[ti:晴天]\n[ar:周杰伦]\n[offset:-50]\n[00:01.00]故事的小黄花\n[00:05.50]从出生那年就飘着\n[00:10]\n纯文本旁白\n',
       'utf8',
     );
+  }
+}
+let ptFixturesDone = false;
+function ptFixtures() {
+  if (ptFixturesDone) return;
+  ptFixturesDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    for (const t of ['pt_sites', 'pt_subscriptions', 'pt_rules', 'pt_downloads', 'pt_candidates']) db.prepare(`delete from ${t}`).run();
+    db.prepare("delete from config where key like 'pt.%'").run();
+    db.prepare('insert or replace into video_libraries (id,name,root_path,created_at,lib_type) values (?,?,?,?,?)').run('libEsc', '越界库', '../escape', 1700000000, 'movie');
+    const insSite = db.prepare(`insert or replace into pt_sites
+      (id,name,base_url,kind,cookie_enc,api_key_enc,ua,enabled,priority,timeout_ms,download_client,created_at,updated_at,last_test_at,last_test_status,last_test_message,rss_url)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insSite.run('pts_mt', 'M-Team 测试', 'https://mteam.invalid/api', 'mteam', null, null, null, 1, 10, 12000, 'transmission', 1700000001, 1700000001, null, null, null, null);
+    insSite.run('pts_html', 'Nexus 测试', 'https://nexus.invalid', 'nexusphp', null, null, 'UA-X', 1, 20, 8000, 'transmission', 1700000002, 1700000002, null, null, null, null);
+    insSite.run('pts_disabled', '停用站', 'https://off.invalid', 'nexusphp', 'cookie-secret', 'key-secret', null, 0, 30, 12000, 'transmission', 1700000003, 1700000004, 1700000099, 'ok', '历史测试', 'https://off.invalid/rss');
+    const insSub = db.prepare(`insert or replace into pt_subscriptions
+      (id,uid,media_title,media_year,season,quality,hdr,audio_langs_json,resolution_order_json,min_seeders,max_size_bytes,excluded_keywords_json,enabled,last_run_at,last_result,created_at,updated_at,media_id,media_type,rule_id,poster_path,library_id)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insSub.run('ps_seed1', 'admin', '沙丘', '2021', 0, '1080p', 'all', '["zh"]', '[]', 4, 0, '[]', 1, 1700000020, 'no_candidate', 1700000021, 1700000022, 438631, 'movie', 'pr_seed1', '/p.jpg', null);
+    const insRule = db.prepare(`insert or replace into pt_rules
+      (id,uid,name,enabled,priority,quality,hdr,resolution_order_json,audio_langs_json,min_seeders,max_size_bytes,excluded_keywords_json,created_at,updated_at)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insRule.run('pr_seed1', 'admin', '规则一', 1, 50, '1080p', 'hdr', '["1080p","2160p"]', '["zh","en"]', 5, 5000000000, '["cam","ts"]', 1700000010, 1700000011);
+    db.prepare(`insert or replace into pt_candidates
+      (rowid,site_id,torrent_id,info_hash,title,size_bytes,seeders,leechers,resolution,published_at,download_url,detail_url,last_seen_at)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(777, 'pts_seed', 't2', 'HASH2', '示例种子', 123456789, 12, 3, '1080p', '2026-01-01 00:00:00', 'https://example.invalid/t2.torrent', null, 1700000000);
+    const insDl = db.prepare(`insert or replace into pt_downloads
+      (id,uid,subscription_id,site_id,torrent_id,title,download_url,status,message,created_at,info_hash,candidate_id,rss_entry_id,idempotency_key,torrent_name,media_id,media_type,library_id,save_path,completed_at,scanned_at)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insDl.run('pd_seed1', 'admin', null, 'pts_html', 't1', '下载片一', null, 'queued', null, 1, null, null, null, null, null, 102, 'movie', null, null, null, null);
+    insDl.run('pd_seed2', 'admin', null, 'pts_seed', 't2', '下载片二', 'https://example.invalid/t2.torrent', 'added', '已添加', 1700000100, 'HASH2', '777', null, 'ih:hash2', 'Seed.Name.2024.1080p', 550, 'tv', 'libA', 'tv/x', null, null);
+    db.close();
   }
 }
 (async () => {

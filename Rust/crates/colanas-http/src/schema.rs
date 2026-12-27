@@ -2643,6 +2643,287 @@ const Q_MUSIC_HISTORY: Obj = Obj {
     props: &[("limit", Ty::int(Some(1), Some(200)))],
 };
 
+// ==== pt 域（src/modules/pt/index.ts 内联 schema）====
+const PT_LIMIT_RULE: Obj = Obj {
+    required: &["id", "name", "downMB", "upMB", "preset"],
+    props: &[
+        ("id", Ty::str_plain()),
+        ("name", Ty::str_plain()),
+        ("downMB", Ty::num(None, None)),
+        ("upMB", Ty::num(None, None)),
+        ("preset", Ty::Bool),
+    ],
+};
+const PT_DOWNLOAD_ACTION_ENUM: &[&str] = &["pause", "resume", "remove", "retry"];
+const PT_TORRENT_ACTION_ENUM: &[&str] = &["pause", "resume", "remove", "verify"];
+const PT_HASH_STR: Ty = Ty::Str {
+    min: Some(1),
+    max: Some(64),
+};
+const PT_HASH_LIST: Ty = Ty::Arr {
+    min_items: Some(1),
+    max_items: Some(200),
+    items: &PT_HASH_STR,
+};
+const PT_SETTINGS_AUDIO_STR: Ty = Ty::Str {
+    min: None,
+    max: Some(16),
+};
+const PT_SETTINGS_AUDIO_LIST: Ty = Ty::Arr {
+    min_items: None,
+    max_items: Some(20),
+    items: &PT_SETTINGS_AUDIO_STR,
+};
+const PT_SETTINGS_KW_STR: Ty = Ty::Str {
+    min: None,
+    max: Some(64),
+};
+const PT_SETTINGS_KW_LIST: Ty = Ty::Arr {
+    min_items: None,
+    max_items: Some(100),
+    items: &PT_SETTINGS_KW_STR,
+};
+const PT_SETTINGS_SITE_STR: Ty = Ty::Str {
+    min: None,
+    max: Some(64),
+};
+const PT_SETTINGS_SITE_LIST: Ty = Ty::Arr {
+    min_items: None,
+    max_items: Some(100),
+    items: &PT_SETTINGS_SITE_STR,
+};
+const B_PT_SITE_UPSERT: Obj = Obj {
+    required: &[],
+    props: &[
+        ("id", Ty::str_plain()),
+        ("name", Ty::str_len(None, Some(64))),
+        ("baseUrl", Ty::str_len(None, Some(256))),
+        ("enabled", Ty::Bool),
+        ("priority", Ty::int(Some(0), Some(9999))),
+        ("timeoutMs", Ty::int(Some(1000), Some(60000))),
+        ("cookie", Ty::str_len(None, Some(4096))),
+        ("kind", Ty::str_len(None, Some(16))),
+        ("apiKey", Ty::str_len(None, Some(256))),
+        ("userAgent", Ty::str_len(None, Some(256))),
+    ],
+};
+const B_PT_ID: Obj = Obj {
+    required: &["id"],
+    props: &[("id", Ty::str_len(Some(1), None))],
+};
+const B_PT_SEARCH: Obj = Obj {
+    required: &["title"],
+    props: &[
+        ("title", Ty::str_len(Some(1), None)),
+        ("originalTitle", Ty::str_plain()),
+        ("year", Ty::str_plain()),
+        ("season", Ty::int(Some(0), Some(100))),
+    ],
+};
+const B_PT_SUBSCRIPTION_UPSERT: Obj = Obj {
+    required: &[],
+    props: &[
+        ("id", Ty::str_plain()),
+        ("mediaId", Ty::int(Some(1), None)),
+        ("mediaType", Ty::str_len(None, Some(8))),
+        ("ruleId", Ty::str_len(None, Some(64))),
+        ("libraryId", Ty::str_len(None, Some(64))),
+        ("posterPath", Ty::str_len(None, Some(200))),
+        ("mediaTitle", Ty::str_len(None, Some(200))),
+        ("mediaYear", Ty::str_len(None, Some(8))),
+        ("season", Ty::int(Some(0), Some(100))),
+        ("quality", Ty::str_plain()),
+        ("hdr", Ty::str_plain()),
+        (
+            "audioLangs",
+            Ty::Arr {
+                min_items: None,
+                max_items: None,
+                items: &Ty::str_plain(),
+            },
+        ),
+        (
+            "resolutionOrder",
+            Ty::Arr {
+                min_items: None,
+                max_items: None,
+                items: &Ty::str_plain(),
+            },
+        ),
+        ("minSeeders", Ty::int(Some(0), None)),
+        ("maxSizeBytes", Ty::int(Some(0), None)),
+        (
+            "excludedKeywords",
+            Ty::Arr {
+                min_items: None,
+                max_items: None,
+                items: &Ty::str_plain(),
+            },
+        ),
+        ("enabled", Ty::Bool),
+    ],
+};
+const B_PT_RULES_LIST: Obj = Obj {
+    required: &[],
+    props: &[],
+};
+const B_PT_RULE_ADD: Obj = Obj {
+    required: &["name"],
+    props: &[
+        ("name", Ty::str_len(Some(1), Some(64))),
+        ("enabled", Ty::Bool),
+        ("priority", Ty::int(Some(0), Some(9999))),
+        ("quality", Ty::str_len(None, Some(16))),
+        ("hdr", Ty::str_len(None, Some(16))),
+        (
+            "resolutionOrder",
+            Ty::Arr {
+                min_items: None,
+                max_items: None,
+                items: &Ty::str_plain(),
+            },
+        ),
+        (
+            "audioLangs",
+            Ty::Arr {
+                min_items: None,
+                max_items: None,
+                items: &Ty::str_plain(),
+            },
+        ),
+        ("minSeeders", Ty::int(Some(0), None)),
+        ("maxSizeBytes", Ty::int(Some(0), None)),
+        (
+            "excludedKeywords",
+            Ty::Arr {
+                min_items: None,
+                max_items: None,
+                items: &Ty::str_plain(),
+            },
+        ),
+    ],
+};
+const B_PT_RULE_UPDATE: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("name", Ty::str_len(None, Some(64))),
+        ("enabled", Ty::Bool),
+        ("priority", Ty::int(Some(0), Some(9999))),
+        ("quality", Ty::str_len(None, Some(16))),
+        ("hdr", Ty::str_len(None, Some(16))),
+        (
+            "resolutionOrder",
+            Ty::Arr {
+                min_items: None,
+                max_items: None,
+                items: &Ty::str_plain(),
+            },
+        ),
+        (
+            "audioLangs",
+            Ty::Arr {
+                min_items: None,
+                max_items: None,
+                items: &Ty::str_plain(),
+            },
+        ),
+        ("minSeeders", Ty::int(Some(0), None)),
+        ("maxSizeBytes", Ty::int(Some(0), None)),
+        (
+            "excludedKeywords",
+            Ty::Arr {
+                min_items: None,
+                max_items: None,
+                items: &Ty::str_plain(),
+            },
+        ),
+    ],
+};
+const B_PT_DOWNLOAD_ACTION: Obj = Obj {
+    required: &["id", "action"],
+    props: &[
+        ("id", Ty::str_len(Some(1), None)),
+        ("action", Ty::Enum(PT_DOWNLOAD_ACTION_ENUM)),
+    ],
+};
+const B_PT_TORRENT_ACTION: Obj = Obj {
+    required: &["hashes", "action"],
+    props: &[
+        ("hashes", PT_HASH_LIST),
+        ("action", Ty::Enum(PT_TORRENT_ACTION_ENUM)),
+        ("deleteLocalData", Ty::Bool),
+    ],
+};
+const B_PT_LIMIT_RULES_SET: Obj = Obj {
+    required: &["items"],
+    props: &[(
+        "items",
+        Ty::Arr {
+            min_items: None,
+            max_items: Some(20),
+            items: &Ty::Obj(&PT_LIMIT_RULE),
+        },
+    )],
+};
+const B_PT_SPEED_LIMIT: Obj = Obj {
+    required: &[],
+    props: &[
+        ("downMB", Ty::num(Some(0.0), Some(100000.0))),
+        ("upMB", Ty::num(Some(0.0), Some(100000.0))),
+    ],
+};
+const B_PT_DOWNLOAD_SETTINGS_SET: Obj = Obj {
+    required: &[],
+    props: &[
+        ("movieLibraryId", Ty::str_len(None, Some(64))),
+        ("tvLibraryId", Ty::str_len(None, Some(64))),
+        ("siteIds", PT_SETTINGS_SITE_LIST),
+        ("quality", Ty::str_len(None, Some(16))),
+        ("hdr", Ty::str_len(None, Some(16))),
+        ("audioLangs", PT_SETTINGS_AUDIO_LIST),
+        ("maxSizeBytes", Ty::int(Some(0), None)),
+        ("minSeeders", Ty::int(Some(0), Some(1000))),
+        ("excludedKeywords", PT_SETTINGS_KW_LIST),
+        ("scanIntervalMin", Ty::int(Some(5), Some(360))),
+        ("autoDownload", Ty::Bool),
+    ],
+};
+const B_PT_SETTINGS_SET: Obj = Obj {
+    required: &["url"],
+    props: &[
+        ("url", Ty::str_len(None, Some(256))),
+        ("username", Ty::str_len(None, Some(128))),
+        ("password", Ty::str_len(None, Some(256))),
+    ],
+};
+const B_PT_DOWNLOAD_PREVIEW: Obj = Obj {
+    required: &[],
+    props: &[
+        ("keyword", Ty::str_len(None, Some(200))),
+        ("title", Ty::str_len(None, Some(200))),
+        ("originalTitle", Ty::str_len(None, Some(200))),
+        ("year", Ty::str_len(None, Some(8))),
+        ("season", Ty::int(Some(0), Some(100))),
+        ("mediaId", Ty::int(Some(1), None)),
+        ("mediaType", Ty::str_len(None, Some(8))),
+    ],
+};
+const B_PT_DOWNLOAD_SUBMIT: Obj = Obj {
+    required: &[],
+    props: &[
+        ("candidateId", Ty::int(Some(1), None)),
+        ("rssEntryId", Ty::str_len(None, Some(200))),
+        ("savePath", Ty::str_len(None, Some(500))),
+        ("paused", Ty::Bool),
+        ("season", Ty::int(Some(0), Some(100))),
+    ],
+};
+const Q_PT_FAVORITES: Obj = Obj {
+    required: &[],
+    props: &[("state", Ty::str_len(None, Some(32)))],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "music.library_create" => (None, Some(&B_MUSIC_LIBRARY_CREATE)),
@@ -2828,6 +3109,25 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "discover.douban_rating_query" => (Some(&Q_DISCOVER_DOUBAN_RATING), None),
         "discover.douban_test" => (None, Some(&B_DISCOVER_DOUBAN_TEST)),
         "discover.douban_cookie" => (None, Some(&B_DISCOVER_DOUBAN_COOKIE)),
+        "pt.site_upsert" => (None, Some(&B_PT_SITE_UPSERT)),
+        "pt.site_delete" => (None, Some(&B_PT_ID)),
+        "pt.search" => (None, Some(&B_PT_SEARCH)),
+        "pt.subscription_upsert" => (None, Some(&B_PT_SUBSCRIPTION_UPSERT)),
+        "pt.subscription_delete" => (None, Some(&B_PT_ID)),
+        "pt.subscription_run" => (None, Some(&B_PT_ID)),
+        "pt.rules_list" => (None, Some(&B_PT_RULES_LIST)),
+        "pt.rule_add" => (None, Some(&B_PT_RULE_ADD)),
+        "pt.rule_update" => (None, Some(&B_PT_RULE_UPDATE)),
+        "pt.rule_delete" => (None, Some(&B_PT_ID)),
+        "pt.download_action" => (None, Some(&B_PT_DOWNLOAD_ACTION)),
+        "pt.torrent_action" => (None, Some(&B_PT_TORRENT_ACTION)),
+        "pt.limit_rules_set" => (None, Some(&B_PT_LIMIT_RULES_SET)),
+        "pt.speed_limit" => (None, Some(&B_PT_SPEED_LIMIT)),
+        "pt.download_settings_set" => (None, Some(&B_PT_DOWNLOAD_SETTINGS_SET)),
+        "pt.settings_set" => (None, Some(&B_PT_SETTINGS_SET)),
+        "pt.download_preview" => (None, Some(&B_PT_DOWNLOAD_PREVIEW)),
+        "pt.download_submit" => (None, Some(&B_PT_DOWNLOAD_SUBMIT)),
+        "pt.favorites_query" => (Some(&Q_PT_FAVORITES), None),
         _ => return None,
     };
     Some(Spec { query, body })

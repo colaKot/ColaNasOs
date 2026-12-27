@@ -1,8 +1,16 @@
+#![allow(
+    clippy::while_let_on_iterator,
+    clippy::type_complexity,
+    clippy::collapsible_if,
+    clippy::explicit_into_iter_loop,
+    clippy::needless_borrow,
+    clippy::explicit_auto_deref
+)]
 //! rss 域（迁移自 `src/modules/rss/index.ts`）：16 条路由。
 //!
 //! 订阅源（URL / 内联 XML）、条目解析与列表、条目状态确认/拒绝、下载台账、自动下载规则。
-//! PT/transmission 加种联动在 P3-T5 pt 域迁移前按「未探测到下载器」降级（与 TS 无下载器配置时同文案），
-//! 其余解析、落库、规则建 PT 订阅、自动加种失败留痕逻辑完整对齐。
+//! PT/transmission 加种联动（P3-T5 起）直连 `pt::shared::resolve_transmission` + `pt::transmission`：
+//! 直链由内核代抓 .torrent 以 metainfo 提交，加种成功写 pt_downloads 台账（rss: 幂等键 + rss_entry_id）。
 
 use std::sync::{Arc, Once};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -293,7 +301,7 @@ fn parse_offset(tz: &str) -> i64 {
 }
 
 /// 解析常见日期（ISO8601 / RFC2822 RSS pubDate）；无法识别返回 None（对应 Date.parse NaN）
-fn parse_date_ms(input: &str) -> Option<i64> {
+pub(crate) fn parse_date_ms(input: &str) -> Option<i64> {
     let s = input.trim();
     if s.is_empty() {
         return None;
@@ -628,23 +636,127 @@ async fn insert_items(state: &Arc<KernelState>, feed_id: &str, items: &[ParsedIt
     (added, skipped)
 }
 
-/// PT/transmission 加种（P3-T5 前降级：未探测到下载器）
+/// 按该源自己的设置加种：目录用 feed.save_path（空 = 下载设置里的默认目录），
+/// paused 用 feed.paused_default。返回 hash（成功才写 rss_downloaded），失败返回 ''。
+/// 下载器走 `resolve_transmission()`（手填 RPC → 随包内置 daemon → 本机探测）；
+/// http(s) 直链由内核先抓成 .torrent 再以 metainfo 提交，抓不到再退回让下载器自己下。
 async fn submit_feed_torrent(
-    _state: &Arc<KernelState>,
-    _feed: Option<&FeedRow>,
+    state: &Arc<KernelState>,
+    feed: Option<&FeedRow>,
     url: &str,
-    _guid: &str,
-    _title: &str,
-    _uid: &str,
+    guid: &str,
+    title: &str,
+    uid: &str,
 ) -> (String, String) {
     let u = url.trim();
     if u.is_empty() {
         return (String::new(), "该条目没有种子地址".to_string());
     }
-    (
-        String::new(),
-        "没探测到下载器（内置 transmission 未能启动）".to_string(),
-    )
+    let Some(cfg) = crate::pt::shared::resolve_transmission(state).await else {
+        return (
+            String::new(),
+            "没探测到下载器（内置 transmission 未能启动）".to_string(),
+        );
+    };
+    let save_path = feed.and_then(|f| f.save_path.clone()).unwrap_or_default();
+    let mut dir = crate::pt::shared::normalize_dir(&save_path);
+    if dir.is_empty() {
+        dir = crate::pt::shared::default_download_dir(state).await;
+    }
+    let paused = feed.map(|f| f.paused_default == 1).unwrap_or(false);
+    let opts = crate::pt::transmission::AddTorrentOpts {
+        timeout_ms: None,
+        download_dir: if dir.is_empty() {
+            None
+        } else {
+            Some(dir.clone())
+        },
+        paused,
+        metainfo: None,
+    };
+    let res = if u.to_lowercase().starts_with("magnet:") {
+        crate::pt::transmission::add_torrent(&cfg, u, opts).await
+    } else {
+        let bytes = crate::pt::mteam::fetch_torrent_bytes(u, None, None, None, None).await;
+        match bytes {
+            Some(b) => {
+                use base64::Engine;
+                let mut o = opts;
+                o.metainfo = Some(base64::engine::general_purpose::STANDARD.encode(&b));
+                crate::pt::transmission::add_torrent(&cfg, u, o).await
+            }
+            None => crate::pt::transmission::add_torrent(&cfg, u, opts).await,
+        }
+    };
+    if !res.ok {
+        return (String::new(), res.message);
+    }
+    let hash = res.hash.clone().unwrap_or_default();
+    // 顺手在 PT 台账里也记一条：下载完成时心跳会自动归档进影视库。
+    // rss_entry_id 必须一起写（发现页「任务」靠它排除）；幂等键用 rss: 前缀。
+    let lib = crate::pt::shared::library_of_dir(state, &dir).await;
+    let feed_id = feed.map(|f| f.id.clone()).unwrap_or_default();
+    let idem = format!("rss:{feed_id}:{guid}");
+    let idem_c = idem.clone();
+    let dup: bool = state
+        .db
+        .read(move |conn| {
+            let mut stmt =
+                conn.prepare("select 1 from pt_downloads where idempotency_key = ?1 limit 1")?;
+            let mut rs = stmt.query(params![idem_c])?;
+            Ok(rs.next()?.is_some())
+        })
+        .await
+        .unwrap_or(false);
+    if !dup {
+        let id = rand_b64url(8);
+        let uid_c = uid.to_string();
+        let guid_1 = guid.to_string();
+        let guid_2 = guid.to_string();
+        let title_c = title.to_string();
+        let url_c = u.to_string();
+        let hash_c = if hash.is_empty() {
+            None
+        } else {
+            Some(hash.clone())
+        };
+        let status = if paused { "paused" } else { "added" };
+        let created = now_secs();
+        let (lib_id, lib_type) = match lib {
+            Some((lid, lt)) => (
+                Some(lid),
+                Some(if lt == "tv" {
+                    "tv".to_string()
+                } else {
+                    "movie".to_string()
+                }),
+            ),
+            None => (None, None),
+        };
+        let dir_c = if dir.is_empty() {
+            None
+        } else {
+            Some(dir.clone())
+        };
+        let _ = state
+            .db
+            .write(move |tx| {
+                tx.execute(
+                    "insert into pt_downloads
+                       (id, uid, site_id, torrent_id, title, download_url, info_hash, status,
+                        message, created_at, idempotency_key, media_id, media_type,
+                        library_id, save_path, rss_entry_id)
+                     values (?1, ?2, 'rss', ?3, ?4, ?5, ?6, ?7, 'RSS 自动下载', ?8, ?9, null, ?10, ?11, ?12, ?13)",
+                    params![
+                        id, uid_c, guid_1, title_c, url_c, hash_c, status, created, idem,
+                        lib_type, lib_id, dir_c, guid_2
+                    ],
+                )?;
+                Ok(())
+            })
+            .await;
+    }
+    (hash, res.message)
 }
 
 async fn auto_submit_pending(state: &Arc<KernelState>, feed: &FeedRow, uid: &str) -> i64 {
@@ -1526,7 +1638,57 @@ async fn feed_settings(State(state): State<Arc<KernelState>>, req: Request) -> R
     if let Err(e) = res {
         return error_response(&ApiError::internal(e.to_string()), &rid);
     }
-    // 已加种种子同步 start/stop 需要 transmission（P3-T5）；无下载器时 applied 保持不变
+    // 已加种种子跟着切：只动「还没下完」的，下完在做种的不去 stop（不然会把上传也停掉）。
+    let fid = id.clone();
+    let hashes: Vec<String> = state
+        .db
+        .read(move |conn| {
+            let mut stmt = conn.prepare(
+                "select distinct info_hash from rss_downloaded
+                  where feed_id = ?1 and coalesce(info_hash, '') <> ''",
+            )?;
+            let mut rs = stmt.query_map(params![fid], |r| r.get::<_, Option<String>>(0))?;
+            let mut out = Vec::new();
+            while let Some(r) = rs.next() {
+                out.push(r?.unwrap_or_default().to_lowercase());
+            }
+            Ok(out)
+        })
+        .await
+        .unwrap_or_default();
+    if !hashes.is_empty()
+        && let Some(cfg) = crate::pt::shared::resolve_transmission(&state).await
+    {
+        let list = crate::pt::transmission::torrent_list(&cfg, None).await;
+        let by_hash: std::collections::HashMap<String, &crate::pt::transmission::TorrentInfo> =
+            list.items
+                .iter()
+                .map(|t| (t.hash_string.to_lowercase(), t))
+                .collect();
+        let ids: Vec<String> = hashes
+            .iter()
+            .filter_map(|h| by_hash.get(h).copied())
+            .filter(|t| t.percent_done < 1.0)
+            .map(|t| {
+                if t.id.fract() == 0.0 {
+                    format!("{}", t.id as i64)
+                } else {
+                    format!("{}", t.id)
+                }
+            })
+            .collect();
+        if !ids.is_empty() {
+            let res = crate::pt::transmission::torrent_action(
+                &cfg,
+                if immediate { "start" } else { "stop" },
+                &ids,
+                None,
+                false,
+            )
+            .await;
+            applied = if res.ok { ids.len() as i64 } else { 0 };
+        }
+    }
     json_ok(json!({"ok": true, "applied": applied}))
 }
 

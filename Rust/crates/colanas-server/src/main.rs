@@ -388,6 +388,7 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         tracing::info!("shutdown signal received");
         shutdown_state.queue.stop().await;
         shutdown_state.indexer.stop().await;
+        colanas_domains::pt::on_shutdown().await;
     })
     .await
     .map_err(|e| format!("serve: {e}"))?;
