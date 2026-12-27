@@ -936,42 +936,47 @@ pub async fn folder_roots(State(state): State<Arc<KernelState>>, req: Request) -
 }
 
 pub async fn ai_models(_state: State<Arc<KernelState>>, _req: Request) -> Response {
-    let dir = std::env::var("COLANAS_MODEL_DIR")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| {
-            std::env::current_dir()
-                .unwrap_or_default()
-                .join("vendor")
-                .join("models")
-                .to_string_lossy()
-                .to_string()
-        });
-    if !std::path::Path::new(&dir).exists() {
-        return json_ok(json!({"dir": dir, "exists": false, "items": []}));
-    }
-    let mut items = Vec::new();
-    if let Ok(rd) = std::fs::read_dir(&dir) {
-        for e in rd.flatten() {
-            if !e.file_type().map(|t| t.is_file()).unwrap_or(false) {
-                continue;
-            }
-            let name = e.file_name().to_string_lossy().to_string();
-            if let Ok(st) = std::fs::metadata(e.path()) {
-                let modified = st
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|d| d.as_millis() as i64 / 1000)
-                    .unwrap_or(0);
-                items.push((name, st.len() as i64, modified));
+    let value = tokio::task::spawn_blocking(|| {
+        let dir = std::env::var("COLANAS_MODEL_DIR")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| {
+                std::env::current_dir()
+                    .unwrap_or_default()
+                    .join("vendor")
+                    .join("models")
+                    .to_string_lossy()
+                    .to_string()
+            });
+        if !std::path::Path::new(&dir).exists() {
+            return json!({"dir": dir, "exists": false, "items": []});
+        }
+        let mut items = Vec::new();
+        if let Ok(rd) = std::fs::read_dir(&dir) {
+            for e in rd.flatten() {
+                if !e.file_type().map(|t| t.is_file()).unwrap_or(false) {
+                    continue;
+                }
+                let name = e.file_name().to_string_lossy().to_string();
+                if let Ok(st) = std::fs::metadata(e.path()) {
+                    let modified = st
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| d.as_millis() as i64 / 1000)
+                        .unwrap_or(0);
+                    items.push((name, st.len() as i64, modified));
+                }
             }
         }
-    }
-    items.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
-    let out: Vec<Value> = items
-        .into_iter()
-        .map(|(name, size, modified)| json!({"name": name, "size": size, "modified": modified}))
-        .collect();
-    json_ok(json!({"dir": dir, "exists": true, "items": out}))
+        items.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+        let out: Vec<Value> = items
+            .into_iter()
+            .map(|(name, size, modified)| json!({"name": name, "size": size, "modified": modified}))
+            .collect();
+        json!({"dir": dir, "exists": true, "items": out})
+    })
+    .await
+    .unwrap_or_else(|_| json!({"dir": "", "exists": false, "items": []}));
+    json_ok(value)
 }

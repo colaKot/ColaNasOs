@@ -159,14 +159,7 @@ pub fn encode_uri_component(s: &str) -> String {
 }
 
 fn build_agent(timeout: Duration) -> ureq::Agent {
-    let mut b = ureq::AgentBuilder::new().timeout(timeout);
-    let p = crate::system::active_proxy();
-    if !p.is_empty()
-        && let Ok(proxy) = ureq::Proxy::new(&p)
-    {
-        b = b.proxy(proxy);
-    }
-    b.build()
+    crate::system::with_outbound_proxy(ureq::AgentBuilder::new().timeout(timeout)).build()
 }
 
 // ---------------------------------------------------------------------------

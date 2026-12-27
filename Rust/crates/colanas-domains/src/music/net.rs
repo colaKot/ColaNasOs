@@ -1,7 +1,7 @@
 //! 音乐域出站 HTTP 小工具（lastfm / lrclib / itunes 共用）。
 //!
-//! 对齐 TS 的 `kernel/proxy-fetch#proxyFetch`：读系统代理设置（`crate::system::active_proxy`），
-//! 用 ureq 阻塞执行并放进 `spawn_blocking`，避免堵住 async 执行器。
+//! 对齐 TS 的 `kernel/proxy-fetch#proxyFetch`：设置页代理优先、环境变量兜底
+//! （`crate::system::with_outbound_proxy`），用 ureq 阻塞执行并放进 `spawn_blocking`，避免堵住 async 执行器。
 
 use std::time::Duration;
 
@@ -18,14 +18,7 @@ impl HttpResp {
 }
 
 fn build_agent(timeout: Duration) -> ureq::Agent {
-    let mut b = ureq::AgentBuilder::new().timeout(timeout);
-    let p = crate::system::active_proxy();
-    if !p.is_empty()
-        && let Ok(proxy) = ureq::Proxy::new(&p)
-    {
-        b = b.proxy(proxy);
-    }
-    b.build()
+    crate::system::with_outbound_proxy(ureq::AgentBuilder::new().timeout(timeout)).build()
 }
 
 fn resp_from_result(r: Result<ureq::Response, ureq::Error>) -> Result<HttpResp, String> {

@@ -481,15 +481,11 @@ pub async fn thumb_target(data_dir: &str, q: &Map<String, Value>) -> Result<Thum
     })
 }
 
-fn existing_thumb_path(t: &ThumbTarget) -> Option<PathBuf> {
-    if t.out.exists() {
-        return Some(t.out.clone());
-    }
-    if t.legacy_flat.exists() {
-        return Some(t.legacy_flat.clone());
-    }
-    if t.legacy_sharded.exists() {
-        return Some(t.legacy_sharded.clone());
+async fn existing_thumb_path(t: &ThumbTarget) -> Option<PathBuf> {
+    for p in [&t.out, &t.legacy_flat, &t.legacy_sharded] {
+        if tokio::fs::metadata(p).await.is_ok() {
+            return Some(p.clone());
+        }
     }
     None
 }
@@ -615,7 +611,7 @@ pub async fn thumb_response(
     LAST_THUMB_REQUEST_AT.store(now_millis(), Ordering::Relaxed);
     let target = thumb_target(&state.data_dir.to_string_lossy(), q).await?;
     let etag = format!("\"{}\"", target.key);
-    let cached_path = existing_thumb_path(&target);
+    let cached_path = existing_thumb_path(&target).await;
     let cached = cached_path.is_some();
     state.cache.record("files.thumb", cached);
 
@@ -638,12 +634,18 @@ pub async fn thumb_response(
     }
 
     if let Some(path) = cached_path {
-        // 命中就刷新 mtime（LRU：配额淘汰按 mtime 挑最旧的删）
-        let now = std::time::SystemTime::now();
-        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&path) {
-            let _ = f.set_modified(now);
-        }
-        let Ok(st) = std::fs::metadata(&path) else {
+        // 命中就刷新 mtime（LRU：配额淘汰按 mtime 挑最旧的删）；touch + stat 移出异步线程
+        let path_c = path.clone();
+        let st = tokio::task::spawn_blocking(move || {
+            let now = std::time::SystemTime::now();
+            if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&path_c) {
+                let _ = f.set_modified(now);
+            }
+            std::fs::metadata(&path_c).ok()
+        })
+        .await
+        .unwrap_or(None);
+        let Some(st) = st else {
             return Ok(with_placeholder(res, "placeholder", placeholder_jpeg()));
         };
         let Ok(file) = tokio::fs::File::open(&path).await else {
@@ -881,7 +883,7 @@ pub(crate) async fn warm_thumb_cache(
     let Ok(target) = thumb_target(&state.data_dir.to_string_lossy(), &q).await else {
         return "skipped";
     };
-    if existing_thumb_path(&target).is_some() {
+    if existing_thumb_path(&target).await.is_some() {
         return "cached";
     }
     if !media_available() || fail_cached(&target.key) {
@@ -1000,7 +1002,7 @@ async fn generate_thumb(
     let attempts: [(Option<String>, bool); 3] = [(at.clone(), false), (None, false), (None, true)];
     let mut first_err: Option<String> = None;
     for (i, (at_i, tolerant)) in attempts.iter().enumerate() {
-        let _ = std::fs::remove_file(dst);
+        let _ = tokio::fs::remove_file(dst).await;
         let mut args: Vec<String> = vec![
             "-hide_banner".into(),
             "-loglevel".into(),
@@ -1032,7 +1034,11 @@ async fn generate_thumb(
         let res = run_ffmpeg_capture(&bin, &args).await;
         match res {
             Ok(()) => {
-                if std::fs::metadata(dst).map(|m| m.len() > 0).unwrap_or(false) {
+                if tokio::fs::metadata(dst)
+                    .await
+                    .map(|m| m.len() > 0)
+                    .unwrap_or(false)
+                {
                     return Ok(());
                 }
                 if first_err.is_none() {

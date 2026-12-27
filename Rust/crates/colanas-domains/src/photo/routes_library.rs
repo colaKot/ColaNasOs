@@ -560,17 +560,22 @@ pub async fn scan_task(State(state): State<Arc<KernelState>>, req: Request) -> R
 pub async fn fs_roots(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     let payload = crate::video::payload_of(&req);
     let vis = crate::files::visibility::visibility_of(&state.config, &payload);
-    let mut roots = Vec::new();
-    if cfg!(windows) {
-        for d in "CDEFGHIJKLMNOPQRSTUVWXYZ".chars() {
-            let p = format!("{d}:/");
-            if std::fs::metadata(&p).map(|m| m.is_dir()).unwrap_or(false) {
-                roots.push(p);
+    let roots = tokio::task::spawn_blocking(|| {
+        let mut roots = Vec::new();
+        if cfg!(windows) {
+            for d in "CDEFGHIJKLMNOPQRSTUVWXYZ".chars() {
+                let p = format!("{d}:/");
+                if std::fs::metadata(&p).map(|m| m.is_dir()).unwrap_or(false) {
+                    roots.push(p);
+                }
             }
+        } else {
+            roots.push("/".to_string());
         }
-    } else {
-        roots.push("/".to_string());
-    }
+        roots
+    })
+    .await
+    .unwrap_or_default();
     let items: Vec<String> = roots
         .into_iter()
         .filter(|p| crate::files::visibility::dir_visible(&vis, p))
@@ -589,17 +594,22 @@ pub async fn fs_list(State(state): State<Arc<KernelState>>, req: Request) -> Res
     };
     let slash = |v: &str| v.replace('\\', "/");
     if raw.is_empty() {
-        let mut roots = Vec::new();
-        if cfg!(windows) {
-            for d in "CDEFGHIJKLMNOPQRSTUVWXYZ".chars() {
-                let p = format!("{d}:/");
-                if std::fs::metadata(&p).map(|m| m.is_dir()).unwrap_or(false) {
-                    roots.push((format!("{d}:"), p));
+        let roots = tokio::task::spawn_blocking(|| {
+            let mut roots = Vec::new();
+            if cfg!(windows) {
+                for d in "CDEFGHIJKLMNOPQRSTUVWXYZ".chars() {
+                    let p = format!("{d}:/");
+                    if std::fs::metadata(&p).map(|m| m.is_dir()).unwrap_or(false) {
+                        roots.push((format!("{d}:"), p));
+                    }
                 }
+            } else {
+                roots.push(("/".to_string(), "/".to_string()));
             }
-        } else {
-            roots.push(("/".to_string(), "/".to_string()));
-        }
+            roots
+        })
+        .await
+        .unwrap_or_default();
         let dirs: Vec<Value> = roots
             .into_iter()
             .filter(|(_, p)| crate::files::visibility::dir_visible(&vis, p))
@@ -610,7 +620,36 @@ pub async fn fs_list(State(state): State<Arc<KernelState>>, req: Request) -> Res
     let abs = crate::files::fs_root::resolve_abs(&crate::files::fs_root::absolute_input(&raw))
         .to_string_lossy()
         .to_string();
-    let meta = match std::fs::metadata(&abs) {
+    let abs_c = abs.clone();
+    let (meta, entries) = tokio::task::spawn_blocking(move || {
+        let meta = match std::fs::metadata(&abs_c) {
+            Ok(m) => m,
+            Err(e) => return (Err(e), Vec::new()),
+        };
+        let mut entries: Vec<(String, String, String)> = Vec::new();
+        if meta.is_dir()
+            && let Ok(rd) = std::fs::read_dir(&abs_c)
+        {
+            for e in rd.flatten() {
+                if !e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                    continue;
+                }
+                let name = e.file_name().to_string_lossy().to_string();
+                let raw_p = e.path().to_string_lossy().to_string();
+                let p = raw_p.replace('\\', "/");
+                entries.push((name, p, raw_p));
+            }
+        }
+        (Ok(meta), entries)
+    })
+    .await
+    .unwrap_or_else(|_| {
+        (
+            Err(std::io::Error::other("filesystem task failed")),
+            Vec::new(),
+        )
+    });
+    let meta = match meta {
         Ok(m) => m,
         Err(_) => return error_response(&ApiError::bad_request("path not found"), &rid),
     };
@@ -622,19 +661,11 @@ pub async fn fs_list(State(state): State<Arc<KernelState>>, req: Request) -> Res
             json!({"path": slash(&abs), "parent": Value::Null, "dirs": Vec::<Value>::new()}),
         );
     }
-    let mut dirs: Vec<(String, String)> = Vec::new();
-    if let Ok(rd) = std::fs::read_dir(&abs) {
-        for e in rd.flatten() {
-            if !e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-                continue;
-            }
-            let name = e.file_name().to_string_lossy().to_string();
-            let p = slash(&e.path().to_string_lossy());
-            if crate::files::visibility::dir_visible(&vis, &e.path().to_string_lossy()) {
-                dirs.push((name, p));
-            }
-        }
-    }
+    let mut dirs: Vec<(String, String)> = entries
+        .into_iter()
+        .filter(|(_, _, raw_p)| crate::files::visibility::dir_visible(&vis, raw_p))
+        .map(|(name, p, _)| (name, p))
+        .collect();
     dirs.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
     let dir_values: Vec<Value> = dirs
         .into_iter()

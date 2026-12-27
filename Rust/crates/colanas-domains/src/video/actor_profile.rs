@@ -451,9 +451,10 @@ async fn write_cache(data_dir: &str, profile: &Value) {
 }
 
 fn fetch_text(url: &str, timeout_ms: u64) -> Option<String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_millis(timeout_ms))
-        .build();
+    let agent = crate::system::with_outbound_proxy(
+        ureq::AgentBuilder::new().timeout(Duration::from_millis(timeout_ms)),
+    )
+    .build();
     let resp = agent
         .get(url)
         .set("cookie", "over18=1; locale=zh")

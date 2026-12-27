@@ -170,7 +170,8 @@ fn download_avatar(
     url: &str,
     timeout: Duration,
 ) -> Result<(Vec<u8>, String, String), String> {
-    let agent = ureq::AgentBuilder::new().timeout(timeout).build();
+    let agent =
+        crate::system::with_outbound_proxy(ureq::AgentBuilder::new().timeout(timeout)).build();
     let resp = agent
         .get(url)
         .set("user-agent", UA)

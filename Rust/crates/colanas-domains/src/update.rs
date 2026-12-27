@@ -401,14 +401,24 @@ pub async fn update_cancel(State(_state): State<Arc<KernelState>>) -> Response {
 }
 
 pub async fn update_config_get(State(state): State<Arc<KernelState>>) -> Response {
-    json_ok(config_response(&state.data_dir))
+    let dir = state.data_dir.clone();
+    let value = tokio::task::spawn_blocking(move || config_response(&dir))
+        .await
+        .unwrap_or_else(|_| json!({}));
+    json_ok(value)
 }
 
 pub async fn update_config_put(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     let _rid = request_id_of(&req);
     let body = body_json(&req);
-    let _saved = save_settings(&state.data_dir, &body);
-    json_ok(config_response(&state.data_dir))
+    let dir = state.data_dir.clone();
+    let value = tokio::task::spawn_blocking(move || {
+        let _saved = save_settings(&dir, &body);
+        config_response(&dir)
+    })
+    .await
+    .unwrap_or_else(|_| json!({}));
+    json_ok(value)
 }
 
 /// 对齐 TS `registerSystemUpdate` 的 6 小时自动检查定时器：仅在 `autoCheck` 打开时
@@ -438,7 +448,10 @@ pub(crate) fn schedule_auto_check(state: &Arc<KernelState>) {
 }
 
 pub async fn update_cache_clear(State(state): State<Arc<KernelState>>) -> Response {
-    let (bytes, files) = clear_cache(&state.data_dir);
+    let dir = state.data_dir.clone();
+    let (bytes, files) = tokio::task::spawn_blocking(move || clear_cache(&dir))
+        .await
+        .unwrap_or((0, 0));
     json_ok(json!({"ok": true, "freedBytes": bytes, "files": files}))
 }
 
@@ -694,13 +707,18 @@ pub async fn update_asset(
             &rid,
         );
     }
-    let Some(file) = cached_asset_path(&state.data_dir, &sha).filter(|p| p.exists()) else {
+    let dir = state.data_dir.clone();
+    let sha_c = sha.clone();
+    let found = tokio::task::spawn_blocking(move || cached_asset_path(&dir, &sha_c))
+        .await
+        .unwrap_or(None);
+    let Some(file) = found else {
         return error_response(
             &ApiError::code(ErrorCode::NotFound, "asset not cached".to_string()),
             &rid,
         );
     };
-    let Ok(md) = std::fs::metadata(&file) else {
+    let Ok(md) = tokio::fs::metadata(&file).await else {
         return error_response(
             &ApiError::code(ErrorCode::NotFound, "asset not cached".to_string()),
             &rid,
@@ -729,13 +747,18 @@ pub async fn update_local_apk(
             &rid,
         );
     }
-    let Some(file) = local_asset_path(&state.data_dir, &sha).filter(|p| p.exists()) else {
+    let dir = state.data_dir.clone();
+    let sha_c = sha.clone();
+    let found = tokio::task::spawn_blocking(move || local_asset_path(&dir, &sha_c))
+        .await
+        .unwrap_or(None);
+    let Some(file) = found else {
         return error_response(
             &ApiError::code(ErrorCode::NotFound, "local apk not found".to_string()),
             &rid,
         );
     };
-    let Ok(md) = std::fs::metadata(&file) else {
+    let Ok(md) = tokio::fs::metadata(&file).await else {
         return error_response(
             &ApiError::code(ErrorCode::NotFound, "local apk not found".to_string()),
             &rid,
@@ -794,7 +817,7 @@ pub async fn update_local_file(
             &rid,
         );
     }
-    let Ok(md) = std::fs::metadata(&file) else {
+    let Ok(md) = tokio::fs::metadata(&file).await else {
         return error_response(
             &ApiError::code(ErrorCode::NotFound, "not found".to_string()),
             &rid,
@@ -1655,10 +1678,12 @@ fn parse_signature(raw: &str) -> String {
 }
 
 fn fetch_text_single(url: &str) -> Result<String, String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(8))
-        .timeout(std::time::Duration::from_secs(20))
-        .build();
+    let agent = crate::system::with_outbound_proxy(
+        ureq::AgentBuilder::new()
+            .timeout_connect(std::time::Duration::from_secs(8))
+            .timeout(std::time::Duration::from_secs(20)),
+    )
+    .build();
     let resp = agent
         .get(url)
         .call()
@@ -2780,10 +2805,12 @@ fn fetch_to_file<F: FnMut(&DProgress)>(
 ) -> Result<i64, DlErr> {
     let part = PathBuf::from(format!("{}.part", dest.to_string_lossy()));
     let mut offset = file_size_u64(&part) as i64;
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(8))
-        .timeout_read(std::time::Duration::from_secs(18))
-        .build();
+    let agent = crate::system::with_outbound_proxy(
+        ureq::AgentBuilder::new()
+            .timeout_connect(std::time::Duration::from_secs(8))
+            .timeout_read(std::time::Duration::from_secs(18)),
+    )
+    .build();
     let mut req = agent.get(url);
     if offset > 0 {
         req = req.set("Range", &format!("bytes={offset}-"));
@@ -3124,10 +3151,12 @@ fn fetch_text_multi(
         if cancel.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(dl_aborted());
         }
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(std::time::Duration::from_secs(8))
-            .timeout(std::time::Duration::from_secs(20))
-            .build();
+        let agent = crate::system::with_outbound_proxy(
+            ureq::AgentBuilder::new()
+                .timeout_connect(std::time::Duration::from_secs(8))
+                .timeout(std::time::Duration::from_secs(20)),
+        )
+        .build();
         let res = match agent.get(url).call() {
             Ok(r) => r,
             Err(ureq::Error::Status(code, _)) => {

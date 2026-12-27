@@ -40,10 +40,12 @@ struct HttpResult {
 }
 
 fn client(timeout_ms: u64) -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout(Duration::from_millis(timeout_ms))
-        .redirects(0)
-        .build()
+    crate::system::with_outbound_proxy(
+        ureq::AgentBuilder::new()
+            .timeout(Duration::from_millis(timeout_ms))
+            .redirects(0),
+    )
+    .build()
 }
 
 fn encode_form(pairs: &[(&str, &str)]) -> String {
@@ -531,9 +533,10 @@ fn extract_input_value(html: &str, name: &str) -> Option<String> {
 
 fn probe_source(url: &str, extra_headers: &[(&str, &str)]) -> (u16, u64, String, Option<String>) {
     let started = Instant::now();
-    let client = ureq::AgentBuilder::new()
-        .timeout(Duration::from_millis(8000))
-        .build();
+    let client = crate::system::with_outbound_proxy(
+        ureq::AgentBuilder::new().timeout(Duration::from_millis(8000)),
+    )
+    .build();
     let mut req = client.get(url).set("user-agent", UA);
     for (k, v) in extra_headers {
         req = req.set(k, v);

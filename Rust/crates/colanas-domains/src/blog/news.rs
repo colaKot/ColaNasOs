@@ -1434,9 +1434,10 @@ pub fn drop_repeated_events(
 async fn fetch_feed_once(url: &str) -> Result<String, String> {
     let url = url.to_string();
     let res = tokio::task::spawn_blocking(move || {
-        let agent = ureq::AgentBuilder::new()
-            .timeout(Duration::from_millis(TIMEOUT_MS))
-            .build();
+        let agent = crate::system::with_outbound_proxy(
+            ureq::AgentBuilder::new().timeout(Duration::from_millis(TIMEOUT_MS)),
+        )
+        .build();
         let r = agent
             .get(&url)
             .set("user-agent", UA)

@@ -1056,7 +1056,7 @@ async fn source_add(State(state): State<Arc<KernelState>>, req: Request) -> Resp
             None => return json_ok(json!({ "ok": false, "message": "path escapes root" })),
         }
     };
-    let st = match std::fs::metadata(&abs) {
+    let st = match tokio::fs::metadata(&abs).await {
         Ok(st) => st,
         Err(_) => return json_ok(json!({ "ok": false, "message": "path not found" })),
     };
@@ -1505,7 +1505,7 @@ async fn compat_cover(State(state): State<Arc<KernelState>>, req: Request) -> Re
     let Some((row, abs)) = resolve_track_abs(&state, &raw).await else {
         return compat_404(&rid(&req), "no cover");
     };
-    if !StdPath::new(&abs).exists() {
+    if tokio::fs::metadata(&abs).await.is_err() {
         return compat_404(&rid(&req), "no cover");
     }
     let size = to_int(q.get("size"), 320).clamp(48, 1000);
@@ -1518,14 +1518,16 @@ async fn compat_cover(State(state): State<Arc<KernelState>>, req: Request) -> Re
     let out = state.data_dir.join("covers").join(format!("{hash}.jpg"));
     let out_s = out.to_string_lossy().to_string();
     let none_file = format!("{out_s}.none");
-    if StdPath::new(&none_file).exists() {
-        let mark = std::fs::read_to_string(&none_file).unwrap_or_default();
+    if tokio::fs::metadata(&none_file).await.is_ok() {
+        let mark = tokio::fs::read_to_string(&none_file)
+            .await
+            .unwrap_or_default();
         if mark == COVER_NONE_MARK {
             return compat_404(&rid(&req), "cover unavailable");
         }
-        let _ = std::fs::remove_file(&none_file);
+        let _ = tokio::fs::remove_file(&none_file).await;
     }
-    if !out.exists() {
+    if tokio::fs::metadata(&out).await.is_err() {
         if let Some(parent) = out.parent() {
             let _ = tokio::fs::create_dir_all(parent).await;
         }

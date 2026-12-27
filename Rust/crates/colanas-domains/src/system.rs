@@ -871,16 +871,11 @@ fn js_tpl(v: Option<&Value>) -> String {
     }
 }
 
-async fn perf_report_post(State(state): State<Arc<KernelState>>, req: Request) -> Response {
-    let now = now_ms();
-    let raw = body_json(&req);
-    let text = if raw.is_null() {
-        "{}".to_string()
-    } else {
-        serde_json::to_string(&raw).unwrap_or_else(|_| "{}".to_string())
-    };
-    let text_units = text.encode_utf16().count();
-
+fn perf_reserve(
+    state: &KernelState,
+    now: i64,
+    text_units: usize,
+) -> Option<(bool, std::path::PathBuf, std::path::PathBuf)> {
     let mut st = perf_state().lock().unwrap_or_else(|e| e.into_inner());
     if now - st.day_start > 86_400_000 {
         st.day_start = now;
@@ -894,34 +889,59 @@ async fn perf_report_post(State(state): State<Arc<KernelState>>, req: Request) -
         }
     }
     if st.window.len() >= PERF_MAX_PER_MINUTE {
-        return json_ok(json!({"ok": true, "dropped": true}));
+        return None;
     }
-    if text.is_empty() || text_units > PERF_MAX_BODY {
-        return json_ok(json!({"ok": true, "dropped": true}));
+    if text_units > PERF_MAX_BODY {
+        return None;
     }
     if st.bytes_today + text_units as i64 > PERF_MAX_BYTES_PER_DAY {
-        return json_ok(json!({"ok": true, "dropped": true}));
+        return None;
     }
-    let dir = perf_dir(&state);
-    if !st.dir_ready.load(Ordering::SeqCst) {
-        let _ = std::fs::create_dir_all(&dir);
+    let dir = perf_dir(state);
+    let need_mkdir = !st.dir_ready.load(Ordering::SeqCst);
+    if need_mkdir {
         st.dir_ready.store(true, Ordering::SeqCst);
     }
     let day = utc_day(now);
     let file = dir.join(format!("client-perf-{day}.jsonl"));
-    {
+    st.window.push(now);
+    st.bytes_today += text_units as i64;
+    Some((need_mkdir, dir, file))
+}
+
+async fn perf_report_post(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    let now = now_ms();
+    let raw = body_json(&req);
+    let text = if raw.is_null() {
+        "{}".to_string()
+    } else {
+        serde_json::to_string(&raw).unwrap_or_else(|_| "{}".to_string())
+    };
+    let text_units = text.encode_utf16().count();
+    if text.is_empty() {
+        return json_ok(json!({"ok": true, "dropped": true}));
+    }
+    let Some((need_mkdir, dir, file)) = perf_reserve(&state, now, text_units) else {
+        return json_ok(json!({"ok": true, "dropped": true}));
+    };
+
+    let dir_c = dir.clone();
+    let file_c = file.clone();
+    let text_c = text.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        if need_mkdir {
+            let _ = std::fs::create_dir_all(&dir_c);
+        }
         use std::io::Write;
         if let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(&file)
+            .open(&file_c)
         {
-            let _ = f.write_all(format!("{text}\n").as_bytes());
+            let _ = f.write_all(format!("{text_c}\n").as_bytes());
         }
-    }
-    st.window.push(now);
-    st.bytes_today += text_units as i64;
-    drop(st);
+    })
+    .await;
 
     let file_s = file.to_string_lossy().to_string();
     match serde_json::from_str::<Value>(&text) {
@@ -957,16 +977,22 @@ async fn perf_report_post(State(state): State<Arc<KernelState>>, req: Request) -
 async fn perf_report_list(State(state): State<Arc<KernelState>>) -> Response {
     let dir = perf_dir(&state);
     let dir_s = dir.to_string_lossy().to_string();
-    let mut files: Vec<Value> = Vec::new();
-    if let Ok(rd) = std::fs::read_dir(&dir) {
-        for ent in rd.flatten() {
-            let name = ent.file_name().to_string_lossy().to_string();
-            let size = std::fs::metadata(ent.path())
-                .map(|m| m.len() as i64)
-                .unwrap_or(0);
-            files.push(json!({"name": name, "size": size}));
+    let dir_c = dir.clone();
+    let files: Vec<Value> = tokio::task::spawn_blocking(move || {
+        let mut files: Vec<Value> = Vec::new();
+        if let Ok(rd) = std::fs::read_dir(&dir_c) {
+            for ent in rd.flatten() {
+                let name = ent.file_name().to_string_lossy().to_string();
+                let size = std::fs::metadata(ent.path())
+                    .map(|m| m.len() as i64)
+                    .unwrap_or(0);
+                files.push(json!({"name": name, "size": size}));
+            }
         }
-    }
+        files
+    })
+    .await
+    .unwrap_or_default();
     json_ok(json!({"dir": dir_s, "files": files}))
 }
 
@@ -979,7 +1005,7 @@ fn proxy_state() -> &'static Mutex<String> {
     P.get_or_init(|| Mutex::new(String::new()))
 }
 
-/// `configureProxy(url)`：只记生效地址（真正的出站代理在 P3 抓取类域接入）
+/// `configureProxy(url)`：保存设置页代理地址并立即生效
 pub fn configure_proxy(url: &str) {
     let clean = url.trim().to_string();
     let mut cur = proxy_state().lock().unwrap_or_else(|e| e.into_inner());
@@ -994,6 +1020,37 @@ pub fn active_proxy() -> String {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone()
+}
+
+/// 出站请求实际使用的代理：设置页代理优先，未填时回退环境变量
+/// `HTTPS_PROXY` / `https_proxy` / `HTTP_PROXY` / `http_proxy`（对齐 TS `proxyFetch` 的
+/// `agent ?? envProxyAgent()`）。
+pub fn effective_proxy() -> String {
+    let configured = active_proxy();
+    if !configured.is_empty() {
+        return configured;
+    }
+    for key in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"] {
+        if let Ok(v) = std::env::var(key) {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+/// 给 ureq 客户端套上统一出站代理，供 TMDB / 番号源 / 海报 / 博客 / 更新 / 字幕 / RSS 等复用。
+pub fn with_outbound_proxy(builder: ureq::AgentBuilder) -> ureq::AgentBuilder {
+    let p = effective_proxy();
+    if !p.is_empty()
+        && let Ok(proxy) = ureq::Proxy::new(&p)
+    {
+        builder.proxy(proxy)
+    } else {
+        builder
+    }
 }
 
 async fn system_settings_get(State(state): State<Arc<KernelState>>) -> Response {
@@ -1101,13 +1158,34 @@ async fn system_cache_info(State(state): State<Arc<KernelState>>) -> Response {
             return json_ok(json!({"bytes": m.bytes, "files": m.files}));
         }
     }
-    let mut bytes = 0i64;
-    let mut files = 0i64;
-    for dir in cache_dirs(&state) {
-        let (b, f) = size_of_dir(&dir);
-        bytes += b;
-        files += f;
+    // 并发合并：同一时刻只跑一趟阻塞遍历，其余请求等它完成后命中 memo
+    static CACHE_INFO_GUARD: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    let _guard = CACHE_INFO_GUARD
+        .get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await;
+    let now = now_ms();
+    {
+        let memo = cache_info_memo().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(m) = memo.as_ref()
+            && now - m.at < 30_000
+        {
+            return json_ok(json!({"bytes": m.bytes, "files": m.files}));
+        }
     }
+    let dirs = cache_dirs(&state);
+    let (bytes, files) = tokio::task::spawn_blocking(move || {
+        let mut bytes = 0i64;
+        let mut files = 0i64;
+        for dir in dirs {
+            let (b, f) = size_of_dir(&dir);
+            bytes += b;
+            files += f;
+        }
+        (bytes, files)
+    })
+    .await
+    .unwrap_or((0, 0));
     {
         let mut memo = cache_info_memo().lock().unwrap_or_else(|e| e.into_inner());
         *memo = Some(CacheInfoMemo {
@@ -1120,13 +1198,19 @@ async fn system_cache_info(State(state): State<Arc<KernelState>>) -> Response {
 }
 
 async fn system_cache_clear(State(state): State<Arc<KernelState>>) -> Response {
-    let mut freed_bytes = 0i64;
-    let mut files = 0i64;
-    for dir in cache_dirs(&state) {
-        let (b, f) = remove_dir_count(&dir);
-        freed_bytes += b;
-        files += f;
-    }
+    let dirs = cache_dirs(&state);
+    let (freed_bytes, files) = tokio::task::spawn_blocking(move || {
+        let mut freed_bytes = 0i64;
+        let mut files = 0i64;
+        for dir in dirs {
+            let (b, f) = remove_dir_count(&dir);
+            freed_bytes += b;
+            files += f;
+        }
+        (freed_bytes, files)
+    })
+    .await
+    .unwrap_or((0, 0));
     state.cache.reset();
     {
         let mut memo = cache_info_memo().lock().unwrap_or_else(|e| e.into_inner());
@@ -1429,17 +1513,34 @@ async fn system_logs(State(state): State<Arc<KernelState>>, req: Request) -> Res
         _ => String::new(),
     };
 
-    let page = read_log_page(&file, offset, limit, &want);
-    let mut size = 0i64;
-    let mut updated_at = String::new();
-    if let Ok(md) = std::fs::metadata(&file) {
-        size = md.len() as i64;
-        if let Ok(mtime) = md.modified()
-            && let Ok(d) = mtime.duration_since(std::time::UNIX_EPOCH)
-        {
-            updated_at = utc_iso(d.as_millis() as i64);
+    let file_c = file.clone();
+    let want_c = want.clone();
+    let (page, size, updated_at) = tokio::task::spawn_blocking(move || {
+        let page = read_log_page(&file_c, offset, limit, &want_c);
+        let mut size = 0i64;
+        let mut updated_at = String::new();
+        if let Ok(md) = std::fs::metadata(&file_c) {
+            size = md.len() as i64;
+            if let Ok(mtime) = md.modified()
+                && let Ok(d) = mtime.duration_since(std::time::UNIX_EPOCH)
+            {
+                updated_at = utc_iso(d.as_millis() as i64);
+            }
         }
-    }
+        (page, size, updated_at)
+    })
+    .await
+    .unwrap_or_else(|_| {
+        (
+            LogPage {
+                lines: Vec::new(),
+                has_more: false,
+                truncated: false,
+            },
+            0,
+            String::new(),
+        )
+    });
     let lines: Vec<Value> = page
         .lines
         .iter()
@@ -1703,7 +1804,11 @@ fn tls_info_response(state: &KernelState) -> Value {
 }
 
 async fn system_tls_info(State(state): State<Arc<KernelState>>) -> Response {
-    json_ok(tls_info_response(&state))
+    let st = state.clone();
+    let info = tokio::task::spawn_blocking(move || tls_info_response(&st))
+        .await
+        .unwrap_or(Value::Null);
+    json_ok(info)
 }
 
 async fn system_tls_upload(State(state): State<Arc<KernelState>>, req: Request) -> Response {
@@ -1715,9 +1820,13 @@ async fn system_tls_upload(State(state): State<Arc<KernelState>>, req: Request) 
         return error_response(&ApiError::code(ErrorCode::BadRequest, err), &rid);
     }
     let dir = tls_dir(&state);
-    let saved = std::fs::create_dir_all(&dir).is_ok()
-        && std::fs::write(dir.join("cert.pem"), cert.as_bytes()).is_ok()
-        && std::fs::write(dir.join("key.pem"), key.as_bytes()).is_ok();
+    let saved = tokio::task::spawn_blocking(move || {
+        std::fs::create_dir_all(&dir).is_ok()
+            && std::fs::write(dir.join("cert.pem"), cert.as_bytes()).is_ok()
+            && std::fs::write(dir.join("key.pem"), key.as_bytes()).is_ok()
+    })
+    .await
+    .unwrap_or(false);
     if !saved {
         return error_response(
             &ApiError::code(ErrorCode::Internal, "failed to save tls files".to_string()),
@@ -1725,10 +1834,30 @@ async fn system_tls_upload(State(state): State<Arc<KernelState>>, req: Request) 
         );
     }
     tracing::info!("tls certificate uploaded");
-    json_ok(tls_info_response(&state))
+    let st = state.clone();
+    let info = tokio::task::spawn_blocking(move || tls_info_response(&st))
+        .await
+        .unwrap_or(Value::Null);
+    json_ok(info)
 }
 
 async fn system_tls_clear(State(state): State<Arc<KernelState>>) -> Response {
-    let _ = std::fs::remove_dir_all(tls_dir(&state));
+    let dir = tls_dir(&state);
+    let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
     json_ok(json!({"ok": true}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn effective_proxy_prefers_settings_value() {
+        configure_proxy("  http://127.0.0.1:7890  ");
+        assert_eq!(active_proxy(), "http://127.0.0.1:7890");
+        assert_eq!(effective_proxy(), "http://127.0.0.1:7890");
+        let _agent = with_outbound_proxy(ureq::AgentBuilder::new()).build();
+        configure_proxy("");
+        assert_eq!(active_proxy(), "");
+    }
 }

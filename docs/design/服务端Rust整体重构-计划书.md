@@ -4748,3 +4748,17 @@ P4-T4 路由 164/164 齐后，补齐 photo 域在内核启动/扫描后的后台
 | 照片 CLIP 向量构建与全库打分阻塞 | `photo/ai/photo_vector.rs` 的索引矩阵构建（`build_photo_index`）与以图搜图全库余弦扫描（`search_photo_vectors`）原来直接在 async 线程执行；现分别移入 `spawn_blocking`，保留 `PhotoVectorHit` 排序、排除自身与计数口径 | `cargo test -p colanas-domains --lib` 221 passed；kernel-diff 通过 |
 | 门禁 | `cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、debug build 通过；`node tool\verify-rust.js` **6/6（193.9 s）**，kernel-diff **2237/2237**；`node tool\check\installer.js` **57/57** | 通过 |
 | 说明 | 本轮仍为源码修复，未重打安装包、未覆盖运行的 72h soak（保持 2026-12-28 00:50:54 开始计时）；新二进制在下次打包时生效。 | 如实记录 |
+
+### 13.289 六次查缺补漏：统一出站代理接线与全链路异步阻塞治理（v287，2026-12-28 第二百八十四轮）
+
+继续按“一次性做完、不拆小批次”要求复查出站网络与剩余异步文件 I/O，单批次修复以下功能缺口与阻塞点。
+
+| 项目 | 实施内容 | 验证 |
+| --- | --- | --- |
+| 统一出站代理（设置页 + 环境变量兜底） | `system.rs` 新增 `effective_proxy`（设置页代理优先，未填回退 `HTTPS_PROXY/https_proxy/HTTP_PROXY/http_proxy`，对齐 TS `proxyFetch` 的 `agent ?? envProxyAgent()`）与 `with_outbound_proxy(ureq::AgentBuilder)`；原 `discover_remote`、`music/net`、`photo/assistant` 改为复用并补齐环境变量兜底 | 新增 `system::tests::effective_proxy_prefers_settings_value` 通过 |
+| 出站代理接线补齐（真实功能缺口） | 此前 TS 使用 `proxyFetch` 但 Rust 直连的链路全部接入统一代理：`update.rs`（清单抓取、资产分段下载、候选源探测 3 处）、`blog/news.rs`、`blog/script.rs`、`blog/web_fill.rs`、`rss.rs`、`video/actor_avatar_route.rs`、`video/actor_gfriends_task.rs`（HEAD/Filetree 2 处）、`video/actor_profile.rs`、`video/jp_rank_routes.rs`、`video/subtitle_normal.rs`（JSON/文件 2 处）、`video/subtitle_sources_test.rs`（登录/探测 2 处）、`video/jp_scrape.rs` 与 `video/scrape_engine.rs` 的代理分支 | clippy/test/kernel-diff 通过 |
+| 系统域阻塞治理 | `system_logs` 的倒序日志扫描与 metadata 移入 `spawn_blocking`；`system_cache_info` 的目录递归统计移入 `spawn_blocking` 并加并发合并锁（同刻只扫一趟，其余命中 30s memo）；`system_cache_clear` 递归删除移入 `spawn_blocking`；`perf_report_post` 文件追加写入改阻塞线程且锁内仅做额度登记，`perf_report_list` 目录扫描移出；TLS 信息读取、证书写入、清除全部阻塞化 | clippy/test/kernel-diff 通过 |
+| 文件/照片/影视/同步阻塞治理 | `files/thumb.rs` 缓存命中 touch+stat 与路径探测异步化；`photo/routes_library.rs::fs_roots/fs_list` 盘符与目录扫描、`routes_timeline::ai_models` 模型目录扫描、`vision.rs` 视频抽帧结果探测、`routes_faces.rs` 裁剪结果探测全部移出 async；`video/browse.rs` 目录读取与逐文件 stat 整批阻塞化；`video/delete_ops.rs` 删除/回收站文件搬运与 `browse_delete` 目录判断/本地清理移入 `spawn_blocking`；`video/image_folders.rs` 图集目录移回收站、`video/library_ops.rs` 删库清图集缓存、`video_player.rs::sweep_hls` HLS 目录清理阻塞化；`sync.rs` deleteRemote/mkdir/probe/任务建目录/源目录判断改异步 FS；`static_web.rs`、`pt/webui.rs` 静态文件 metadata/read 改 `tokio::fs` | clippy/test/kernel-diff 通过 |
+| 博客/音乐/更新阻塞治理 | `blog/local.rs` 本地源校验、目录浏览（含封面索引与音频 stat）、封面查找、删除文件/目录、合集封面扫描、合集条目大小/封面索引、合集添加目录扫描全部阻塞化或异步 FS；`blog/generate.rs` 合成目录/临时 wav 清理改异步；`music/routes.rs` 建库目录校验、`music/compat_extra.rs` 源校验与封面存在/负标记读写改异步；`update.rs` 配置读写/缓存清理/资产与本地 APK 查找（含 APK sha256）/本地文件 metadata 全部阻塞化 | clippy/test/kernel-diff 通过 |
+| 门禁 | `cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、debug build 通过；`colanas-domains --lib` **222 passed**；`node tool\verify-rust.js` **6/6（216.3 s）**，kernel-diff **2237/2237**；`node tool\check\installer.js` **57/57** | 通过 |
+| 说明 | 本轮仍为源码修复，未重打安装包、未覆盖运行的 72h soak（保持 2026-12-28 00:50:54 开始计时）；新二进制在下次打包时生效。 | 如实记录 |

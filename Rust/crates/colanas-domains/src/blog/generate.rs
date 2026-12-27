@@ -613,10 +613,14 @@ pub async fn synthesize_episode(
     let mp3 = episode_audio_path(state, id);
     let wav = tmp_wav_path(state, id);
     if let Some(p) = PathBuf::from(&wav).parent() {
-        std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        tokio::fs::create_dir_all(p)
+            .await
+            .map_err(|e| e.to_string())?;
     }
     if let Some(p) = PathBuf::from(&mp3).parent() {
-        std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        tokio::fs::create_dir_all(p)
+            .await
+            .map_err(|e| e.to_string())?;
     }
     let tts = get_tts(state);
     let (available, reason) = tts.status();
@@ -687,7 +691,7 @@ pub async fn synthesize_episode(
     )
     .await;
     if result.mp3.is_some() {
-        let _ = std::fs::remove_file(&wav);
+        let _ = tokio::fs::remove_file(&wav).await;
     }
     tracing::info!(
         "[blog] 第 {id} 期完成：{:.1}s / {final_bytes} bytes",

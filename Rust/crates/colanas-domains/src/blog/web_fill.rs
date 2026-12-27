@@ -132,9 +132,10 @@ async fn search_category(
     let key = cfg.api_key.clone();
     let body_s = body.to_string();
     let res = tokio::task::spawn_blocking(move || {
-        let agent = ureq::AgentBuilder::new()
-            .timeout(Duration::from_millis(TIMEOUT_MS))
-            .build();
+        let agent = crate::system::with_outbound_proxy(
+            ureq::AgentBuilder::new().timeout(Duration::from_millis(TIMEOUT_MS)),
+        )
+        .build();
         let r = agent
             .post(&url)
             .set("content-type", "application/json")

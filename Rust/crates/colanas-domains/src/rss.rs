@@ -451,9 +451,10 @@ fn fetch_xml(url: &str) -> Result<String, String> {
     if scheme != "http" && scheme != "https" {
         return Err(format!("unsupported protocol: {scheme}:"));
     }
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(10))
-        .build();
+    let agent = crate::system::with_outbound_proxy(
+        ureq::AgentBuilder::new().timeout(Duration::from_secs(10)),
+    )
+    .build();
     match agent.get(url).set("user-agent", "ColaNasOs/0.1").call() {
         Ok(resp) => {
             let status = resp.status();

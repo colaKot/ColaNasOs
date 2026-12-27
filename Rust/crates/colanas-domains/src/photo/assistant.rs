@@ -107,14 +107,7 @@ fn chars_prefix(s: &str, n: usize) -> String {
 }
 
 fn build_agent(timeout: Duration) -> ureq::Agent {
-    let mut b = ureq::AgentBuilder::new().timeout(timeout);
-    let p = crate::system::active_proxy();
-    if !p.is_empty() {
-        if let Ok(proxy) = ureq::Proxy::new(&p) {
-            b = b.proxy(proxy);
-        }
-    }
-    b.build()
+    crate::system::with_outbound_proxy(ureq::AgentBuilder::new().timeout(timeout)).build()
 }
 
 fn test_model_api(base_url: &str, model: &str, api_key: &str) -> (bool, i64, Vec<String>, String) {

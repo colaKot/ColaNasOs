@@ -588,7 +588,7 @@ async fn crop_with_ffmpeg(ff: &str, abs: &str, vf: &str, out: &std::path::Path) 
         .status()
         .await;
     match status {
-        Ok(s) => s.success() && out.exists(),
+        Ok(s) => s.success() && tokio::fs::try_exists(out).await.unwrap_or(false),
         Err(_) => false,
     }
 }

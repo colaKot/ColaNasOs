@@ -243,20 +243,18 @@ async fn extract_video_frame(
             &out.to_string_lossy(),
         ])
         .status();
-    match tokio::time::timeout(Duration::from_secs(20), status).await {
-        Ok(Ok(s))
-            if s.success()
-                && out.is_file()
-                && std::fs::metadata(&out)
-                    .map(|m| m.len() > 0)
-                    .unwrap_or(false) =>
-        {
-            Some(out)
-        }
-        _ => {
-            let _ = tokio::fs::remove_file(&out).await;
-            None
-        }
+    let ok = match tokio::time::timeout(Duration::from_secs(20), status).await {
+        Ok(Ok(s)) if s.success() => tokio::fs::metadata(&out)
+            .await
+            .map(|m| m.is_file() && m.len() > 0)
+            .unwrap_or(false),
+        _ => false,
+    };
+    if ok {
+        Some(out)
+    } else {
+        let _ = tokio::fs::remove_file(&out).await;
+        None
     }
 }
 

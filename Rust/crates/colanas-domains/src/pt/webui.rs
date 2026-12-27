@@ -170,7 +170,8 @@ async fn serve_static(rel: &str) -> Response {
     let dir_path = PathBuf::from(&dir);
     let file = dir_path.join(&rel_path);
     let within = file.starts_with(&dir_path);
-    let is_file = std::fs::metadata(&file)
+    let is_file = tokio::fs::metadata(&file)
+        .await
         .map(|m| m.is_file())
         .unwrap_or(false);
     if !within || !is_file {
@@ -181,7 +182,7 @@ async fn serve_static(rel: &str) -> Response {
         .map(|e| format!(".{}", e.to_string_lossy().to_lowercase()))
         .unwrap_or_default();
     let ct = mime_of(&ext);
-    match std::fs::read(&file) {
+    match tokio::fs::read(&file).await {
         Ok(bytes) => resp_bytes(200, ct, bytes),
         Err(_) => resp_text(404, "text/plain; charset=utf-8", "not found"),
     }

@@ -329,7 +329,7 @@ pub async fn serve(
         return crate::response::error_response(&err, request_id);
     }
 
-    if let Ok(meta) = std::fs::metadata(&file)
+    if let Ok(meta) = tokio::fs::metadata(&file).await
         && meta.is_file()
     {
         return send_file(method, &file, &meta, immutable, headers).await;
@@ -386,7 +386,7 @@ async fn send_file(
             file.to_string_lossy(),
             if enc == "br" { ".br" } else { ".gz" }
         ));
-        match std::fs::metadata(&candidate) {
+        match tokio::fs::metadata(&candidate).await {
             Ok(s) if s.is_file() && s.len() > 0 => {
                 body_path = candidate;
                 body_stat = s;

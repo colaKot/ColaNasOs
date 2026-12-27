@@ -101,6 +101,48 @@ fn file_stat(path: &Path) -> (Option<i64>, Option<i64>) {
     }
 }
 
+struct BrowseFsEntry {
+    name: String,
+    is_dir: bool,
+    size: Option<i64>,
+    mtime: Option<i64>,
+}
+
+/// 在阻塞线程池读取目录并 stat 文件，避免 SMB/慢盘阻塞 Tokio worker。
+fn read_browse_dir(abs_dir: &str) -> Result<Vec<BrowseFsEntry>, std::io::Error> {
+    let rd = std::fs::read_dir(abs_dir)?;
+    let mut out = Vec::new();
+    for entry in rd.flatten() {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_symlink() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if ft.is_dir() {
+            out.push(BrowseFsEntry {
+                name,
+                is_dir: true,
+                size: None,
+                mtime: None,
+            });
+            continue;
+        }
+        if !ft.is_file() {
+            continue;
+        }
+        let (size, mtime) = file_stat(&Path::new(abs_dir).join(&name));
+        out.push(BrowseFsEntry {
+            name,
+            is_dir: false,
+            size,
+            mtime,
+        });
+    }
+    Ok(out)
+}
+
 async fn browse_get(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     let rid = request_id_of(&req);
     let query = parse_query(req.uri().query());
@@ -174,17 +216,21 @@ async fn browse_get(State(state): State<Arc<KernelState>>, req: Request) -> Resp
         return not_found(&rid, "path not found");
     }
 
-    let read_dir = match std::fs::read_dir(&abs_dir) {
-        Ok(rd) => rd,
-        Err(e) => {
+    let abs_dir_c = abs_dir.clone();
+    let entries = match tokio::task::spawn_blocking(move || read_browse_dir(&abs_dir_c)).await {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => {
             return match e.kind() {
                 std::io::ErrorKind::NotFound => not_found(&rid, "path not found"),
                 std::io::ErrorKind::PermissionDenied => forbidden(&rid, "permission denied"),
                 // Windows 对文件路径 read_dir 的错误不是 NotFound（ENOTDIR），按「不是目录」统一 404
-                _ if !Path::new(&abs_dir).is_dir() => not_found(&rid, "path not found"),
+                _ if !matches!(tokio::fs::metadata(&abs_dir).await, Ok(m) if m.is_dir()) => {
+                    not_found(&rid, "path not found")
+                }
                 _ => unavailable(&rid, "read failed"),
             };
         }
+        Err(_) => return unavailable(&rid, "read failed"),
     };
 
     let prefix = format!("{}/{}", src.root_path, rel)
@@ -254,20 +300,14 @@ async fn browse_get(State(state): State<Arc<KernelState>>, req: Request) -> Resp
     };
 
     let mut items: Vec<Json> = Vec::new();
-    for entry in read_dir.flatten() {
-        let Ok(ft) = entry.file_type() else {
-            continue;
-        };
-        if ft.is_symlink() {
-            continue;
-        }
-        let name = entry.file_name().to_string_lossy().to_string();
+    for entry in entries {
+        let name = entry.name;
         let child_rel = if rel.is_empty() {
             name.clone()
         } else {
             format!("{rel}/{name}")
         };
-        if ft.is_dir() {
+        if entry.is_dir {
             items.push(json!({
                 "name": name,
                 "path": child_rel,
@@ -279,9 +319,6 @@ async fn browse_get(State(state): State<Arc<KernelState>>, req: Request) -> Resp
                 "item": Json::Null,
                 "singleVideo": single_video_of(&name),
             }));
-            continue;
-        }
-        if !ft.is_file() {
             continue;
         }
         let media_type = if is_video_file(&name) {
@@ -298,7 +335,7 @@ async fn browse_get(State(state): State<Arc<KernelState>>, req: Request) -> Resp
         } else {
             by_path.get(&full_rel).cloned()
         };
-        let (size, mtime) = file_stat(&Path::new(&abs_dir).join(&name));
+        let (size, mtime) = (entry.size, entry.mtime);
         let id = if media_type == "video" {
             row.as_ref()
                 .and_then(|r| r.get("id"))

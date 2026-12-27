@@ -321,9 +321,10 @@ async fn post_chat(
     timeout_ms: u64,
 ) -> Result<(u16, String), String> {
     tokio::task::spawn_blocking(move || {
-        let agent = ureq::AgentBuilder::new()
-            .timeout(Duration::from_millis(timeout_ms.max(1000)))
-            .build();
+        let agent = crate::system::with_outbound_proxy(
+            ureq::AgentBuilder::new().timeout(Duration::from_millis(timeout_ms.max(1000))),
+        )
+        .build();
         let res = agent
             .post(&url)
             .set("content-type", "application/json")

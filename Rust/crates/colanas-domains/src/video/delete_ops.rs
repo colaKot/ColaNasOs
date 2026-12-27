@@ -288,15 +288,6 @@ pub(crate) async fn delete_video_items(
 
     let batch = utc_batch_stamp();
     let root = files_root();
-    let mut done: Vec<String> = Vec::new();
-    let mut failed: Vec<Value> = Vec::new();
-    let mut moved_sidecars: Vec<String> = Vec::new();
-    let mut moved: HashSet<String> = HashSet::new();
-    let mut trash_dirs: HashMap<String, String> = HashMap::new();
-    let mut pending_dirs: HashMap<String, String> = HashMap::new();
-
-    // ---- 保护集合：保留下来的条目也引用的侧车不能删 ----
-    let mut protected: HashSet<String> = HashSet::new();
     let mut libs: Vec<String> = Vec::new();
     for r in &video_rows {
         if !libs.contains(&r.library_id) {
@@ -308,6 +299,7 @@ pub(crate) async fn delete_video_items(
             libs.push(r.library_id.clone());
         }
     }
+    let mut protected: HashSet<String> = HashSet::new();
     let mut target_dirs: HashSet<String> = HashSet::new();
     for r in &video_rows {
         let d = dir_of(&r.rel_path);
@@ -403,96 +395,118 @@ pub(crate) async fn delete_video_items(
         }
     }
 
-    // ---- 移动视频文件 + 只属于它的侧车 ----
-    for row in &video_rows {
-        let res: Result<(), String> = (|| {
-            let abs = resolve_any_path(&root, Some(&row.rel_path)).map_err(|e| e.message)?;
-            let abs_p = Path::new(&abs);
-            let key = norm_abs(&abs);
-            if moved.contains(&key) {
-                return Ok(());
-            }
-            if permanent {
-                discard_permanently(abs_p, &root, &mut pending_dirs)?;
-                moved.insert(key.clone());
-                done.push(row.id.clone());
-            } else {
-                let dir = trash_dir_for(abs_p, &root, &batch, &mut trash_dirs);
-                let dest = unique_in_dir(&dir, abs_p);
-                move_path_sync(abs_p, &dest).map_err(|e| e.to_string())?;
-                moved.insert(key.clone());
-                done.push(row.id.clone());
-            }
-            for side in sidecars_of(row) {
-                let skey = norm_abs(&side);
-                if protected.contains(&skey) || moved.contains(&skey) {
-                    continue;
-                }
-                let side_p = Path::new(&side);
-                if !side_p.exists() {
-                    continue;
-                }
-                let one = (|| -> Result<(), String> {
+    // ---- 文件移动/删除全部移入阻塞线程池，避免大库/网络盘阻塞 async worker ----
+    let root_c = root.clone();
+    let batch_c = batch.clone();
+    type DeleteBlockOut = (
+        Vec<String>,
+        Vec<Value>,
+        Vec<String>,
+        Vec<String>,
+        Vec<String>,
+    );
+    let (done, failed, moved_sidecars, video_done, image_done) =
+        tokio::task::spawn_blocking(move || -> DeleteBlockOut {
+            let root = root_c.as_str();
+            let batch = batch_c.as_str();
+            let mut done: Vec<String> = Vec::new();
+            let mut failed: Vec<Value> = Vec::new();
+            let mut moved_sidecars: Vec<String> = Vec::new();
+            let mut moved: HashSet<String> = HashSet::new();
+            let mut trash_dirs: HashMap<String, String> = HashMap::new();
+            let mut pending_dirs: HashMap<String, String> = HashMap::new();
+            let mut video_done: Vec<String> = Vec::new();
+            let mut image_done: Vec<String> = Vec::new();
+
+            // ---- 移动视频文件 + 只属于它的侧车 ----
+            for row in &video_rows {
+                let res: Result<(), String> = (|| {
+                    let abs = resolve_any_path(root, Some(&row.rel_path)).map_err(|e| e.message)?;
+                    let abs_p = Path::new(&abs);
+                    let key = norm_abs(&abs);
+                    if moved.contains(&key) {
+                        return Ok(());
+                    }
                     if permanent {
-                        std::fs::remove_file(side_p).map_err(|e| e.to_string())?;
+                        discard_permanently(abs_p, root, &mut pending_dirs)?;
+                        moved.insert(key.clone());
+                        done.push(row.id.clone());
+                        video_done.push(row.id.clone());
                     } else {
-                        let dir = trash_dir_for(side_p, &root, &batch, &mut trash_dirs);
-                        let dest = unique_in_dir(&dir, side_p);
-                        move_path_sync(side_p, &dest).map_err(|e| e.to_string())?;
+                        let dir = trash_dir_for(abs_p, root, batch, &mut trash_dirs);
+                        let dest = unique_in_dir(&dir, abs_p);
+                        move_path_sync(abs_p, &dest).map_err(|e| e.to_string())?;
+                        moved.insert(key.clone());
+                        done.push(row.id.clone());
+                        video_done.push(row.id.clone());
+                    }
+                    for side in sidecars_of(row) {
+                        let skey = norm_abs(&side);
+                        if protected.contains(&skey) || moved.contains(&skey) {
+                            continue;
+                        }
+                        let side_p = Path::new(&side);
+                        if !side_p.exists() {
+                            continue;
+                        }
+                        let one = (|| -> Result<(), String> {
+                            if permanent {
+                                std::fs::remove_file(side_p).map_err(|e| e.to_string())?;
+                            } else {
+                                let dir = trash_dir_for(side_p, root, batch, &mut trash_dirs);
+                                let dest = unique_in_dir(&dir, side_p);
+                                move_path_sync(side_p, &dest).map_err(|e| e.to_string())?;
+                            }
+                            Ok(())
+                        })();
+                        if one.is_ok() {
+                            moved.insert(skey);
+                            moved_sidecars.push(js_basename(&side));
+                        }
                     }
                     Ok(())
                 })();
-                if one.is_ok() {
-                    moved.insert(skey);
-                    moved_sidecars.push(js_basename(&side));
+                if let Err(message) = res {
+                    failed.push(json!({ "path": row.rel_path, "error": message }));
                 }
             }
-            Ok(())
-        })();
-        if let Err(message) = res {
-            failed.push(json!({ "path": row.rel_path, "error": message }));
-        }
-    }
 
-    // ---- 图片条目（图片库 / 混合库） ----
-    for row in &image_rows {
-        let res: Result<(), String> = (|| {
-            let abs = resolve_any_path(&root, Some(&row.rel_path)).map_err(|e| e.message)?;
-            let abs_p = Path::new(&abs);
-            let key = norm_abs(&abs);
-            if moved.contains(&key) {
-                done.push(row.id.clone());
-                return Ok(());
+            // ---- 图片条目（图片库 / 混合库） ----
+            for row in &image_rows {
+                let res: Result<(), String> = (|| {
+                    let abs = resolve_any_path(root, Some(&row.rel_path)).map_err(|e| e.message)?;
+                    let abs_p = Path::new(&abs);
+                    let key = norm_abs(&abs);
+                    if moved.contains(&key) {
+                        done.push(row.id.clone());
+                        image_done.push(row.id.clone());
+                        return Ok(());
+                    }
+                    if permanent {
+                        discard_permanently(abs_p, root, &mut pending_dirs)?;
+                        moved.insert(key);
+                        done.push(row.id.clone());
+                        image_done.push(row.id.clone());
+                    } else {
+                        let dir = trash_dir_for(abs_p, root, batch, &mut trash_dirs);
+                        let dest = unique_in_dir(&dir, abs_p);
+                        move_path_sync(abs_p, &dest).map_err(|e| e.to_string())?;
+                        moved.insert(key);
+                        done.push(row.id.clone());
+                        image_done.push(row.id.clone());
+                    }
+                    Ok(())
+                })();
+                if let Err(message) = res {
+                    failed.push(json!({ "path": row.rel_path, "error": message }));
+                }
             }
-            if permanent {
-                discard_permanently(abs_p, &root, &mut pending_dirs)?;
-                moved.insert(key);
-                done.push(row.id.clone());
-            } else {
-                let dir = trash_dir_for(abs_p, &root, &batch, &mut trash_dirs);
-                let dest = unique_in_dir(&dir, abs_p);
-                move_path_sync(abs_p, &dest).map_err(|e| e.to_string())?;
-                moved.insert(key);
-                done.push(row.id.clone());
-            }
-            Ok(())
-        })();
-        if let Err(message) = res {
-            failed.push(json!({ "path": row.rel_path, "error": message }));
-        }
-    }
+            (done, failed, moved_sidecars, video_done, image_done)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
 
     if !done.is_empty() {
-        let video_done: Vec<String> = done
-            .iter()
-            .filter(|id| video_rows.iter().any(|r| &r.id == *id))
-            .cloned()
-            .collect();
-        let image_done: Vec<String> = done
-            .iter()
-            .filter(|id| image_rows.iter().any(|r| &r.id == *id))
-            .cloned()
-            .collect();
         state
             .db
             .write(move |tx| {
@@ -656,9 +670,15 @@ async fn browse_delete(State(state): State<Arc<KernelState>>, req: Request) -> R
     if !vis.unrestricted && !path_visible(&vis, &abs) {
         return not_found(&rid, "path not found");
     }
-    let is_dir = match std::fs::symlink_metadata(&abs) {
-        Ok(md) => md.is_dir(),
-        Err(_) => return not_found(&rid, "path not found"),
+    let abs_c = abs.clone();
+    let is_dir = match tokio::task::spawn_blocking(move || {
+        std::fs::symlink_metadata(&abs_c).map(|md| md.is_dir())
+    })
+    .await
+    {
+        Ok(Ok(v)) => v,
+        Ok(Err(_)) => return not_found(&rid, "path not found"),
+        Err(e) => return internal(&rid, e),
     };
     let permanent = matches!(body.get("permanent"), Some(Value::Bool(true)));
     let rel_prefix = format!("{}/{}", src.root_path, rel)
@@ -715,16 +735,24 @@ async fn browse_delete(State(state): State<Arc<KernelState>>, req: Request) -> R
             trashed_to = Some(tt.to_string());
         }
     }
-    if Path::new(&abs).exists() {
-        match trash_local(&abs, permanent, &root) {
-            Ok(dest) => {
-                if trashed_to.is_none() {
-                    trashed_to = dest;
-                }
+    let abs_c = abs.clone();
+    let root_c = root.clone();
+    let folder_res = tokio::task::spawn_blocking(move || -> Result<Option<String>, String> {
+        if Path::new(&abs_c).exists() {
+            trash_local(&abs_c, permanent, &root_c)
+        } else {
+            Ok(None)
+        }
+    })
+    .await;
+    match folder_res {
+        Ok(Ok(dest)) => {
+            if trashed_to.is_none() {
+                trashed_to = dest;
             }
-            Err(_) => {
-                failed += 1;
-            }
+        }
+        Ok(Err(_)) | Err(_) => {
+            failed += 1;
         }
     }
     json_ok(json!({

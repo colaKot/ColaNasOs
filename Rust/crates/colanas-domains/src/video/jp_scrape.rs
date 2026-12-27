@@ -143,7 +143,7 @@ fn agent_for(timeout_ms: u64, direct: bool) -> ureq::Agent {
         .redirects(10)
         .user_agent(BROWSER_UA);
     if !direct {
-        let p = crate::system::active_proxy();
+        let p = crate::system::effective_proxy();
         if !p.is_empty()
             && let Ok(proxy) = ureq::Proxy::new(&p)
         {

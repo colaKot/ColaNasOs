@@ -853,10 +853,10 @@ async fn sync_run(State(state): State<Arc<KernelState>>, req: Request) -> Respon
     };
     let src_p = PathBuf::from(&src);
     let dst_p = PathBuf::from(&dst);
-    let src_ok = exists(&src_p)
-        && std::fs::metadata(&src_p)
-            .map(|m| m.is_dir())
-            .unwrap_or(false);
+    let src_ok = tokio::fs::metadata(&src_p)
+        .await
+        .map(|m| m.is_dir())
+        .unwrap_or(false);
     if !src_ok {
         return error_response(
             &ApiError::code(ErrorCode::NotFound, "source dir not found"),
@@ -1390,7 +1390,7 @@ async fn task_upsert(State(state): State<Arc<KernelState>>, req: Request) -> Res
     if let Err(e) = res {
         return error_response(&ApiError::internal(e.to_string()), &rid);
     }
-    let _ = std::fs::create_dir_all(&remote_abs);
+    let _ = tokio::fs::create_dir_all(&remote_abs).await;
     let Some(reloaded) = load_task(&state, uid_of(&req), client_id_of(&req), id.clone()).await
     else {
         return error_response(&ApiError::internal("task reload failed"), &rid);
@@ -1910,11 +1910,11 @@ async fn sync_delete_remote(State(state): State<Arc<KernelState>>, req: Request)
                 );
             }
         };
-        if let Ok(md) = std::fs::metadata(&abs)
+        if let Ok(md) = tokio::fs::metadata(&abs).await
             && md.is_file()
         {
             let _ = snapshot(&state, &task, &rel, &abs, "delete", None).await;
-            let _ = std::fs::remove_file(&abs);
+            let _ = tokio::fs::remove_file(&abs).await;
         }
     }
     json_ok(json!({"ok": true}))
@@ -1946,7 +1946,7 @@ async fn sync_mkdir(State(state): State<Arc<KernelState>>, req: Request) -> Resp
     })();
     match abs {
         Ok(p) => {
-            if let Err(e) = std::fs::create_dir_all(&p) {
+            if let Err(e) = tokio::fs::create_dir_all(&p).await {
                 return error_response(&ApiError::internal(e.to_string()), &rid);
             }
             json_ok(json!({"ok": true}))
@@ -1980,22 +1980,27 @@ async fn sync_probe(State(state): State<Arc<KernelState>>, req: Request) -> Resp
             "message": "permission",
         }));
     }
-    let exists_dir = std::fs::metadata(&abs).map(|m| m.is_dir()).unwrap_or(false);
+    let exists_dir = tokio::fs::metadata(&abs)
+        .await
+        .map(|m| m.is_dir())
+        .unwrap_or(false);
     let mut writable = false;
     if exists_dir {
-        writable = std::fs::metadata(&abs)
+        writable = tokio::fs::metadata(&abs)
+            .await
             .map(|m| !m.permissions().readonly())
             .unwrap_or(false);
         if writable {
             // 再确认可打开写（Windows 只读属性之外的情形）
             let probe = PathBuf::from(&abs).join(format!(".colanas-probe-{}", rand_b64url(6)));
-            match std::fs::OpenOptions::new()
+            match tokio::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .open(&probe)
+                .await
             {
                 Ok(_) => {
-                    let _ = std::fs::remove_file(&probe);
+                    let _ = tokio::fs::remove_file(&probe).await;
                 }
                 Err(_) => writable = false,
             }

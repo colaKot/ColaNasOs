@@ -99,7 +99,7 @@ async fn library_remove(State(state): State<Arc<KernelState>>, req: Request) -> 
 
     // 图集缓存按库分目录，整库删掉时顺手清干净（尽力而为，失败不影响删除）
     let dir = std::path::Path::new(&trickplay_root(&state)).join(&id);
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
 
     // 库删除后退订其监控根（对齐 TS `void h.libWatch.refresh()`）
     state.lib_watch.kick("video");

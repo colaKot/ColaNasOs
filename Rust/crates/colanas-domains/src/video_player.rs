@@ -1263,8 +1263,17 @@ async fn sweep_hls(state: &Arc<KernelState>) -> usize {
         .await
         .unwrap_or_default();
     let root = hls_root_of(state);
+    if !rows.is_empty() {
+        let root_c = root.clone();
+        let rows_c = rows.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            for id in &rows_c {
+                let _ = std::fs::remove_dir_all(root_c.join(id));
+            }
+        })
+        .await;
+    }
     for id in &rows {
-        let _ = std::fs::remove_dir_all(root.join(id));
         let id2 = id.clone();
         let _ = state
             .db
@@ -1275,26 +1284,30 @@ async fn sweep_hls(state: &Arc<KernelState>) -> usize {
             .await;
     }
     // 孤儿目录：会话行已经不在了，按最后修改时间收
-    if let Ok(rd) = std::fs::read_dir(&root) {
-        let alive: HashSet<String> = state
-            .db
-            .read(|conn| {
-                let mut s = conn.prepare("select id from player_sessions")?;
-                let mut r = s.query([])?;
-                let mut out = HashSet::new();
-                while let Some(row) = r.next()? {
-                    out.insert(row.get::<_, String>(0)?);
-                }
-                Ok(out)
-            })
-            .await
-            .unwrap_or_default();
+    let alive: HashSet<String> = state
+        .db
+        .read(|conn| {
+            let mut s = conn.prepare("select id from player_sessions")?;
+            let mut r = s.query([])?;
+            let mut out = HashSet::new();
+            while let Some(row) = r.next()? {
+                out.insert(row.get::<_, String>(0)?);
+            }
+            Ok(out)
+        })
+        .await
+        .unwrap_or_default();
+    let root_c = root.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        let Ok(rd) = std::fs::read_dir(&root_c) else {
+            return;
+        };
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
             if alive.contains(&name) {
                 continue;
             }
-            let dir = root.join(&name);
+            let dir = root_c.join(&name);
             let Ok(md) = std::fs::metadata(&dir) else {
                 continue;
             };
@@ -1312,7 +1325,8 @@ async fn sweep_hls(state: &Arc<KernelState>) -> usize {
             }
             let _ = std::fs::remove_dir_all(&dir);
         }
-    }
+    })
+    .await;
     if !rows.is_empty() {
         tracing::info!(removed = rows.len(), "player hls sessions swept");
     }

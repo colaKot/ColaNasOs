@@ -526,22 +526,27 @@ async fn folders_delete(State(state): State<Arc<KernelState>>, req: Request) -> 
     let fs_root = files_root();
     let batch = utc_batch_like_js();
     let dest_dir = Path::new(&fs_root).join(TRASH_DIR).join(&batch);
-    if let Err(e) = std::fs::create_dir_all(&dest_dir) {
-        return internal(&rid, e);
-    }
-    let abs_path = Path::new(&abs);
-    let base_name = abs_path
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let mut dest = dest_dir.join(&base_name);
-    let mut n = 1;
-    while dest.exists() {
-        dest = dest_dir.join(format!("{base_name}-{n}"));
-        n += 1;
-    }
-    if let Err(e) = move_path_sync(abs_path, &dest) {
-        return internal(&rid, e);
+    let abs_c = abs.clone();
+    let moved = tokio::task::spawn_blocking(move || -> Result<(), String> {
+        std::fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
+        let abs_path = Path::new(&abs_c);
+        let base_name = abs_path
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let mut dest = dest_dir.join(&base_name);
+        let mut n = 1;
+        while dest.exists() {
+            dest = dest_dir.join(format!("{base_name}-{n}"));
+            n += 1;
+        }
+        move_path_sync(abs_path, &dest).map_err(|e| e.to_string())
+    })
+    .await;
+    match moved {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => return internal(&rid, e),
+        Err(e) => return internal(&rid, e),
     }
 
     let prefix = format!("{target}/");

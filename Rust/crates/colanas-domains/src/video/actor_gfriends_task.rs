@@ -83,9 +83,10 @@ fn read_meta(path: &Path) -> Option<(i64, i64, i64)> {
 }
 
 fn head_size(url: &str) -> Option<i64> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_millis(HEAD_TIMEOUT_MS))
-        .build();
+    let agent = crate::system::with_outbound_proxy(
+        ureq::AgentBuilder::new().timeout(Duration::from_millis(HEAD_TIMEOUT_MS)),
+    )
+    .build();
     let res = agent
         .request("HEAD", url)
         .set("user-agent", UA)
@@ -130,9 +131,10 @@ fn load_tree(state: &KernelState, force: bool) -> Option<(String, i64, bool)> {
             }
         }
     }
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_millis(TREE_TIMEOUT_MS))
-        .build();
+    let agent = crate::system::with_outbound_proxy(
+        ureq::AgentBuilder::new().timeout(Duration::from_millis(TREE_TIMEOUT_MS)),
+    )
+    .build();
     let fetched = (|| -> Result<(String, i64), String> {
         let res = agent
             .get(TREE_URL)

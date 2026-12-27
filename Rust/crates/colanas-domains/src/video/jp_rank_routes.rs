@@ -311,9 +311,10 @@ fn rank_url(kind: &str, period: &str) -> String {
 }
 
 fn fetch_rank_html(url: &str, timeout_ms: u64) -> Result<String, String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_millis(timeout_ms))
-        .build();
+    let agent = crate::system::with_outbound_proxy(
+        ureq::AgentBuilder::new().timeout(Duration::from_millis(timeout_ms)),
+    )
+    .build();
     let resp = agent
         .get(url)
         .set("cookie", "over18=1; locale=zh")

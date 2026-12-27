@@ -450,7 +450,7 @@ pub async fn source_add(State(state): State<Arc<KernelState>>, req: Request) -> 
     }
     let abs = normalize_abs(&raw);
     let target = abs_path(&raw);
-    let meta = match std::fs::metadata(&target) {
+    let meta = match tokio::fs::metadata(&target).await {
         Ok(m) => m,
         Err(_) => return error_response(&ApiError::bad_request("path not found"), &rid),
     };
@@ -584,17 +584,13 @@ pub async fn browse(State(state): State<Arc<KernelState>>, req: Request) -> Resp
         return error_response(&ApiError::bad_request("path outside source"), &rid);
     }
     let native = abs_path(&abs);
-    let meta = match std::fs::metadata(&native) {
+    let meta = match tokio::fs::metadata(&native).await {
         Ok(m) => m,
         Err(_) => return error_response(&ApiError::not_found("path not found"), &rid),
     };
     if !meta.is_dir() {
         return error_response(&ApiError::bad_request("path is not a directory"), &rid);
     }
-    let rd = match std::fs::read_dir(&native) {
-        Ok(r) => r,
-        Err(_) => return error_response(&ApiError::not_found("path not found"), &rid),
-    };
     let dir_abs = native.clone();
     let token = sign_token(
         "blog-local",
@@ -602,36 +598,49 @@ pub async fn browse(State(state): State<Arc<KernelState>>, req: Request) -> Resp
         &state.secret,
         Some(MEDIA_TOKEN_TTL),
     );
-    let cover_index = image_index_of_dir(&dir_abs);
-    let mut dirs: Vec<(String, String)> = Vec::new();
-    let mut audios: Vec<Value> = Vec::new();
-    let mut audio_paths: Vec<String> = Vec::new();
-    for e in rd.flatten() {
-        let Ok(ft) = e.file_type() else { continue };
-        let name = e.file_name().to_string_lossy().to_string();
-        let full = Path::new(&dir_abs).join(&name);
-        if ft.is_dir() {
-            dirs.push((
-                name,
-                crate::files::fs_root::to_posix(&full.to_string_lossy()),
-            ));
-        } else if ft.is_file() && is_audio_name(&name) {
-            let file_abs = full.to_string_lossy().to_string();
-            let size = std::fs::metadata(&full)
-                .map(|m| m.len() as i64)
-                .unwrap_or(0);
-            let has_cover = cover_index.contains_key(&base_name_lower(&name));
-            let posix = crate::files::fs_root::to_posix(&file_abs);
-            audio_paths.push(posix.clone());
-            audios.push(json!({
-                "name": name,
-                "title": title_of(&name),
-                "path": posix,
-                "size": size,
-                "coverUrl": if has_cover { json!(cover_url_of(&file_abs, &token)) } else { Value::Null },
-            }));
-        }
-    }
+    let dir_c = dir_abs.clone();
+    let token_c = token.clone();
+    let scan = tokio::task::spawn_blocking(
+        move || -> Result<(Vec<(String, String)>, Vec<Value>, Vec<String>), std::io::Error> {
+            let rd = std::fs::read_dir(&dir_c)?;
+            let cover_index = image_index_of_dir(&dir_c);
+            let mut dirs: Vec<(String, String)> = Vec::new();
+            let mut audios: Vec<Value> = Vec::new();
+            let mut audio_paths: Vec<String> = Vec::new();
+            for e in rd.flatten() {
+                let Ok(ft) = e.file_type() else { continue };
+                let name = e.file_name().to_string_lossy().to_string();
+                let full = Path::new(&dir_c).join(&name);
+                if ft.is_dir() {
+                    dirs.push((
+                        name,
+                        crate::files::fs_root::to_posix(&full.to_string_lossy()),
+                    ));
+                } else if ft.is_file() && is_audio_name(&name) {
+                    let file_abs = full.to_string_lossy().to_string();
+                    let size = std::fs::metadata(&full)
+                        .map(|m| m.len() as i64)
+                        .unwrap_or(0);
+                    let has_cover = cover_index.contains_key(&base_name_lower(&name));
+                    let posix = crate::files::fs_root::to_posix(&file_abs);
+                    audio_paths.push(posix.clone());
+                    audios.push(json!({
+                        "name": name,
+                        "title": title_of(&name),
+                        "path": posix,
+                        "size": size,
+                        "coverUrl": if has_cover { json!(cover_url_of(&file_abs, &token_c)) } else { Value::Null },
+                    }));
+                }
+            }
+            Ok((dirs, audios, audio_paths))
+        },
+    )
+    .await;
+    let (mut dirs, mut audios, audio_paths) = match scan {
+        Ok(Ok(v)) => v,
+        _ => return error_response(&ApiError::not_found("path not found"), &rid),
+    };
     dirs.sort_by(|a, b| natural_cmp(&a.0, &b.0));
     audios.sort_by(|a, b| {
         natural_cmp(
@@ -860,9 +869,11 @@ pub async fn local_cover(State(state): State<Arc<KernelState>>, req: Request) ->
         .parent()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_default();
-    let cover = image_index_of_dir(&dir)
-        .get(&base_name_lower(&abs))
-        .cloned();
+    let dir_c = dir.clone();
+    let key = base_name_lower(&abs);
+    let cover = tokio::task::spawn_blocking(move || image_index_of_dir(&dir_c).get(&key).cloned())
+        .await
+        .unwrap_or(None);
     let Some(cover) = cover else {
         return error_response(&ApiError::not_found("cover missing"), &rid);
     };
@@ -888,18 +899,28 @@ pub async fn local_delete(State(state): State<Arc<KernelState>>, req: Request) -
             continue;
         }
         let target = abs_path(&abs);
-        let Ok(meta) = std::fs::metadata(&target) else {
+        let abs_audio = abs.clone();
+        let target_c = target.clone();
+        let op = tokio::task::spawn_blocking(move || -> Option<(bool, bool)> {
+            let Ok(meta) = std::fs::metadata(&target_c) else {
+                return None;
+            };
+            let is_dir = meta.is_dir();
+            let is_audio = !is_dir && is_audio_name(&abs_audio);
+            if !is_dir && !is_audio {
+                return None;
+            }
+            let removed = if is_dir {
+                std::fs::remove_dir_all(&target_c).is_ok()
+            } else {
+                std::fs::remove_file(&target_c).is_ok()
+            };
+            Some((is_dir, removed))
+        })
+        .await
+        .unwrap_or(None);
+        let Some((is_dir, removed)) = op else {
             continue;
-        };
-        let is_dir = meta.is_dir();
-        let is_audio = !is_dir && is_audio_name(&abs);
-        if !is_dir && !is_audio {
-            continue;
-        }
-        let removed = if is_dir {
-            std::fs::remove_dir_all(&target).is_ok()
-        } else {
-            std::fs::remove_file(&target).is_ok()
         };
         if !removed {
             continue;
@@ -1041,7 +1062,12 @@ pub async fn collections_list(State(state): State<Arc<KernelState>>, req: Reques
         .map(|r| r.6.clone().unwrap_or_default())
         .filter(|s| !s.is_empty())
         .collect();
-    let covers = covers_of(&firsts);
+    let covers = {
+        let firsts_c = firsts.clone();
+        tokio::task::spawn_blocking(move || covers_of(&firsts_c))
+            .await
+            .unwrap_or_default()
+    };
     let token = sign_token(
         "blog-local",
         &["blog:read".to_string()],
@@ -1162,8 +1188,16 @@ pub async fn collection_update(State(state): State<Arc<KernelState>>, req: Reque
     );
     let cover_url = match first {
         Some(fp) if !fp.is_empty() => {
-            let covers = covers_of(std::slice::from_ref(&fp));
-            if covers.first().map(|c| c.is_some()).unwrap_or(false) {
+            let fp_c = fp.clone();
+            let has_cover = tokio::task::spawn_blocking(move || {
+                covers_of(std::slice::from_ref(&fp_c))
+                    .first()
+                    .map(|c| c.is_some())
+                    .unwrap_or(false)
+            })
+            .await
+            .unwrap_or(false);
+            if has_cover {
                 Some(cover_url_of(&fp, &token))
             } else {
                 None
@@ -1251,11 +1285,28 @@ pub async fn collection_items(State(state): State<Arc<KernelState>>, req: Reques
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
-    let mut dir_indexes: HashMap<String, HashMap<String, String>> = HashMap::new();
-    for d in &dirs {
-        dir_indexes.insert(d.clone(), image_index_of_dir(d));
-    }
     let paths: Vec<String> = items.iter().map(|i| i.1.clone()).collect();
+    let dirs_c = dirs.clone();
+    let paths_c = paths.clone();
+    let (dir_indexes, sizes): (
+        HashMap<String, HashMap<String, String>>,
+        HashMap<String, i64>,
+    ) = tokio::task::spawn_blocking(move || {
+        let mut dir_indexes: HashMap<String, HashMap<String, String>> = HashMap::new();
+        for d in &dirs_c {
+            dir_indexes.insert(d.clone(), image_index_of_dir(d));
+        }
+        let mut sizes: HashMap<String, i64> = HashMap::new();
+        for path in &paths_c {
+            let size = std::fs::metadata(abs_path(path))
+                .map(|m| m.len() as i64)
+                .unwrap_or(0);
+            sizes.insert(path.clone(), size);
+        }
+        (dir_indexes, sizes)
+    })
+    .await
+    .unwrap_or_default();
     let progress = progress_for(&state, &owner, &paths).await;
     let token = sign_token(
         "blog-local",
@@ -1274,9 +1325,7 @@ pub async fn collection_items(State(state): State<Arc<KernelState>>, req: Reques
                 .get(&dir)
                 .and_then(|m| m.get(&base_name_lower(path)))
                 .cloned();
-            let size = std::fs::metadata(abs_path(path))
-                .map(|m| m.len() as i64)
-                .unwrap_or(0);
+            let size = sizes.get(path).copied().unwrap_or(0);
             let p = progress.get(path);
             json!({
                 "id": iid,
@@ -1361,27 +1410,38 @@ pub async fn collection_add(State(state): State<Arc<KernelState>>, req: Request)
             continue;
         }
         let target = abs_path(&abs);
-        let Ok(meta) = std::fs::metadata(&target) else {
-            skipped += 1;
-            continue;
-        };
-        let targets: Vec<String> = if meta.is_dir() {
-            audio_files_under(&target, 5000, 32)
-        } else if is_audio_name(&abs) {
-            vec![abs.clone()]
-        } else {
-            skipped += 1;
-            continue;
-        };
-        if targets.is_empty() {
-            skipped += 1;
-            continue;
-        }
-        for file_abs in targets {
-            if !Path::new(&abs_path(&file_abs)).exists() {
+        let target_c = target.clone();
+        let abs_c = abs.clone();
+        let targets_res = tokio::task::spawn_blocking(move || -> Option<Vec<String>> {
+            let Ok(meta) = std::fs::metadata(&target_c) else {
+                return None;
+            };
+            let targets: Vec<String> = if meta.is_dir() {
+                audio_files_under(&target_c, 5000, 32)
+            } else if is_audio_name(&abs_c) {
+                vec![abs_c]
+            } else {
+                return None;
+            };
+            Some(
+                targets
+                    .into_iter()
+                    .filter(|f| {
+                        let p = abs_path(f);
+                        Path::new(&p).exists()
+                    })
+                    .collect(),
+            )
+        })
+        .await;
+        let targets = match targets_res {
+            Ok(Some(v)) if !v.is_empty() => v,
+            _ => {
                 skipped += 1;
                 continue;
             }
+        };
+        for file_abs in targets {
             if existing.contains(&file_abs) {
                 skipped += 1;
                 continue;

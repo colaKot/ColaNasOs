@@ -488,9 +488,10 @@ fn fetch_json(
     headers: &[(&str, &str)],
     body: Option<&str>,
 ) -> Option<Value> {
-    let client = ureq::AgentBuilder::new()
-        .timeout(Duration::from_millis(20_000))
-        .build();
+    let client = crate::system::with_outbound_proxy(
+        ureq::AgentBuilder::new().timeout(Duration::from_millis(20_000)),
+    )
+    .build();
     let mut req = client
         .request(method, url)
         .set("user-agent", UA)
@@ -519,9 +520,10 @@ fn fetch_json(
 }
 
 fn fetch_buffer(url: &str) -> Option<Vec<u8>> {
-    let client = ureq::AgentBuilder::new()
-        .timeout(Duration::from_millis(30_000))
-        .build();
+    let client = crate::system::with_outbound_proxy(
+        ureq::AgentBuilder::new().timeout(Duration::from_millis(30_000)),
+    )
+    .build();
     let resp = client.get(url).set("user-agent", UA).call().ok()?;
     if !(200..300).contains(&resp.status()) {
         return None;

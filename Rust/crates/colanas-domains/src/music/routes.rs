@@ -171,7 +171,7 @@ async fn library_create(State(state): State<Arc<KernelState>>, req: Request) -> 
     if rel.is_empty() {
         return bad_request(&rid, "path must be a subdirectory");
     }
-    let st = match std::fs::metadata(&abs) {
+    let st = match tokio::fs::metadata(&abs).await {
         Ok(st) => st,
         Err(_) => return bad_request(&rid, "path not found"),
     };

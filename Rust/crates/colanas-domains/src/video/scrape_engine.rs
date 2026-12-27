@@ -582,7 +582,7 @@ fn agent_direct(timeout: Duration, with_proxy: bool) -> ureq::Agent {
         .redirects(8)
         .user_agent(jp::BROWSER_UA);
     if with_proxy {
-        let p = crate::system::active_proxy();
+        let p = crate::system::effective_proxy();
         if !p.is_empty()
             && let Ok(proxy) = ureq::Proxy::new(&p)
         {
