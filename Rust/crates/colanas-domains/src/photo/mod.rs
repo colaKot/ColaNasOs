@@ -3,9 +3,11 @@
 
 pub mod ai;
 pub mod album_rules;
+pub mod captions;
 pub mod content_md5;
 pub mod deleted_fp;
 pub mod exif;
+pub mod label_backup;
 pub mod routes_albums;
 pub mod routes_backup;
 pub mod routes_cleanup;
@@ -333,6 +335,38 @@ fn register_metas(state: &KernelState) {
         "GET",
         "/api/v1/photo/backup/status",
         RouteMeta::new("photo:read").schema("photo.backup_status"),
+    );
+    // P4-T4c: 外部描述 / 标签备份
+    m(
+        "POST",
+        "/api/v1/photo/captions/export",
+        RouteMeta::new("photo:write"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/captions/import",
+        RouteMeta::new("photo:write"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/captions/inbox",
+        RouteMeta::new("photo:read"),
+    );
+    m("GET", "/api/v1/photo/ai-info", RouteMeta::new("photo:read"));
+    m(
+        "GET",
+        "/api/v1/photo/labels/backups",
+        RouteMeta::new("photo:read"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/labels/restore",
+        RouteMeta::new("photo:write"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/labels/unlock",
+        RouteMeta::new("photo:write"),
     );
     m(
         "POST",
@@ -684,6 +718,29 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
             "/api/v1/photo/backup/status",
             get(routes_backup::backup_status),
         )
+        // P4-T4c: 外部描述 / 标签备份（hidden 路由）
+        .route(
+            "/api/v1/photo/captions/export",
+            post(captions::captions_export),
+        )
+        .route(
+            "/api/v1/photo/captions/import",
+            post(captions::captions_import),
+        )
+        .route(
+            "/api/v1/photo/captions/inbox",
+            get(captions::captions_inbox),
+        )
+        .route("/api/v1/photo/ai-info", get(captions::ai_info))
+        .route(
+            "/api/v1/photo/labels/backups",
+            get(captions::labels_backups),
+        )
+        .route(
+            "/api/v1/photo/labels/restore",
+            post(captions::labels_restore),
+        )
+        .route("/api/v1/photo/labels/unlock", post(captions::labels_unlock))
         // albums
         .route(
             "/api/v1/photo/albums",

@@ -126,6 +126,10 @@ const BACKUP_CONTENT = 'backup-content-a';
 const BACKUP_MD5 = crypto.createHash('md5').update(BACKUP_CONTENT).digest('hex');
 const DEAD_X_MD5 = crypto.createHash('md5').update('dead-x').digest('hex');
 const BACKUP_ANY_MD5 = 'a'.repeat(32);
+const CAP_ONE_MD5 = crypto.createHash('md5').update('cap-one-image').digest('hex');
+const CAP_TWO_MD5 = crypto.createHash('md5').update('cap-two-image').digest('hex');
+const CAP_OLD_MD5 = crypto.createHash('md5').update('cap-old-image').digest('hex');
+const CAP_VID_MD5 = crypto.createHash('md5').update('cap-video-file').digest('hex');
 const JSON_CT = 'application/json';
 
 /** 把两套文件根里 `.colanas-trash/<时间戳批次>` 统一改名为 B1、B2…（便于对照批次名） */
@@ -2722,6 +2726,39 @@ const requests = [
   { name: 'photo scan task validation', method: 'POST', url: '/api/v1/photo/scan/task', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 0 }) },
   { name: 'photo scan task enqueue', method: 'POST', url: '/api/v1/photo/scan/task', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_scan' }), normKeys: ['taskId'] },
   { name: 'photo phash status', method: 'GET', url: '/api/v1/photo/cleanup/phash/status', headers: { authorization: A } },
+  // ---- P4-T4c: 外部描述交接 / 标签备份 ----
+  { name: 'photo captions inbox empty', method: 'GET', url: '/api/v1/photo/captions/inbox', headers: { authorization: A } },
+  { name: 'photo ai-info missing id', method: 'GET', url: '/api/v1/photo/ai-info', headers: { authorization: A } },
+  { name: 'photo ai-info unknown', method: 'GET', url: '/api/v1/photo/ai-info?id=nope', headers: { authorization: A } },
+  { name: 'photo captions export', method: 'POST', url: '/api/v1/photo/captions/export', headers: { authorization: A }, before: captionsFixtures, normKeys: ['rows', 'noMd5'] },
+  { name: 'photo captions inbox after fixture', method: 'GET', url: '/api/v1/photo/captions/inbox', headers: { authorization: A } },
+  { name: 'photo ai-info before import', method: 'GET', url: '/api/v1/photo/ai-info?id=cap1', headers: { authorization: A } },
+  { name: 'photo ai-info not owned', method: 'GET', url: '/api/v1/photo/ai-info?id=cap1', headers: { authorization: PHOTO_R } },
+  {
+    name: 'photo captions import first',
+    method: 'POST',
+    url: '/api/v1/photo/captions/import',
+    headers: { authorization: A },
+    normKeys: ['backupBatch'],
+    capture: { capBatch: 'labels.backupBatch' },
+  },
+  { name: 'photo ai-info cap1 after import', method: 'GET', url: '/api/v1/photo/ai-info?id=cap1', headers: { authorization: A }, normKeys: ['updatedAt'] },
+  { name: 'photo ai-info cap2 after import', method: 'GET', url: '/api/v1/photo/ai-info?id=cap2', headers: { authorization: A }, normKeys: ['updatedAt'] },
+  { name: 'photo labels backups admin', method: 'GET', url: '/api/v1/photo/labels/backups?limit=5', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'restoredAt'] },
+  { name: 'photo labels backups non-admin', method: 'GET', url: '/api/v1/photo/labels/backups', headers: { authorization: PHOTO_R } },
+  { name: 'photo labels restore validation', method: 'POST', url: '/api/v1/photo/labels/restore', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'photo labels restore missing', method: 'POST', url: '/api/v1/photo/labels/restore', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ batchId: 'nope' }) },
+  { name: 'photo labels restore forbidden', method: 'POST', url: '/api/v1/photo/labels/restore', headers: { authorization: PHOTO_W, 'content-type': JSON_CT }, body: JSON.stringify({ batchId: '{{cap:capBatch}}' }) },
+  {
+    name: 'photo labels restore admin',
+    method: 'POST',
+    url: '/api/v1/photo/labels/restore',
+    headers: { authorization: A, 'content-type': JSON_CT },
+    body: JSON.stringify({ batchId: '{{cap:capBatch}}' }),
+  },
+  { name: 'photo labels backups after restore', method: 'GET', url: '/api/v1/photo/labels/backups?limit=5', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'restoredAt'] },
+  { name: 'photo labels unlock admin', method: 'POST', url: '/api/v1/photo/labels/unlock', headers: { authorization: A } },
+  { name: 'photo labels backups after unlock', method: 'GET', url: '/api/v1/photo/labels/backups?limit=5', headers: { authorization: A }, normKeys: ['id', 'createdAt', 'restoredAt'] },
 
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
@@ -4608,6 +4645,72 @@ function photoBackupFixtures() {
     );
     insFp.run('admin', 888, 0, DEAD_X_MD5, now);
     insFp.run('admin', 777, 0, '', now);
+    db.close();
+  }
+}
+
+let captionsFixturesDone = false;
+function captionsFixtures() {
+  if (captionsFixturesDone) return;
+  captionsFixturesDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  for (const [dd, files] of [
+    [tsDataDir, tsFilesDir],
+    [rsDataDir, rsFilesDir],
+  ]) {
+    for (const d of ['capsrc', 'scansrc', 'photos', 'ai', 'bak']) {
+      fs.mkdirSync(path.join(files, d), { recursive: true });
+    }
+    fs.mkdirSync(path.join(files, 'capsrc', '.colanas_ai'), { recursive: true });
+    const lines = [
+      JSON.stringify({
+        md5: CAP_ONE_MD5,
+        caption: '  一只猫在晒太阳  ',
+        tags: ['猫', '宠物', '猫', ''],
+        activity: '散步、晒太阳',
+        text: 'HELLO',
+        model: 'm1',
+        promptVer: 'v2',
+      }),
+      '{bad json',
+      JSON.stringify({ md5: CAP_ONE_MD5, caption: '  ' }),
+      JSON.stringify({ md5: 'f'.repeat(32), caption: '无主描述' }),
+      JSON.stringify({ id: 'cap2', caption: '按 id 匹配', tags: ['风景'] }),
+      '',
+    ];
+    fs.writeFileSync(
+      path.join(files, 'capsrc', '.colanas_ai', 'captions.jsonl'),
+      lines.join('\n'),
+      'utf8',
+    );
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(
+      `insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`,
+    ).run('plib_cap', '描述库', 'capsrc', 1700000050, null, 5, 'admin');
+    const insItem = db.prepare(`insert or replace into photo_items
+      (id,library_id,rel_path,taken_at,size,mtime,width,height,mime,created_at,content_md5,orig_size,media_kind,media_ver,ai_done_mask,labels_locked)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const mk = (id, rel, md5, media, size) =>
+      insItem.run(id, 'plib_cap', rel, 1700000900, size, 1700000900000, 100, 100, media === 'video' ? 'video/mp4' : 'image/jpeg', now - 4, md5, size, media, 3, 0, 0);
+    mk('cap1', 'capsrc/c1.jpg', CAP_ONE_MD5, 'image', 7);
+    mk('cap2', 'capsrc/c2.jpg', CAP_TWO_MD5, 'image', 7);
+    mk('cap3', 'capsrc/old/c3.jpg', CAP_OLD_MD5, 'image', 7);
+    mk('cap4', 'capsrc/c4.mp4', CAP_VID_MD5, 'video', 9);
+    mk('cap5', 'capsrc/c5.jpg', null, 'image', 7);
+    db.prepare(
+      `insert or replace into photo_scenes (photo_id,label,score,updated_at) values (?,?,?,?)`,
+    ).run('cap1', '旧场景', 0.5, 1700000000);
+    db.prepare(
+      `insert or replace into photo_scenes (photo_id,label,score,updated_at) values (?,?,?,?)`,
+    ).run('cap2', '旧场景二', 0.4, 1700000000);
+    db.prepare(
+      `insert or replace into photo_scene_tags (photo_id,label,score,gate,updated_at) values (?,?,?,?,?)`,
+    ).run('cap1', '旧标签', 0.4, 'confident', 1700000000);
+    db.prepare(
+      `insert or replace into photo_activities (photo_id,label,score,updated_at) values (?,?,?,?)`,
+    ).run('cap1', '旧活动', 0.3, 1700000000);
     db.close();
   }
 }
