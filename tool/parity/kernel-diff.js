@@ -2095,6 +2095,222 @@ const requests = [
   { name: 'player hls unknown session', method: 'GET', url: '/api/v1/player/hls/00000000-0000-0000-0000-000000000000/index.m3u8?t=' + makeToken(['video:read'], 'hls:00000000-0000-0000-0000-000000000000'), headers: {} },
   { name: 'player hls invalid session id', method: 'GET', url: '/api/v1/player/hls/not-a-uuid/index.m3u8?t=' + makeToken(['video:read'], 'hls:not-a-uuid'), headers: {} },
   
+  // ---- music 域（P3-T4b：36 条 OpenAPI + 43 条 hidden compat 路由；夹具见 musicFixtures）
+  // 夹具：2 曲库 / 6 曲目（含 1 首同名重复供 dedupe）/ 3 歌单 / 3 合集 / 收藏 / 播放记录 + 一份旁挂 LRC
+  { name: 'music libraries list', method: 'GET', url: '/api/v1/music/libraries', headers: { authorization: A }, before: musicFixtures },
+  { name: 'music stats', method: 'GET', url: '/api/v1/music/stats', headers: { authorization: A } },
+  { name: 'music list default', method: 'GET', url: '/api/v1/music/list', headers: { authorization: A } },
+  { name: 'music list limit2 page1', method: 'GET', url: '/api/v1/music/list?limit=2', headers: { authorization: A }, capture: { mcur1: 'nextCursor' } },
+  { name: 'music list limit2 page2', method: 'GET', url: '/api/v1/music/list?limit=2&cursor={{cap:mcur1}}', headers: { authorization: A } },
+  { name: 'music list sort year desc', method: 'GET', url: '/api/v1/music/list?sort=year&order=desc', headers: { authorization: A } },
+  { name: 'music list sort duration asc limit2 page1', method: 'GET', url: '/api/v1/music/list?sort=duration&order=asc&limit=2', headers: { authorization: A }, capture: { mdur1: 'nextCursor' } },
+  { name: 'music list sort duration asc limit2 page2', method: 'GET', url: '/api/v1/music/list?sort=duration&order=asc&limit=2&cursor={{cap:mdur1}}', headers: { authorization: A } },
+  { name: 'music list sort artist desc', method: 'GET', url: '/api/v1/music/list?sort=artist&order=desc', headers: { authorization: A } },
+  { name: 'music list sort created desc', method: 'GET', url: '/api/v1/music/list?sort=created&order=desc', headers: { authorization: A } },
+  { name: 'music list sort album asc', method: 'GET', url: '/api/v1/music/list?sort=album', headers: { authorization: A } },
+  { name: 'music list filter artist', method: 'GET', url: '/api/v1/music/list?artist=' + encodeURIComponent('周杰伦'), headers: { authorization: A } },
+  { name: 'music list filter album', method: 'GET', url: '/api/v1/music/list?album=' + encodeURIComponent('叶惠美'), headers: { authorization: A } },
+  { name: 'music list filter albumArtist', method: 'GET', url: '/api/v1/music/list?albumArtist=Adele', headers: { authorization: A } },
+  { name: 'music list filter genre', method: 'GET', url: '/api/v1/music/list?genre=Pop', headers: { authorization: A } },
+  { name: 'music list filter year', method: 'GET', url: '/api/v1/music/list?year=2004', headers: { authorization: A } },
+  { name: 'music list filter libraryId ml1', method: 'GET', url: '/api/v1/music/list?libraryId=ml1', headers: { authorization: A } },
+  { name: 'music list filter libraryId ml2 empty', method: 'GET', url: '/api/v1/music/list?libraryId=ml2', headers: { authorization: A } },
+  { name: 'music list filter libraryId unknown', method: 'GET', url: '/api/v1/music/list?libraryId=nope', headers: { authorization: A } },
+  { name: 'music list q pinyin', method: 'GET', url: '/api/v1/music/list?q=qingtian', headers: { authorization: A } },
+  { name: 'music list q chinese', method: 'GET', url: '/api/v1/music/list?q=' + encodeURIComponent('周杰伦'), headers: { authorization: A } },
+  { name: 'music list q hello', method: 'GET', url: '/api/v1/music/list?q=hello', headers: { authorization: A } },
+  { name: 'music list q no match', method: 'GET', url: '/api/v1/music/list?q=zzznomatch', headers: { authorization: A } },
+  { name: 'music list q blank ignored', method: 'GET', url: '/api/v1/music/list?q=%20%20', headers: { authorization: A } },
+  { name: 'music list invalid cursor', method: 'GET', url: '/api/v1/music/list?cursor=not-base64!!', headers: { authorization: A } },
+  { name: 'music list schema limit 0', method: 'GET', url: '/api/v1/music/list?limit=0', headers: { authorization: A } },
+  { name: 'music list schema bad sort', method: 'GET', url: '/api/v1/music/list?sort=bogus', headers: { authorization: A } },
+  { name: 'music list schema bad order', method: 'GET', url: '/api/v1/music/list?order=sideways', headers: { authorization: A } },
+  { name: 'music list schema year negative', method: 'GET', url: '/api/v1/music/list?year=-1', headers: { authorization: A } },
+  { name: 'music albums default', method: 'GET', url: '/api/v1/music/albums', headers: { authorization: A } },
+  { name: 'music albums sort tracks', method: 'GET', url: '/api/v1/music/albums?sort=tracks', headers: { authorization: A } },
+  { name: 'music albums sort year', method: 'GET', url: '/api/v1/music/albums?sort=year', headers: { authorization: A } },
+  { name: 'music albums q', method: 'GET', url: '/api/v1/music/albums?q=' + encodeURIComponent('周'), headers: { authorization: A } },
+  { name: 'music albums libraryId ml2', method: 'GET', url: '/api/v1/music/albums?libraryId=ml2', headers: { authorization: A } },
+  { name: 'music albums limit 1', method: 'GET', url: '/api/v1/music/albums?limit=1', headers: { authorization: A } },
+  { name: 'music artists default', method: 'GET', url: '/api/v1/music/artists', headers: { authorization: A } },
+  { name: 'music artists sort tracks', method: 'GET', url: '/api/v1/music/artists?sort=tracks', headers: { authorization: A } },
+  { name: 'music artists q', method: 'GET', url: '/api/v1/music/artists?q=adele', headers: { authorization: A } },
+  { name: 'music item mt1', method: 'GET', url: '/api/v1/music/item?id=mt1', headers: { authorization: A } },
+  { name: 'music item unknown', method: 'GET', url: '/api/v1/music/item?id=nope', headers: { authorization: A } },
+  { name: 'music item schema missing id', method: 'GET', url: '/api/v1/music/item', headers: { authorization: A } },
+  { name: 'music folders ml1', method: 'GET', url: '/api/v1/music/folders?libraryId=ml1', headers: { authorization: A } },
+  { name: 'music folders ml1 dir albumA', method: 'GET', url: '/api/v1/music/folders?libraryId=ml1&dir=albumA', headers: { authorization: A } },
+  { name: 'music folders ml1 dir trailing slash', method: 'GET', url: '/api/v1/music/folders?libraryId=ml1&dir=albumA%2F', headers: { authorization: A } },
+  { name: 'music folders ml1 dir dotdot', method: 'GET', url: '/api/v1/music/folders?libraryId=ml1&dir=..%2Fx', headers: { authorization: A } },
+  { name: 'music folders unknown lib', method: 'GET', url: '/api/v1/music/folders?libraryId=nope', headers: { authorization: A } },
+  { name: 'music folders schema missing libraryId', method: 'GET', url: '/api/v1/music/folders', headers: { authorization: A } },
+  { name: 'music lyrics mt1 sidecar', method: 'GET', url: '/api/v1/music/lyrics?id=mt1', headers: { authorization: A } },
+  { name: 'music lyrics mt1 lang zh', method: 'GET', url: '/api/v1/music/lyrics?id=mt1&lang=zh', headers: { authorization: A } },
+  { name: 'music lyrics mt4 no file', method: 'GET', url: '/api/v1/music/lyrics?id=mt4', headers: { authorization: A } },
+  { name: 'music lyrics unknown', method: 'GET', url: '/api/v1/music/lyrics?id=nope', headers: { authorization: A } },
+  { name: 'music lyrics schema missing id', method: 'GET', url: '/api/v1/music/lyrics', headers: { authorization: A } },
+  { name: 'music cache stats', method: 'GET', url: '/api/v1/music/cache', headers: { authorization: A } },
+  { name: 'music favorites ids', method: 'GET', url: '/api/v1/music/favorites/ids', headers: { authorization: A } },
+  { name: 'music favorites list', method: 'GET', url: '/api/v1/music/favorites', headers: { authorization: A } },
+  { name: 'music history', method: 'GET', url: '/api/v1/music/history', headers: { authorization: A } },
+  { name: 'music history limit 1', method: 'GET', url: '/api/v1/music/history?limit=1', headers: { authorization: A } },
+  { name: 'music history schema limit 0', method: 'GET', url: '/api/v1/music/history?limit=0', headers: { authorization: A } },
+  { name: 'music playlists list', method: 'GET', url: '/api/v1/music/playlists', headers: { authorization: A } },
+  { name: 'music playlists items pl1', method: 'GET', url: '/api/v1/music/playlists/items?playlistId=pl1', headers: { authorization: A } },
+  { name: 'music playlists items unknown', method: 'GET', url: '/api/v1/music/playlists/items?playlistId=nope', headers: { authorization: A } },
+  { name: 'music playlists items schema missing', method: 'GET', url: '/api/v1/music/playlists/items', headers: { authorization: A } },
+  { name: 'music auto playlists', method: 'GET', url: '/api/v1/music/auto-playlists', headers: { authorization: A } },
+  { name: 'music auto playlist recent_added', method: 'GET', url: '/api/v1/music/auto-playlist?kind=recent_added', headers: { authorization: A } },
+  { name: 'music auto playlist recently_played', method: 'GET', url: '/api/v1/music/auto-playlist?kind=recently_played', headers: { authorization: A } },
+  { name: 'music auto playlist most_played', method: 'GET', url: '/api/v1/music/auto-playlist?kind=most_played', headers: { authorization: A } },
+  { name: 'music auto playlist never_played', method: 'GET', url: '/api/v1/music/auto-playlist?kind=never_played', headers: { authorization: A } },
+  { name: 'music auto playlist limit1', method: 'GET', url: '/api/v1/music/auto-playlist?kind=recent_added&limit=1', headers: { authorization: A } },
+  { name: 'music auto playlist kind bogus', method: 'GET', url: '/api/v1/music/auto-playlist?kind=bogus', headers: { authorization: A } },
+  { name: 'music auto playlist schema missing kind', method: 'GET', url: '/api/v1/music/auto-playlist', headers: { authorization: A } },
+  { name: 'music collections list', method: 'GET', url: '/api/v1/music/collections', headers: { authorization: A } },
+  { name: 'music collections items col1', method: 'GET', url: '/api/v1/music/collections/items?id=col1', headers: { authorization: A } },
+  { name: 'music collections items unknown', method: 'GET', url: '/api/v1/music/collections/items?id=nope', headers: { authorization: A } },
+  { name: 'music collections items schema missing id', method: 'GET', url: '/api/v1/music/collections/items', headers: { authorization: A } },
+  { name: 'music cover unknown id', method: 'GET', url: '/api/v1/music/cover?id=nope', headers: { authorization: A } },
+  { name: 'music cover schema missing id', method: 'GET', url: '/api/v1/music/cover', headers: { authorization: A } },
+  { name: 'music stream url unknown id', method: 'GET', url: '/api/v1/music/stream-url?id=nope', headers: { authorization: A } },
+  { name: 'music stream url schema missing id', method: 'GET', url: '/api/v1/music/stream-url', headers: { authorization: A } },
+  { name: 'music stream schema missing id', method: 'GET', url: '/api/v1/music/stream', headers: {} },
+  { name: 'music favorite schema missing id', method: 'POST', url: '/api/v1/music/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ favorite: true }) },
+  { name: 'music favorite schema bad bool', method: 'POST', url: '/api/v1/music/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'mt1', favorite: 'yes' }) },
+  { name: 'music play schema missing id', method: 'POST', url: '/api/v1/music/play', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music library create schema empty obj', method: 'POST', url: '/api/v1/music/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music library create schema empty name', method: 'POST', url: '/api/v1/music/libraries', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '', path: 'x' }) },
+  { name: 'music library remove schema missing id', method: 'POST', url: '/api/v1/music/libraries/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music library remove unknown', method: 'POST', url: '/api/v1/music/libraries/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'music scan schema limit 0', method: 'POST', url: '/api/v1/music/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 0 }) },
+  { name: 'music scan unknown library', method: 'POST', url: '/api/v1/music/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'nope' }) },
+  { name: 'music scan enqueue unknown library', method: 'POST', url: '/api/v1/music/scan/enqueue', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'nope' }) },
+  { name: 'music cache clear', method: 'POST', url: '/api/v1/music/cache/clear', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music playlist create schema empty obj', method: 'POST', url: '/api/v1/music/playlists', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music playlist create schema empty name', method: 'POST', url: '/api/v1/music/playlists', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '' }) },
+  { name: 'music playlist add schema empty obj', method: 'POST', url: '/api/v1/music/playlists/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music playlist add schema empty trackIds', method: 'POST', url: '/api/v1/music/playlists/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ playlistId: 'pl1', trackIds: [] }) },
+  { name: 'music playlist add unknown playlist', method: 'POST', url: '/api/v1/music/playlists/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ playlistId: 'nope', trackIds: ['mt1'] }) },
+  { name: 'music playlist remove schema empty obj', method: 'POST', url: '/api/v1/music/playlists/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music playlist rename schema empty obj', method: 'POST', url: '/api/v1/music/playlists/rename', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music playlist rename unknown', method: 'POST', url: '/api/v1/music/playlists/rename', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ playlistId: 'nope', name: 'x' }) },
+  { name: 'music playlist delete schema empty obj', method: 'POST', url: '/api/v1/music/playlists/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music playlist delete unknown', method: 'POST', url: '/api/v1/music/playlists/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ playlistId: 'nope' }) },
+  { name: 'music collection create schema empty paths', method: 'POST', url: '/api/v1/music/collections', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'x', paths: [] }) },
+  { name: 'music collection create schema missing paths', method: 'POST', url: '/api/v1/music/collections', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'x' }) },
+  { name: 'music collection update schema missing id', method: 'POST', url: '/api/v1/music/collections/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: 'x' }) },
+  { name: 'music collection update unknown', method: 'POST', url: '/api/v1/music/collections/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope', name: 'x' }) },
+  { name: 'music collection remove schema missing id', method: 'POST', url: '/api/v1/music/collections/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music collection remove unknown', method: 'POST', url: '/api/v1/music/collections/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
+  { name: 'music auth missing token', method: 'GET', url: '/api/v1/music/list', headers: {} },
+  { name: 'music auth read scope list ok', method: 'GET', url: '/api/v1/music/list?limit=1', headers: { authorization: 'Bearer ' + makeToken(['music:read']) } },
+  { name: 'music auth read scope create forbidden', method: 'POST', url: '/api/v1/music/libraries', headers: { authorization: 'Bearer ' + makeToken(['music:read']), 'content-type': JSON_CT }, body: JSON.stringify({ name: 'x', path: 'x' }) },
+  { name: 'music compat read scope delete forbidden', method: 'POST', url: '/api/v1/music/compat/delete', headers: { authorization: 'Bearer ' + makeToken(['music:read']), 'content-type': JSON_CT }, body: JSON.stringify({}) },
+
+  // ---- music compat hidden 路由（43 条）
+  { name: 'music compat list default', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat list page2 size2', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ page: 2, pageSize: 2 }) },
+  { name: 'music compat list search chinese', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ search: '周杰伦' }) },
+  { name: 'music compat list search pinyin', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ search: 'qingtian' }) },
+  { name: 'music compat list search no match', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ search: 'zzznomatch' }) },
+  { name: 'music compat list artists filter', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ artists: ['周杰伦'] }) },
+  { name: 'music compat list albums filter', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ albums: ['叶惠美'] }) },
+  { name: 'music compat list genres filter', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ genres: ['Pop'] }) },
+  { name: 'music compat list favorite only', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ is_favorite: 1 }) },
+  { name: 'music compat list history', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ isHistory: 1 }) },
+  { name: 'music compat list playlist 1', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ listId: 1 }) },
+  { name: 'music compat list collection 1', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ collectionId: 1 }) },
+  { name: 'music compat list collection 2 nope dir', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ collectionId: 2 }) },
+  { name: 'music compat list source music', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sourceList: ['music'] }) },
+  { name: 'music compat list source unknown', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sourceList: ['nope'] }) },
+  { name: 'music compat list sort year desc', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sortBy: 'year', sortOrder: 'desc' }) },
+  { name: 'music compat list sort duration asc size2', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sortBy: 'duration', sortOrder: 'asc', pageSize: 2 }) },
+  { name: 'music compat list sort album desc', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sortBy: 'album', sortOrder: 'desc' }) },
+  { name: 'music compat list dedupe', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ dedupe: 1 }) },
+  { name: 'music compat list dedupe slim', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ dedupe: 1, fields: 'slim' }) },
+  { name: 'music compat list hot artist', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sortBy: 'hot', artists: ['周杰伦'] }) },
+  { name: 'music compat list hot no artist', method: 'POST', url: '/api/v1/music/compat/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sortBy: 'hot' }) },
+  { name: 'music compat list count default', method: 'POST', url: '/api/v1/music/compat/list/count', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat list count search', method: 'POST', url: '/api/v1/music/compat/list/count', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ search: '周杰伦' }) },
+  { name: 'music compat list count favorite', method: 'POST', url: '/api/v1/music/compat/list/count', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ is_favorite: 1 }) },
+  { name: 'music compat detail by indexId 1', method: 'POST', url: '/api/v1/music/compat/detail', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ indexId: 1 }) },
+  { name: 'music compat detail by filePath', method: 'POST', url: '/api/v1/music/compat/detail', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ filePath: 'music/albumA/01 - 晴天.flac' }) },
+  { name: 'music compat detail unknown', method: 'POST', url: '/api/v1/music/compat/detail', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ indexId: 999 }) },
+  { name: 'music compat detail empty body', method: 'POST', url: '/api/v1/music/compat/detail', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat delete unknown', method: 'POST', url: '/api/v1/music/compat/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ indexId: 999 }) },
+  { name: 'music compat album list default', method: 'POST', url: '/api/v1/music/compat/album/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat album list search', method: 'POST', url: '/api/v1/music/compat/album/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ search: '周' }) },
+  { name: 'music compat album list size2', method: 'POST', url: '/api/v1/music/compat/album/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ pageSize: 2 }) },
+  { name: 'music compat artist list default', method: 'POST', url: '/api/v1/music/compat/artist/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat artist list sort count', method: 'POST', url: '/api/v1/music/compat/artist/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ sortBy: 'count' }) },
+  { name: 'music compat album detail', method: 'POST', url: '/api/v1/music/compat/album/detail', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '叶惠美', artist: '周杰伦' }) },
+  { name: 'music compat album detail unknown', method: 'POST', url: '/api/v1/music/compat/album/detail', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '不存在', artist: '周杰伦' }) },
+  { name: 'music compat artist detail', method: 'POST', url: '/api/v1/music/compat/artist/detail', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '周杰伦' }) },
+  { name: 'music compat artist detail unknown', method: 'POST', url: '/api/v1/music/compat/artist/detail', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ name: '不存在' }) },
+  { name: 'music compat lastfm config get', method: 'GET', url: '/api/v1/music/compat/lastfm/config', headers: { authorization: A } },
+  { name: 'music compat lastfm test no key', method: 'POST', url: '/api/v1/music/compat/lastfm/test', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat lastfm cache clear', method: 'POST', url: '/api/v1/music/compat/lastfm/cache/clear', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat lastfm link start unconfigured', method: 'POST', url: '/api/v1/music/compat/lastfm/link/start', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat lastfm link complete empty', method: 'POST', url: '/api/v1/music/compat/lastfm/link/complete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat lastfm link resume empty', method: 'POST', url: '/api/v1/music/compat/lastfm/link/resume', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat lastfm link unlink', method: 'POST', url: '/api/v1/music/compat/lastfm/link/unlink', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat lastfm link status', method: 'GET', url: '/api/v1/music/compat/lastfm/link/status', headers: { authorization: A } },
+  { name: 'music compat lastfm scrobble unlinked', method: 'POST', url: '/api/v1/music/compat/lastfm/scrobble', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ artist: 'A', track: 'B' }) },
+  { name: 'music compat lastfm now playing unlinked', method: 'POST', url: '/api/v1/music/compat/lastfm/now-playing', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ artist: 'A', track: 'B' }) },
+  { name: 'music compat lastfm callback no token json', method: 'GET', url: '/api/v1/music/compat/lastfm/link/callback?format=json', headers: {} },
+  { name: 'music compat lastfm callback bogus token json', method: 'GET', url: '/api/v1/music/compat/lastfm/link/callback?token=bogus&format=json', headers: {} },
+  { name: 'music compat lastfm callback bogus token html', method: 'GET', url: '/api/v1/music/compat/lastfm/link/callback?token=bogus', headers: {} },
+  { name: 'music compat lastfm callback no token html', method: 'GET', url: '/api/v1/music/compat/lastfm/link/callback', headers: {} },
+  { name: 'music compat playlist list default', method: 'POST', url: '/api/v1/music/compat/playlist/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat playlist list search', method: 'POST', url: '/api/v1/music/compat/playlist/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ search: '晨跑' }) },
+  { name: 'music compat playlist list page2 size1', method: 'POST', url: '/api/v1/music/compat/playlist/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ page: 2, pageSize: 1 }) },
+  { name: 'music compat playlist list search no match', method: 'POST', url: '/api/v1/music/compat/playlist/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ search: 'zzznomatch' }) },
+  { name: 'music compat playlist update unknown', method: 'POST', url: '/api/v1/music/compat/playlist/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 999, name: 'x' }) },
+  { name: 'music compat playlist delete not owner', method: 'POST', url: '/api/v1/music/compat/playlist/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 3 }) },
+  { name: 'music compat playlist index add unknown', method: 'POST', url: '/api/v1/music/compat/playlist/index/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ list_id: 999, index_ids: [1] }) },
+  { name: 'music compat playlist index remove unknown', method: 'POST', url: '/api/v1/music/compat/playlist/index/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ list_id: 999, index_ids: [1] }) },
+  { name: 'music compat collection list default', method: 'POST', url: '/api/v1/music/compat/collection/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat collection list keyword', method: 'POST', url: '/api/v1/music/compat/collection/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ keyword: '周杰伦' }) },
+  { name: 'music compat collection list keyword no match', method: 'POST', url: '/api/v1/music/compat/collection/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ keyword: 'zzznomatch' }) },
+  { name: 'music compat collection get 1', method: 'POST', url: '/api/v1/music/compat/collection/get', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 1 }) },
+  { name: 'music compat collection get 2', method: 'POST', url: '/api/v1/music/compat/collection/get', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 2 }) },
+  { name: 'music compat collection get 3 not owner', method: 'POST', url: '/api/v1/music/compat/collection/get', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 3 }) },
+  { name: 'music compat collection update unknown', method: 'POST', url: '/api/v1/music/compat/collection/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 999, name: 'x' }) },
+  { name: 'music compat collection delete unknown', method: 'POST', url: '/api/v1/music/compat/collection/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 999 }) },
+  { name: 'music compat favorite batch already fav', method: 'POST', url: '/api/v1/music/compat/favorite/batch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ index_ids: [1], is_favorite: true }) },
+  { name: 'music compat favorite batch not fav unfav', method: 'POST', url: '/api/v1/music/compat/favorite/batch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ index_ids: [3], is_favorite: false }) },
+  { name: 'music compat favorite batch unknown', method: 'POST', url: '/api/v1/music/compat/favorite/batch', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ index_ids: [999], is_favorite: true }) },
+  { name: 'music compat history refresh empty', method: 'POST', url: '/api/v1/music/compat/history/refresh', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat history refresh unknown', method: 'POST', url: '/api/v1/music/compat/history/refresh', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ indexId: 999 }) },
+  { name: 'music compat lyric search empty', method: 'POST', url: '/api/v1/music/compat/lyric/search', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat lyric set empty', method: 'POST', url: '/api/v1/music/compat/lyric/set', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat lyric set', method: 'POST', url: '/api/v1/music/compat/lyric/set', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ musicPath: 'music/albumC/02 - Someone Like You.mp3', lrc: '[00:02.00]Hello from test\n[00:06.00]第二行\n' }) },
+  { name: 'music lyrics mt5 after lyric set', method: 'GET', url: '/api/v1/music/lyrics?id=mt5', headers: { authorization: A } },
+  { name: 'music compat source list', method: 'POST', url: '/api/v1/music/compat/source/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat source update unknown', method: 'POST', url: '/api/v1/music/compat/source/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 999, path: 'music' }) },
+  { name: 'music compat source update escape', method: 'POST', url: '/api/v1/music/compat/source/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 2, path: '../escape' }) },
+  { name: 'music compat source update flags', method: 'POST', url: '/api/v1/music/compat/source/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 2, scan_when_start: 1, scan_when_change: 0, scan_interval_ms: 3600000 }) },
+  { name: 'music compat source list after update', method: 'POST', url: '/api/v1/music/compat/source/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat source delete unknown', method: 'POST', url: '/api/v1/music/compat/source/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 999 }) },
+  { name: 'music compat source scan unknown', method: 'POST', url: '/api/v1/music/compat/source/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 999 }) },
+  { name: 'music compat source relocate missing new_path', method: 'POST', url: '/api/v1/music/compat/source/relocate', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 2 }) },
+  { name: 'music compat source relocate unknown', method: 'POST', url: '/api/v1/music/compat/source/relocate', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 999, new_path: 'music' }) },
+  { name: 'music compat cover unknown', method: 'GET', url: '/api/v1/music/compat/cover?path=nope', headers: { authorization: A } },
+  { name: 'music compat cover missing file', method: 'GET', url: '/api/v1/music/compat/cover?path=' + encodeURIComponent('music/albumA/01 - 晴天.flac'), headers: { authorization: A } },
+  { name: 'music compat stream unknown', method: 'GET', url: '/api/v1/music/compat/stream?path=nope', headers: { authorization: A } },
+  { name: 'music compat stream missing file', method: 'GET', url: '/api/v1/music/compat/stream?path=' + encodeURIComponent('music/albumA/01 - 晴天.flac'), headers: { authorization: A } },
+  { name: 'music compat playlist update rename', method: 'POST', url: '/api/v1/music/compat/playlist/update', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 1, name: '晨跑歌单改' }) },
+  { name: 'music compat playlist list after rename', method: 'POST', url: '/api/v1/music/compat/playlist/list', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({}) },
+  { name: 'music compat playlist index add', method: 'POST', url: '/api/v1/music/compat/playlist/index/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ list_id: 2, index_ids: [5, 6] }) },
+  { name: 'music compat playlist index add again', method: 'POST', url: '/api/v1/music/compat/playlist/index/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ list_id: 2, index_ids: [5, 6] }) },
+  { name: 'music compat playlist index remove', method: 'POST', url: '/api/v1/music/compat/playlist/index/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ list_id: 2, index_ids: [5] }) },
+  { name: 'music playlists items pl2 after compat ops', method: 'GET', url: '/api/v1/music/playlists/items?playlistId=pl2', headers: { authorization: A } },
+  { name: 'music favorite add mt2', method: 'POST', url: '/api/v1/music/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'mt2', favorite: true }) },
+  { name: 'music favorites ids after add', method: 'GET', url: '/api/v1/music/favorites/ids', headers: { authorization: A } },
+  { name: 'music favorite remove mt2', method: 'POST', url: '/api/v1/music/favorite', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'mt2', favorite: false }) },
+  { name: 'music playlists rename pl1', method: 'POST', url: '/api/v1/music/playlists/rename', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ playlistId: 'pl1', name: '晨跑歌单2' }) },
+  { name: 'music playlists list after rename', method: 'GET', url: '/api/v1/music/playlists', headers: { authorization: A } },
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 ];
@@ -3585,6 +3801,73 @@ function videoJpRankFixtures() {
   }
 }
 
+let musicFixturesDone = false;
+function musicFixtures() {
+  if (musicFixturesDone) return;
+  musicFixturesDone = true;
+  const now = 1700000000;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const insLib = db.prepare(`insert or replace into music_libraries
+      (rowid, id, name, root_path, created_at, last_scan_at, items,
+       scan_when_start, scan_when_change, scan_interval_ms, owner_id)
+      values (?,?,?,?,?,?,?,?,?,?,?)`);
+    insLib.run(1, 'ml1', '主曲库', 'music', now, now + 500, 6, 0, 0, 0, null);
+    insLib.run(2, 'ml2', '空库', 'music2', now + 100, null, 0, 0, 1, 0, null);
+    const insTrack = db.prepare(`insert or replace into music_tracks
+      (rowid, id, library_id, rel_path, title, artist, album, album_artist, genre, track_no,
+       year, duration, bitrate, sample_rate, channels, codec, has_cover, size, mtime, created_at, search_pinyin)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const tracks = [
+      [1, 'mt1', 'ml1', 'music/albumA/01 - 晴天.flac', '晴天', '周杰伦', '叶惠美', '周杰伦', '流行', 1,
+        2003, 269000, 1000, 44100, 'stereo', 'flac', 1, 30000000, now + 1000, now + 100, 'qingtian zhoujielun yehuimei'],
+      [2, 'mt2', 'ml1', 'music/albumA/02 - 七里香.flac', '七里香', '周杰伦', '七里香', '周杰伦', '流行', 2,
+        2004, 299000, 1000, 44100, 'stereo', 'flac', 1, 31000000, now + 1100, now + 200, 'qilixiang zhoujielun qilixiang'],
+      [3, 'mt3', 'ml1', 'music/albumB/01 - 夜曲.mp3', '夜曲', '周杰伦', '十一月的萧邦', '周杰伦', '流行', 1,
+        2005, 226000, 320, 44100, 'stereo', 'mp3', 0, 9000000, now + 1200, now + 300, 'yequ zhoujielun shiyiyuedexiaobang'],
+      [4, 'mt4', 'ml1', 'music/albumC/01 - Hello.mp3', 'Hello', 'Adele', '25', 'Adele', 'Pop', 1,
+        2015, 295000, 320, 44100, 'stereo', 'mp3', 0, 8000000, now + 1300, now + 400, 'hello adele 25'],
+      [5, 'mt5', 'ml1', 'music/albumC/02 - Someone Like You.mp3', 'Someone Like You', 'Adele', '21', 'Adele', 'Pop', 2,
+        2011, 285000, 320, 44100, 'stereo', 'mp3', 0, 7000000, now + 1400, now + 500, 'someone like you adele 21'],
+      [6, 'mt6', 'ml1', 'music/albumD/01 - 晴天 (Live).mp3', '晴天', '周杰伦', '演唱会', '周杰伦', '流行', 1,
+        2004, 280000, 320, 44100, 'stereo', 'mp3', 0, 9500000, now + 1500, now + 600, 'qingtian zhoujielun yanchanghui'],
+    ];
+    for (const t of tracks) insTrack.run(...t);
+    const insPl = db.prepare('insert or replace into music_playlists (rowid, id, name, owner_id, created_at, updated_at) values (?,?,?,?,?,?)');
+    insPl.run(1, 'pl1', '晨跑歌单', 'admin', now + 2000, now + 2100);
+    insPl.run(2, 'pl2', '深夜', 'admin', now + 2200, now + 2200);
+    insPl.run(3, 'pl3', '别人的歌单', 'u2', now + 2300, now + 2300);
+    const insPi = db.prepare('insert or replace into music_playlist_items (playlist_id, track_id, position, added_at) values (?,?,?,?)');
+    insPi.run('pl1', 'mt1', 0, now + 2000);
+    insPi.run('pl1', 'mt4', 1, now + 2050);
+    insPi.run('pl3', 'mt2', 0, now + 2300);
+    const insFav = db.prepare('insert or replace into music_favorites (owner_id, item_id, created_at) values (?,?,?)');
+    insFav.run('admin', 'mt1', now + 3000);
+    insFav.run('admin', 'mt4', now + 3100);
+    insFav.run('u2', 'mt2', now + 3200);
+    const insPlay = db.prepare('insert or replace into music_plays (rowid, id, item_id, owner_id, played_at) values (?,?,?,?,?)');
+    insPlay.run(1, 'ply1', 'mt1', 'admin', now + 4000);
+    insPlay.run(2, 'ply2', 'mt4', 'admin', now + 4200);
+    insPlay.run(3, 'ply3', 'mt1', 'admin', now + 4300);
+    insPlay.run(4, 'ply4', 'mt2', 'u2', now + 4400);
+    const insCol = db.prepare('insert or replace into music_collections (rowid, id, owner_id, name, paths, created_at, updated_at) values (?,?,?,?,?,?,?)');
+    insCol.run(1, 'col1', 'admin', '周杰伦合集', '["music/albumA","music/albumB"]', now + 5000, now + 5000);
+    insCol.run(2, 'col2', 'admin', '空合集', '["music/nope"]', now + 5100, now + 5100);
+    insCol.run(3, 'col3', 'u2', 'u2合集', '["music/albumC"]', now + 5200, now + 5200);
+    db.close();
+  }
+  for (const rootDir of [tsFilesDir, rsFilesDir]) {
+    const dir = path.join(rootDir, 'music', 'albumA');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '01 - 晴天.lrc'),
+      '[ti:晴天]\n[ar:周杰伦]\n[offset:-50]\n[00:01.00]故事的小黄花\n[00:05.50]从出生那年就飘着\n[00:10]\n纯文本旁白\n',
+      'utf8',
+    );
+  }
+}
 (async () => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-ts-'));
   const rsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-rs-'));

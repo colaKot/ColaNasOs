@@ -45,7 +45,7 @@ pub mod misc_tasks;
 pub mod naming;
 pub mod nfo_ingest;
 pub mod pending_video_tasks;
-mod pinyin;
+pub(crate) mod pinyin;
 pub mod playback;
 pub mod progress;
 pub mod scan_engine;

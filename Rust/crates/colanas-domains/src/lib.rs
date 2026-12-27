@@ -23,6 +23,7 @@ pub mod discover_remote;
 pub mod files;
 pub mod integrations;
 pub mod monitor;
+pub mod music;
 pub mod pty;
 pub mod rss;
 pub mod sync;
@@ -48,6 +49,7 @@ pub fn routers(state: &Arc<KernelState>) -> Vec<Router<Arc<KernelState>>> {
         discover::router(state),
         video::router(state),
         video_player::router(state),
+        music::router(state),
     ]
 }
 

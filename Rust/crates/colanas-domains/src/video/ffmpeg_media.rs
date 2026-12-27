@@ -111,7 +111,7 @@ async fn run_once(
 }
 
 /// `ffmpeg-run.ts#runFfmpeg`：按候选顺序尝试，只有 spawn 失败才换下一个；首次成功即记住。
-async fn run_ffmpeg(args: &[String], timeout_ms: u64) -> (Option<i32>, String) {
+pub(crate) async fn run_ffmpeg(args: &[String], timeout_ms: u64) -> (Option<i32>, String) {
     let bins = match get_resolved() {
         Some(b) => vec![b],
         None => candidates(),
@@ -139,6 +139,54 @@ async fn run_ffprobe(args: &[String], timeout_ms: u64) -> String {
         Ok(r) => r.stdout,
         Err(()) => String::new(),
     }
+}
+
+/// 供音乐域音频流复用：跑 ffprobe，返回 (exit_code, stdout)
+pub(crate) async fn run_ffprobe_out(args: &[String], timeout_ms: u64) -> (Option<i32>, String) {
+    let base = get_resolved().unwrap_or_else(|| {
+        candidates()
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| exe_name("ffmpeg"))
+    });
+    let dir = Path::new(&base).parent().unwrap_or_else(|| Path::new("."));
+    let bin = dir.join(exe_name("ffprobe")).to_string_lossy().to_string();
+    match run_once(&bin, args, timeout_ms, true, false).await {
+        Ok(r) => (r.code, r.stdout),
+        Err(()) => (None, String::new()),
+    }
+}
+
+/// `audio-stream.ts#ffmpegBin`：已记住的二进制 → 环境变量 → vendor 目录里存在的文件 → PATH 兜底
+pub(crate) fn ffmpeg_bin_path() -> Option<String> {
+    if let Some(b) = get_resolved() {
+        return Some(b);
+    }
+    if let Ok(env) = std::env::var("COLANAS_FFMPEG") {
+        let t = env.trim();
+        if !t.is_empty() {
+            return Some(t.to_string());
+        }
+    }
+    let vendor: PathBuf = std::env::current_dir()
+        .unwrap_or_default()
+        .join("vendor")
+        .join("ffmpeg");
+    let exe = exe_name("ffmpeg");
+    for p in [
+        vendor.join(&exe),
+        vendor.join("bin").join(&exe),
+        vendor.join("ffmpeg"),
+        vendor.join("bin").join("ffmpeg"),
+    ] {
+        if p.is_file() {
+            return Some(p.to_string_lossy().to_string());
+        }
+    }
+    if std::env::var("COLANAS_FFMPEG_ALLOW_PATH").as_deref() == Ok("1") {
+        return Some("ffmpeg".to_string());
+    }
+    None
 }
 
 #[derive(Default, Clone, Debug)]

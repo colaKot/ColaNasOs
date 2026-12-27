@@ -2358,8 +2358,316 @@ const Q_PLAYER_SESSION_GET: Obj = Obj {
     ],
 };
 
+// ---------------------------------------------------------------- music（P3-T4b）
+const MUSIC_SORT_LIST: &[&str] = &["title", "artist", "album", "created", "duration", "year"];
+const MUSIC_ORDER: &[&str] = &["asc", "desc"];
+const MUSIC_ALBUM_SORT: &[&str] = &["name", "tracks", "year"];
+const MUSIC_ARTIST_SORT: &[&str] = &["name", "tracks"];
+const MUSIC_TRACK_ID: Ty = Ty::Str {
+    min: Some(1),
+    max: None,
+};
+const MUSIC_TRACK_IDS_500: Ty = Ty::Arr {
+    min_items: None,
+    max_items: Some(500),
+    items: &MUSIC_TRACK_ID,
+};
+const MUSIC_TRACK_IDS_BOTH: Ty = Ty::Arr {
+    min_items: Some(1),
+    max_items: Some(500),
+    items: &MUSIC_TRACK_ID,
+};
+const MUSIC_PATH_STR: Ty = Ty::Str {
+    min: Some(1),
+    max: Some(1024),
+};
+const MUSIC_COLLECTION_PATHS: Ty = Ty::Arr {
+    min_items: Some(1),
+    max_items: Some(200),
+    items: &MUSIC_PATH_STR,
+};
+
+const B_MUSIC_LIBRARY_CREATE: Obj = Obj {
+    required: &["name", "path"],
+    props: &[
+        (
+            "name",
+            Ty::Str {
+                min: Some(1),
+                max: Some(64),
+            },
+        ),
+        (
+            "path",
+            Ty::Str {
+                min: Some(1),
+                max: None,
+            },
+        ),
+    ],
+};
+const B_MUSIC_LIBRARY_REMOVE: Obj = Obj {
+    required: &["id"],
+    props: &[("id", MUSIC_TRACK_ID)],
+};
+const B_MUSIC_SCAN: Obj = Obj {
+    required: &[],
+    props: &[
+        ("libraryId", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(20000))),
+        ("prune", Ty::Bool),
+    ],
+};
+const Q_MUSIC_LIST: Obj = Obj {
+    required: &[],
+    props: &[
+        ("libraryId", Ty::str_plain()),
+        (
+            "q",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        (
+            "artist",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        (
+            "album",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        (
+            "albumArtist",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        (
+            "genre",
+            Ty::Str {
+                min: None,
+                max: Some(100),
+            },
+        ),
+        ("year", Ty::int(Some(0), Some(2200))),
+        ("sort", Ty::Enum(MUSIC_SORT_LIST)),
+        ("order", Ty::Enum(MUSIC_ORDER)),
+        ("cursor", Ty::str_plain()),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const Q_MUSIC_ALBUMS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("libraryId", Ty::str_plain()),
+        (
+            "q",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        ("sort", Ty::Enum(MUSIC_ALBUM_SORT)),
+        ("limit", Ty::int(Some(1), Some(1000))),
+    ],
+};
+const Q_MUSIC_ARTISTS: Obj = Obj {
+    required: &[],
+    props: &[
+        ("libraryId", Ty::str_plain()),
+        (
+            "q",
+            Ty::Str {
+                min: None,
+                max: Some(200),
+            },
+        ),
+        ("sort", Ty::Enum(MUSIC_ARTIST_SORT)),
+        ("limit", Ty::int(Some(1), Some(1000))),
+    ],
+};
+const Q_MUSIC_ID: Obj = Obj {
+    required: &["id"],
+    props: &[("id", MUSIC_TRACK_ID), ("token", Ty::str_plain())],
+};
+const Q_MUSIC_FOLDERS: Obj = Obj {
+    required: &["libraryId"],
+    props: &[
+        ("libraryId", MUSIC_TRACK_ID),
+        (
+            "dir",
+            Ty::Str {
+                min: None,
+                max: Some(1024),
+            },
+        ),
+    ],
+};
+const Q_MUSIC_LYRICS: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", MUSIC_TRACK_ID),
+        ("token", Ty::str_plain()),
+        (
+            "lang",
+            Ty::Str {
+                min: None,
+                max: Some(20),
+            },
+        ),
+    ],
+};
+const Q_MUSIC_STREAM_URL: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", MUSIC_TRACK_ID),
+        ("token", Ty::str_plain()),
+        (
+            "format",
+            Ty::Str {
+                min: None,
+                max: Some(16),
+            },
+        ),
+    ],
+};
+const Q_MUSIC_PLAYLIST_ITEMS: Obj = Obj {
+    required: &["playlistId"],
+    props: &[
+        ("playlistId", MUSIC_TRACK_ID),
+        ("limit", Ty::int(Some(1), Some(500))),
+    ],
+};
+const B_MUSIC_PLAYLIST_CREATE: Obj = Obj {
+    required: &["name"],
+    props: &[
+        (
+            "name",
+            Ty::Str {
+                min: Some(1),
+                max: Some(64),
+            },
+        ),
+        ("trackIds", MUSIC_TRACK_IDS_500),
+    ],
+};
+const B_MUSIC_PLAYLIST_MEMBERS: Obj = Obj {
+    required: &["playlistId", "trackIds"],
+    props: &[
+        ("playlistId", MUSIC_TRACK_ID),
+        ("trackIds", MUSIC_TRACK_IDS_BOTH),
+    ],
+};
+const B_MUSIC_PLAYLIST_RENAME: Obj = Obj {
+    required: &["playlistId", "name"],
+    props: &[
+        ("playlistId", MUSIC_TRACK_ID),
+        (
+            "name",
+            Ty::Str {
+                min: Some(1),
+                max: Some(64),
+            },
+        ),
+    ],
+};
+const B_MUSIC_PLAYLIST_DELETE: Obj = Obj {
+    required: &["playlistId"],
+    props: &[("playlistId", MUSIC_TRACK_ID)],
+};
+const Q_MUSIC_AUTO_PLAYLIST: Obj = Obj {
+    required: &["kind"],
+    props: &[
+        (
+            "kind",
+            Ty::Str {
+                min: Some(1),
+                max: Some(32),
+            },
+        ),
+        ("limit", Ty::int(Some(1), Some(200))),
+    ],
+};
+const B_MUSIC_COLLECTION_CREATE: Obj = Obj {
+    required: &["name", "paths"],
+    props: &[
+        (
+            "name",
+            Ty::Str {
+                min: Some(1),
+                max: Some(64),
+            },
+        ),
+        ("paths", MUSIC_COLLECTION_PATHS),
+    ],
+};
+const B_MUSIC_COLLECTION_UPDATE: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", MUSIC_TRACK_ID),
+        (
+            "name",
+            Ty::Str {
+                min: Some(1),
+                max: Some(64),
+            },
+        ),
+        ("paths", MUSIC_COLLECTION_PATHS),
+    ],
+};
+const Q_MUSIC_COLLECTION_ITEMS: Obj = Obj {
+    required: &["id"],
+    props: &[
+        ("id", MUSIC_TRACK_ID),
+        ("limit", Ty::int(Some(1), Some(500))),
+    ],
+};
+const B_MUSIC_FAVORITE: Obj = Obj {
+    required: &["id", "favorite"],
+    props: &[("id", MUSIC_TRACK_ID), ("favorite", Ty::Bool)],
+};
+const B_MUSIC_TRACK_REF: Obj = Obj {
+    required: &["id"],
+    props: &[("id", MUSIC_TRACK_ID)],
+};
+const Q_MUSIC_HISTORY: Obj = Obj {
+    required: &[],
+    props: &[("limit", Ty::int(Some(1), Some(200)))],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
+        "music.library_create" => (None, Some(&B_MUSIC_LIBRARY_CREATE)),
+        "music.library_remove" => (None, Some(&B_MUSIC_LIBRARY_REMOVE)),
+        "music.scan" => (None, Some(&B_MUSIC_SCAN)),
+        "music.list_query" => (Some(&Q_MUSIC_LIST), None),
+        "music.albums_query" => (Some(&Q_MUSIC_ALBUMS), None),
+        "music.artists_query" => (Some(&Q_MUSIC_ARTISTS), None),
+        "music.id_query" => (Some(&Q_MUSIC_ID), None),
+        "music.folders_query" => (Some(&Q_MUSIC_FOLDERS), None),
+        "music.lyrics_query" => (Some(&Q_MUSIC_LYRICS), None),
+        "music.stream_url_query" => (Some(&Q_MUSIC_STREAM_URL), None),
+        "music.stream_query" => (Some(&Q_MUSIC_STREAM_URL), None),
+        "music.playlist_items_query" => (Some(&Q_MUSIC_PLAYLIST_ITEMS), None),
+        "music.playlist_create" => (None, Some(&B_MUSIC_PLAYLIST_CREATE)),
+        "music.playlist_members" => (None, Some(&B_MUSIC_PLAYLIST_MEMBERS)),
+        "music.playlist_rename" => (None, Some(&B_MUSIC_PLAYLIST_RENAME)),
+        "music.playlist_delete" => (None, Some(&B_MUSIC_PLAYLIST_DELETE)),
+        "music.auto_playlist_query" => (Some(&Q_MUSIC_AUTO_PLAYLIST), None),
+        "music.collection_create" => (None, Some(&B_MUSIC_COLLECTION_CREATE)),
+        "music.collection_update" => (None, Some(&B_MUSIC_COLLECTION_UPDATE)),
+        "music.collection_items_query" => (Some(&Q_MUSIC_COLLECTION_ITEMS), None),
+        "music.favorite" => (None, Some(&B_MUSIC_FAVORITE)),
+        "music.track_ref" => (None, Some(&B_MUSIC_TRACK_REF)),
+        "music.history_query" => (Some(&Q_MUSIC_HISTORY), None),
         "video.collection_upsert" => (None, Some(&B_VIDEO_COLLECTION_UPSERT)),
         "video.collection_id_body" => (None, Some(&B_VIDEO_COLLECTION_ID)),
         "video.collection_id_query" => (Some(&Q_VIDEO_COLLECTION_ID), None),
