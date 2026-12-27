@@ -3509,6 +3509,64 @@ const Q_PHOTO_SIMILAR: Obj = Obj {
     ],
 };
 
+const B_PHOTO_SCAN_POLICY_SET: Obj = Obj {
+    required: &[],
+    props: &[
+        ("autoWatch", Ty::Bool),
+        ("verifyHours", Ty::int(Some(0), Some(168))),
+        ("skipHidden", Ty::Bool),
+    ],
+};
+const B_PHOTO_THUMBS_CACHE_SET: Obj = Obj {
+    required: &[],
+    props: &[
+        ("dir", Ty::str_len(None, Some(512))),
+        ("concurrency", Ty::int(Some(1), Some(16))),
+        ("maxBytes", Ty::int(Some(0), None)),
+    ],
+};
+const B_PHOTO_AI_CONFIG_SET: Obj = Obj {
+    required: &[],
+    props: &[
+        ("faceEnabled", Ty::Bool),
+        ("placeEnabled", Ty::Bool),
+        ("activityEnabled", Ty::Bool),
+        ("ocrEnabled", Ty::Bool),
+        ("similarEnabled", Ty::Bool),
+        ("petEnabled", Ty::Bool),
+        ("faceMinShowCount", Ty::int(Some(0), Some(1000))),
+        ("gpuPrefer", Ty::Bool),
+        ("paused", Ty::Bool),
+        ("matchSim", Ty::num(Some(0.3), Some(0.75))),
+        ("minVotes", Ty::int(Some(1), Some(8))),
+        ("threads", Ty::int(Some(1), Some(8))),
+    ],
+};
+const B_PHOTO_AI_QUEUE_PAUSE: Obj = Obj {
+    required: &["paused"],
+    props: &[("paused", Ty::Bool)],
+};
+const B_PHOTO_AI_RESET: Obj = Obj {
+    required: &["kind"],
+    props: &[("kind", Ty::Enum(&["ocr", "place", "activity", "similar"]))],
+};
+const B_PHOTO_FACE_TUNING: Obj = Obj {
+    required: &["matchSim", "minVotes", "threads"],
+    props: &[
+        ("matchSim", Ty::num(Some(0.3), Some(0.75))),
+        ("minVotes", Ty::int(Some(1), Some(8))),
+        ("threads", Ty::int(Some(1), Some(8))),
+    ],
+};
+const B_PHOTO_FACE_RESCAN: Obj = Obj {
+    required: &[],
+    props: &[("limit", Ty::int(Some(1), Some(2000)))],
+};
+const B_PHOTO_FACE_MERGE_SIMILAR: Obj = Obj {
+    required: &[],
+    props: &[("dryRun", Ty::Bool), ("rounds", Ty::int(Some(1), Some(5)))],
+};
+
 fn spec_of(schema_id: &str) -> Option<Spec> {
     let (query, body): (Option<&'static Obj>, Option<&'static Obj>) = match schema_id {
         "music.library_create" => (None, Some(&B_MUSIC_LIBRARY_CREATE)),
@@ -3807,6 +3865,16 @@ fn spec_of(schema_id: &str) -> Option<Spec> {
         "photo.scene_query" => (Some(&Q_PHOTO_SCENE), None),
         "photo.similar_query" => (Some(&Q_PHOTO_SIMILAR), None),
         "photo.semantic" => (Some(&Q_PHOTO_SEMANTIC), None),
+        "photo.scan_policy" | "photo.thumbs_cache" | "photo.thumbs_cache_clear" => (None, None),
+        "photo.scan_policy_set" => (None, Some(&B_PHOTO_SCAN_POLICY_SET)),
+        "photo.thumbs_cache_set" => (None, Some(&B_PHOTO_THUMBS_CACHE_SET)),
+        "photo.ai_config" | "photo.face_reset" | "photo.face_purge" => (None, None),
+        "photo.ai_config_set" => (None, Some(&B_PHOTO_AI_CONFIG_SET)),
+        "photo.ai_queue_pause" => (None, Some(&B_PHOTO_AI_QUEUE_PAUSE)),
+        "photo.ai_reset" => (None, Some(&B_PHOTO_AI_RESET)),
+        "photo.face_tuning" => (None, Some(&B_PHOTO_FACE_TUNING)),
+        "photo.face_rescan" => (None, Some(&B_PHOTO_FACE_RESCAN)),
+        "photo.face_merge_similar" => (None, Some(&B_PHOTO_FACE_MERGE_SIMILAR)),
         _ => return None,
     };
     Some(Spec { query, body })

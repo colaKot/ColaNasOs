@@ -516,6 +516,11 @@ async fn run_phash(state: Arc<KernelState>, uid: String) {
     }
 }
 
+/// AI 设置页进度用：pHash 后台扫描当前是否在跑。
+pub fn phash_running() -> bool {
+    phash_state().lock().map(|s| s.running).unwrap_or(false)
+}
+
 pub async fn phash_status(_state: State<Arc<KernelState>>, _req: Request) -> Response {
     let st = phash_state()
         .lock()

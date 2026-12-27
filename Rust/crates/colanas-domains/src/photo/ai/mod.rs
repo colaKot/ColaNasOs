@@ -3,6 +3,7 @@ pub mod config;
 pub mod faces;
 pub mod photo_vector;
 pub mod semantic;
+pub mod settings;
 pub mod sidecar;
 pub mod vision;
 

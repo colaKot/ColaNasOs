@@ -10,7 +10,7 @@ use super::config::{
     face_max_group_faces_hard, face_min_quality,
 };
 use crate::photo::state::not_trashed;
-use crate::photo::util::{now_sec, q};
+use crate::photo::util::{new_id, now_sec, q};
 
 pub const EMB_DIM: usize = 512;
 
@@ -605,6 +605,153 @@ pub async fn assign_cluster(
         used_cluster_ids.insert(cid.clone());
     }
     Ok(result)
+}
+
+fn empty_index_state(loaded: bool) -> IndexState {
+    IndexState {
+        loaded,
+        mean: vec![0.0; EMB_DIM],
+        faces: Vec::new(),
+    }
+}
+
+/// 对齐 `faceIndex.reset()`：丢掉内存条目并标记已加载（空索引）。
+pub fn reset_index() {
+    let mut guard = index().lock().unwrap_or_else(|e| e.into_inner());
+    *guard = empty_index_state(true);
+}
+
+/// 对齐 `faceIndex.invalidate()`：下次访问时从库里重建。
+pub fn invalidate_index() {
+    let mut guard = index().lock().unwrap_or_else(|e| e.into_inner());
+    *guard = empty_index_state(false);
+}
+
+pub async fn load_index(state: &KernelState) {
+    ensure_loaded(state).await;
+}
+
+pub fn set_cluster(face_id: &str, to_id: &str) {
+    let mut guard = index().lock().unwrap_or_else(|e| e.into_inner());
+    for f in guard.faces.iter_mut() {
+        if f.id == face_id {
+            f.cluster_id = to_id.to_string();
+        }
+    }
+}
+
+/// 对齐 `mergeClusterPair`：迁移成员 + 写合并日志 + 重算目标簇 size/封面。
+pub async fn merge_cluster_pair(
+    state: &KernelState,
+    from_id: &str,
+    to_id: &str,
+    owner: &str,
+) -> Result<usize, String> {
+    let from_c = from_id.to_string();
+    let to_c = to_id.to_string();
+    let data = state
+        .db
+        .read(move |conn| {
+            let source: Option<(String, Option<String>, Option<Vec<u8>>, Option<String>)> = conn
+                .query_row(
+                    "select id, name, centroid, cover_face_id from photo_face_clusters where id=?1",
+                    rusqlite::params![from_c],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .ok();
+            let target: Option<(String, Option<String>)> = conn
+                .query_row(
+                    "select id, cover_photo_id from photo_face_clusters where id=?1",
+                    rusqlite::params![to_c],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .ok();
+            Ok((source, target, ()))
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    let (source, target, _) = data;
+    let (_, source_name, source_centroid, source_cover_face) = source.ok_or("cluster not found")?;
+    let _ = target.ok_or("cluster not found")?;
+    let from_c2 = from_id.to_string();
+    let faces: Vec<String> = state
+        .db
+        .read(move |conn| {
+            let mut st = conn.prepare("select id from photo_faces where cluster_id=?1")?;
+            let rows = st.query_map(rusqlite::params![from_c2], |r| r.get::<_, String>(0))?;
+            let mut out = Vec::new();
+            for r in rows {
+                out.push(r?);
+            }
+            Ok(out)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    let face_count = faces.len() as i64;
+    let face_ids_json = serde_json::to_string(&faces).unwrap_or_else(|_| "[]".into());
+    let log_id = new_id();
+    let now = now_sec();
+    let from_c3 = from_id.to_string();
+    let to_c3 = to_id.to_string();
+    let owner_c = owner.to_string();
+    state
+        .db
+        .write(move |tx| {
+            tx.execute(
+                &format!(
+                    "update photo_faces set cluster_id={} where cluster_id={}",
+                    q(&to_c3),
+                    q(&from_c3)
+                ),
+                [],
+            )?;
+            tx.execute(
+                "insert into photo_face_merge_log
+                  (id, owner_id, from_id, to_id, from_name, from_cover_face_id, from_centroid,
+                   faces, face_ids, created_at)
+                 values (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+                rusqlite::params![
+                    log_id,
+                    owner_c,
+                    from_c3,
+                    to_c3,
+                    source_name,
+                    source_cover_face,
+                    source_centroid,
+                    face_count,
+                    face_ids_json,
+                    now
+                ],
+            )?;
+            tx.execute(
+                &format!("delete from photo_face_clusters where id={}", q(&from_c3)),
+                [],
+            )?;
+            tx.execute(
+                &format!(
+                    "update photo_face_clusters
+                        set size = (select count(distinct photo_id) from photo_faces where cluster_id={to}),
+                            cover_face_id = coalesce(
+                              cover_face_id,
+                              (select id from photo_faces where cluster_id={to}
+                                order by (coalesce(box_width, 0) * coalesce(box_height, 0)) desc limit 1)),
+                            cover_photo_id = coalesce(
+                              cover_photo_id,
+                              (select photo_id from photo_faces where cluster_id={to} limit 1)),
+                            updated_at = {now}
+                      where id = {to}",
+                    to = q(&to_c3)
+                ),
+                [],
+            )?;
+            Ok(())
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    for f in &faces {
+        set_cluster(f, to_id);
+    }
+    Ok(faces.len())
 }
 
 pub fn _not_trashed_ref(uid: &str) -> String {

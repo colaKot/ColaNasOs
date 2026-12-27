@@ -7,6 +7,7 @@ pub mod exif;
 pub mod routes_albums;
 pub mod routes_cleanup;
 pub mod routes_library;
+pub mod routes_misc;
 pub mod routes_timeline;
 pub mod scan;
 pub mod state;
@@ -231,6 +232,84 @@ fn register_metas(state: &KernelState) {
         "GET",
         "/api/v1/photo/semantic/search",
         RouteMeta::new("photo:read").schema("photo.semantic"),
+    );
+    const E400_403: &[u16] = &[400, 403];
+    const E403: &[u16] = &[403];
+    m(
+        "GET",
+        "/api/v1/photo/scan-policy",
+        RouteMeta::new("photo:read").schema("photo.scan_policy"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/scan-policy",
+        RouteMeta::new("photo:write").schema("photo.scan_policy_set"),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/thumbs/cache",
+        RouteMeta::new("photo:read").schema("photo.thumbs_cache"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/thumbs/cache",
+        RouteMeta::new("photo:write")
+            .schema("photo.thumbs_cache_set")
+            .error_schemas(E400_403),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/thumbs/cache/clear",
+        RouteMeta::new("photo:write")
+            .schema("photo.thumbs_cache_clear")
+            .error_schemas(E403),
+    );
+    m(
+        "GET",
+        "/api/v1/photo/ai/config",
+        RouteMeta::new("photo:read").schema("photo.ai_config"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/ai/config",
+        RouteMeta::new("photo:write").schema("photo.ai_config_set"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/ai/queue/pause",
+        RouteMeta::new("photo:write").schema("photo.ai_queue_pause"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/ai/reset",
+        RouteMeta::new("photo:write").schema("photo.ai_reset"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/tuning",
+        RouteMeta::new("photo:write").schema("photo.face_tuning"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/rescan-missing",
+        RouteMeta::new("photo:write")
+            .schema("photo.face_rescan")
+            .error_schemas(E503),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/merge-similar",
+        RouteMeta::new("photo:write").schema("photo.face_merge_similar"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/reset",
+        RouteMeta::new("photo:write").schema("photo.face_reset"),
+    );
+    m(
+        "POST",
+        "/api/v1/photo/faces/purge",
+        RouteMeta::new("photo:write").schema("photo.face_purge"),
     );
     m(
         "POST",
@@ -529,6 +608,42 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
             "/api/v1/photo/semantic/search",
             get(ai::semantic::semantic_search),
         )
+        // P4-T4a: AI 设置/运维 + 扫描策略 + 缩略图缓存
+        .route(
+            "/api/v1/photo/scan-policy",
+            get(routes_misc::scan_policy_get).post(routes_misc::scan_policy_set),
+        )
+        .route(
+            "/api/v1/photo/thumbs/cache",
+            get(routes_misc::thumbs_cache_get).post(routes_misc::thumbs_cache_set),
+        )
+        .route(
+            "/api/v1/photo/thumbs/cache/clear",
+            post(routes_misc::thumbs_cache_clear),
+        )
+        .route(
+            "/api/v1/photo/ai/config",
+            get(ai::settings::ai_config_get).post(ai::settings::ai_config_set),
+        )
+        .route(
+            "/api/v1/photo/ai/queue/pause",
+            post(ai::settings::ai_queue_pause),
+        )
+        .route("/api/v1/photo/ai/reset", post(ai::settings::ai_reset))
+        .route(
+            "/api/v1/photo/faces/tuning",
+            post(ai::settings::face_tuning),
+        )
+        .route(
+            "/api/v1/photo/faces/rescan-missing",
+            post(ai::settings::face_rescan_missing),
+        )
+        .route(
+            "/api/v1/photo/faces/merge-similar",
+            post(ai::settings::face_merge_similar),
+        )
+        .route("/api/v1/photo/faces/reset", post(ai::settings::face_reset))
+        .route("/api/v1/photo/faces/purge", post(ai::settings::face_purge))
         // albums
         .route(
             "/api/v1/photo/albums",

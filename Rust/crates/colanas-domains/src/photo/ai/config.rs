@@ -124,6 +124,44 @@ pub fn config_json(cfg: &PhotoAiConfig) -> Value {
     })
 }
 
+/// 对齐 `saveAiConfig`：在现有配置上合并补丁并落 `config` 表。
+pub async fn save_ai_config(state: &KernelState, patch: &Value) -> PhotoAiConfig {
+    let current = ai_config(state);
+    let mut next = config_json(&current);
+    if let (Some(p), Some(obj)) = (patch.as_object(), next.as_object_mut()) {
+        for key in [
+            "faceEnabled",
+            "placeEnabled",
+            "activityEnabled",
+            "ocrEnabled",
+            "similarEnabled",
+            "petEnabled",
+            "gpuPrefer",
+            "paused",
+        ] {
+            if let Some(b) = p.get(key).and_then(|v| v.as_bool()) {
+                obj.insert(key.to_string(), json!(b));
+            }
+        }
+        if let Some(n) = p.get("faceMinShowCount").and_then(|v| v.as_f64()) {
+            obj.insert("faceMinShowCount".into(), json!(n));
+        }
+        if let Some(t) = p.get("tuning").and_then(|v| v.as_object()) {
+            if let Some(Value::Object(cur_t)) = obj.get_mut("tuning") {
+                for key in ["matchSim", "minVotes", "threads"] {
+                    if let Some(n) = t.get(key).and_then(|v| v.as_f64()) {
+                        cur_t.insert(key.to_string(), json!(n));
+                    }
+                }
+            }
+        }
+    }
+    if let Err(e) = state.config.set(AI_CONFIG_KEY, next).await {
+        tracing::warn!(error = %e, "save photo.ai config failed");
+    }
+    ai_config(state)
+}
+
 fn running_map() -> &'static Mutex<HashMap<String, i64>> {
     static MAP: OnceLock<Mutex<HashMap<String, i64>>> = OnceLock::new();
     MAP.get_or_init(|| Mutex::new(HashMap::new()))

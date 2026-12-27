@@ -120,6 +120,8 @@ const A = 'Bearer ' + tokAdmin;
 const FR = 'Bearer ' + tokFilesRead;
 const SW = 'Bearer ' + makeToken(['system:write']);
 const FW = 'Bearer ' + tokFilesWrite;
+const PHOTO_R = 'Bearer ' + makeToken(['photo:read']);
+const PHOTO_W = 'Bearer ' + makeToken(['photo:write']);
 const JSON_CT = 'application/json';
 
 /** 把两套文件根里 `.colanas-trash/<时间戳批次>` 统一改名为 B1、B2…（便于对照批次名） */
@@ -2632,6 +2634,39 @@ const requests = [
   { name: 'photo activities list swim after task', method: 'GET', url: '/api/v1/photo/activities?label=' + encodeURIComponent('游泳'), headers: { authorization: A } },
   { name: 'photo scene tags list default confident after task', method: 'GET', url: '/api/v1/photo/scene-tags?label=' + encodeURIComponent('默认') + '&onlyConfident=true', headers: { authorization: A } },
   { name: 'photo ai analyze all done remaining zero', method: 'POST', url: '/api/v1/photo/ai/analyze', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 10 }) },
+  // ---- P4-T4a: AI 设置/运维 + 扫描策略 + 缩略图缓存 ----
+  { name: 'photo ai config get', method: 'GET', url: '/api/v1/photo/ai/config', headers: { authorization: A } },
+  { name: 'photo ai queue pause true', method: 'POST', url: '/api/v1/photo/ai/queue/pause', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paused: true }) },
+  { name: 'photo ai config set fields', method: 'POST', url: '/api/v1/photo/ai/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ faceMinShowCount: 5, matchSim: 0.5, minVotes: 3, threads: 2, petEnabled: true, similarEnabled: true, faceEnabled: false, placeEnabled: false }) },
+  { name: 'photo ai config get after set', method: 'GET', url: '/api/v1/photo/ai/config', headers: { authorization: A } },
+  { name: 'photo ai config set validation bad', method: 'POST', url: '/api/v1/photo/ai/config', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ matchSim: 0.9 }) },
+  { name: 'photo face tuning', method: 'POST', url: '/api/v1/photo/faces/tuning', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ matchSim: 0.6, minVotes: 4, threads: 5 }) },
+  { name: 'photo face tuning validation missing', method: 'POST', url: '/api/v1/photo/faces/tuning', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'photo ai queue pause false', method: 'POST', url: '/api/v1/photo/ai/queue/pause', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paused: false }) },
+  { name: 'photo ai queue pause true again', method: 'POST', url: '/api/v1/photo/ai/queue/pause', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ paused: true }) },
+  { name: 'photo faces rescan missing', method: 'POST', url: '/api/v1/photo/faces/rescan-missing', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ limit: 10 }) },
+  { name: 'photo faces merge similar dry run', method: 'POST', url: '/api/v1/photo/faces/merge-similar', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ dryRun: true }), before: faceMergeFixtures },
+  { name: 'photo faces merge similar run', method: 'POST', url: '/api/v1/photo/faces/merge-similar', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rounds: 1 }) },
+  { name: 'photo ai reset validation bad kind', method: 'POST', url: '/api/v1/photo/ai/reset', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ kind: 'bogus' }) },
+  { name: 'photo ai reset ocr', method: 'POST', url: '/api/v1/photo/ai/reset', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ kind: 'ocr' }) },
+  { name: 'photo ai reset place', method: 'POST', url: '/api/v1/photo/ai/reset', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ kind: 'place' }) },
+  { name: 'photo ai reset activity', method: 'POST', url: '/api/v1/photo/ai/reset', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ kind: 'activity' }) },
+  { name: 'photo ai reset similar', method: 'POST', url: '/api/v1/photo/ai/reset', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ kind: 'similar' }) },
+  { name: 'photo faces purge low score', method: 'POST', url: '/api/v1/photo/faces/purge', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}', before: faceLowScoreFixture },
+  { name: 'photo faces reset all', method: 'POST', url: '/api/v1/photo/faces/reset', headers: { authorization: A, 'content-type': JSON_CT }, body: '{}' },
+  { name: 'photo scan policy get', method: 'GET', url: '/api/v1/photo/scan-policy', headers: { authorization: PHOTO_R } },
+  { name: 'photo scan policy set', method: 'POST', url: '/api/v1/photo/scan-policy', headers: { authorization: PHOTO_W, 'content-type': JSON_CT }, body: JSON.stringify({ autoWatch: false, verifyHours: 24, skipHidden: false }) },
+  { name: 'photo scan policy get after set', method: 'GET', url: '/api/v1/photo/scan-policy', headers: { authorization: PHOTO_R } },
+  { name: 'photo scan policy partial', method: 'POST', url: '/api/v1/photo/scan-policy', headers: { authorization: PHOTO_W, 'content-type': JSON_CT }, body: JSON.stringify({ verifyHours: 0 }) },
+  { name: 'photo scan policy validation bad', method: 'POST', url: '/api/v1/photo/scan-policy', headers: { authorization: PHOTO_W, 'content-type': JSON_CT }, body: JSON.stringify({ verifyHours: 999 }) },
+  { name: 'photo thumbs cache get admin', method: 'GET', url: '/api/v1/photo/thumbs/cache', headers: { authorization: A } },
+  { name: 'photo thumbs cache get non admin', method: 'GET', url: '/api/v1/photo/thumbs/cache', headers: { authorization: PHOTO_R } },
+  { name: 'photo thumbs cache set non admin 403', method: 'POST', url: '/api/v1/photo/thumbs/cache', headers: { authorization: PHOTO_W, 'content-type': JSON_CT }, body: JSON.stringify({ concurrency: 4 }) },
+  { name: 'photo thumbs cache set relative 400', method: 'POST', url: '/api/v1/photo/thumbs/cache', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ dir: 'relative/path' }) },
+  { name: 'photo thumbs cache set admin', method: 'POST', url: '/api/v1/photo/thumbs/cache', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ concurrency: 4, maxBytes: 1048576 }) },
+  { name: 'photo thumbs cache clear non admin 403', method: 'POST', url: '/api/v1/photo/thumbs/cache/clear', headers: { authorization: PHOTO_W } },
+  { name: 'photo thumbs cache clear admin', method: 'POST', url: '/api/v1/photo/thumbs/cache/clear', headers: { authorization: A } },
+  { name: 'photo thumbs cache get after clear', method: 'GET', url: '/api/v1/photo/thumbs/cache', headers: { authorization: A } },
   { name: 'photo scan missing library', method: 'POST', url: '/api/v1/photo/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'missing' }) },
   { name: 'photo scan library', method: 'POST', url: '/api/v1/photo/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_scan' }) },
   { name: 'photo scan library again skipped', method: 'POST', url: '/api/v1/photo/scan', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ libraryId: 'plib_scan' }) },
@@ -4478,6 +4513,43 @@ function photoAiFixtures() {
     mk('ai1', 'ai1.jpg', 1700000700, 0);
     mk('ai2', 'ai2.jpg', 1700000701, 0);
     mk('ai3', 'ai3.jpg', 1700000702, 1);
+    db.close();
+  }
+}
+
+let faceMergeFixturesDone = false;
+function faceMergeFixtures() {
+  if (faceMergeFixturesDone) return;
+  faceMergeFixturesDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  const arr = new Array(512).fill(0);
+  arr[1] = 1;
+  const centroid = Buffer.from(new Float32Array(arr).buffer);
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    const ins = db.prepare(
+      `insert or replace into photo_face_clusters (id,name,size,cover_photo_id,centroid,created_at,updated_at,cover_face_id,hidden) values (?,?,?,?,?,?,?,?,?)`,
+    );
+    ins.run('m1', null, 1, null, centroid, now, now, null, 0);
+    ins.run('m2', null, 1, null, centroid, now, now, null, 0);
+    db.close();
+  }
+}
+
+let faceLowScoreDone = false;
+function faceLowScoreFixture() {
+  if (faceLowScoreDone) return;
+  faceLowScoreDone = true;
+  const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));
+  const now = Math.floor(Date.now() / 1000);
+  for (const dd of [tsDataDir, rsDataDir]) {
+    const db = new Database(path.join(dd, 'colanas.sqlite'));
+    db.pragma('busy_timeout = 5000');
+    db.prepare(
+      `insert or replace into photo_faces (id,photo_id,emb,cluster_id,score,created_at,box_left,box_top,box_width,box_height,img_width,img_height) values (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).run('flowscore', 'p1', Buffer.from([0, 0, 0, 0]), null, 0.1, now, 0, 0, 10, 10, 100, 100);
     db.close();
   }
 }

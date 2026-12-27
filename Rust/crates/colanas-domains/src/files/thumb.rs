@@ -127,6 +127,148 @@ pub fn read_thumbs_settings(data_dir: &str) -> ThumbsSettings {
     }
 }
 
+fn read_stored_thumbs(data_dir: &str) -> Map<String, Value> {
+    let file = Path::new(data_dir).join("photo-thumbs.json");
+    match std::fs::read_to_string(&file) {
+        Ok(text) => match serde_json::from_str::<Value>(&text) {
+            Ok(Value::Object(m)) => m,
+            _ => Map::new(),
+        },
+        Err(_) => Map::new(),
+    }
+}
+
+fn assert_usable_dir(raw: &str) -> Result<PathBuf, String> {
+    let trimmed = raw.trim();
+    let p = Path::new(trimmed);
+    if !p.is_absolute() {
+        return Err("必须是绝对路径".into());
+    }
+    if let Err(e) = std::fs::create_dir_all(p) {
+        return Err(format!("目录不可写：{e}"));
+    }
+    let probe = p.join(format!(".write-test-{}", std::process::id()));
+    if let Err(e) = std::fs::write(&probe, "ok") {
+        return Err(format!("目录不可写：{e}"));
+    }
+    let _ = std::fs::remove_file(&probe);
+    Ok(p.to_path_buf())
+}
+
+fn patch_num(v: Option<&Value>) -> Option<f64> {
+    match v {
+        Some(Value::Number(n)) => n.as_f64(),
+        Some(Value::String(s)) => s.trim().parse::<f64>().ok(),
+        Some(Value::Bool(b)) => Some(if *b { 1.0 } else { 0.0 }),
+        Some(Value::Null) | None => Some(0.0),
+        _ => None,
+    }
+}
+
+/// 对齐 `writeThumbsSettings`：校验补丁、写 `photo-thumbs.json`（2 空格 + 换行）。
+pub fn write_thumbs_settings(data_dir: &str, patch: &Value) -> Result<ThumbsSettings, String> {
+    let mut cfg = read_stored_thumbs(data_dir);
+    let Some(obj) = patch.as_object() else {
+        return Ok(read_thumbs_settings(data_dir));
+    };
+    if let Some(dir_val) = obj.get("dir") {
+        let raw = match dir_val {
+            Value::Null => String::new(),
+            Value::String(s) => s.trim().to_string(),
+            other => colanas_core::json_util::js_string(Some(other))
+                .trim()
+                .to_string(),
+        };
+        if raw.is_empty() {
+            cfg.remove("dir");
+        } else {
+            let usable = assert_usable_dir(&raw)?;
+            cfg.insert(
+                "dir".into(),
+                Value::String(usable.to_string_lossy().to_string()),
+            );
+        }
+    }
+    if let Some(conv_val) = obj.get("concurrency") {
+        let n = patch_num(Some(conv_val))
+            .map(|x| x.round())
+            .unwrap_or(f64::NAN);
+        let v = if n.is_finite() {
+            n.clamp(1.0, 16.0) as i64
+        } else {
+            DEFAULT_CONCURRENCY
+        };
+        cfg.insert("concurrency".into(), json!(v));
+    }
+    if let Some(mb_val) = obj.get("maxBytes") {
+        let n = patch_num(Some(mb_val))
+            .map(|x| x.round())
+            .unwrap_or(f64::NAN);
+        let v = if n.is_finite() && n >= 0.0 {
+            n as i64
+        } else {
+            DEFAULT_MAX_BYTES
+        };
+        cfg.insert("maxBytes".into(), json!(v));
+    }
+    let file = Path::new(data_dir).join("photo-thumbs.json");
+    let text = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&Value::Object(cfg)).unwrap_or_else(|_| "{}".into())
+    );
+    std::fs::write(&file, text).map_err(|e| format!("写入缩略图配置失败：{e}"))?;
+    Ok(read_thumbs_settings(data_dir))
+}
+
+/// 递归统计目录下文件数与总字节数（读失败跳过）。
+pub fn thumbs_stats(dir: &Path) -> (i64, i64) {
+    fn walk(d: &Path, files: &mut i64, bytes: &mut i64) {
+        let Ok(rd) = std::fs::read_dir(d) else { return };
+        for ent in rd.flatten() {
+            let Ok(ft) = ent.file_type() else { continue };
+            let p = ent.path();
+            if ft.is_dir() {
+                walk(&p, files, bytes);
+            } else if ft.is_file()
+                && let Ok(st) = ent.metadata()
+            {
+                *bytes += st.len() as i64;
+                *files += 1;
+            }
+        }
+    }
+    let mut files = 0i64;
+    let mut bytes = 0i64;
+    walk(dir, &mut files, &mut bytes);
+    (files, bytes)
+}
+
+/// 对齐 `clearThumbs`：递归删除目录里的文件（保留目录结构），返回释放文件数/字节数。
+pub fn clear_thumbs(dir: &Path) -> (i64, i64) {
+    fn walk(d: &Path, files: &mut i64, bytes: &mut i64) {
+        let Ok(rd) = std::fs::read_dir(d) else { return };
+        for ent in rd.flatten() {
+            let Ok(ft) = ent.file_type() else { continue };
+            let p = ent.path();
+            if ft.is_dir() {
+                walk(&p, files, bytes);
+            } else if ft.is_file()
+                && let Ok(st) = ent.metadata()
+            {
+                let size = st.len() as i64;
+                if std::fs::remove_file(&p).is_ok() {
+                    *files += 1;
+                    *bytes += size;
+                }
+            }
+        }
+    }
+    let mut files = 0i64;
+    let mut bytes = 0i64;
+    walk(dir, &mut files, &mut bytes);
+    (files, bytes)
+}
+
 pub fn clamp_thumb_size(raw: Option<&Value>) -> f64 {
     let Some(v) = raw else { return DEFAULT_SIZE };
     // TS 先 Math.round(Number(input)) 再判 finite 与 <=0；0.1..0.4 舍入成 0 应回落 DEFAULT_SIZE
