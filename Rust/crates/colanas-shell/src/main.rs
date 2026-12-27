@@ -418,7 +418,70 @@ impl ShellPaths {
         self.repo_root.as_ref().map(|r| r.join(repo_rel))
     }
 
+    fn active_version_dir(&self) -> Option<PathBuf> {
+        let raw = fs::read_to_string(self.data_dir.join("versions").join("current.json")).ok()?;
+        let v: Value = serde_json::from_str(&raw).ok()?;
+        let id = v.get("id")?.as_str()?.trim();
+        if id.is_empty()
+            || !id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            return None;
+        }
+        let dir = self.data_dir.join("versions").join(id);
+        dir.is_dir().then_some(dir)
+    }
+
+    fn active_version_semver(&self) -> Option<String> {
+        let dir = self.active_version_dir()?;
+        let raw = fs::read_to_string(dir.join("version.json")).ok()?;
+        let v: Value = serde_json::from_str(&raw).ok()?;
+        let s = v.get("semver")?.as_str()?.trim();
+        if s.is_empty() {
+            None
+        } else {
+            Some(s.to_string())
+        }
+    }
+
+    fn active_server_exe(&self) -> PathBuf {
+        if let Ok(v) = std::env::var("COLANAS_RUST_SERVER_EXE")
+            && !v.trim().is_empty()
+            && Path::new(v.trim()).is_file()
+        {
+            return PathBuf::from(v.trim());
+        }
+        if let Some(vdir) = self.active_version_dir() {
+            for rel in [
+                "kernel/colanas-server_Rust.exe",
+                "resources/rust/colanas-server_Rust.exe",
+                "colanas-server_Rust.exe",
+            ] {
+                let p = vdir.join(rel);
+                if p.is_file() {
+                    return p;
+                }
+            }
+        }
+        self.server_exe.clone()
+    }
+
+    fn active_resources_dir(&self) -> PathBuf {
+        if let Some(vdir) = self.active_version_dir() {
+            let res = vdir.join("resources");
+            if res.is_dir() {
+                return res;
+            }
+        }
+        self.resources_dir.clone()
+    }
+
     fn kernel_env(&self, token: &str) -> Vec<(String, String)> {
+        let app_version = self
+            .active_version_semver()
+            .unwrap_or_else(|| VERSION.to_string());
+        let active_resources = self.active_resources_dir();
         let mut env: Vec<(String, String)> = vec![
             (
                 "COLANAS_DATA_DIR".to_string(),
@@ -430,11 +493,15 @@ impl ShellPaths {
                 "COLANAS_PARENT_PID".to_string(),
                 std::process::id().to_string(),
             ),
-            ("COLANAS_APP_VERSION".to_string(), VERSION.to_string()),
+            ("COLANAS_APP_VERSION".to_string(), app_version),
             ("COLANAS_SHELL_VERSION".to_string(), VERSION.to_string()),
             (
                 "COLANAS_SHELL_EXE".to_string(),
                 exe_path().to_string_lossy().to_string(),
+            ),
+            (
+                "COLANAS_RESOURCES_DIR".to_string(),
+                active_resources.to_string_lossy().to_string(),
             ),
         ];
         let mut push_if_exists = |key: &str, path: Option<PathBuf>| {
@@ -472,16 +539,16 @@ impl ShellPaths {
             self.template_dir("transmission-web", "vendor/transmission-web"),
         );
         push_if_exists(
-            "COLANAS_MEDIA_SIDECAR",
-            self.template_dir("sidecars/media/main.js", "sidecars/media/main.js"),
-        );
-        push_if_exists(
             "COLANAS_MODEL_DIR",
             self.template_dir("models", "vendor/models"),
         );
         push_if_exists(
             "COLANAS_FFMPEG",
             self.template_dir("ffmpeg/ffmpeg.exe", "vendor/ffmpeg/ffmpeg.exe"),
+        );
+        push_if_exists(
+            "COLANAS_GPU_PROBE",
+            self.template_dir("sidecars/gpu/gpu-probe.ps1", "sidecars/gpu/gpu-probe.ps1"),
         );
         push_if_exists(
             "COLANAS_ORT_DYLIB",
@@ -709,17 +776,18 @@ impl Shell {
             return;
         }
         trace("start_kernel");
-        if !self.paths.server_exe.exists() {
+        let server_exe = self.paths.active_server_exe();
+        if !server_exe.exists() {
             lifecycle(
                 &self.paths.data_dir,
                 "kernel-missing",
-                json!({"exe": self.paths.server_exe.to_string_lossy()}),
+                json!({"exe": server_exe.to_string_lossy()}),
             );
             self.schedule_restart(false);
             return;
         }
         self.token = generate_token();
-        let mut cmd = Command::new(&self.paths.server_exe);
+        let mut cmd = Command::new(&server_exe);
         cmd.arg("serve")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -768,7 +836,7 @@ impl Shell {
                 lifecycle(
                     &self.paths.data_dir,
                     "kernel-spawned",
-                    json!({"pid": pid, "exe": self.paths.server_exe.to_string_lossy()}),
+                    json!({"pid": pid, "exe": server_exe.to_string_lossy()}),
                 );
                 self.child = Some(child);
                 self.ready = false;
@@ -778,7 +846,7 @@ impl Shell {
                 lifecycle(
                     &self.paths.data_dir,
                     "kernel-spawn-failed",
-                    json!({"error": err.to_string(), "exe": self.paths.server_exe.to_string_lossy()}),
+                    json!({"error": err.to_string(), "exe": server_exe.to_string_lossy()}),
                 );
                 self.schedule_restart(false);
             }

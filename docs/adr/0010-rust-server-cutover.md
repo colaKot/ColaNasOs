@@ -22,7 +22,7 @@ Rust 托盘壳与自定义签名 NSIS 安装器。
 ## 决策
 
 1. **Rust 工作区作为服务端唯一主实现**，保留在主仓库 `Rust/` 下（`G:\work\ColaNasOs\Rust`），
-   13 个 crate：`colanas-server`（二进制入口）、`colanas-shell`（系统托盘壳）、
+   14 个 crate：`colanas-server`（二进制入口）、`colanas-shell`（系统托盘壳）、`colanas-cli`（纯 Rust 产品 CLI 与 AI 接入安装）、
    `colanas-core`（内核基础件）、`colanas-db`（SQLite 单写者 actor + 读池 + 迁移）、
    `colanas-http`（axum 装配、中间件链、静态托管/TLS）、`colanas-contract`（冻结契约）、
    `colanas-domains`（16 域路由与服务）、`colanas-ai`（ort 同进程推理）、
@@ -51,9 +51,16 @@ Rust 托盘壳与自定义签名 NSIS 安装器。
    `src/modules/`、`sidecars/`、`electron/` 与 `package.json` 服务端依赖、更新
    `docs/01/02/03` 与 `AGENTS.md`、Node `verify` 切到 Rust 版、删旧 TS 门禁与
    阶段脚本、SBOM 重新生成。
-7. **SBOM / 许可**：`tool/sbom.js` 同时采集 npm 与 Cargo（`--locked --offline
-   --filter-platform x86_64-pc-windows-msvc`），当前共 862 个组件（npm 538 +
-   Rust 324），许可未知 0、AGPL 0；13 个 workspace crate 为 GPL-3.0。
+7. **P0-B 零 Node 运行时依赖（2026-12-28）**：`colanas-llm` 的 MT/TTS 模型下载器
+   重写为纯 Rust（`ureq` 流式 + Range 续传 + `sha2` + `zip`）；`ai-access` 的状态/安装/
+   launcher/PATH 逻辑与产品 `colanas` CLI（content 12 + utility 6）新增 `colanas-cli`
+   crate；生产安装包只携带 `resources/cli/colanas.exe + SKILL.md`，不再打包 `node.exe`、
+   `tool/*.js` 或 JS sidecar；Rust 侧对 Node 的调用点清零（TS 回退与源码仓库 dev/test
+   工具保留，不进包）。
+8. **SBOM / 许可**：`tool/sbom.js` 同时采集 npm 与 Cargo（`--locked --offline
+   --filter-platform x86_64-pc-windows-msvc`），依赖新增 `zip`（+ arbitrary /
+   derive_arbitrary / zopfli），当前组件数见计划书 v281；许可未知 0、AGPL 0；workspace
+   crate 为 GPL-3.0。
 
 ## 后果
 

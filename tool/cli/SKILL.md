@@ -26,7 +26,7 @@
 - `colanas system monitor` — CPU / 内存 / 磁盘 / 负载
 - `colanas libraries` — 各媒体库概况
 
-## 工程台（在源码仓库内运行，无需令牌）
+## 工程台（仅在源码仓库内通过开发版 JS CLI 使用，无需令牌；安装版 colanas.exe 不含 dev/test 组）
 
 - `colanas dev doc-search "关键词" [--scope docs|wiki|agents|all] [--limit 30]`
 - `colanas dev contract error --q notFound`（kind：error / api / i18n / app / glossary）
@@ -36,7 +36,7 @@
 - `colanas dev diag-static` — 轻量只读检查
 - `colanas dev logs --level error --q xxx --limit 50`
 
-## 测试台（在源码仓库内运行，用 Electron 起隔离内核）
+## 测试台（仅在源码仓库内通过开发版 JS CLI 使用，用 Electron 起隔离内核；安装版 colanas.exe 不含 dev/test 组）
 
 1. `colanas test kernel-boot --port 7901` — 起隔离内核，返回 pid / baseUrl / dataDir（记录在 `test-kernels.json`，跨进程可查可停）
 2. `colanas test auth-bootstrap --base-url http://127.0.0.1:7901 --username e2e_admin --password E2ePassw0rd!`

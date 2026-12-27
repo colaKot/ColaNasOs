@@ -1,13 +1,13 @@
 //! ai-access 域（对照 TS `src/modules/ai-access/index.ts`）：colanas CLI 一键接入。
 //!
 //! 2 条路由：
-//! - `GET  /api/v1/ai-access/status`：拉起 `tool/cli/ai_install.js --status`（30s 内存缓存）+ 读 CLI 连接配置
-//! - `POST /api/v1/ai-access/install`：仅管理员（scope `*`）；写 CLI config + 跑 `ai_install.js` 安装技能/launcher
+//! - `GET  /api/v1/ai-access/status`：调用 `colanas-cli` 库（30s 内存缓存）+ 读 CLI 连接配置
+//! - `POST /api/v1/ai-access/install`：仅管理员（scope `*`）；写 CLI config + 调用 `colanas-cli` 库安装技能/launcher
+//!
+//! P0-B：状态检测 / 安装 / launcher / PATH 全部为纯 Rust（`colanas-cli` crate），不再拉起 Node `ai_install.js`。
 
-use std::path::{Path, PathBuf};
-use std::process::Command as StdCommand;
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::extract::{Request, State};
@@ -31,60 +31,6 @@ fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
-}
-
-fn node_exe() -> String {
-    std::env::var("COLANAS_NODE_EXE")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "node".to_string())
-}
-
-fn node_version() -> String {
-    static V: OnceLock<String> = OnceLock::new();
-    V.get_or_init(|| {
-        StdCommand::new(node_exe())
-            .arg("--version")
-            .output()
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .unwrap_or_default()
-    })
-    .clone()
-}
-
-fn cli_dir_candidates() -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = Vec::new();
-    if let Ok(res) = std::env::var("COLANAS_RESOURCES_PATH")
-        && !res.is_empty()
-    {
-        out.push(Path::new(&res).join("cli"));
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        let mut cur = exe.parent().map(|p| p.to_path_buf());
-        for _ in 0..5 {
-            let Some(dir) = cur else { break };
-            out.push(dir.join("tool").join("cli"));
-            out.push(dir.join("resources").join("cli"));
-            cur = dir.parent().map(|p| p.to_path_buf());
-        }
-        if let Some(dir) = exe.parent() {
-            out.push(dir.join("cli"));
-        }
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        out.push(cwd.join("tool").join("cli"));
-    }
-    out
-}
-
-fn resolve_cli_dir() -> Result<PathBuf, String> {
-    for d in cli_dir_candidates() {
-        if d.join("colanas_cli.js").exists() {
-            return Ok(d);
-        }
-    }
-    Err("找不到 colanas CLI（tool/cli/colanas_cli.js，安装包可能不完整）".to_string())
 }
 
 fn cli_config_dir() -> PathBuf {
@@ -230,50 +176,12 @@ fn write_cli_config(base_url: &str, token: &str) -> (PathBuf, bool) {
     (cur.path, ok)
 }
 
-fn run_ai_install(args: &[String], timeout_ms: u64) -> Result<Value, String> {
-    let cli_dir = resolve_cli_dir()?;
-    let script = cli_dir.join("ai_install.js");
-    let mut cmd = StdCommand::new(node_exe());
-    cmd.arg(&script);
-    for a in args {
-        cmd.arg(a);
-    }
-    cmd.stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-    let start = Instant::now();
-    let status = loop {
-        match child.try_wait().map_err(|e| e.to_string())? {
-            Some(st) => break st,
-            None => {
-                if start.elapsed() > Duration::from_millis(timeout_ms) {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err("ai_install.js 执行超时".to_string());
-                }
-                std::thread::sleep(Duration::from_millis(10));
-            }
-        }
-    };
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    if !status.success() {
-        return Err(format!(
-            "Command failed: ai_install.js {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-    let line = stdout
-        .trim()
-        .rsplit(['\r', '\n'])
-        .find(|s| !s.is_empty())
-        .unwrap_or("")
-        .to_string();
-    if line.is_empty() {
-        return Err("ai_install.js 没有输出".to_string());
-    }
-    serde_json::from_str::<Value>(&line).map_err(|e| e.to_string())
+fn run_ai_status() -> Result<Value, String> {
+    colanas_cli::install::status()
+}
+
+fn run_ai_install_rust() -> Result<Value, String> {
+    colanas_cli::install::install(None)
 }
 
 fn platform_name() -> &'static str {
@@ -293,11 +201,11 @@ async fn ai_status() -> Response {
     {
         return json_ok(data.clone());
     }
-    let cli_dir = match resolve_cli_dir() {
-        Ok(d) => d,
+    let cli_script = match colanas_cli::install::cli_script_path() {
+        Ok(p) => p,
         Err(e) => return error_response(&ApiError::internal(e), ""),
     };
-    let st = match tokio::task::spawn_blocking(|| run_ai_install(&["--status".to_string()], 15_000))
+    let st = match tokio::task::spawn_blocking(run_ai_status)
         .await
         .unwrap_or_else(|e| Err(e.to_string()))
     {
@@ -306,10 +214,7 @@ async fn ai_status() -> Response {
     };
     let cfg = read_cli_config();
     let mut obj = st.as_object().cloned().unwrap_or_default();
-    obj.insert(
-        "cliScript".to_string(),
-        json!(cli_dir.join("colanas_cli.js").to_string_lossy()),
-    );
+    obj.insert("cliScript".to_string(), json!(cli_script.to_string_lossy()));
     obj.insert("connected".to_string(), json!(cfg.token_configured));
     obj.insert(
         "baseUrl".to_string(),
@@ -322,7 +227,7 @@ async fn ai_status() -> Response {
     obj.insert("tokenConfigured".to_string(), json!(cfg.token_configured));
     obj.insert("configPath".to_string(), json!(cfg.path.to_string_lossy()));
     obj.insert("platform".to_string(), json!(platform_name()));
-    obj.insert("node".to_string(), json!(node_version()));
+    obj.insert("node".to_string(), json!("rust"));
     let data = Value::Object(obj);
     if let Ok(mut guard) = STATUS_MEMO.lock() {
         *guard = Some((now_ms(), data.clone()));
@@ -368,7 +273,7 @@ async fn ai_install(State(_state): State<Arc<KernelState>>, req: Request) -> Res
         },
         &token,
     );
-    let inst = match tokio::task::spawn_blocking(|| run_ai_install(&[], 30_000))
+    let inst = match tokio::task::spawn_blocking(run_ai_install_rust)
         .await
         .unwrap_or_else(|e| Err(e.to_string()))
     {

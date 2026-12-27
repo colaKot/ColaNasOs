@@ -1,11 +1,11 @@
-//! 画质档位表（`include_str!` 搬运 `sidecars/media/play-quality.generated.json`）。
+//! 画质档位表（`include_str!` 内嵌 `play-quality.generated.json`，不再依赖 sidecars 目录）。
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
-const RAW: &str = include_str!("../../../../sidecars/media/play-quality.generated.json");
+const RAW: &str = include_str!("play-quality.generated.json");
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

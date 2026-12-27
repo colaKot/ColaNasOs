@@ -1,4 +1,4 @@
-//! photo AI 桥（P4-T2）：配置 / sidecar NDJSON / 人脸 / 向量 / 语义 / 视觉分析。
+//! photo AI 桥：配置 / 进程内推理（colanas-ai）/ 人脸 / 向量 / 语义 / 视觉分析。
 pub mod config;
 pub mod faces;
 pub mod photo_vector;

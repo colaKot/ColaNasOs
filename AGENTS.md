@@ -28,7 +28,7 @@ npm run smoke:install:rust                # 安装 / 覆盖升级 / 回滚 / 卸
 COLANAS_KERNEL=ts npm run dev             # soak 期紧急回退到旧 TS 内核
 ```
 
-- Rust workspace 在 `Rust/`（13 个 crate：`colanas-server`/`colanas-shell`/`colanas-core`/`colanas-db`/`colanas-http`/`colanas-contract`/`colanas-domains`/`colanas-ai`/`colanas-media`/`colanas-indexer`/`colanas-llm`/`colanas-update`/`colanas-sys`）。
+- Rust workspace 在 `Rust/`（14 个 crate：`colanas-server`/`colanas-shell`/`colanas-cli`/`colanas-core`/`colanas-db`/`colanas-http`/`colanas-contract`/`colanas-domains`/`colanas-ai`/`colanas-media`/`colanas-indexer`/`colanas-llm`/`colanas-update`/`colanas-sys`）。
 - `colanas-ai` 动态加载与旧侧车相同的 `onnxruntime.dll`（ORT 1.20，`ort 2.0.0-rc.15` `load-dynamic + api-20`），**不要**换成默认下载的 ORT 1.31，否则量化算子精度会漂移。
 - 默认切换后需完成 **72h soak + 一周日常使用** 才能执行计划书 §12 的 TS 删除/去 `_Rust` 改名；完成前不要删 `kernel/`、`src/modules/`、`sidecars/`、`electron/` 或改 Rust 二进制名。
 - 迁移/架构现状文档：`docs/01-架构总览.md` §4.2、`docs/02-服务端内核.md` §5.0、`docs/03-契约与接口.md` §9.0、`docs/adr/0010-rust-server-cutover.md`。
@@ -121,6 +121,7 @@ Flutter **3.47.8** 的 Gradle 校验会读 AGP 内置 Kotlin 的版本，而 AGP
 ## 3. 端口与同源
 
 - **Rust 默认内核（P6 起）**：过渡期端口 **7789**（`PORT` 可改），数据目录 `%APPDATA%\colanas_os_server_rust`；`GET /health` 探活；`http://127.0.0.1:7789/` 由内核托管 `apps/colanas_os/build/web`。旧 Electron 服务端（7788 / `colanas_os_server`）在切换前仍可能与它并行运行，互不共用数据库。
+- **零 Node 运行时（P0-B）**：Rust 服务端与 `colanas` CLI 不再调用 Node；模型下载（MT/TTS）在 `colanas-llm` 内纯 Rust 实现，AI 接入/CLI 在 `colanas-cli` crate（`colanas.exe`）。Rust 安装包不含 `resources/node`、`tool/*.js`、JS sidecar；源码仓库 `tool/cli` 的 dev/test 组仅作研发工具。
 - **TS 回退（`COLANAS_KERNEL=ts`）**：内核 **7788**（`PORT` 可改），数据目录 `%APPDATA%\colanas_os_server`；`dev.bat` 的 7888 仍走 TS 开发内核。
 - 开发期页面在 **5173**，客户端默认服务地址取「页面同源」；`dev.bat` 用 `--dart-define=COLANAS_API_BASE=http://127.0.0.1:7888` 把 API 固定到开发内核（正式服务端仍是 7788/7789，两套可同时开）。
 

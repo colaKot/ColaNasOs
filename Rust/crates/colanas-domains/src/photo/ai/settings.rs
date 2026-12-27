@@ -562,7 +562,7 @@ pub async fn face_rescan_missing(State(state): State<Arc<KernelState>>, req: Req
     let rid = request_id_of(&req);
     if !ai_available() {
         return error_response(
-            &ai_unavailable_underscore("缺少模型 / ffmpeg / sidecar"),
+            &ai_unavailable_underscore("缺少模型 / ffmpeg / AI 运行库"),
             &rid,
         );
     }

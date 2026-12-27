@@ -2,8 +2,8 @@
 //!
 //! 一次最多补 batch 条、不递归续跑：候选为库内 `coalesce(match_nfo,1)<>0` 且
 //! (`nfo_updated_at is null` 或 `nfo_source='none'` 且超过 7 天重试窗口) 的条目，
-//! 按 created_at desc, id desc 取前 batch 条。当前逐条调用确定性刮削分支
-//! （完整联网编排待后续分片）；notfound 回写 nfo_updated_at 使其退出候选集。
+//! 按 created_at desc, id desc 取前 batch 条。逐条调用 `scrape_engine::scrape_item`
+//! （番号源/TMDB 真实联网编排）；notfound 回写 nfo_updated_at 使其退出候选集。
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -15,7 +15,7 @@ use rusqlite::params_from_iter;
 use rusqlite::types::Value as SqlValue;
 use serde_json::{Value, json};
 
-use crate::video::scrape_routes::deterministic_scrape;
+use crate::video::scrape_engine::{ScrapeOptions, scrape_item};
 
 const SCRAPE_RETRY_DAYS: i64 = 7;
 
@@ -140,7 +140,7 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                         0.0
                     };
                     ctx.progress(pct, Some(i as i64), Some(total as i64)).await;
-                    match deterministic_scrape(&st, id, None).await {
+                    match scrape_item(&st, id, &ScrapeOptions::default()).await {
                         Ok(out) => {
                             if out.status == "scraped" {
                                 done += 1;

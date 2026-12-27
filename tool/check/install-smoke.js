@@ -166,8 +166,15 @@ function shellKnownFolder(name) {
   if (rust) {
     const kernel = path.join(targetDir, 'resources', 'rust', 'colanas-server_Rust.exe');
     const ort = path.join(targetDir, 'resources', 'rust', 'onnxruntime.dll');
+    const cliExe = path.join(targetDir, 'resources', 'cli', 'colanas.exe');
+    const cliSkill = path.join(targetDir, 'resources', 'cli', 'SKILL.md');
     check('installed_rust_kernel', fs.existsSync(kernel), 'resources/rust/colanas-server_Rust.exe');
     check('installed_rust_ort', fs.existsSync(ort), 'resources/rust/onnxruntime.dll');
+    check(
+      'installed_rust_cli',
+      fs.existsSync(cliExe) && fs.existsSync(cliSkill) && !fs.existsSync(path.join(targetDir, 'resources', 'node', 'node.exe')),
+      'resources/cli/colanas.exe + SKILL.md（无 resources/node）',
+    );
     check(
       'installed_no_electron',
       !fs.existsSync(path.join(targetDir, 'resources', 'app.asar')) &&

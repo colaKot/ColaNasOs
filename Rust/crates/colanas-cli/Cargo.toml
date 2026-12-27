@@ -1,0 +1,26 @@
+[package]
+name = "colanas-cli"
+description = "ColaNasOs 命令行客户端（纯 Rust，替代 tool/cli 的 JS 实现）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[lib]
+name = "colanas_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "colanas"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { workspace = true }
+ureq = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[lints]
+workspace = true

@@ -2,22 +2,22 @@
 
 > 自动生成，请勿手改；更新依赖后执行 `npm run sbom`。
 
-- 组件总数：**862**（npm 538：运行时 173 / 开发期 365；Rust 324：Windows x64 依赖图）
+- 组件总数：**866**（npm 538：运行时 173 / 开发期 365；Rust 328：Windows x64 依赖图）
 - 许可未知：**0**
 
 ## 按许可汇总
 
 | 许可 | 数量 |
 | --- | --- |
-| MIT | 463 |
-| MIT OR Apache-2.0 | 148 |
+| MIT | 464 |
+| MIT OR Apache-2.0 | 149 |
 | ISC | 46 |
 | Apache-2.0 OR MIT | 35 |
-| Apache-2.0 | 33 |
+| Apache-2.0 | 34 |
 | BSD-3-Clause | 23 |
 | MIT/Apache-2.0 | 19 |
 | Unicode-3.0 | 18 |
-| GPL-3.0 | 13 |
+| GPL-3.0 | 14 |
 | BSD-2-Clause | 11 |
 | BlueOak-1.0.0 | 8 |
 | Unlicense OR MIT | 6 |
@@ -81,6 +81,7 @@
 | block-buffer | 0.12.3 | MIT OR Apache-2.0 | cargo | runtime |
 | brotli | 7.0.0 | BSD-3-Clause AND MIT | cargo | runtime |
 | brotli-decompressor | 4.0.3 | BSD-3-Clause/MIT | cargo | runtime |
+| bumpalo | 3.20.4 | MIT OR Apache-2.0 | cargo | runtime |
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT | cargo | runtime |
 | byteorder-lite | 0.1.0 | Unlicense OR MIT | cargo | runtime |
 | bytes | 1.12.2 | MIT | cargo | runtime |
@@ -92,6 +93,7 @@
 | cipher | 0.5.3 | MIT OR Apache-2.0 | cargo | runtime |
 | cmov | 0.5.4 | Apache-2.0 OR MIT | cargo | runtime |
 | colanas-ai | 1.15.0 | GPL-3.0 | cargo | runtime |
+| colanas-cli | 1.15.0 | GPL-3.0 | cargo | runtime |
 | colanas-contract | 1.15.0 | GPL-3.0 | cargo | runtime |
 | colanas-core | 1.15.0 | GPL-3.0 | cargo | runtime |
 | colanas-db | 1.15.0 | GPL-3.0 | cargo | runtime |
@@ -378,8 +380,10 @@
 | zerotrie | 0.2.5 | Unicode-3.0 | cargo | runtime |
 | zerovec | 0.11.9 | Unicode-3.0 | cargo | runtime |
 | zerovec-derive | 0.11.7 | Unicode-3.0 | cargo | runtime |
+| zip | 2.6.1 | MIT | cargo | runtime |
 | zlib-rs | 0.6.10 | Zlib | cargo | runtime |
 | zmij | 1.0.23 | MIT | cargo | runtime |
+| zopfli | 0.8.4 | Apache-2.0 | cargo | runtime |
 | @cacheable/memory | 2.2.0 | MIT | npm | dev |
 | @cacheable/utils | 2.5.0 | MIT | npm | dev |
 | @electron-internal/extract-zip | 1.0.6 | MIT | npm | dev |

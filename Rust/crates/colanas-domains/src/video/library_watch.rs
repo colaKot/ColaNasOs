@@ -7,7 +7,7 @@
 //!   —— 只扫该来源并清理已删条目（等价 TS `{ sourceRoot, prune: true }`）。
 //!
 //! 已知差异：Rust 扫描引擎当前只支持整来源扫描（无 `subDir` 增量），因此监控事件一律按
-//! 来源整扫；扫描后自动刮削 / 图集 / 字幕钩子仍由任务入口负责，本回调暂不重复入队。
+//! 来源整扫；扫描后的自动刮削 / 图集 / 字幕钩子与 TS `bindLibraryWatch.scan` 对齐接入。
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -151,6 +151,81 @@ pub fn bind(state: &Arc<KernelState>) -> LibraryWatch<VideoWatchLib> {
                     true,
                 )
                 .await;
+                // 扫描后钩子（对齐 TS `bindLibraryWatch.scan`）：自动刮削 / trickplay / 自动字幕。
+                let lib_id = lib.id.clone();
+                let flags: (Option<i64>, Option<i64>) = st
+                    .db
+                    .read({
+                        let id = lib_id.clone();
+                        move |conn| {
+                            let mut stmt = conn.prepare(
+                                "select auto_scrape, auto_subtitle from video_libraries where id = ?1",
+                            )?;
+                            let mut rows = stmt.query([&id])?;
+                            match rows.next()? {
+                                Some(row) => Ok((
+                                    row.get::<_, Option<i64>>(0)?,
+                                    row.get::<_, Option<i64>>(1)?,
+                                )),
+                                None => Ok((None, None)),
+                            }
+                        }
+                    })
+                    .await
+                    .unwrap_or((None, None));
+                if flags.0.unwrap_or(0) == 1 {
+                    let pending = if r.added > 0 {
+                        true
+                    } else {
+                        let now = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_secs() as i64)
+                            .unwrap_or(0);
+                        let cutoff = now - 7 * 86_400;
+                        let id2 = lib_id.clone();
+                        st.db
+                            .read(move |conn| {
+                                crate::video::auto_scrape::has_pending_scrape(conn, &id2, cutoff)
+                                    .map_err(colanas_db::DbError::from)
+                            })
+                            .await
+                            .unwrap_or(false)
+                    };
+                    if pending {
+                        let _ = st
+                            .queue
+                            .enqueue_if_idle(
+                                "video.scrape.auto",
+                                &json!({"libraryId": lib_id}),
+                                None,
+                                Some(1),
+                            )
+                            .await;
+                    }
+                }
+                if crate::video::settings::trickplay_enabled(&st) && (r.added > 0 || r.updated > 0)
+                {
+                    let _ = st
+                        .queue
+                        .enqueue_if_idle(
+                            "video.trickplay",
+                            &json!({"libraryId": lib_id}),
+                            None,
+                            Some(2),
+                        )
+                        .await;
+                }
+                if flags.1.unwrap_or(0) == 1 && r.added > 0 {
+                    let _ = st
+                        .queue
+                        .enqueue_if_idle(
+                            "video.subtitle.fetch",
+                            &json!({"libraryId": lib_id}),
+                            None,
+                            Some(2),
+                        )
+                        .await;
+                }
                 Ok(json!({
                     "videos": r.videos,
                     "images": r.images,

@@ -1,4 +1,4 @@
-//! 语义搜索：sidecar 词表解析 + 标签/活动/OCR/描述/路径/向量迟到融合（对齐 `photo/ai/semantic.ts`）。
+//! 语义搜索：进程内词表解析 + 标签/活动/OCR/描述/路径/向量迟到融合（对齐 `photo/ai/semantic.ts`）。
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -502,7 +502,7 @@ pub async fn semantic_parse(State(state): State<Arc<KernelState>>, req: Request)
             "components": [],
             "unmatched": [],
             "tags": [],
-            "reason": "语义词表不可用（缺模型或 sidecar）",
+            "reason": "语义词表不可用（缺模型或运行库）",
         }));
     };
     let ok = !parsed.tags.is_empty();

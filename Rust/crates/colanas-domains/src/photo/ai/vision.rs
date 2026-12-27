@@ -758,7 +758,7 @@ pub async fn ai_analyze(State(state): State<Arc<KernelState>>, req: Request) -> 
     let rid = request_id_of(&req);
     let body = body_json(&req);
     if !ai_available() {
-        return error_response(&ai_error("缺少模型 / ffmpeg / sidecar"), &rid);
+        return error_response(&ai_error("缺少模型 / ffmpeg / AI 运行库"), &rid);
     }
     if ffmpeg_path().is_none() {
         return error_response(&ai_error("ffmpeg 不可用"), &rid);
@@ -783,7 +783,7 @@ pub async fn ai_scan(State(state): State<Arc<KernelState>>, req: Request) -> Res
     let rid = request_id_of(&req);
     let body = body_json(&req);
     if !ai_available() {
-        return error_response(&ai_error("缺少模型 / ffmpeg / sidecar"), &rid);
+        return error_response(&ai_error("缺少模型 / ffmpeg / AI 运行库"), &rid);
     }
     let cfg = ai_config(&state);
     if cfg.paused {
@@ -867,7 +867,7 @@ pub async fn ai_ocr(State(state): State<Arc<KernelState>>, req: Request) -> Resp
     let rid = request_id_of(&req);
     let body = body_json(&req);
     if !ai_available() {
-        return error_response(&ai_error("缺少模型 / ffmpeg / sidecar"), &rid);
+        return error_response(&ai_error("缺少模型 / ffmpeg / AI 运行库"), &rid);
     }
     let cfg = ai_config(&state);
     if cfg.paused {
@@ -983,7 +983,7 @@ pub async fn ai_activities(State(state): State<Arc<KernelState>>, req: Request) 
     let rid = request_id_of(&req);
     let body = body_json(&req);
     if !ai_available() {
-        return error_response(&ai_error("缺少模型 / ffmpeg / sidecar"), &rid);
+        return error_response(&ai_error("缺少模型 / ffmpeg / AI 运行库"), &rid);
     }
     let cfg = ai_config(&state);
     if cfg.paused {

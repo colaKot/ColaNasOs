@@ -393,6 +393,21 @@
     },
     {
       "type": "library",
+      "bom-ref": "cargo:bumpalo@3.20.4",
+      "name": "bumpalo",
+      "version": "3.20.4",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT OR Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:cargo/bumpalo@3.20.4"
+    },
+    {
+      "type": "library",
       "bom-ref": "cargo:bytemuck@1.25.2",
       "name": "bytemuck",
       "version": "1.25.2",
@@ -555,6 +570,21 @@
         }
       ],
       "purl": "pkg:cargo/colanas-ai@1.15.0"
+    },
+    {
+      "type": "library",
+      "bom-ref": "cargo:colanas-cli@1.15.0",
+      "name": "colanas-cli",
+      "version": "1.15.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "GPL-3.0"
+          }
+        }
+      ],
+      "purl": "pkg:cargo/colanas-cli@1.15.0"
     },
     {
       "type": "library",
@@ -4848,6 +4878,21 @@
     },
     {
       "type": "library",
+      "bom-ref": "cargo:zip@2.6.1",
+      "name": "zip",
+      "version": "2.6.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:cargo/zip@2.6.1"
+    },
+    {
+      "type": "library",
       "bom-ref": "cargo:zlib-rs@0.6.10",
       "name": "zlib-rs",
       "version": "0.6.10",
@@ -4875,6 +4920,21 @@
         }
       ],
       "purl": "pkg:cargo/zmij@1.0.23"
+    },
+    {
+      "type": "library",
+      "bom-ref": "cargo:zopfli@0.8.4",
+      "name": "zopfli",
+      "version": "0.8.4",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:cargo/zopfli@0.8.4"
     },
     {
       "type": "library",

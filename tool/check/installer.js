@@ -252,6 +252,16 @@ check(
   'build-pack-rust 应构建壳+内核并暂存完整的 resources 与模型过滤',
 );
 check(
+  'rust_pack_rust_cli',
+  rustPackSrc.includes("'-p', 'colanas-cli'") &&
+    rustPackSrc.includes("path.join(res, 'cli')") &&
+    rustPackSrc.includes('SKILL.md') &&
+    !rustPackSrc.includes('vendor/node') &&
+    !rustPackSrc.includes("'resources', 'node'") &&
+    !rustPackSrc.includes('COLANAS_NODE_EXE'),
+  'build-pack-rust 应内置纯 Rust CLI（resources/cli/colanas.exe + SKILL.md），不再打包 Node',
+);
+check(
   'rust_pack_no_electron',
   !rustPackSrc.includes("'electron-builder', 'cli.js'") &&
     !rustPackSrc.includes('require(\'electron-builder\')') &&
@@ -424,10 +434,26 @@ if (fs.existsSync(unpacked)) {
       fs.existsSync(rustKernel),
       `resources/rust/colanas-server_Rust.exe ${fs.existsSync(rustKernel) ? '存在' : '缺失'}`,
     );
+    const rustCli = path.join(unpackedDir, 'resources', 'cli', 'colanas.exe');
+    const rustSkill = path.join(unpackedDir, 'resources', 'cli', 'SKILL.md');
+    const rustNode = path.join(unpackedDir, 'resources', 'node', 'node.exe');
+    const rustJsCli = path.join(unpackedDir, 'resources', 'cli', 'colanas_cli.js');
     check(
       'unpacked_rust_ort',
       fs.existsSync(rustOrt),
       `resources/rust/onnxruntime.dll ${fs.existsSync(rustOrt) ? '存在' : '缺失'}`,
+    );
+    const rustJsSidecar = path.join(unpackedDir, 'resources', 'sidecars', 'photo-ai', 'main.js');
+    const rustToolJs = path.join(unpackedDir, 'resources', 'tool', 'tts-model.js');
+    check(
+      'unpacked_rust_cli',
+      fs.existsSync(rustCli) &&
+        fs.existsSync(rustSkill) &&
+        !fs.existsSync(rustJsCli) &&
+        !fs.existsSync(rustNode) &&
+        !fs.existsSync(rustJsSidecar) &&
+        !fs.existsSync(rustToolJs),
+      `resources/cli/colanas.exe+SKILL.md ${fs.existsSync(rustCli) && fs.existsSync(rustSkill) ? '存在' : '缺失'}；无 Node/JS CLI/JS 下载脚本`,
     );
     check(
       'unpacked_rust_no_electron',

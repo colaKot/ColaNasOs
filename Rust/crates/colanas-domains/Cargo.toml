@@ -13,7 +13,9 @@ colanas-db = { workspace = true }
 colanas-indexer = { workspace = true }
 colanas-media = { path = "../colanas-media" }
 colanas-llm = { path = "../colanas-llm" }
+colanas-ai = { path = "../colanas-ai" }
 colanas-http = { workspace = true }
+colanas-cli = { workspace = true }
 axum = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

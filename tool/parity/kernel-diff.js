@@ -993,10 +993,10 @@ const requests = [
   { name: 'integration emit task.done', method: 'POST', url: '/api/v1/integration/emit', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ event: 'task.done', payload: { n: 1 } }) },
   { name: 'integration emit custom', method: 'POST', url: '/api/v1/integration/emit', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ event: 'custom' }) },
   { name: 'integration deliveries filter unknown', method: 'GET', url: '/api/v1/integration/deliveries?hookId=no-such-hook', headers: { authorization: A } },
-  { name: 'ai-access status', method: 'GET', url: '/api/v1/ai-access/status', headers: { authorization: A }, normKeys: ['node'] },
+  { name: 'ai-access status', method: 'GET', url: '/api/v1/ai-access/status', headers: { authorization: A }, normKeys: ['node', 'cliScript'] },
   { name: 'ai-access install non-admin 403', method: 'POST', url: '/api/v1/ai-access/install', headers: { authorization: SW, 'content-type': JSON_CT }, body: '{}' },
   { name: 'ai-access install admin', method: 'POST', url: '/api/v1/ai-access/install', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ token: 'tok-123' }), normKeys: ['node'] },
-  { name: 'ai-access status after install', method: 'GET', url: '/api/v1/ai-access/status', headers: { authorization: A }, normKeys: ['node'] },
+  { name: 'ai-access status after install', method: 'GET', url: '/api/v1/ai-access/status', headers: { authorization: A }, normKeys: ['node', 'cliScript'] },
 
   // ------------------------------------------------------------------ P2b-T6 S1（auth 登录 / bootstrap / me / device / /device 页）
   { name: 'auth bootstrap status before', method: 'GET', url: '/api/v1/auth/bootstrap', headers: {} },
@@ -5596,6 +5596,7 @@ function faceMgmtFixtures() {
   );
   process.env.COLANAS_MODEL_DIR = mockModelDir;
   process.env.COLANAS_PHOTO_AI_SIDECAR = path.join(root, 'tool', 'parity', 'mock-photo-ai.js');
+  process.env.COLANAS_PHOTO_AI_MOCK = '1';
   delete process.env.COLANAS_PHOTO_AI_DISABLED;
   // 门禁稳定性：关闭文件监控/轮询与 8s 演员头像启动任务链，避免定时后台任务
   // 在对照中途改变库 items / 任务列表，造成同一提交时过时不过的竞态误报。

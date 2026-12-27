@@ -14,6 +14,7 @@ members = [
   "crates/colanas-domains",
   "crates/colanas-server",
   "crates/colanas-shell",
+  "crates/colanas-cli",
 ]
 default-members = ["crates/colanas-server"]
 
@@ -55,6 +56,7 @@ colanas-indexer = { path = "crates/colanas-indexer" }
 colanas-contract = { path = "crates/colanas-contract" }
 colanas-http = { path = "crates/colanas-http" }
 colanas-domains = { path = "crates/colanas-domains" }
+colanas-cli = { path = "crates/colanas-cli" }
 
 [workspace.lints.clippy]
 await_holding_lock = "deny"

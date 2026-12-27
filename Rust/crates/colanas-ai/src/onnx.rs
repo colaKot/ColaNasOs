@@ -89,3 +89,10 @@ pub fn cached_keys() -> Vec<String> {
         None => Vec::new(),
     }
 }
+
+/// 清空会话缓存（photo AI 切换 gpuPrefer 或停机时调用；已在执行的会话由调用方 Arc 持有，自然结束）。
+pub fn clear_sessions() {
+    if let Some(m) = SESSIONS.get() {
+        m.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+}

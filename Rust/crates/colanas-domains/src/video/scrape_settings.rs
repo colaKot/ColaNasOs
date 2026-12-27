@@ -44,16 +44,18 @@ fn pick(own: &Map<String, Value>, shared: &Map<String, Value>, key: &str) -> Str
     }
 }
 
-struct ScrapeSettings {
-    api_key: String,
-    language: String,
-    image_base: String,
-    base_url: String,
-    write_sidecar: bool,
-    min_score: f64,
+pub(crate) struct ScrapeSettings {
+    pub api_key: String,
+    pub language: String,
+    pub image_base: String,
+    pub base_url: String,
+    pub write_sidecar: bool,
+    pub min_score: f64,
+    pub meta_tube_base: String,
+    pub meta_tube_provider: String,
 }
 
-fn read_settings(state: &KernelState) -> ScrapeSettings {
+pub(crate) fn read_settings(state: &KernelState) -> ScrapeSettings {
     let own = obj_of(state, OWN_CFG);
     let shared = obj_of(state, SHARED_CFG);
     let api_key = pick(&own, &shared, "apiKey");
@@ -68,6 +70,18 @@ fn read_settings(state: &KernelState) -> ScrapeSettings {
         || matches!(ws, Some(Value::Number(n)) if n.as_f64() == Some(1.0));
     let n = js_number(own.get("minScore"));
     let min_score = if n.is_finite() && n > 0.0 { n } else { 2.0 };
+    let mt = obj_of(state, "video.metatube");
+    let meta_tube_base = mt
+        .get("baseUrl")
+        .map(|v| js_string(Some(v)).trim().to_string())
+        .unwrap_or_default();
+    let mut meta_tube_provider = mt
+        .get("provider")
+        .map(|v| js_string(Some(v)).trim().to_string())
+        .unwrap_or_default();
+    if meta_tube_provider.is_empty() {
+        meta_tube_provider = "FANZA".to_string();
+    }
     ScrapeSettings {
         api_key,
         language,
@@ -75,6 +89,8 @@ fn read_settings(state: &KernelState) -> ScrapeSettings {
         base_url,
         write_sidecar,
         min_score,
+        meta_tube_base,
+        meta_tube_provider,
     }
 }
 

@@ -223,7 +223,15 @@ fn current_version(data_dir: &Path) -> CurrentVersion {
     };
     let host_exists = dir
         .as_ref()
-        .map(|d| d.join("electron").join("kernel-host.js").exists())
+        .map(|d| {
+            d.join("electron").join("kernel-host.js").exists()
+                || d.join("kernel").join("colanas-server_Rust.exe").exists()
+                || d.join("resources")
+                    .join("rust")
+                    .join("colanas-server_Rust.exe")
+                    .exists()
+                || d.join("colanas-server_Rust.exe").exists()
+        })
         .unwrap_or(false);
     let managed = dir
         .as_ref()
@@ -1969,6 +1977,7 @@ fn check_server(data_dir: &Path, force: bool) -> Result<CheckServerOut, String> 
     })
 }
 
+#[derive(Clone)]
 struct AssetOut {
     kind: String,
     size: i64,
@@ -2326,6 +2335,59 @@ fn check_client(
 }
 
 #[allow(clippy::too_many_arguments)]
+static PREFETCHING: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+    std::sync::OnceLock::new();
+
+/// 客户端安装包后台预热缓存（对齐 TS `prefetchClientAsset`）：失败静默忽略，公网 URL 仍可用。
+fn prefetch_client_assets(data_dir: &Path, _component: &str, assets: &[AssetOut]) {
+    let Some(asset) = assets.first() else {
+        return;
+    };
+    if asset.urls.is_empty() || asset.sha256.is_empty() {
+        return;
+    }
+    if cached_asset_path(data_dir, &asset.sha256).is_some() {
+        return;
+    }
+    let set = PREFETCHING.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+    {
+        let mut g = set.lock().unwrap_or_else(|e| e.into_inner());
+        if !g.insert(asset.sha256.clone()) {
+            return;
+        }
+    }
+    let name = asset
+        .urls
+        .first()
+        .and_then(|u| u.split('?').next())
+        .and_then(|u| u.rsplit('/').next())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| "asset.bin".to_string());
+    let prefix: String = asset.sha256.chars().take(16).collect();
+    let dest = update_dir(data_dir)
+        .join("assets")
+        .join(format!("{prefix}-{name}"));
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let res = download_asset(
+        data_dir,
+        &asset.urls,
+        &dest,
+        Some(asset.size),
+        Some(&asset.sha256),
+        None,
+        Some(&asset.sha256),
+        |_| {},
+        &cancel,
+    );
+    let mut g = set.lock().unwrap_or_else(|e| e.into_inner());
+    g.remove(&asset.sha256);
+    if let Err(e) = res {
+        tracing::debug!(error = %e.msg, "prefetch client asset failed");
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn build_check_payload(
     data_dir: &Path,
     component: Option<&str>,
@@ -2390,8 +2452,12 @@ fn build_check_payload(
         ) {
             Ok(cl) => {
                 if cl.has_update {
-                    // TS: if (!useLocalApk) void svc.prefetchClientAsset(component)（后台预热缓存，Rust 侧暂未实现）
-                    let _ = use_local_apk;
+                    if !use_local_apk {
+                        let dd = data_dir.to_path_buf();
+                        let comp = cl.component.clone();
+                        let assets = cl.assets.clone();
+                        std::thread::spawn(move || prefetch_client_assets(&dd, &comp, &assets));
+                    }
                     if let Some(o) = payload.as_object_mut() {
                         o.insert("error".to_string(), json!(""));
                     }
@@ -3509,6 +3575,86 @@ fn run_installer(exe: &Path) -> &'static str {
     }
 }
 
+fn spawn_rescue(data_dir: &Path) {
+    if !cfg!(windows) {
+        return;
+    }
+    let Ok(shell_exe) = std::env::var("COLANAS_SHELL_EXE") else {
+        return;
+    };
+    let shell_exe = shell_exe.trim().to_string();
+    if shell_exe.is_empty() || !Path::new(&shell_exe).exists() {
+        return;
+    }
+    let port = std::env::var("PORT")
+        .ok()
+        .and_then(|s| s.trim().parse::<u16>().ok())
+        .or_else(|| {
+            read_json(&data_dir.join("config.json"))
+                .and_then(|v| v.get("port").and_then(Value::as_u64))
+                .map(|n| n as u16)
+        })
+        .filter(|n| *n > 0)
+        .unwrap_or(7789);
+    let script = format!(
+        concat!(
+            "$port = {port}\n",
+            "$exe = $env:COLANAS_SHELL_EXE\n",
+            "function Test-Port {{\n",
+            "  try {{\n",
+            "    $c = New-Object Net.Sockets.TcpClient\n",
+            "    $c.Connect(\"127.0.0.1\", $port)\n",
+            "    $c.Close()\n",
+            "    return $true\n",
+            "  }} catch {{ return $false }}\n",
+            "}}\n",
+            "function Test-Installer {{\n",
+            "  return @(Get-Process | Where-Object {{ $_.ProcessName -like \"*Setup*\" }}).Count -gt 0\n",
+            "}}\n",
+            "$deathline = (Get-Date).AddSeconds(120)\n",
+            "while ((Get-Date) -lt $deathline) {{\n",
+            "  if (-not (Test-Port)) {{ break }}\n",
+            "  Start-Sleep -Seconds 2\n",
+            "}}\n",
+            "if (Test-Port) {{ exit 0 }}\n",
+            "$deadline = (Get-Date).AddMinutes(4)\n",
+            "while ((Get-Date) -lt $deadline) {{\n",
+            "  Start-Sleep -Seconds 3\n",
+            "  if (Test-Port) {{ exit 0 }}\n",
+            "  if (Test-Installer) {{ continue }}\n",
+            "}}\n",
+            "if (Test-Port) {{ exit 0 }}\n",
+            "if (Test-Path $exe) {{ Start-Process -FilePath $exe }}\n",
+        ),
+        port = port
+    );
+    let encoded = encode_powershell_le(&script);
+    let mut cmd = std::process::Command::new("powershell.exe");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-EncodedCommand",
+        &encoded,
+    ])
+    .env("COLANAS_SHELL_EXE", &shell_exe)
+    .stdin(std::process::Stdio::null())
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW);
+    }
+    match cmd.spawn() {
+        Ok(_) => tracing::info!(shell = %shell_exe, port, "update rescue armed"),
+        Err(e) => tracing::warn!(error = %e, "update rescue spawn failed"),
+    }
+}
+
 fn install_full(data_dir: &Path, _check: &CheckServerOut) -> Result<(), DlErr> {
     let manifest = load_manifest(data_dir, true).map_err(DlErr::plain)?;
     let full = manifest
@@ -3574,7 +3720,7 @@ fn install_full(data_dir: &Path, _check: &CheckServerOut) -> Result<(), DlErr> {
         "mode": "full",
         "message": "正在等待系统授权，请在弹出的窗口点「是」",
     }));
-    // spawnRescue（装完没回来的兜底陪跑进程）暂未实现，见计划书偏差记录
+    spawn_rescue(data_dir);
     let result = run_installer(&dest);
     if result == "denied" {
         fail_job(

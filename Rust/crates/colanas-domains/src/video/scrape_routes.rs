@@ -1,8 +1,5 @@
 //! 刮削动作路由：`POST /api/v1/video/scrape/start`、`POST /api/v1/video/scrape/batch`
-//! （迁移自 `routes/scrape.ts` 单条 / 批量刮削入口）。
-//!
-//! 目前落地路由、schema、批量选片查询与不联网的确定性前置判定（条目不存在 / 已排除 /
-//! 库停用 / 未配置 TMDB Key）；番号源抓取、TMDB 搜索与写库的完整刮削编排待后续分片。
+//! （迁移自 `routes/scrape.ts` 单条 / 批量刮削入口；编排在 `scrape_engine`）。
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -15,128 +12,15 @@ use colanas_core::json_util::{js_number, js_string};
 use colanas_http::response::{error_response, json_ok};
 use colanas_http::state::KernelState;
 use colanas_http::{body_json, request_id_of};
+use futures_util::stream::StreamExt;
 use rusqlite::params_from_iter;
 use rusqlite::types::Value as SqlValue;
 use serde_json::{Map, Value, json};
 
-use crate::discover_remote::is_configured;
-use crate::video::scrape_settings::{tmdb_api_key_of, tmdb_config_of};
+use crate::video::scrape_engine::{ScrapeOptions, ScrapeOutcome, scrape_item};
 
 fn internal(rid: &str, err: impl std::fmt::Display) -> Response {
     error_response(&ApiError::internal(err.to_string()), rid)
-}
-
-struct ScrapeRow {
-    match_nfo: Option<i64>,
-    scrape_enabled: Option<i64>,
-    jp_movie: Option<i64>,
-    code: String,
-}
-
-#[derive(Clone)]
-pub(crate) struct ScrapeOutcome {
-    pub(crate) status: &'static str,
-    item_id: String,
-    source: Option<String>,
-    title: Option<String>,
-    reason: Option<String>,
-}
-
-impl ScrapeOutcome {
-    fn simple(status: &'static str, item_id: &str, reason: &str) -> Self {
-        ScrapeOutcome {
-            status,
-            item_id: item_id.to_string(),
-            source: None,
-            title: None,
-            reason: Some(reason.to_string()),
-        }
-    }
-
-    fn to_json(&self) -> Value {
-        let mut m = Map::new();
-        m.insert("status".into(), json!(self.status));
-        m.insert("itemId".into(), json!(self.item_id));
-        if let Some(s) = &self.source
-            && !s.is_empty()
-        {
-            m.insert("source".into(), json!(s));
-        }
-        if let Some(t) = &self.title
-            && !t.is_empty()
-        {
-            m.insert("title".into(), json!(t));
-        }
-        if let Some(r) = &self.reason
-            && !r.is_empty()
-        {
-            m.insert("reason".into(), json!(r));
-        }
-        Value::Object(m)
-    }
-}
-
-pub(crate) async fn deterministic_scrape(
-    state: &Arc<KernelState>,
-    id: &str,
-    tmdb_id: Option<i64>,
-) -> Result<ScrapeOutcome, String> {
-    let row = state
-        .db
-        .read({
-            let id = id.to_string();
-            move |conn| {
-                let mut stmt = conn.prepare(
-                    "select i.match_nfo, l.scrape_enabled, l.jp_movie, i.code \
-                     from video_items i left join video_libraries l on l.id = i.library_id \
-                     where i.id = ?1",
-                )?;
-                let mut rows = stmt.query([&id])?;
-                match rows.next()? {
-                    Some(r) => Ok(Some(ScrapeRow {
-                        match_nfo: r.get::<_, Option<i64>>(0)?,
-                        scrape_enabled: r.get::<_, Option<i64>>(1)?,
-                        jp_movie: r.get::<_, Option<i64>>(2)?,
-                        code: r.get::<_, Option<String>>(3)?.unwrap_or_default(),
-                    })),
-                    None => Ok(None),
-                }
-            }
-        })
-        .await
-        .map_err(|e| e.to_string())?;
-    let Some(row) = row else {
-        return Ok(ScrapeOutcome::simple("notfound", id, "item not found"));
-    };
-    // JS 的 Number(null) === 0：无 match_nfo 值按排除处理；SQLite 默认值为 1，
-    // 这里与 TS 保持一致直接按 == 0 判断，null 转 0 后也算排除。
-    if row.match_nfo.unwrap_or(0) == 0 {
-        return Ok(ScrapeOutcome::simple("skipped", id, "excluded"));
-    }
-    if row.scrape_enabled.unwrap_or(0) == 0 {
-        return Ok(ScrapeOutcome::simple("skipped", id, "library disabled"));
-    }
-    if row.jp_movie.unwrap_or(0) == 1 && !row.code.trim().is_empty() && tmdb_id.is_none() {
-        return Ok(ScrapeOutcome::simple(
-            "unavailable",
-            id,
-            "scrape_jp_unmigrated",
-        ));
-    }
-    let cfg = tmdb_config_of(state);
-    if !is_configured(&cfg) {
-        let reason = if tmdb_api_key_of(state).is_empty() {
-            "未配置 TMDB API Key"
-        } else {
-            "TMDB 未就绪"
-        };
-        return Ok(ScrapeOutcome::simple("unavailable", id, reason));
-    }
-    Ok(ScrapeOutcome::simple(
-        "unavailable",
-        id,
-        "scrape_engine_unmigrated",
-    ))
 }
 
 async fn scrape_start(State(state): State<Arc<KernelState>>, req: Request) -> Response {
@@ -150,7 +34,24 @@ async fn scrape_start(State(state): State<Arc<KernelState>>, req: Request) -> Re
         .get("tmdbId")
         .and_then(|v| v.as_i64())
         .filter(|n| *n > 0);
-    match deterministic_scrape(&state, &id, tmdb_id).await {
+    let mode = if body.get("mode").and_then(|v| v.as_str()) == Some("force") {
+        "force"
+    } else {
+        "auto"
+    };
+    let media_type = body
+        .get("mediaType")
+        .and_then(|v| v.as_str())
+        .filter(|s| *s == "movie" || *s == "tv")
+        .map(|s| s.to_string());
+    let write_sidecar = body.get("writeSidecar").and_then(|v| v.as_bool());
+    let opts = ScrapeOptions {
+        mode: mode.to_string(),
+        media_type,
+        tmdb_id,
+        write_sidecar,
+    };
+    match scrape_item(&state, &id, &opts).await {
         Ok(out) => json_ok(out.to_json()),
         Err(e) => internal(&rid, e),
     }
@@ -167,11 +68,7 @@ async fn batch_ids(
         && !arr.is_empty()
     {
         let take = usize::try_from(limit.max(0)).unwrap_or(usize::MAX);
-        return Ok(arr
-            .iter()
-            .take(take)
-            .map(|v| js_string(Some(v)))
-            .collect::<Vec<_>>());
+        return Ok(arr.iter().take(take).map(|v| js_string(Some(v))).collect());
     }
     let library_id = body
         .get("libraryId")
@@ -198,9 +95,7 @@ async fn batch_ids(
             sql.push_str(" order by mtime desc limit ?");
             params.push(SqlValue::Integer(limit));
             let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map(params_from_iter(params.iter()), |r| {
-                r.get::<_, String>(0)
-            })?;
+            let rows = stmt.query_map(params_from_iter(params.iter()), |r| r.get::<_, String>(0))?;
             let mut out = Vec::new();
             for r in rows {
                 out.push(r?);
@@ -211,7 +106,6 @@ async fn batch_ids(
         .map_err(|e| e.to_string())
 }
 
-/// TS `path.basename(String(rel_path || '')) || r.id`：文件名兜底为空时用条目 id。
 fn label_of_item(id: &str, rel_path: Option<&str>) -> String {
     let base = crate::video::sidecars::js_basename(rel_path.unwrap_or(""));
     if base.is_empty() {
@@ -246,8 +140,7 @@ async fn labels_for(
         .map_err(|e| e.to_string())?;
     let mut map = HashMap::new();
     for (id, rel) in rows {
-        let label = label_of_item(&id, rel.as_deref());
-        map.insert(id, label);
+        map.insert(id.clone(), label_of_item(&id, rel.as_deref()));
     }
     Ok(map)
 }
@@ -263,7 +156,7 @@ async fn scrape_batch(State(state): State<Arc<KernelState>>, req: Request) -> Re
     };
     let retry_failed = matches!(body.get("retryFailed"), Some(Value::Bool(true)));
     let refresh_nfo = matches!(body.get("refreshNfo"), Some(Value::Bool(true)));
-    let _scrape_mode = if refresh_nfo {
+    let scrape_mode = if refresh_nfo {
         "refresh"
     } else if body.get("mode").and_then(|v| v.as_str()) == Some("force") {
         "force"
@@ -275,23 +168,45 @@ async fn scrape_batch(State(state): State<Arc<KernelState>>, req: Request) -> Re
         Err(e) => return internal(&rid, e),
     };
     let mut results: Vec<ScrapeOutcome> = Vec::new();
+    let mut failed_err: Option<String> = None;
+    let concurrency = ids.len().clamp(1, 3);
+    let mode = scrape_mode.to_string();
+    let mut stream = futures_util::stream::iter(ids.iter().cloned())
+        .map(|id| {
+            let st = state.clone();
+            let mode = mode.clone();
+            async move {
+                let opts = ScrapeOptions {
+                    mode,
+                    ..Default::default()
+                };
+                scrape_item(&st, &id, &opts).await
+            }
+        })
+        .buffer_unordered(concurrency);
+    while let Some(res) = stream.next().await {
+        match res {
+            Ok(o) => results.push(o),
+            Err(e) => {
+                failed_err = Some(e);
+                break;
+            }
+        }
+    }
+    if let Some(e) = failed_err {
+        return internal(&rid, e);
+    }
     let mut scraped = 0i64;
     let mut skipped = 0i64;
     let mut notfound = 0i64;
     let mut unavailable = 0i64;
-    // 逐条执行（当前仅确定性分支、无网络 IO；完整刮削的 3 路并发在后续分片接入）。
-    for id in &ids {
-        let out = match deterministic_scrape(&state, id, None).await {
-            Ok(o) => o,
-            Err(e) => return internal(&rid, e),
-        };
+    for out in &results {
         match out.status {
             "scraped" => scraped += 1,
             "skipped" => skipped += 1,
             "notfound" => notfound += 1,
             _ => unavailable += 1,
         }
-        results.push(out);
     }
     let failed: Vec<&ScrapeOutcome> = results
         .iter()

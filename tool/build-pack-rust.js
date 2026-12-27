@@ -7,7 +7,7 @@
  *   2. 暂存到 dist_installer/win-unpacked：
  *        ColaNasOs_Rust.exe                     （托盘壳，不是 Electron）
  *        resources/rust/colanas-server_Rust.exe + onnxruntime.dll
- *        resources/{web,contracts,geo,transmission-daemon,transmission-web,sidecars,models,llama,voices,ffmpeg,cli,tool,icon.*}
+ *        resources/{web,contracts,geo,transmission-daemon,transmission-web,sidecars/gpu,models,llama,voices,ffmpeg,cli/colanas.exe+SKILL.md,icon.*}
  *   3. 可选 --sign：用 .devcert/colanas-codesign.pfx 签名 shell / 内核 / 最终安装器
  *   4. 默认用 makensis 编译 resources/installer-rust.nsi，产出
  *        dist_installer/ColaNasOs-Server-<version>_Rust-Setup.exe
@@ -179,9 +179,9 @@ function stagePackage({ lite, skipBuild, sign }) {
   if (!skipBuild) {
     runChecked(
       cargo,
-      ['build', '--release', '-p', 'colanas-server', '-p', 'colanas-shell'],
+      ['build', '--release', '-p', 'colanas-server', '-p', 'colanas-shell', '-p', 'colanas-cli'],
       { cwd: path.join(root, 'Rust'), env: cargoEnvFor(cargo) },
-      '构建 Rust release（colanas-server + colanas-shell）',
+      '构建 Rust release（colanas-server + colanas-shell + colanas-cli）',
     );
   } else {
     log('--skip-build：跳过 cargo build，直接复用 Rust/target/release 产物');
@@ -190,8 +190,10 @@ function stagePackage({ lite, skipBuild, sign }) {
   const exeSuffix = process.platform === 'win32' ? '.exe' : '';
   const builtShell = path.join(root, 'Rust', 'target', 'release', `ColaNasOs_Rust${exeSuffix}`);
   const builtServer = path.join(root, 'Rust', 'target', 'release', `colanas-server_Rust${exeSuffix}`);
+  const builtCli = path.join(root, 'Rust', 'target', 'release', `colanas${exeSuffix}`);
   if (!fs.existsSync(builtShell)) fail(`找不到构建产物 ${builtShell}`);
   if (!fs.existsSync(builtServer)) fail(`找不到构建产物 ${builtServer}`);
+  if (!fs.existsSync(builtCli)) fail(`找不到构建产物 ${builtCli}`);
 
   const outDir = path.join(root, 'dist_installer');
   fs.mkdirSync(outDir, { recursive: true });
@@ -236,18 +238,11 @@ function stagePackage({ lite, skipBuild, sign }) {
     (rel) => rel === 'locales.json',
     'contracts/locales.json',
   );
-  copyFiltered(
-    path.join(root, 'tool'),
-    path.join(res, 'tool'),
-    (rel) => rel === 'tts-model.js' || rel === 'mt-model.js',
-    'tool 下载脚本',
-  );
-  copyFiltered(
-    path.join(root, 'tool', 'cli'),
-    path.join(res, 'cli'),
-    (rel) => !rel.split('/').includes('__pycache__'),
-    'cli',
-  );
+  const cliDir = path.join(res, 'cli');
+  fs.mkdirSync(cliDir, { recursive: true });
+  fs.copyFileSync(builtCli, path.join(cliDir, `colanas${exeSuffix}`));
+  copyFile(path.join(root, 'tool', 'cli', 'SKILL.md'), path.join(cliDir, 'SKILL.md'));
+  log(`已暂存纯 Rust CLI：colanas${exeSuffix} + SKILL.md → resources/cli`);
   copyFiltered(
     path.join(root, 'vendor', 'transmission-win'),
     path.join(res, 'transmission-daemon'),
@@ -269,8 +264,8 @@ function stagePackage({ lite, skipBuild, sign }) {
   copyFiltered(
     path.join(root, 'sidecars'),
     path.join(res, 'sidecars'),
-    (rel) => !rel.split('/').includes('node_modules'),
-    'sidecars',
+    (rel) => rel === 'gpu' || rel === 'gpu/gpu-probe.ps1',
+    'sidecars（仅 GPU PowerShell 探针）',
   );
   copyFiltered(
     path.join(root, 'resources'),

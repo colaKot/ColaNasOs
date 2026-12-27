@@ -126,6 +126,7 @@
     "smoke:packaged:rust": "node tool/check/packaged-runtime.js --rust",
     "smoke:packaged": "node tool/check/packaged-runtime.js",
     "smoke:packaged-terminal": "node tool/check/packaged-terminal.js",
+    "smoke:p0-rust": "node tool/check/p0-rust-smoke.js",
     "smoke:photo": "node tool/check/photo-smoke.js",
     "smoke:photo-ai": "node tool/check/photo-ai-smoke.js",
     "smoke:photo-backup-dedup": "node tool/check/photo-backup-dedup-smoke.js",

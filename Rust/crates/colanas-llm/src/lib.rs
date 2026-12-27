@@ -3,6 +3,7 @@
 //! 对照 `kernel/llm/*` 与 `kernel/tts/*`（见计划书 §5.5）。
 
 pub mod download;
+mod downloader;
 pub mod paths;
 pub mod server;
 pub mod tts;

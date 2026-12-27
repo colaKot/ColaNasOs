@@ -9,6 +9,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 /// 与侧车一致的 EP 白名单（顺序即优先级）。webgpu 永久排除。
 pub const EP_ALLOW: &[&str] = &["dml", "cuda", "cpu"];
@@ -27,13 +28,23 @@ fn env_string(name: &str) -> Option<String> {
     }
 }
 
+/// 进程内内核调用方（photo AI 配置 `gpuPrefer`）的显式覆盖：
+/// 0 = 跟随环境变量，1 = 强制 CPU，2 = 优先 GPU（仍只放行编译进来的 EP 白名单）。
+static GPU_OVERRIDE: AtomicU8 = AtomicU8::new(0);
+
 /// 对齐侧车 `bestEps()`：默认 `["cpu"]`；只有显式 `COLANAS_PHOTO_AI_GPU=1` 且未 `FORCE_CPU` 时才放行白名单内可用 EP。
 pub fn best_eps() -> Vec<&'static str> {
-    if env_string("COLANAS_PHOTO_AI_FORCE_CPU").as_deref() == Some("1") {
+    let ov = GPU_OVERRIDE.load(Ordering::Relaxed);
+    if ov == 1 {
         return vec!["cpu"];
     }
-    if env_string("COLANAS_PHOTO_AI_GPU").as_deref() != Some("1") {
-        return vec!["cpu"];
+    if ov == 0 {
+        if env_string("COLANAS_PHOTO_AI_FORCE_CPU").as_deref() == Some("1") {
+            return vec!["cpu"];
+        }
+        if env_string("COLANAS_PHOTO_AI_GPU").as_deref() != Some("1") {
+            return vec!["cpu"];
+        }
     }
     let allowed: Vec<&'static str> = EP_ALLOW
         .iter()
@@ -45,6 +56,15 @@ pub fn best_eps() -> Vec<&'static str> {
     } else {
         allowed
     }
+}
+
+/// 内核态配置 `gpuPrefer` 覆盖（不改进程环境变量，避免并发 set_var 风险）。
+pub fn set_gpu_preference(prefer_gpu: bool) {
+    GPU_OVERRIDE.store(if prefer_gpu { 2 } else { 1 }, Ordering::Relaxed);
+}
+
+pub fn clear_gpu_preference() {
+    GPU_OVERRIDE.store(0, Ordering::Relaxed);
 }
 
 /// 从可执行文件与当前工作目录逐级向上找仓库根（含 `vendor/models` 或 `vendor/ffmpeg` 的目录）。

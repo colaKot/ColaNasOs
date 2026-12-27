@@ -735,15 +735,33 @@ fn resolve_ffmpeg() -> Option<String> {
         }
     }
     let cwd = std::env::current_dir().unwrap_or_default();
+    let name = ffmpeg_exe_name();
     let vendor = cwd.join("vendor").join("ffmpeg");
-    list.push(vendor.join(ffmpeg_exe_name()).to_string_lossy().to_string());
-    list.push(
-        vendor
-            .join("bin")
-            .join(ffmpeg_exe_name())
-            .to_string_lossy()
-            .to_string(),
-    );
+    list.push(vendor.join(name).to_string_lossy().to_string());
+    list.push(vendor.join("bin").join(name).to_string_lossy().to_string());
+    let mut starts: Vec<std::path::PathBuf> = vec![cwd];
+    if let Ok(exe) = std::env::current_exe() {
+        starts.push(exe);
+    }
+    for start in starts {
+        for anc in start.ancestors().skip(1).take(7) {
+            list.push(anc.join("ffmpeg").join(name).to_string_lossy().to_string());
+            list.push(
+                anc.join("resources")
+                    .join("ffmpeg")
+                    .join(name)
+                    .to_string_lossy()
+                    .to_string(),
+            );
+            list.push(
+                anc.join("vendor")
+                    .join("ffmpeg")
+                    .join(name)
+                    .to_string_lossy()
+                    .to_string(),
+            );
+        }
+    }
     if std::env::var("COLANAS_FFMPEG_ALLOW_PATH").as_deref() == Ok("1") {
         list.push(ffmpeg_exe_name().to_string());
     }
@@ -760,16 +778,14 @@ fn resolve_ffmpeg() -> Option<String> {
     None
 }
 
-/// 依赖是否具备（对齐 `MediaBridge.available()`：sidecar 脚本 + ffmpeg 都在）
+/// 依赖是否具备：Rust 缩略图直接调 ffmpeg，不再依赖 media sidecar 脚本；保留禁用开关语义。
 fn media_available() -> bool {
     static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *AVAILABLE.get_or_init(|| {
         if std::env::var("COLANAS_MEDIA_SIDECAR_DISABLED").as_deref() == Ok("1") {
             return false;
         }
-        let cwd = std::env::current_dir().unwrap_or_default();
-        let script = cwd.join("sidecars").join("media").join("main.js");
-        script.exists() && resolve_ffmpeg().is_some()
+        resolve_ffmpeg().is_some()
     })
 }
 

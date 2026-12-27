@@ -243,16 +243,20 @@ fn gpu_script_path() -> PathBuf {
             candidates.push(PathBuf::from(t));
         }
     }
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        // 开发态：Rust/target/debug/colanas-server_Rust.exe → 仓库根/sidecars
-        candidates.push(dir.join("../../sidecars/gpu/gpu-probe.ps1"));
-        // 打包态：<安装目录>/resources/sidecars
-        candidates.push(dir.join("resources/sidecars/gpu/gpu-probe.ps1"));
+    if let Ok(exe) = std::env::current_exe() {
+        for anc in exe.ancestors().skip(1).take(7) {
+            // 开发态：<repo>/sidecars/...；打包态：<安装目录>/resources/sidecars/...
+            candidates.push(anc.join("sidecars").join("gpu").join("gpu-probe.ps1"));
+            candidates.push(
+                anc.join("resources")
+                    .join("sidecars")
+                    .join("gpu")
+                    .join("gpu-probe.ps1"),
+            );
+        }
     }
     if let Ok(cwd) = std::env::current_dir() {
-        candidates.push(cwd.join("sidecars/gpu/gpu-probe.ps1"));
+        candidates.push(cwd.join("sidecars").join("gpu").join("gpu-probe.ps1"));
     }
     for c in &candidates {
         if c.exists() {
