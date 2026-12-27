@@ -15,6 +15,7 @@
  *   node tool/build-pack.js --dir      # 免安装目录（npm run pack）
  *   node tool/build-pack.js            # 安装器（npm run dist）
  *   node tool/build-pack.js --lite     # 不含本地模型（npm run dist:lite）
+ *   node tool/build-pack.js --rust     # 过渡期 Rust 内核壳（npm run dist:rust / pack:rust）
  */
 'use strict';
 
@@ -26,6 +27,7 @@ const root = path.join(__dirname, '..');
 const args = process.argv.slice(2);
 const lite = args.includes('--lite');
 const dir = args.includes('--dir');
+const rust = args.includes('--rust');
 
 const electron = path.join(
   root,
@@ -105,6 +107,31 @@ if (!lite) {
   }
 }
 
+if (rust) {
+  const cargo = process.env.CARGO || path.join(process.env.USERPROFILE || process.env.HOME || '', '.cargo', 'bin', process.platform === 'win32' ? 'cargo.exe' : 'cargo');
+  console.log('[build-pack] 构建 Rust 内核 release（cargo build --release -p colanas-server）...');
+  const cargoEnv = { ...process.env };
+  const cargoBin = path.dirname(cargo);
+  if (cargoEnv.PATH && !cargoEnv.PATH.toLowerCase().includes(cargoBin.toLowerCase())) {
+    cargoEnv.PATH = `${cargoBin}${path.delimiter}${cargoEnv.PATH}`;
+  }
+  const build = spawnSync(cargo, ['build', '--release', '-p', 'colanas-server'], {
+    cwd: path.join(root, 'Rust'),
+    stdio: 'inherit',
+    env: cargoEnv,
+  });
+  if (build.status !== 0) {
+    console.error('[build-pack] Rust 内核构建失败');
+    process.exit(build.status ?? 1);
+  }
+  const builtExe = path.join(root, 'Rust', 'target', 'release', process.platform === 'win32' ? 'colanas-server_Rust.exe' : 'colanas-server_Rust');
+  const outDir = path.join(root, 'dist_installer');
+  fs.mkdirSync(outDir, { recursive: true });
+  const outExe = path.join(outDir, path.basename(builtExe));
+  fs.copyFileSync(builtExe, outExe);
+  console.log(`[build-pack] 已复制 Rust 内核到 ${outExe}`);
+}
+
 const cliArgs = [
   path.join(root, 'node_modules', 'electron-builder', 'cli.js'),
   '--publish',
@@ -115,6 +142,6 @@ if (dir) cliArgs.push('--dir');
 const result = spawnSync(process.execPath, cliArgs, {
   cwd: root,
   stdio: 'inherit',
-  env: { ...process.env, ...(lite ? { COLANAS_LITE: '1' } : {}) },
+  env: { ...process.env, ...(lite ? { COLANAS_LITE: '1' } : {}), ...(rust ? { COLANAS_KERNEL: 'rust' } : {}) },
 });
 process.exit(result.status ?? 1);

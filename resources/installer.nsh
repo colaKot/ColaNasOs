@@ -47,13 +47,25 @@
 ;
 ; 只在「还是默认目录」时改：注册表里已经记过 InstallLocation 的（老用户原地升级）
 ; 保持原路径，避免一次升级装出两份、留下两个卸载项。
+; 过渡期 Rust 分支（appId com.colanas.os.rust）同样固定成 ASCII `ColaNasOsServer_Rust`，
+; 与旧版 `ColaNasOsServer` 并行安装互不覆盖。
 !macro customInit
-  ${If} "$INSTDIR" == "$PROGRAMFILES64\${APP_FILENAME}"
-    StrCpy $INSTDIR "$PROGRAMFILES64\ColaNasOsServer"
-  ${ElseIf} "$INSTDIR" == "$PROGRAMFILES\${APP_FILENAME}"
-    StrCpy $INSTDIR "$PROGRAMFILES\ColaNasOsServer"
-  ${ElseIf} "$INSTDIR" == "$LOCALAPPDATA\Programs\${APP_FILENAME}"
-    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\ColaNasOsServer"
+  ${If} "${APP_ID}" == "com.colanas.os.rust"
+    ${If} "$INSTDIR" == "$PROGRAMFILES64\${APP_FILENAME}"
+      StrCpy $INSTDIR "$PROGRAMFILES64\ColaNasOsServer_Rust"
+    ${ElseIf} "$INSTDIR" == "$PROGRAMFILES\${APP_FILENAME}"
+      StrCpy $INSTDIR "$PROGRAMFILES\ColaNasOsServer_Rust"
+    ${ElseIf} "$INSTDIR" == "$LOCALAPPDATA\Programs\${APP_FILENAME}"
+      StrCpy $INSTDIR "$LOCALAPPDATA\Programs\ColaNasOsServer_Rust"
+    ${EndIf}
+  ${Else}
+    ${If} "$INSTDIR" == "$PROGRAMFILES64\${APP_FILENAME}"
+      StrCpy $INSTDIR "$PROGRAMFILES64\ColaNasOsServer"
+    ${ElseIf} "$INSTDIR" == "$PROGRAMFILES\${APP_FILENAME}"
+      StrCpy $INSTDIR "$PROGRAMFILES\ColaNasOsServer"
+    ${ElseIf} "$INSTDIR" == "$LOCALAPPDATA\Programs\${APP_FILENAME}"
+      StrCpy $INSTDIR "$LOCALAPPDATA\Programs\ColaNasOsServer"
+    ${EndIf}
   ${EndIf}
 !macroend
 
@@ -70,7 +82,12 @@
 ; 安装结束时删掉指针，外壳下次启动会从本安装包重新播种，直接指向这一版内核。
 !macro customInstall
   DetailPrint "重置内核版本指针（下次启动跟随本安装包）..."
-  Delete "$APPDATA\colanas_os_server\versions\current.json"
+  ${If} "${APP_ID}" == "com.colanas.os.rust"
+    ; 过渡期 Rust 内核不走版本目录，仍清掉可能存在的指针以防旧逻辑干扰
+    Delete "$APPDATA\colanas_os_server_rust\versions\current.json"
+  ${Else}
+    Delete "$APPDATA\colanas_os_server\versions\current.json"
+  ${EndIf}
   ; 静默安装（应用内「下载并安装完整包」走的就是 `/S`）没有完成页，
   ; electron-builder 的 runAfterFinish 不会执行 —— 装完不把服务端拉起来，
   ; NAS 就一直停在「进程没了、页面打不开」的状态，得有人远程点一下。

@@ -33,6 +33,7 @@ const args = Object.fromEntries(
     .map((m) => [m[1], m[2]]),
 );
 const port = Number(args.port || 7799);
+const rust = process.env.COLANAS_KERNEL === 'rust' || process.argv.includes('--rust');
 const base = `http://127.0.0.1:${port}`;
 const workDir = path.join(root, '.devdata', 'pack-smoke');
 const dataDir = args.data ? path.resolve(args.data) : path.join(workDir, 'data');
@@ -45,7 +46,7 @@ const check = (name, ok, detail) => results.push({ name, ok, detail: detail || '
 
 function binPath() {
   if (process.platform === 'win32') {
-    return path.join(root, 'dist_installer', 'win-unpacked', 'ColaNasOs.exe');
+    return path.join(root, 'dist_installer', 'win-unpacked', rust ? 'ColaNasOs_Rust.exe' : 'ColaNasOs.exe');
   }
   if (process.platform === 'darwin') {
     return path.join(
@@ -65,7 +66,7 @@ function binPath() {
 const bin = args.bin ? path.resolve(args.bin) : binPath();
 if (!fs.existsSync(bin)) {
   console.error(`[smoke:packaged] 缺少打包产物：${path.relative(root, bin)}`);
-  console.error('[smoke:packaged] 先执行  npm run pack（或 pack.bat）');
+  console.error(`[smoke:packaged] 先执行  npm run ${rust ? 'pack:rust' : 'pack'}（或 pack.bat）`);
   process.exit(1);
 }
 
@@ -85,6 +86,7 @@ const child = spawn(bin, [], {
     ...childEnv,
     PORT: String(port),
     COLANAS_DATA_DIR: dataDir,
+    ...(rust ? { COLANAS_KERNEL: 'rust' } : {}),
     // Electron 不认 `--user-data-dir` 启动参数，用主进程支持的环境变量隔离单实例锁
     COLANAS_USER_DATA_DIR: userDataDir,
     COLANAS_LAUNCH_LOG: traceFile,

@@ -31,8 +31,15 @@ import {
  *   - 退出前让内核优雅收尾：停种子（发 tracker 的 stopped）→ 停内置 transmission
  */
 
-const PORT = Number(process.env.PORT || 7788);
-/** 数据目录：与内核同一口径（`COLORNAS_DATA_DIR` 优先，否则 %APPDATA%\colanas_os_server） */
+/** 内核模式：默认 TS（P6 才切默认）；`COLANAS_KERNEL=rust` 启用过渡期 Rust 内核。 */
+const KERNEL_MODE: 'ts' | 'rust' = process.env.COLANAS_KERNEL === 'rust' ? 'rust' : 'ts';
+const RUST_MODE = KERNEL_MODE === 'rust';
+const DATA_DIR_NAME = RUST_MODE ? 'colanas_os_server_rust' : 'colanas_os_server';
+const DEFAULT_PORT = RUST_MODE ? 7789 : 7788;
+const APP_TITLE = RUST_MODE ? 'ColaNasOs 服务端_Rust' : 'ColaNasOs 服务端';
+
+const PORT = Number(process.env.PORT || DEFAULT_PORT);
+/** 数据目录：与内核同一口径（`COLORNAS_DATA_DIR` 优先，否则 %APPDATA%\<Rust 独立目录>） */
 const dataDir = dataDirOf();
 /** 实际监听端口：内核按 config 的 httpPort 监听后通过 `listening` 消息回传 */
 let kernelPort = PORT;
@@ -151,13 +158,13 @@ function appVer(): string {
 
 /** 托盘悬停提示统一带上版本号，省得用户来回找 */
 function trayTip(status: string): string {
-  return `ColaNasOs 服务端 ${appVer()} — ${status}`;
+  return `${APP_TITLE} ${appVer()} — ${status}`;
 }
 
 // userData 固定成历史路径：产品名从 `ColaNasOs` 改成 `ColaNasOs 服务端` 后，
 // Electron 默认会跟着换目录 —— 数据（SQLite）在 APPDATA\colanas_os_server 不受影响，
 // 但单实例锁与 Chromium 缓存按 userData 区分，换了就会和已装的旧实例同时跑。
-const baseUserData = path.join(app.getPath('appData'), 'colanas_os_server');
+const baseUserData = path.join(app.getPath('appData'), DATA_DIR_NAME);
 try {
   fs.mkdirSync(baseUserData, { recursive: true });
   app.setPath('userData', baseUserData);
@@ -233,7 +240,9 @@ function startKernel(): void {
    * 版本目录里的 web / contracts / sidecars 也一并指过去：一次更新只换版本目录，
    * 安装目录里只剩壳、模型、ffmpeg 这些「不该被更新流程碰」的资产。
    */
-  const entry = resolveKernelEntry(dataDir, path.join(__dirname, 'kernel-host.js'));
+  const entry: ReturnType<typeof resolveKernelEntry> = RUST_MODE
+    ? { host: path.join(__dirname, 'kernel-host.js'), versioned: false, id: null, dir: null }
+    : resolveKernelEntry(dataDir, path.join(__dirname, 'kernel-host.js'));
 
   if (app.isPackaged) {
     // 安装包形态：模型 / ffmpeg / 地名库等不参与版本，永远从 resources 取
@@ -310,6 +319,30 @@ function startKernel(): void {
   env.COLANAS_APP_VERSION = kernelSemver;
   if (entry.id) env.COLANAS_VERSION_ID = entry.id;
   env.COLANAS_DATA_DIR = dataDir;
+  env.COLANAS_KERNEL = KERNEL_MODE;
+  if (RUST_MODE) {
+    const exeName = process.platform === 'win32' ? 'colanas-server_Rust.exe' : 'colanas-server_Rust';
+    const ortName = process.platform === 'win32' ? 'onnxruntime.dll' : 'libonnxruntime.so';
+    if (app.isPackaged) {
+      env.COLANAS_RUST_SERVER_EXE = path.join(process.resourcesPath, 'rust', exeName);
+      const ortDll = path.join(process.resourcesPath, 'rust', ortName);
+      if (fs.existsSync(ortDll)) env.COLANAS_ORT_DYLIB = ortDll;
+    } else {
+      const root = path.join(__dirname, '..', '..');
+      for (const prof of ['release', 'debug']) {
+        const p = path.join(root, 'Rust', 'target', prof, exeName);
+        if (fs.existsSync(p)) {
+          env.COLANAS_RUST_SERVER_EXE = p;
+          break;
+        }
+      }
+    }
+    if (!env.COLANAS_RUST_SERVER_EXE) {
+      lifecycle('shell-rust-server-missing', { packaged: app.isPackaged });
+    } else {
+      trace(`rust server exe=${env.COLANAS_RUST_SERVER_EXE}`);
+    }
+  }
 
   kernel = utilityProcess.fork(entry.host, [], {
     // ⛔ 不要用 `stdio: 'inherit'`：打包成 GUI 程序后没有控制台，内核写往
@@ -526,7 +559,7 @@ function openWeb(): void {
       // 真的起不来（崩溃重启失败 / 端口被占）才提示，免得用户以为点了没反应
       void dialog.showMessageBox({
         type: 'info',
-        title: 'ColaNasOs 服务端',
+        title: APP_TITLE,
         message: '服务正在启动，请稍候再试',
         detail: `端口 ${kernelPort}，就绪后会自动更新托盘提示。`,
         buttons: ['好'],
@@ -574,7 +607,7 @@ function rebuildTrayMenu(): void {
     Menu.buildFromTemplate([
       // 第一行直接给版本号：用户排查问题 / 报 bug 时第一句就要问「你是哪个版本」，
       // 以前只能去安装目录看文件名，或者翻设置页。
-      { label: `ColaNasOs 服务端 ${appVer()}`, enabled: false },
+      { label: `${APP_TITLE} ${appVer()}`, enabled: false },
       { type: 'separator' },
       { label: '打开 Web 页面', click: () => openWeb() },
       {
@@ -616,7 +649,7 @@ app.whenReady().then(() => {
   // 托盘勾选状态来源是数据目录里的设置；顺带按当前 exe 路径对账系统启动项
   const autostart = syncAutostart();
   console.log(
-    `[shell] ColaNasOs 服务端 ${app.getVersion()} 启动（开机自启=${autostart ? '开' : '关'}）`,
+    `[shell] ${APP_TITLE} ${app.getVersion()} 启动（开机自启=${autostart ? '开' : '关'}）`,
   );
 
   /**
@@ -627,7 +660,7 @@ app.whenReady().then(() => {
   // 托盘先建：播种要拷 50 MB（Web 产物），HDD 上要几秒，不能让人以为点了没反应
   createTray();
 
-  versionedKernel = app.isPackaged || process.env.COLANAS_VERSIONED_KERNEL === '1';
+  versionedKernel = !RUST_MODE && (app.isPackaged || process.env.COLANAS_VERSIONED_KERNEL === '1');
   if (versionedKernel) {
     /**
      * 先把依赖摊到数据目录，再播种 / 判定。

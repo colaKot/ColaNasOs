@@ -85,6 +85,86 @@ fn init_data_dir(data_dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+#[derive(Clone)]
+struct ShutdownControl {
+    token: String,
+    notify: Arc<tokio::sync::Notify>,
+}
+
+fn shutdown_token_matches(given: &str, expected: &str) -> bool {
+    let (a, b) = (given.as_bytes(), expected.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// 仅当 `COLANAS_SHUTDOWN_TOKEN` 设置时挂载的本地优雅关停端点（供 Electron 过渡外壳调用）。
+async fn shutdown_route(
+    axum::extract::State(ctl): axum::extract::State<ShutdownControl>,
+    headers: axum::http::HeaderMap,
+) -> (axum::http::StatusCode, &'static str) {
+    let ok = headers
+        .get("x-colanas-shutdown-token")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|t| shutdown_token_matches(t, &ctl.token));
+    if !ok {
+        return (axum::http::StatusCode::FORBIDDEN, "forbidden");
+    }
+    ctl.notify.notify_one();
+    (axum::http::StatusCode::OK, "shutdown requested")
+}
+
+#[cfg(windows)]
+fn parent_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject};
+    // windows-sys 未导出 SYNCHRONIZE，值为 0x00100000（WinNT.h）
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    unsafe {
+        let handle = OpenProcess(SYNCHRONIZE, 0, pid);
+        if handle.is_null() {
+            return false;
+        }
+        let waited = WaitForSingleObject(handle, 0);
+        CloseHandle(handle);
+        waited == WAIT_TIMEOUT
+    }
+}
+
+#[cfg(not(windows))]
+fn parent_alive(pid: u32) -> bool {
+    Path::new(&format!("/proc/{pid}")).exists()
+}
+
+/// 过渡外壳（Electron kernel-host）被强杀时自动退出，避免孤儿 Rust 进程占住 7789。
+async fn wait_parent_exit() {
+    let Ok(raw) = std::env::var("COLANAS_PARENT_PID") else {
+        std::future::pending::<()>().await;
+        return;
+    };
+    let Ok(ppid) = raw.trim().parse::<u32>() else {
+        std::future::pending::<()>().await;
+        return;
+    };
+    if ppid == 0 {
+        std::future::pending::<()>().await;
+        return;
+    }
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tick.tick().await;
+        if !parent_alive(ppid) {
+            tracing::warn!(
+                parent_pid = ppid,
+                "parent process exited; shutting down orphan rust kernel"
+            );
+            break;
+        }
+    }
+}
+
 /// 双内核护栏（计划书 §11）：Rust 启动时若 dataDir 指向旧版 `colanas_os_server` 且旧版 `kernel.pid` 存在 → 拒绝启动。
 fn legacy_data_dir_guard(data_dir: &Path) -> Result<(), String> {
     let name = data_dir
@@ -205,6 +285,7 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         .unwrap_or_else(default_data_dir);
     legacy_data_dir_guard(&data_dir)?;
     init_data_dir(&data_dir).map_err(|e| format!("init data dir {}: {e}", data_dir.display()))?;
+    let _ = std::fs::write(data_dir.join("kernel.pid"), std::process::id().to_string());
     let _log_guard = logging::init_logging(&data_dir);
 
     // 开发版重叠实例守卫（kernel/dev-instance.ts）：与后续启动阶段并行探活正式内核（默认 7788，800ms）
@@ -386,7 +467,22 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
     );
 
     let domain_routers = colanas_domains::routers(&state);
-    let router = build_router(state.clone(), domain_routers);
+    let shutdown_notify = Arc::new(tokio::sync::Notify::new());
+    let mut router = build_router(state.clone(), domain_routers);
+    if let Some(token) = std::env::var("COLANAS_SHUTDOWN_TOKEN")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    {
+        let ctl = ShutdownControl {
+            token,
+            notify: shutdown_notify.clone(),
+        };
+        let shutdown_router = axum::Router::new()
+            .route("/__colanas/shutdown", axum::routing::post(shutdown_route))
+            .with_state(ctl);
+        router = router.merge(shutdown_router);
+    }
     let port = resolve_bind_port(args, &data_dir);
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     let listener = tokio::net::TcpListener::bind(addr)
@@ -422,8 +518,15 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         router.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(async move {
-        let _ = tokio::signal::ctrl_c().await;
-        tracing::info!("shutdown signal received");
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {
+                tracing::info!("shutdown signal received (ctrl-c)");
+            }
+            _ = shutdown_notify.notified() => {
+                tracing::info!("shutdown signal received (shutdown api / parent exit)");
+            }
+            _ = wait_parent_exit() => {}
+        }
         shutdown_state.lib_watch.stop_all();
         shutdown_state.watch.stop_all();
         shutdown_state.poll.stop_all();

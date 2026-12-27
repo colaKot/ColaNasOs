@@ -2,19 +2,35 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import http from 'node:http';
 import { startKernel } from '../kernel';
 import { initDataDir } from '../kernel/updater';
 import { markHealthy } from '../kernel/update/boot';
 import type { WatchdogMetrics } from '../kernel/watchdog';
 
+const KERNEL_MODE: 'ts' | 'rust' = process.env.COLANAS_KERNEL === 'rust' ? 'rust' : 'ts';
+const RUST_MODE = KERNEL_MODE === 'rust';
 const base = process.env.APPDATA || path.join(os.homedir(), '.config');
-const dataDir = process.env.COLANAS_DATA_DIR || path.join(base, 'colanas_os_server');
+const dataDir =
+  process.env.COLANAS_DATA_DIR ||
+  path.join(base, RUST_MODE ? 'colanas_os_server_rust' : 'colanas_os_server');
 
 // SP4-03：安装后首次启动即幂等准备数据目录（logs / tmp / backup + config.json），
 // 并清掉上次异常退出遗留的 kernel.pid。
-const init = initDataDir(dataDir);
-if (init.created.length) {
-  console.log(`[kernel] data dir initialized: ${init.created.join(', ')}`);
+// Rust 模式下 config.json 由 Rust 内核自己写（port=7789，见计划书 §1.2），这里不能调 TS initDataDir，
+// 否则会把 7788 写进新数据目录并在旧版同机运行时撞端口。
+if (!RUST_MODE) {
+  const init = initDataDir(dataDir);
+  if (init.created.length) {
+    console.log(`[kernel] data dir initialized: ${init.created.join(', ')}`);
+  }
+} else {
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+  } catch {
+    /* 初始化失败交给 Rust 内核报错 */
+  }
 }
 
 const logDir = path.join(dataDir, 'logs');
@@ -241,8 +257,8 @@ process.on('exit', (code) => {
 lifecycle('kernel-host-boot', { shellExe: process.env.COLANAS_SHELL_EXE || '' });
 startShellSentinel();
 
-// 供外壳与运维探活：内核真实 pid
-fs.writeFileSync(path.join(dataDir, 'kernel.pid'), String(process.pid), 'utf-8');
+// 供外壳与运维探活：内核真实 pid（Rust 模式在子进程监听后写子进程 pid）
+if (!RUST_MODE) fs.writeFileSync(path.join(dataDir, 'kernel.pid'), String(process.pid), 'utf-8');
 
 /**
  * 进程外监督心跳：Electron `utilityProcess` 子进程通过 `process.parentPort` 发给外壳。
@@ -259,91 +275,310 @@ const onBeat = parentPort
     }
   : undefined;
 
-void startKernel({
-  dataDir,
-  port: Number(process.env.PORT || 7788),
-  onBeat,
-  onListening: (port: number) => {
-    lifecycle('kernel-host-listening', { port });
-    /**
-     * 「健康」的判据是**内核自己上报 listening**，不是「进程活着」——
-     * 卡在迁移死循环里的内核进程也是活的，但它永远不健康，重启多少次都没用。
-     * 这里记一笔，外壳的 boot.json 就不再把它算进「连续启动失败」。
-     */
+function findRustServerExe(): string | null {
+  const envExe = process.env.COLANAS_RUST_SERVER_EXE;
+  if (envExe && fs.existsSync(envExe)) return envExe;
+  const name = process.platform === 'win32' ? 'colanas-server_Rust.exe' : 'colanas-server_Rust';
+  const candidates: string[] = [];
+  const resPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  if (resPath) candidates.push(path.join(resPath, 'rust', name));
+  const repo = path.join(__dirname, '..', '..');
+  candidates.push(path.join(repo, 'Rust', 'target', 'release', name));
+  candidates.push(path.join(repo, 'Rust', 'target', 'debug', name));
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
+function requestRustShutdown(port: number, token: string): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    try {
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          path: '/__colanas/shutdown',
+          method: 'POST',
+          headers: { 'x-colanas-shutdown-token': token, 'content-length': 0 },
+          timeout: 1500,
+        },
+        (res) => {
+          res.resume();
+          res.on('end', finish);
+        },
+      );
+      req.on('error', finish);
+      req.on('timeout', () => {
+        req.destroy();
+        finish();
+      });
+      req.end();
+    } catch {
+      finish();
+    }
+  });
+}
+
+/** Rust 过渡模式：拉起 `colanas-server_Rust.exe serve`，转发监听消息/日志/心跳并处理优雅退出。 */
+function startRustKernel(): void {
+  const exe = findRustServerExe();
+  if (!exe) {
+    lifecycle('rust-kernel-missing', {});
+    console.error(
+      '[kernel-host] Rust 内核可执行文件不存在（COLANAS_RUST_SERVER_EXE 未设置且候选路径均缺失）',
+    );
+    setTimeout(() => process.exit(1), 150);
+    return;
+  }
+  const token = crypto.randomBytes(24).toString('hex');
+  const childEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    COLANAS_KERNEL: 'rust',
+    COLANAS_DATA_DIR: dataDir,
+    COLANAS_SHUTDOWN_TOKEN: token,
+    COLANAS_PARENT_PID: String(process.pid),
+  };
+  const child = spawn(exe, ['serve'], {
+    env: childEnv,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  lifecycle('rust-kernel-spawned', { exe, childPid: child.pid || 0 });
+  let port = Number(process.env.PORT || 0) || 0;
+  let listening = false;
+  let outBuf = '';
+  let stopRequested = false;
+  let stopping = false;
+
+  const emitListening = (p: number) => {
+    if (listening) return;
+    listening = true;
+    port = p;
+    try {
+      fs.writeFileSync(path.join(dataDir, 'kernel.pid'), String(child.pid || process.pid), 'utf-8');
+    } catch {
+      /* 忽略 */
+    }
+    lifecycle('kernel-host-listening', { port: p, kernel: 'rust' });
     try {
       markHealthy(dataDir, process.env.COLANAS_VERSION_ID || null);
     } catch {
       /* 记账失败不影响启动 */
     }
-    if (!parentPort) return;
     try {
-      parentPort.postMessage({ type: 'listening', port });
+      parentPort?.postMessage({ type: 'listening', port: p });
     } catch {
       /* 外壳已退出：忽略 */
     }
-  },
-}).then((k) => {
-  /**
-   * 外壳「退出应用」时发来的优雅关闭请求。
-   *
-   * 和「内核被重启」必须分开处理：
-   * - 内核被 kill（开发期改代码 / 崩溃重启）：不执行这里，daemon 继续做种，
-   *   tracker 也不会因为新 peer-id 又多一个「做种位置」；
-   * - 用户退出应用：走 app.close() → Fastify onClose → 停种子（发 stopped）→ 杀 daemon。
-   *
-   * 停完再回 ack，外壳等这个 ack（最多几秒）才真正退出。
-   */
+  };
+
+  child.stdout?.on('data', (chunk: Buffer | string) => {
+    const text = chunk.toString();
+    try {
+      process.stdout.write(text);
+    } catch {
+      /* 忽略 */
+    }
+    outBuf += text;
+    let idx: number;
+    while ((idx = outBuf.indexOf('\n')) >= 0) {
+      const line = outBuf.slice(0, idx).trim();
+      outBuf = outBuf.slice(idx + 1);
+      const m = /^LISTENING\s+(\d+)$/.exec(line);
+      if (m) emitListening(Number(m[1]));
+    }
+  });
+  child.stderr?.on('data', (chunk: Buffer | string) => {
+    try {
+      process.stderr.write(chunk);
+    } catch {
+      /* 忽略 */
+    }
+  });
+  child.on('error', (err) => {
+    lifecycle('rust-kernel-error', { error: String(err) });
+    console.error('[kernel-host] spawn Rust kernel failed', err);
+    setTimeout(() => process.exit(1), 150);
+  });
+
+  const beat = setInterval(() => {
+    onBeat?.({
+      cpuPct: 0,
+      loopDelayMs: 0,
+      loopMaxMs: 0,
+      rssMb: Math.round(process.memoryUsage().rss / 1048576),
+      stage: 'rust',
+      uptimeSec: Math.floor(process.uptime()),
+      at: Date.now(),
+    });
+  }, 3000);
+  beat.unref?.();
+
+  const finishShutdown = () => {
+    try {
+      fs.writeFileSync(
+        sessionFile,
+        JSON.stringify({
+          shellPid,
+          kernelPid: child.pid || process.pid,
+          startedAt: Date.now(),
+          cleanExit: true,
+          finishedAt: Date.now(),
+        }),
+        'utf-8',
+      );
+    } catch {
+      /* 忽略 */
+    }
+    lifecycle('graceful-shutdown-done', { kernel: 'rust' });
+    try {
+      parentPort?.postMessage({ type: 'shutdown-done' });
+    } catch {
+      /* 外壳已退出 */
+    }
+    setTimeout(() => process.exit(0), 120);
+  };
+
+  child.on('exit', (code, signal) => {
+    clearInterval(beat);
+    lifecycle('rust-kernel-exit', { code: code ?? -1, signal: signal ?? '' });
+    if (stopping) {
+      finishShutdown();
+      return;
+    }
+    process.exit(code ?? 1);
+  });
+
   parentPort?.on?.('message', (event: unknown) => {
-    // utilityProcess 的 parentPort 给的是 MessageEvent（载荷在 .data），
-    // 不是裸消息对象；兼容两种形态，免得 shutdown 永远被当成普通 message。
     const msg = (event as { data?: unknown } | null)?.data ?? event;
     const payload = msg as { type?: string } | null;
-    if (payload?.type !== 'shutdown') return;
+    if (payload?.type !== 'shutdown' || stopRequested) return;
+    stopRequested = true;
+    stopping = true;
+    lifecycle('graceful-shutdown-requested', { kernel: 'rust' });
+    try {
+      fs.writeFileSync(stopFlagFile, String(Date.now()), 'utf-8');
+    } catch {
+      /* 忽略 */
+    }
     void (async () => {
-      lifecycle('graceful-shutdown-requested');
-      // 先落停止标记：哨兵看到后正常退出，不会把这次退出当成崩溃再拉起来。
       try {
-        fs.writeFileSync(stopFlagFile, String(Date.now()), 'utf-8');
+        if (port > 0) await requestRustShutdown(port, token);
       } catch {
         /* 忽略 */
       }
-      try {
-        await k.app.close();
-      } catch (err) {
-        lifecycle('graceful-shutdown-error', { error: String(err) });
-        console.error('[kernel] graceful shutdown failed', err);
-      }
-      try {
-        fs.writeFileSync(
-          sessionFile,
-          JSON.stringify({
-            shellPid,
-            kernelPid: process.pid,
-            startedAt: Date.now(),
-            cleanExit: true,
-            finishedAt: Date.now(),
-          }),
-          'utf-8',
-        );
-      } catch {
-        /* 忽略 */
-      }
-      lifecycle('graceful-shutdown-done');
-      try {
-        parentPort?.postMessage({ type: 'shutdown-done' });
-      } catch {
-        /* 外壳已退出 */
-      }
-      // 给日志落盘一个 tick，别让 SonicBoom 在退出路径上二次崩溃
-      setTimeout(() => process.exit(0), 120);
+      const killTimer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          /* 忽略 */
+        }
+      }, 3200);
+      killTimer.unref?.();
     })();
   });
-}).catch((err) => {
-  lifecycle('kernel-fatal', { error: err?.stack || String(err) });
-  console.error('[kernel] fatal', err);
-  // 不能直接 process.exit(1)：pino 的 SonicBoom 会在 `onExit` 里同步 flush，
-  // 若它自己还没 ready 就抛 `sonic boom is not ready yet` —— 退出路径二次崩溃，
-  // 进程卡在「活着但不监听」的半死状态（占内存、端口不释放），
-  // 下一次启动就必然 EADDRINUSE。给事件循环一个 tick 让日志落盘，再退。
-  setTimeout(() => process.exit(1), 150);
-});
+}
+
+function startTsKernel(): void {
+  void startKernel({
+    dataDir,
+    port: Number(process.env.PORT || 7788),
+    onBeat,
+    onListening: (port: number) => {
+      lifecycle('kernel-host-listening', { port });
+      /**
+       * 「健康」的判据是**内核自己上报 listening**，不是「进程活着」——
+       * 卡在迁移死循环里的内核进程也是活的，但它永远不健康，重启多少次都没用。
+       * 这里记一笔，外壳的 boot.json 就不再把它算进「连续启动失败」。
+       */
+      try {
+        markHealthy(dataDir, process.env.COLANAS_VERSION_ID || null);
+      } catch {
+        /* 记账失败不影响启动 */
+      }
+      if (!parentPort) return;
+      try {
+        parentPort.postMessage({ type: 'listening', port });
+      } catch {
+        /* 外壳已退出：忽略 */
+      }
+    },
+  }).then((k) => {
+    /**
+     * 外壳「退出应用」时发来的优雅关闭请求。
+     *
+     * 和「内核被重启」必须分开处理：
+     * - 内核被 kill（开发期改代码 / 崩溃重启）：不执行这里，daemon 继续做种，
+     *   tracker 也不会因为新 peer-id 又多一个「做种位置」；
+     * - 用户退出应用：走 app.close() → Fastify onClose → 停种子（发 stopped）→ 杀 daemon。
+     *
+     * 停完再回 ack，外壳等这个 ack（最多几秒）才真正退出。
+     */
+    parentPort?.on?.('message', (event: unknown) => {
+      // utilityProcess 的 parentPort 给的是 MessageEvent（载荷在 .data），
+      // 不是裸消息对象；兼容两种形态，免得 shutdown 永远被当成普通 message。
+      const msg = (event as { data?: unknown } | null)?.data ?? event;
+      const payload = msg as { type?: string } | null;
+      if (payload?.type !== 'shutdown') return;
+      void (async () => {
+        lifecycle('graceful-shutdown-requested');
+        // 先落停止标记：哨兵看到后正常退出，不会把这次退出当成崩溃再拉起来。
+        try {
+          fs.writeFileSync(stopFlagFile, String(Date.now()), 'utf-8');
+        } catch {
+          /* 忽略 */
+        }
+        try {
+          await k.app.close();
+        } catch (err) {
+          lifecycle('graceful-shutdown-error', { error: String(err) });
+          console.error('[kernel] graceful shutdown failed', err);
+        }
+        try {
+          fs.writeFileSync(
+            sessionFile,
+            JSON.stringify({
+              shellPid,
+              kernelPid: process.pid,
+              startedAt: Date.now(),
+              cleanExit: true,
+              finishedAt: Date.now(),
+            }),
+            'utf-8',
+          );
+        } catch {
+          /* 忽略 */
+        }
+        lifecycle('graceful-shutdown-done');
+        try {
+          parentPort?.postMessage({ type: 'shutdown-done' });
+        } catch {
+          /* 外壳已退出 */
+        }
+        // 给日志落盘一个 tick，别让 SonicBoom 在退出路径上二次崩溃
+        setTimeout(() => process.exit(0), 120);
+      })();
+    });
+  }).catch((err) => {
+    lifecycle('kernel-fatal', { error: err?.stack || String(err) });
+    console.error('[kernel] fatal', err);
+    // 不能直接 process.exit(1)：pino 的 SonicBoom 会在 `onExit` 里同步 flush，
+    // 若它自己还没 ready 就抛 `sonic boom is not ready yet` —— 退出路径二次崩溃，
+    // 进程卡在「活着但不监听」的半死状态（占内存、端口不释放），
+    // 下一次启动就必然 EADDRINUSE。给事件循环一个 tick 让日志落盘，再退。
+    setTimeout(() => process.exit(1), 150);
+  });
+}
+
+if (RUST_MODE) {
+  startRustKernel();
+} else {
+  startTsKernel();
+}

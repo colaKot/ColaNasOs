@@ -22,24 +22,33 @@ const check = (name, ok, detail) => results.push({ name, ok, detail: detail || '
 
 const configPath = path.join(root, 'electron-builder.js');
 
-/** 按 LITE 模式加载同一份配置（清 require 缓存，让环境变量重新参与计算）。 */
-function loadConfig(lite) {
-  const prev = process.env.COLANAS_LITE;
+/** 按 LITE / RUST 模式加载同一份配置（清 require 缓存，让环境变量重新参与计算）。 */
+function loadConfig(lite, rust) {
+  const prevLite = process.env.COLANAS_LITE;
+  const prevKernel = process.env.COLANAS_KERNEL;
   if (lite) process.env.COLANAS_LITE = '1';
   else delete process.env.COLANAS_LITE;
+  if (rust) process.env.COLANAS_KERNEL = 'rust';
+  else delete process.env.COLANAS_KERNEL;
   delete require.cache[require.resolve(configPath)];
   const cfg = require(configPath);
-  if (prev === undefined) delete process.env.COLANAS_LITE;
-  else process.env.COLANAS_LITE = prev;
+  if (prevLite === undefined) delete process.env.COLANAS_LITE;
+  else process.env.COLANAS_LITE = prevLite;
+  if (prevKernel === undefined) delete process.env.COLANAS_KERNEL;
+  else process.env.COLANAS_KERNEL = prevKernel;
   return cfg;
 }
 
 /** 1. 配置 */
 let cfg = {};
 let liteCfg = {};
+let rustCfg = {};
+let rustLiteCfg = {};
 try {
-  cfg = loadConfig(false);
-  liteCfg = loadConfig(true);
+  cfg = loadConfig(false, false);
+  liteCfg = loadConfig(true, false);
+  rustCfg = loadConfig(false, true);
+  rustLiteCfg = loadConfig(true, true);
 } catch (err) {
   check('config', false, `electron-builder.js 加载失败：${err.message}`);
 }
@@ -191,6 +200,81 @@ check(
   '内核启动未执行 initDataDir（数据目录初始化）',
 );
 
+const serverNsh = read('resources/installer.nsh');
+
+/** 4.1 P5-T1 过渡期 Rust 分支（COLANAS_KERNEL=rust → _Rust 并行安装包） */
+check(
+  'rust_app_id',
+  rustCfg.appId === 'com.colanas.os.rust',
+  `rust appId=${rustCfg.appId}`,
+);
+check(
+  'rust_product_name',
+  rustCfg.productName === 'ColaNasOs 服务端_Rust' && rustCfg.executableName === 'ColaNasOs_Rust',
+  `rust productName=${rustCfg.productName} exe=${rustCfg.executableName}`,
+);
+check(
+  'rust_artifact_name',
+  String((rustCfg.win || {}).artifactName || '') ===
+    'ColaNasOs-Server-${version}_Rust-Setup.${ext}',
+  `rust artifactName=${(rustCfg.win || {}).artifactName}`,
+);
+check(
+  'rust_lite_artifact_name',
+  String((rustLiteCfg.win || {}).artifactName || '').includes('lite_Rust'),
+  `rust lite artifactName=${(rustLiteCfg.win || {}).artifactName}`,
+);
+const rustExtra = rustCfg.extraResources || [];
+const rustExeEntry = rustExtra.find(
+  (e) => e && e.to === 'rust' && (e.filter || []).includes('colanas-server_Rust.exe'),
+);
+check(
+  'rust_exe_shipped',
+  Boolean(rustExeEntry) && rustExeEntry.from === 'Rust/target/release',
+  rustExeEntry ? `from=${rustExeEntry.from} to=${rustExeEntry.to}` : 'Rust 分支未把 colanas-server_Rust.exe 送到 resources/rust',
+);
+const rustOrtEntry = rustExtra.find(
+  (e) => e && e.to === 'rust' && (e.filter || []).includes('onnxruntime.dll'),
+);
+check('rust_ort_shipped', Boolean(rustOrtEntry), 'Rust 分支应随包携带 onnxruntime.dll（本地 AI 推理）');
+check(
+  'rust_shortcut_uninstall',
+  (rustCfg.nsis || {}).shortcutName === 'ColaNasOs 服务端_Rust' &&
+    String((rustCfg.nsis || {}).uninstallDisplayName || '').includes('ColaNasOs 服务端_Rust'),
+  `shortcut=${(rustCfg.nsis || {}).shortcutName} uninstall=${(rustCfg.nsis || {}).uninstallDisplayName}`,
+);
+check(
+  'rust_install_dir_ascii',
+  serverNsh.includes('ColaNasOsServer_Rust') && serverNsh.includes('com.colanas.os.rust'),
+  'resources/installer.nsh 必须为 Rust 分支固定 ASCII 安装目录 ColaNasOsServer_Rust',
+);
+check(
+  'kernel_switch_main',
+  main.includes('COLANAS_KERNEL') &&
+    main.includes("'colanas_os_server_rust'") &&
+    main.includes('DEFAULT_PORT = RUST_MODE ? 7789 : 7788') &&
+    main.includes('COLANAS_RUST_SERVER_EXE') &&
+    main.includes('COLANAS_ORT_DYLIB'),
+  'main.ts 未按 COLANAS_KERNEL=rust 切换数据目录 / 端口 / Rust exe 环境变量',
+);
+check(
+  'kernel_switch_host',
+  host.includes("COLANAS_KERNEL === 'rust'") &&
+    host.includes('function startRustKernel') &&
+    host.includes("spawn(exe, ['serve']") &&
+    host.includes('COLANAS_SHUTDOWN_TOKEN') &&
+    host.includes('COLANAS_PARENT_PID'),
+  'kernel-host.ts 未实现 Rust 内核启动/关停/心跳分支',
+);
+const autostartSrc = read('electron/autostart.ts');
+const versionedSrc = read('electron/versioned.ts');
+check(
+  'rust_data_dir_isolated',
+  autostartSrc.includes('colanas_os_server_rust') &&
+    versionedSrc.includes('colanas_os_server_rust'),
+  'autostart.ts / versioned.ts 未在 rust 模式切到 colanas_os_server_rust',
+);
+
 /** 5. 脚本与版本 */
 const pkg = JSON.parse(read('package.json'));
 const scripts = pkg.scripts || {};
@@ -199,8 +283,10 @@ check(
   Boolean(scripts.pack) &&
     Boolean(scripts.dist) &&
     Boolean(scripts['dist:lite']) &&
+    Boolean(scripts['dist:rust']) &&
+    Boolean(scripts['pack:rust']) &&
     Boolean(scripts['smoke:packaged']),
-  `pack=${Boolean(scripts.pack)} dist=${Boolean(scripts.dist)} lite=${Boolean(scripts['dist:lite'])}`,
+  `pack=${Boolean(scripts.pack)} dist=${Boolean(scripts.dist)} lite=${Boolean(scripts['dist:lite'])} rust=${Boolean(scripts['dist:rust'])}`,
 );
 check(
   'config_not_in_package',
@@ -239,7 +325,6 @@ check(
 );
 // 默认安装目录不能带中文：命令行 / 脚本 / 备份工具处理非 ASCII 路径都要额外转码。
 // 显示名仍保留「服务端 / 客户端」，只有目录名是 ASCII。
-const serverNsh = read('resources/installer.nsh');
 check(
   'install_dir_ascii_server',
   serverNsh.includes('!macro customInit') && serverNsh.includes('ColaNasOsServer'),
@@ -261,15 +346,20 @@ check(
 
 /** 6. 产物（可选） */
 const outDir = path.join(root, 'dist_installer');
-const unpacked = path.join(outDir, 'win-unpacked', 'ColaNasOs.exe');
+const unpackedDir = path.join(outDir, 'win-unpacked');
+// 过渡期 win-unpacked 可能是旧版 ColaNasOs.exe 或 Rust 分支 ColaNasOs_Rust.exe，两者都按同一标准验收。
+const unpackedExeName = ['ColaNasOs.exe', 'ColaNasOs_Rust.exe'].find((name) =>
+  fs.existsSync(path.join(unpackedDir, name)),
+);
+const unpacked = unpackedExeName ? path.join(unpackedDir, unpackedExeName) : path.join(unpackedDir, 'ColaNasOs.exe');
 const installers = fs.existsSync(outDir)
-  ? fs.readdirSync(outDir).filter((f) => /setup\.exe$|\.dmg$|\.AppImage$|\.deb$/.test(f))
+  ? fs.readdirSync(outDir).filter((f) => /setup\.exe$|\.dmg$|\.AppImage$|\.deb$/i.test(f))
   : [];
 if (fs.existsSync(unpacked)) {
-  const resWeb = path.join(outDir, 'win-unpacked', 'resources', 'web', 'index.html');
-  const resLocales = path.join(outDir, 'win-unpacked', 'resources', 'contracts', 'locales.json');
-  const resModels = path.join(outDir, 'win-unpacked', 'resources', 'models');
-  const asar = path.join(outDir, 'win-unpacked', 'resources', 'app.asar');
+  const resWeb = path.join(unpackedDir, 'resources', 'web', 'index.html');
+  const resLocales = path.join(unpackedDir, 'resources', 'contracts', 'locales.json');
+  const resModels = path.join(unpackedDir, 'resources', 'models');
+  const asar = path.join(unpackedDir, 'resources', 'app.asar');
   check('unpacked_web', fs.existsSync(resWeb), `resources/web/index.html ${fs.existsSync(resWeb) ? '存在' : '缺失'}`);
   check(
     'unpacked_contracts',
@@ -277,6 +367,14 @@ if (fs.existsSync(unpacked)) {
     `resources/contracts/locales.json ${fs.existsSync(resLocales) ? '存在' : '缺失（内核启动会 ENOENT）'}`,
   );
   check('unpacked_asar', fs.existsSync(asar), `app.asar ${fs.existsSync(asar) ? '存在' : '缺失'}`);
+  if (unpackedExeName === 'ColaNasOs_Rust.exe') {
+    const rustKernel = path.join(unpackedDir, 'resources', 'rust', 'colanas-server_Rust.exe');
+    check(
+      'unpacked_rust_kernel',
+      fs.existsSync(rustKernel),
+      `resources/rust/colanas-server_Rust.exe ${fs.existsSync(rustKernel) ? '存在' : '缺失'}`,
+    );
+  }
   console.log(`[info]   unpacked_models     ${fs.existsSync(resModels) ? '存在（完整包）' : '缺失（精简包）'}`);
 }
 if (installers.length) {

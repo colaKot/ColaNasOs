@@ -19,7 +19,8 @@ import { app } from 'electron';
 
 export function dataDir(): string {
   const base = process.env.APPDATA || path.join(os.homedir(), '.config');
-  return process.env.COLANAS_DATA_DIR || path.join(base, 'colanas_os_server');
+  const dirName = process.env.COLANAS_KERNEL === 'rust' ? 'colanas_os_server_rust' : 'colanas_os_server';
+  return process.env.COLANAS_DATA_DIR || path.join(base, dirName);
 }
 
 function configPath(): string {
