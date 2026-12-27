@@ -1,9 +1,9 @@
-//! 本地视频扫描基础引擎（迁移自 `scan.ts#scanVideoLibrary/scanOneSource` 的本地视频子集）。
+//! 视频库扫描引擎（迁移自 `scan.ts#scanVideoLibrary/scanOneSource`）。
 //!
-//! 目前支持本地文件系统来源：递归遍历库根，识别常见视频扩展名，按 size+mtime 判断未变跳过，
-//! 否则 upsert `video_items` 基础字段、ffprobe 基础元数据与旁路 NFO 基础字段（nfo_* 落库），
-//! 可选清理已消失条目。未迁移：完整 NFO 演员关联/海报可用性、图片与混合库扫描、SMB 探测/会话、
-//! 多源统计与联动细节。
+//! 支持本地与 SMB 多来源（探测/会话）、视频与图片/混合库、ffprobe 元数据、
+//! 本地 NFO 全字段落库与演员关联、size+mtime 幂等跳过、HDR 元数据重探、
+//! 删除清理（整来源 prune + 子目录被删按目录前缀清理）以及 libWatch 的 `subDir`
+//! 目录级增量扫描（子目录扫描不 prune，统计口径对齐 TS）。
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -1742,14 +1742,16 @@ pub(crate) async fn scan_library_basic(
     limit: i64,
     prune: bool,
 ) -> ScanSummary {
-    scan_library_basic_for_source(state, lib, None, limit, prune).await
+    scan_library_basic_for_source(state, lib, None, None, limit, prune).await
 }
 
-/// 同 `scan_library_basic`，但 `source_root` 非空时只扫该来源（libWatch 多来源按来源订阅）。
+/// 同 `scan_library_basic`，但 `source_root` 非空时只扫该来源（libWatch 多来源按来源订阅）；
+/// `sub_dir` 非空时只扫该来源下的相对目录（POSIX 分隔符，文件监控增量触发；不 prune）。
 pub(crate) async fn scan_library_basic_for_source(
     state: &std::sync::Arc<colanas_http::state::KernelState>,
     lib: &LibraryRow,
     source_root: Option<&str>,
+    sub_dir: Option<&str>,
     limit: i64,
     prune: bool,
 ) -> ScanSummary {
@@ -1804,7 +1806,7 @@ pub(crate) async fn scan_library_basic_for_source(
         }
         let mut one = lib.clone();
         one.root_path = root;
-        let part = scan_library_one(state, &one, limit, prune).await;
+        let part = scan_library_one(state, &one, limit, prune, sub_dir, is_smb).await;
         if is_smb && !part.errors.is_empty() {
             let checked_at = now_secs();
             persist_smb_probe_status(state, &src, lib, ONLINE_NO, checked_at).await;
@@ -1819,6 +1821,8 @@ async fn scan_library_one(
     lib: &LibraryRow,
     limit: i64,
     prune: bool,
+    sub_dir: Option<&str>,
+    is_smb: bool,
 ) -> ScanSummary {
     let mut sum = ScanSummary {
         videos: 0,
@@ -1845,21 +1849,63 @@ async fn scan_library_one(
             .push(format!("{}: path not found", lib.root_path));
         return sum;
     }
+    let sub_prefix = sub_dir
+        .map(|s| s.replace('\\', "/").trim_matches('/').to_string())
+        .filter(|s| !s.is_empty());
+    let prune_missing = prune && sub_prefix.is_none();
+    // 监控报告的是「某个子目录被删了」：目录已不存在时按目录前缀清掉索引行（仅本地来源，
+    // 远程盘断开不能误删；对齐 TS scanVideoLibrary 的 pruneVideoFolders 分支）。
+    let base_root = if let Some(prefix) = &sub_prefix {
+        let resolved = resolve_any_path(&abs_str, Some(prefix))
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| root.join(prefix));
+        if !resolved.exists() {
+            if !is_smb {
+                let folder_rel = full_rel_of(&lib.root_path, prefix);
+                let lib_id = lib.id.clone();
+                let n = state
+                    .db
+                    .write(move |tx| Ok(prune_video_folder(tx, &lib_id, &folder_rel)?))
+                    .await
+                    .unwrap_or(0);
+                sum.pruned = n;
+                sum.missing = n;
+            }
+            return sum;
+        }
+        resolved
+    } else {
+        root.clone()
+    };
+    let walk_base = sub_prefix.as_deref().unwrap_or("");
     let max_files = usize::try_from(limit.clamp(1, 200000)).unwrap_or(200000);
     let lib_type = crate::video::image_scope::lib_type_of(lib);
     let wants_video = wants_video_scan(&lib_type);
     let mut files: Vec<(String, PathBuf)> = Vec::new();
     if wants_video {
-        let ignore_patterns = load_ignore_patterns(&root);
-        walk_video_files(&root, "", &mut files, max_files, 0, &ignore_patterns);
+        let ignore_patterns = load_ignore_patterns(&base_root);
+        walk_video_files(
+            &base_root,
+            walk_base,
+            &mut files,
+            max_files,
+            0,
+            &ignore_patterns,
+        );
     }
     let source_prefix = source_rel_prefix(&lib.root_path);
+    // 子目录增量扫叠加 prefix，避免把整个来源几千行都拉进内存（对齐 TS rowPrefix）。
+    let row_prefix = if let Some(prefix) = &sub_prefix {
+        format!("{source_prefix}{prefix}/")
+    } else {
+        source_prefix.clone()
+    };
     let existing: HashMap<String, ExistingVal> = if wants_video {
         state
             .db
             .read({
                 let lib_id = lib.id.clone();
-                let prefix = source_prefix.clone();
+                let prefix = row_prefix.clone();
                 move |conn| {
                     let mut stmt = conn.prepare(
                         "select id, rel_path, size, mtime, nfo_updated_at, nfo_source, hdr_meta_v from video_items where library_id = ?1 and media_type = 'video' and substr(rel_path, 1, length(?2)) = ?2",
@@ -2075,34 +2121,43 @@ async fn scan_library_one(
                 .push(format!("{}: nfo backfill failed: {e}", lib.root_path)),
         }
     }
-    let missing: Vec<String> = existing
-        .keys()
-        .filter(|rel| !seen.contains(*rel))
-        .cloned()
-        .collect();
-    sum.missing = missing.len() as i64;
-    if prune && !missing.is_empty() {
-        let lib_id = lib.id.clone();
-        let res = state
-            .db
-            .write(move |tx| Ok(prune_video_missing(tx, &lib_id, &missing)?))
-            .await;
-        match res {
-            Ok(n) => sum.pruned = n,
-            Err(e) => sum
-                .errors
-                .push(format!("{}: prune failed: {e}", lib.root_path)),
+    if prune_missing {
+        let missing: Vec<String> = existing
+            .keys()
+            .filter(|rel| !seen.contains(*rel))
+            .cloned()
+            .collect();
+        sum.missing = missing.len() as i64;
+        if prune && !missing.is_empty() {
+            let lib_id = lib.id.clone();
+            let res = state
+                .db
+                .write(move |tx| Ok(prune_video_missing(tx, &lib_id, &missing)?))
+                .await;
+            match res {
+                Ok(n) => sum.pruned = n,
+                Err(e) => sum
+                    .errors
+                    .push(format!("{}: prune failed: {e}", lib.root_path)),
+            }
         }
     }
     if wants_image_scan(&lib_type) {
         let mut image_files: Vec<(String, PathBuf)> = Vec::new();
-        let ignore_patterns = load_ignore_patterns(&root);
-        walk_image_files(&root, "", &mut image_files, max_files, 0, &ignore_patterns);
+        let ignore_patterns = load_ignore_patterns(&base_root);
+        walk_image_files(
+            &base_root,
+            walk_base,
+            &mut image_files,
+            max_files,
+            0,
+            &ignore_patterns,
+        );
         let image_existing: HashMap<String, (String, Option<i64>, Option<i64>)> = state
             .db
             .read({
                 let lib_id = lib.id.clone();
-                let prefix = source_prefix.clone();
+                let prefix = row_prefix.clone();
                 move |conn| {
                     let mut stmt = conn.prepare(
                         "select id, rel_path, size, mtime from image_items where library_id = ?1 and substr(rel_path, 1, length(?2)) = ?2",
@@ -2211,32 +2266,34 @@ async fn scan_library_one(
                     .push(format!("{}: image write failed: {e}", lib.root_path));
             }
         }
-        let missing_img: Vec<String> = image_existing
-            .keys()
-            .filter(|rel| !seen_img.contains(*rel))
-            .cloned()
-            .collect();
-        sum.missing += missing_img.len() as i64;
-        if prune && !missing_img.is_empty() {
-            let lib_id = lib.id.clone();
-            let res = state
-                .db
-                .write(move |tx| {
-                    let mut n = 0i64;
-                    for rel in &missing_img {
-                        n += tx.execute(
-                            "delete from image_items where library_id = ?1 and rel_path = ?2",
-                            rusqlite::params![&lib_id, rel],
-                        )? as i64;
-                    }
-                    Ok(n)
-                })
-                .await;
-            match res {
-                Ok(n) => sum.pruned += n,
-                Err(e) => sum
-                    .errors
-                    .push(format!("{}: image prune failed: {e}", lib.root_path)),
+        if prune_missing {
+            let missing_img: Vec<String> = image_existing
+                .keys()
+                .filter(|rel| !seen_img.contains(*rel))
+                .cloned()
+                .collect();
+            sum.missing += missing_img.len() as i64;
+            if prune && !missing_img.is_empty() {
+                let lib_id = lib.id.clone();
+                let res = state
+                    .db
+                    .write(move |tx| {
+                        let mut n = 0i64;
+                        for rel in &missing_img {
+                            n += tx.execute(
+                                "delete from image_items where library_id = ?1 and rel_path = ?2",
+                                rusqlite::params![&lib_id, rel],
+                            )? as i64;
+                        }
+                        Ok(n)
+                    })
+                    .await;
+                match res {
+                    Ok(n) => sum.pruned += n,
+                    Err(e) => sum
+                        .errors
+                        .push(format!("{}: image prune failed: {e}", lib.root_path)),
+                }
             }
         }
     }
@@ -2266,6 +2323,40 @@ fn prune_video_missing(
         )? as i64;
     }
     Ok(n)
+}
+
+/// 目录被删时按目录前缀清理视频/图片索引（对齐 TS `pruneVideoFolders`），
+/// 同步清观看进度与演员关联，避免留下孤儿行。
+fn prune_video_folder(
+    conn: &rusqlite::Connection,
+    library_id: &str,
+    folder_rel: &str,
+) -> rusqlite::Result<i64> {
+    let prefix = format!("{folder_rel}/");
+    let match_expr = "(rel_path = ?2 or substr(rel_path, 1, length(?3)) = ?3)";
+    conn.execute(
+        &format!(
+            "delete from video_progress where item_id in \
+             (select id from video_items where library_id = ?1 and {match_expr})"
+        ),
+        rusqlite::params![library_id, folder_rel, prefix],
+    )?;
+    conn.execute(
+        &format!(
+            "delete from jp_actor_items where item_id in \
+             (select id from video_items where library_id = ?1 and {match_expr})"
+        ),
+        rusqlite::params![library_id, folder_rel, prefix],
+    )?;
+    let v = conn.execute(
+        &format!("delete from video_items where library_id = ?1 and {match_expr}"),
+        rusqlite::params![library_id, folder_rel, prefix],
+    )? as i64;
+    let i = conn.execute(
+        &format!("delete from image_items where library_id = ?1 and {match_expr}"),
+        rusqlite::params![library_id, folder_rel, prefix],
+    )? as i64;
+    Ok(v + i)
 }
 
 pub(crate) fn scan_totals_json(libraries: i64, sum: &ScanSummary) -> Value {

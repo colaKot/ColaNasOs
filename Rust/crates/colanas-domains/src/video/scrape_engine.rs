@@ -1295,11 +1295,11 @@ pub async fn scrape_item(
         query_titles.retain(|q| !q.is_empty());
         query_titles.dedup();
         let tid_opt = opts.tmdb_id.filter(|id| *id > 0);
-        let try_jp_fallback = |meta_out: &mut Option<ScrapedMeta>,
-                               source_out: &mut String,
-                               jp_votes: &mut i64,
-                               jp_score: &mut f64|
-         -> bool {
+        let try_jp_fallback = async |meta_out: &mut Option<ScrapedMeta>,
+                                     source_out: &mut String,
+                                     jp_votes: &mut i64,
+                                     jp_score: &mut f64|
+               -> bool {
             if !jav_fallback || code.is_empty() || lib_type == "jp_movie" || opts.tmdb_id.is_some()
             {
                 return false;
@@ -1311,22 +1311,38 @@ pub async fn scrape_item(
                 ..Default::default()
             };
             let code_c = code.clone();
-            let trace = jp::scrape_jp_with_trace(&code_c, &jp_opts);
-            if let Some(hit) = trace.hit.clone() {
-                let cover_url = hit.cover_url.clone();
-                let cover =
-                    cover_url.and_then(|u| download_remote_image(&u, &art_dir, item_id, "poster"));
-                *meta_out = Some(jp_to_meta(&hit, cover.as_deref()));
-                *source_out = hit.source.clone();
-                *jp_votes = hit.votes;
-                *jp_score = hit.score;
+            let art_dir_c = art_dir.clone();
+            let item_id_c = item_id.to_string();
+            let found: Option<(ScrapedMeta, String, i64, f64)> =
+                tokio::task::spawn_blocking(move || {
+                    let trace = jp::scrape_jp_with_trace(&code_c, &jp_opts);
+                    let hit = trace.hit?;
+                    let cover = hit
+                        .cover_url
+                        .as_deref()
+                        .and_then(|u| download_remote_image(u, &art_dir_c, &item_id_c, "poster"));
+                    Some((
+                        jp_to_meta(&hit, cover.as_deref()),
+                        hit.source.clone(),
+                        hit.votes,
+                        hit.score,
+                    ))
+                })
+                .await
+                .ok()
+                .flatten();
+            if let Some((m, s, v, sc)) = found {
+                *meta_out = Some(m);
+                *source_out = s;
+                *jp_votes = v;
+                *jp_score = sc;
                 true
             } else {
                 false
             }
         };
         if query_titles.is_empty() {
-            if !try_jp_fallback(&mut meta, &mut source, &mut jp_votes, &mut jp_score) {
+            if !try_jp_fallback(&mut meta, &mut source, &mut jp_votes, &mut jp_score).await {
                 return Ok(ScrapeOutcome::simple(
                     "notfound",
                     item_id,
@@ -1401,7 +1417,7 @@ pub async fn scrape_item(
                 meta = Some(m);
                 source = "tmdb".to_string();
             } else {
-                if !try_jp_fallback(&mut meta, &mut source, &mut jp_votes, &mut jp_score) {
+                if !try_jp_fallback(&mut meta, &mut source, &mut jp_votes, &mut jp_score).await {
                     let (_, score) = cand_info.unwrap_or((None, 0.0));
                     return Ok(ScrapeOutcome {
                         status: "notfound",

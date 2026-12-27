@@ -1,7 +1,5 @@
-//! system 域第一片（迁移自 `src/modules/system/index.ts` 的监控/进程/受限命令 + `dev-log.ts` + `perf-report.ts`）。
-//!
-//! 尚未迁移（后续片）：`settings.ts` 的配置中心（settings/tls/cache/compact/restart/logs/client-log）、
-//! `monitor`（CPU 采样 + 磁盘列表 + Windows gpu-probe）、`pty.ts` 交互式终端 WS、`update.ts`（P2a-T4）。
+//! system 域（迁移自 `src/modules/system/index.ts`、`settings.ts`、`monitor.ts`、`pty.ts`
+//! 及更新/日志/监控等路由；update 域的下载与版本逻辑见 `update.rs`）。
 //!
 //! 本文件已迁移路由：
 //! - `GET /api/v1/system/speed`（files:read，hide）流式测速（64KB 分块 0x61，默认 8 MiB，钳制 256 KiB..32 MiB）
@@ -783,10 +781,10 @@ async fn dev_log(State(_state): State<Arc<KernelState>>, req: Request) -> Respon
         let mut meta = serde_json::Map::new();
         meta.insert("client".into(), json!(true));
         meta.insert("dev".into(), json!(true));
-        meta.insert("app".into(), json!(app_name));
-        meta.insert("platform".into(), json!(platform));
-        meta.insert("route".into(), json!(route));
-        meta.insert("detail".into(), json!(detail));
+        meta.insert("app".into(), json!(app_name.clone()));
+        meta.insert("platform".into(), json!(platform.clone()));
+        meta.insert("route".into(), json!(route.clone()));
+        meta.insert("detail".into(), json!(detail.clone()));
         if let Some(Value::Number(n)) = e.get("ts") {
             meta.insert("clientTs".into(), Value::Number(n.clone()));
         }
@@ -798,9 +796,15 @@ async fn dev_log(State(_state): State<Arc<KernelState>>, req: Request) -> Respon
         }
         st.bytes_today += cost;
         match level {
-            "error" => tracing::error!(target: "client", "{}", line),
-            "info" => tracing::info!(target: "client", "{}", line),
-            _ => tracing::warn!(target: "client", "{}", line),
+            "error" => {
+                tracing::error!(target: "client", client = true, dev = true, app = %app_name, platform = %platform, route = %route, detail = %detail, "{}", line)
+            }
+            "info" => {
+                tracing::info!(target: "client", client = true, dev = true, app = %app_name, platform = %platform, route = %route, detail = %detail, "{}", line)
+            }
+            _ => {
+                tracing::warn!(target: "client", client = true, dev = true, app = %app_name, platform = %platform, route = %route, detail = %detail, "{}", line)
+            }
         }
         st.window.push(now);
         accepted += 1;
@@ -1211,7 +1215,14 @@ fn parse_log_line(raw: &str) -> LogEntryOut {
                     _ => "info",
                 }
                 .to_string(),
-                Some(Value::String(s)) => s.clone(),
+                Some(Value::String(s)) => {
+                    // 兼容旧版 Rust tracing JSON 的 "INFO"/"WARN"/"ERROR"
+                    let lower = s.to_ascii_lowercase();
+                    match lower.as_str() {
+                        "trace" | "debug" | "info" | "warn" | "error" | "fatal" => lower,
+                        _ => s.clone(),
+                    }
+                }
                 _ => "info".to_string(),
             };
             let time = match rec.get("time") {
@@ -1219,10 +1230,16 @@ fn parse_log_line(raw: &str) -> LogEntryOut {
                     .as_f64()
                     .map(|f| utc_iso(f.floor() as i64))
                     .unwrap_or_default(),
+                // 兼容旧版 tracing JSON 的 RFC3339 timestamp 字段
+                Some(Value::String(s)) => s.clone(),
                 _ => String::new(),
             };
             let msg = match rec.get("msg") {
-                None | Some(Value::Null) => String::new(),
+                Some(Value::Null) | None => rec
+                    .get("fields")
+                    .and_then(|f| f.get("message"))
+                    .map(|v| js_string(Some(v)))
+                    .unwrap_or_default(),
                 Some(v) => js_string(Some(v)),
             };
             LogEntryOut { time, level, msg }
@@ -1490,12 +1507,14 @@ async fn system_client_log(State(_state): State<Arc<KernelState>>, req: Request)
         .collect();
     match b_str(&b, "level").as_deref() {
         Some("error") => {
-            tracing::error!(target: "client", route = %route, detail = %detail, "{}", line)
+            tracing::error!(target: "client", client = true, route = %route, detail = %detail, "{}", line)
         }
         Some("info") => {
-            tracing::info!(target: "client", route = %route, detail = %detail, "{}", line)
+            tracing::info!(target: "client", client = true, route = %route, detail = %detail, "{}", line)
         }
-        _ => tracing::warn!(target: "client", route = %route, detail = %detail, "{}", line),
+        _ => {
+            tracing::warn!(target: "client", client = true, route = %route, detail = %detail, "{}", line)
+        }
     }
     json_ok(json!({"ok": true}))
 }

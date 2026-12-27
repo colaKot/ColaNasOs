@@ -424,7 +424,7 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         jwt_secret: Arc::new(secret.clone()),
     };
 
-    // 16 个域模块（P1 占位）按依赖拓扑挂载
+    // 16 个域模块按依赖拓扑挂载（路由由 routers 注册，这里校验拓扑元数据并记录结果）
     let domain_ctx = DomainCtx::new(handle);
     let mounted = colanas_domains::mount_all(&domain_ctx).await?;
     tracing::info!(mounted = ?mounted.mounted, "modules mounted");

@@ -3,11 +3,10 @@
 //! - 一个库 N 个来源 → 展开成 N 条订阅记录（复合键 `id|watchRoot`，事件里仍报真实库 id）；
 //! - 本地来源走 `state.watch`（notify），SMB 来源（`unc_path_of` 非空）走 `state.poll`；
 //! - 白名单：视频 / 图片 / `.nfo`（nfo 不入库但补一份也要触发增量扫描）；
-//! - 触发扫描：`scan_library_basic_for_source(state, lib, Some(watchRoot), 200000, prune=true)`
-//!   —— 只扫该来源并清理已删条目（等价 TS `{ sourceRoot, prune: true }`）。
-//!
-//! 已知差异：Rust 扫描引擎当前只支持整来源扫描（无 `subDir` 增量），因此监控事件一律按
-//! 来源整扫；扫描后的自动刮削 / 图集 / 字幕钩子与 TS `bindLibraryWatch.scan` 对齐接入。
+//! - 触发扫描：`scan_library_basic_for_source(state, lib, Some(watchRoot), subDir, 200000, prune=true)`
+//!   —— 整来源扫描清理已删条目；`subDir` 增量只扫受影响目录（不 prune；目录被删时按前缀清理，
+//!   等价 TS `bindLibraryWatch.scan` / `scanVideoLibrary` 语义）。
+//! - 扫描后的自动刮削 / 图集 / 字幕钩子与 TS `bindLibraryWatch.scan` 对齐接入。
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -140,13 +139,14 @@ pub fn bind(state: &Arc<KernelState>) -> LibraryWatch<VideoWatchLib> {
     });
     let st_scan = state.clone();
     let scan = Arc::new(
-        move |lib: VideoWatchLib, _sub_dir: Option<String>| -> BoxFut<Result<Value, String>> {
+        move |lib: VideoWatchLib, sub_dir: Option<String>| -> BoxFut<Result<Value, String>> {
             let st = st_scan.clone();
             Box::pin(async move {
                 let r = scan_library_basic_for_source(
                     &st,
                     &lib.lib,
                     Some(&lib.watch_root),
+                    sub_dir.as_deref(),
                     200000,
                     true,
                 )

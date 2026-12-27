@@ -1,7 +1,7 @@
 //! 同步视频扫描：`POST /api/v1/video/scan`（迁移自 `routes/library.ts` 扫描入口）。
 //!
-//! 调用 `scan_engine::scan_library_basic` 做本地视频基础扫描；ffprobe/NFO/图片/多来源/SMB
-//! 与扫描后任务入队等细节仍未迁移。
+//! 调用 `scan_engine::scan_library_basic` 完成 ffprobe/NFO/图片/多来源/SMB/libWatch 增量
+//! 扫描，扫描后按库设置入队自动刮削 / trickplay / 字幕任务，并写回库统计。
 
 use std::sync::Arc;
 

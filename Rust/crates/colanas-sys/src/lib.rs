@@ -1,4 +1,4 @@
-//! colanas-sys：P2a-T3 落地（sysinfo、gpu-probe、PTY）。
+//! colanas-sys：保留的空壳 crate（早期规划 sysinfo / gpu-probe / PTY 的落点）。
 //!
-//! 现为 P1 骨架占位；实现时对照 `kernel/gpu-probe.ts`、`sidecars/gpu/gpu-probe.ps1`、
-//! `src/modules/system/pty.ts`（见计划书 §5.5 / §5.6）。
+//! 实际实现已落在 `colanas-domains::monitor`（系统监控 + GPU 探针）、`colanas-domains::pty`
+//!（交互式终端 WS）与 `colanas-shell`（打包态 GPU 探针调用），本 crate 不再被任何二进制依赖。

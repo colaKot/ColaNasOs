@@ -468,6 +468,7 @@ async fn process_analyze_row(
             })
             .await
             .map_err(|e| e.to_string())?;
+        super::photo_vector::invalidate_photo_vector_index();
     }
     if do_ocr {
         if let Some(ocr) = &out.ocr {
@@ -1499,20 +1500,6 @@ pub async fn scene_tags_photo(State(state): State<Arc<KernelState>>, req: Reques
     json_ok(json!({"label": "", "items": items}))
 }
 
-fn cosine(a: &[f32], b: &[f32]) -> f64 {
-    let n = a.len().min(b.len());
-    let mut dot = 0f64;
-    let mut na = 0f64;
-    let mut nb = 0f64;
-    for i in 0..n {
-        dot += a[i] as f64 * b[i] as f64;
-        na += a[i] as f64 * a[i] as f64;
-        nb += b[i] as f64 * b[i] as f64;
-    }
-    let den = na.sqrt() * nb.sqrt();
-    if den == 0.0 { 1.0 } else { dot / den }
-}
-
 pub async fn similar(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     let rid = request_id_of(&req);
     let uid = crate::video::uid_of(&req);
@@ -1522,6 +1509,7 @@ pub async fn similar(State(state): State<Arc<KernelState>>, req: Request) -> Res
         .filter(|x| *x != 0.0 && x.is_finite())
         .unwrap_or(12.0)
         .min(100.0) as i64;
+    let limit_n = limit.max(1) as usize;
     let min_score = query_num(&query, "minScore").map(|x| x.clamp(0.0, 1.0));
     let base: Option<Vec<u8>> = {
         let id_c = id.clone();
@@ -1550,38 +1538,54 @@ pub async fn similar(State(state): State<Arc<KernelState>>, req: Request) -> Res
     if lib_ids.is_empty() {
         return json_ok(json!({"items": []}));
     }
-    let uid_c = uid.clone();
-    let id_c = id.clone();
     let lib_in = in_list(&lib_ids);
-    let rows: Vec<(String, Vec<u8>)> = state
-        .db
-        .read(move |conn| {
-            let sql = format!(
-                "select e.photo_id, e.vec from photo_embeddings e
-                   join photo_items i on i.id=e.photo_id
-                  where {} and i.library_id in {lib_in}",
-                not_trashed("i", &uid_c)
-            );
-            let mut st = conn.prepare(&sql)?;
-            let mapped = st.query_map([], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
-            })?;
-            let mut out = Vec::new();
-            for r in mapped {
-                out.push(r?);
-            }
-            Ok(out)
-        })
-        .await
-        .unwrap_or_default();
-    let mut scored: Vec<(String, f64)> = rows
-        .into_iter()
-        .filter(|(pid, _)| pid != &id_c)
-        .map(|(pid, bytes)| (pid, cosine(&base_vec, &super::faces::from_buffer(&bytes))))
-        .filter(|(_, s)| min_score.map(|m| *s >= m).unwrap_or(true))
-        .collect();
-    scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-    scored.truncate(limit as usize);
+    let exclude_id = id.clone();
+    // 内存常驻索引只负责打分，权限/回收站过滤放在回表；候选不够就扩大 k 重试（对齐 TS vector-index 流程）。
+    let mut scored: Vec<(String, f64)> = Vec::new();
+    let mut want = (limit.max(1) * 20).clamp(200, 20_000) as usize;
+    for _attempt in 0..4 {
+        let (hits, scanned) =
+            super::photo_vector::search_photo_vectors(&state, &base_vec, want, &exclude_id).await;
+        let cand: Vec<(String, f64)> = hits
+            .into_iter()
+            .filter(|h| min_score.map(|m| h.score >= m).unwrap_or(true))
+            .map(|h| (h.photo_id, h.score))
+            .collect();
+        if cand.is_empty() {
+            return json_ok(json!({"items": []}));
+        }
+        let cand_ids: Vec<String> = cand.iter().map(|x| x.0.clone()).collect();
+        let uid_c = uid.clone();
+        let lib_in_c = lib_in.clone();
+        let ok_ids: HashSet<String> = state
+            .db
+            .read(move |conn| {
+                let sql = format!(
+                    "select i.id from photo_items i
+                      where i.id in {} and {} and i.library_id in {lib_in_c}",
+                    in_list(&cand_ids),
+                    not_trashed("i", &uid_c)
+                );
+                let mut st = conn.prepare(&sql)?;
+                let mapped = st.query_map([], |r| r.get::<_, String>(0))?;
+                let mut out = HashSet::new();
+                for r in mapped {
+                    out.insert(r?);
+                }
+                Ok(out)
+            })
+            .await
+            .unwrap_or_default();
+        scored = cand
+            .into_iter()
+            .filter(|(pid, _)| ok_ids.contains(pid))
+            .take(limit_n)
+            .collect();
+        if scored.len() >= limit_n || want >= scanned {
+            break;
+        }
+        want = scanned.min(want.saturating_mul(4));
+    }
     if scored.is_empty() {
         return json_ok(json!({"items": []}));
     }

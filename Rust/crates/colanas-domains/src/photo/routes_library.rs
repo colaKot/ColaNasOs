@@ -515,6 +515,7 @@ pub async fn remove(State(state): State<Arc<KernelState>>, req: Request) -> Resp
             Ok(())
         })
         .await;
+    crate::photo::ai::photo_vector::invalidate_photo_vector_index();
     state.lib_watch.kick("photo");
     json_ok(json!({"ok": true}))
 }

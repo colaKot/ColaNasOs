@@ -359,13 +359,16 @@ async fn request_middleware(
         }
         apply_dev_cors(true, &hdrs, &mut response);
     }
-    tracing::debug!(
-        method = %method,
-        path = %path,
-        status = response.status().as_u16(),
-        ms = started.elapsed().as_millis() as u64,
-        "request completed"
-    );
+    let status = response.status().as_u16();
+    let ms = started.elapsed().as_millis() as u64;
+    // 只记录 path（不含 query），避免 ?token= 等凭据落盘；4xx/5xx 单独分级，便于日志页筛选。
+    if status >= 500 {
+        tracing::error!(method = %method, path = %path, status, ms, "request failed");
+    } else if status >= 400 {
+        tracing::warn!(method = %method, path = %path, status, ms, "request rejected");
+    } else {
+        tracing::info!(method = %method, path = %path, status, ms, "request completed");
+    }
     response
 }
 

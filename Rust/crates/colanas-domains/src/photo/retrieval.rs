@@ -1095,6 +1095,7 @@ pub async fn ai_rerun(State(state): State<Arc<KernelState>>, req: Request) -> Re
             Ok(())
         })
         .await;
+    crate::photo::ai::photo_vector::invalidate_photo_vector_index();
     let reset = reset_c;
     let mut ignored = vec!["tags".to_string(), "describe".to_string()];
     ignored.extend(ignored_c);

@@ -1,7 +1,8 @@
 //! 照片级向量检索（CLIP 图文同空间，对齐 `photo/ai/photo-vector.ts`）。
 use std::collections::HashMap;
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use colanas_http::state::KernelState;
 use serde_json::Value;
@@ -225,6 +226,199 @@ pub struct VectorResult {
     pub hits: Vec<VectorHit>,
     pub truncated: bool,
     pub degraded: bool,
+}
+
+// ---------------------------------------------------------------------------
+// 照片 CLIP 向量常驻索引（对齐 TS `photo/ai/vector-index.ts`）
+//
+// 以图搜图需要拿一条基准向量与全库逐条算余弦。每次请求都从 SQLite 读全表
+// 并把每条 Buffer 解成 Vec<f32>，大库里读放大与分配都很重；这里按库路径缓存
+// 拍平的 Float32 矩阵 + 预计算范数，用「30 秒最多数一次行数 + 10 分钟强制重载」
+// 以及写入/删除点主动 invalidate 保证新鲜度。
+// ---------------------------------------------------------------------------
+
+const INDEX_CHECK_INTERVAL_MS: i64 = 30_000;
+const INDEX_FORCE_RELOAD_MS: i64 = 10 * 60_000;
+
+struct PhotoVectorIndex {
+    key: String,
+    ids: Vec<String>,
+    /// 长度 = ids.len() * dim，行优先拍平
+    mat: Vec<f32>,
+    norms: Vec<f32>,
+    dim: usize,
+    loaded_at: i64,
+    checked_at: AtomicI64,
+}
+
+static PHOTO_INDEX: OnceLock<Mutex<Option<Arc<PhotoVectorIndex>>>> = OnceLock::new();
+
+fn photo_index_slot() -> &'static Mutex<Option<Arc<PhotoVectorIndex>>> {
+    PHOTO_INDEX.get_or_init(|| Mutex::new(None))
+}
+
+fn index_now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// 主动作废（向量刚写入 / 照片刚删除时调用）；下一次检索自动重建。
+pub fn invalidate_photo_vector_index() {
+    if let Ok(mut g) = photo_index_slot().lock() {
+        *g = None;
+    }
+}
+
+fn build_photo_index(key: String, rows: Vec<(String, Vec<u8>)>) -> PhotoVectorIndex {
+    let count = rows.len();
+    let dim = rows.first().map(|(_, b)| b.len() / 4).unwrap_or(0);
+    let mut ids = Vec::with_capacity(count);
+    let mut mat = vec![0f32; count * dim];
+    let mut norms = vec![1f32; count];
+    for (i, (id, bytes)) in rows.into_iter().enumerate() {
+        ids.push(id);
+        // 维度不一致的脏数据留在原地（全零），评分算出来是 0，不会污染排序
+        if dim == 0 || bytes.len() != dim * 4 {
+            continue;
+        }
+        let mut sum_sq = 0f64;
+        for (j, c) in bytes.chunks_exact(4).enumerate() {
+            let v = f32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+            mat[i * dim + j] = v;
+            sum_sq += v as f64 * v as f64;
+        }
+        let n = sum_sq.sqrt();
+        norms[i] = if n == 0.0 { 1.0 } else { n as f32 };
+    }
+    let now = index_now_ms();
+    PhotoVectorIndex {
+        key,
+        ids,
+        mat,
+        norms,
+        dim,
+        loaded_at: now,
+        checked_at: AtomicI64::new(now),
+    }
+}
+
+async fn load_photo_index_rows(state: &KernelState) -> Vec<(String, Vec<u8>)> {
+    state
+        .db
+        .read(|conn| {
+            let mut st = conn.prepare("select photo_id, vec from photo_embeddings")?;
+            let mapped = st.query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
+            })?;
+            let mut out = Vec::new();
+            for r in mapped {
+                out.push(r?);
+            }
+            Ok(out)
+        })
+        .await
+        .unwrap_or_default()
+}
+
+async fn count_photo_index_rows(state: &KernelState) -> Option<i64> {
+    state
+        .db
+        .read(|conn| {
+            let n: i64 =
+                conn.query_row("select count(*) from photo_embeddings", [], |r| r.get(0))?;
+            Ok(n)
+        })
+        .await
+        .ok()
+}
+
+async fn ensure_photo_vector_index(state: &KernelState) -> Option<Arc<PhotoVectorIndex>> {
+    let key = state.data_dir.to_string_lossy().to_string();
+    let now = index_now_ms();
+    let cached = photo_index_slot().lock().ok().and_then(|g| g.clone());
+    if let Some(idx) = cached
+        && idx.key == key
+        && now - idx.loaded_at < INDEX_FORCE_RELOAD_MS
+    {
+        let checked = idx.checked_at.load(Ordering::Relaxed);
+        if now - checked < INDEX_CHECK_INTERVAL_MS {
+            return Some(idx);
+        }
+        if let Some(fresh) = count_photo_index_rows(state).await
+            && fresh == idx.ids.len() as i64
+        {
+            idx.checked_at.store(now, Ordering::Relaxed);
+            return Some(idx);
+        }
+    }
+    let rows = load_photo_index_rows(state).await;
+    let built = Arc::new(build_photo_index(key, rows));
+    if let Ok(mut g) = photo_index_slot().lock() {
+        *g = Some(built.clone());
+    }
+    Some(built)
+}
+
+#[derive(Clone)]
+pub struct PhotoVectorHit {
+    pub photo_id: String,
+    pub score: f64,
+}
+
+/// 在全库向量里找与 `base` 余弦最相似的 `k` 条（跳过 `exclude_id` 自己）。
+/// 只做打分、不做权限过滤 —— 调用方按库可见性回表过滤，必要时扩大候选重试。
+pub async fn search_photo_vectors(
+    state: &KernelState,
+    base: &[f32],
+    k: usize,
+    exclude_id: &str,
+) -> (Vec<PhotoVectorHit>, usize) {
+    let Some(idx) = ensure_photo_vector_index(state).await else {
+        return (Vec::new(), 0);
+    };
+    let count = idx.ids.len();
+    if count == 0 || idx.dim == 0 || base.is_empty() {
+        return (Vec::new(), count);
+    }
+    let dim = idx.dim;
+    let n = base.len().min(dim);
+    if n == 0 {
+        return (Vec::new(), count);
+    }
+    let mut base_sq = 0f64;
+    for x in base.iter().take(n) {
+        base_sq += *x as f64 * *x as f64;
+    }
+    let bn = {
+        let v = base_sq.sqrt();
+        if v == 0.0 { 1.0 } else { v }
+    };
+    let want = k.clamp(1, count);
+    let mut scored: Vec<(f64, usize)> = Vec::with_capacity(count);
+    for (i, id) in idx.ids.iter().enumerate() {
+        if id == exclude_id {
+            continue;
+        }
+        let row = &idx.mat[i * dim..i * dim + n];
+        let mut dot = 0f64;
+        for j in 0..n {
+            dot += base[j] as f64 * row[j] as f64;
+        }
+        let score = dot / (bn * idx.norms[i] as f64);
+        scored.push((score, i));
+    }
+    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    scored.truncate(want);
+    let hits = scored
+        .into_iter()
+        .map(|(score, i)| PhotoVectorHit {
+            photo_id: idx.ids[i].clone(),
+            score,
+        })
+        .collect();
+    (hits, count)
 }
 
 pub async fn score_photo_vector(

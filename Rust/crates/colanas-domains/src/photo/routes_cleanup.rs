@@ -81,6 +81,7 @@ pub(super) fn delete_rows(conn: &Connection, ids: &[String]) -> rusqlite::Result
         conn.execute(&format!("delete from {table} where item_id in {list}"), [])?;
     }
     conn.execute(&format!("delete from photo_items where id in {list}"), [])?;
+    crate::photo::ai::photo_vector::invalidate_photo_vector_index();
     Ok(())
 }
 

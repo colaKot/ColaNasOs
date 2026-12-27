@@ -626,7 +626,7 @@ fn register_db_extra_roots(state: &Arc<KernelState>) {
     });
 }
 
-/// video 域路由（未迁移的分片暂不注册，继续落到 404，与占位状态一致）
+/// video 域路由（全量注册：库/条目/搜索/演员/剧集/播放/图集/字幕/合集/重复项/智能相册/刮削/设置）
 pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
     register_metas(state);
     register_db_extra_roots(state);

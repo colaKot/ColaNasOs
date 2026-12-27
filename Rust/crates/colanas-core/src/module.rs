@@ -14,7 +14,8 @@ use crate::kernel::KernelHandle;
 
 pub type ModuleFuture<'a> = Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>>;
 
-/// 模块注册时可用的内核句柄（P2 起会扩展路由注册与迁移列表）。
+/// 模块注册时可用的内核句柄（域路由注册由 `colanas-domains::routers` 完成，
+/// 迁移由 `colanas-db` 独立执行，本结构保留给域模块扩展使用）。
 pub struct DomainCtx {
     pub kernel: KernelHandle,
 }
@@ -39,7 +40,7 @@ pub trait DomainModule: Send + Sync {
 pub struct MountOutcome {
     /// 成功挂载的模块（按拓扑顺序）
     pub mounted: Vec<String>,
-    /// 本次启动应用的迁移 id（P1 占位模块为空）
+    /// 本次启动应用的迁移 id（当前迁移由 colanas-db 独立执行，域挂载留空）
     pub applied: Vec<String>,
     /// 注册失败的模块
     pub degraded: Vec<String>,
@@ -167,8 +168,8 @@ mod tests {
                 fail: false,
             }),
         ];
-        // 需要一个 KernelHandle，但 register 不读取它：这里用 unreachable 占位代价太高，
-        // 因此该方法用独立纯函数测试（见下）。
+        // 完整 mount（含失败降级传播）由服务端启动集成验证；这里保留纯拓扑排序单测，
+        // 构造 DomainCtx 需要完整 DB/Config 运行时，不在纯单测中搭建。
         let _ = modules;
     }
 

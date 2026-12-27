@@ -1,7 +1,7 @@
 // ApiError 作为 HTTP 边界错误统一类型（与 colanas-http 同约定）：不装箱，便于 ? 直白传播。
 #![allow(clippy::result_large_err)]
 
-//! colanas-domains：16 个域模块 + 拓扑挂载（P1-T8 先放占位模块；P2 起逐域落地为 `src/modules/<域>` 的 1:1 对应）。
+//! colanas-domains：16 个域模块 + 拓扑挂载（与 `src/modules/<域>` 一一对应，路由由 `routers()` 注册）。
 //!
 //! 实测 `dependsOn` 只有两条：`video → ['photo']`、`offline-download → ['files','video']`，
 //! 其余 14 域为空（见计划书 §7 依赖顺序说明）。
@@ -40,7 +40,7 @@ pub mod update;
 pub mod video;
 pub mod video_player;
 
-/// 已迁移到 Rust 的域路由（P2a-T1：files）。未迁移的域暂由 TS 内核占位（无路由）。
+/// 全部 16 个域的 Rust 路由（与 TS 内核 OpenAPI 路由 1:1，见 contracts/openapi.json）。
 pub fn routers(state: &Arc<KernelState>) -> Vec<Router<Arc<KernelState>>> {
     vec![
         files::router(state),
@@ -77,7 +77,8 @@ impl DomainModule for PlaceholderModule {
     }
 }
 
-/// 16 个域占位模块（id 与 `src/modules/<域>/index.ts` 的 `id` 逐字一致）
+/// 16 个域模块的拓扑元数据（id 与 `src/modules/<域>/index.ts` 逐字一致；
+/// 名称保留 `PlaceholderModule` 仅为兼容既有引用，实际路由已由 `routers()` 全量注册）。
 pub fn modules() -> Vec<Arc<dyn DomainModule>> {
     vec![
         Arc::new(PlaceholderModule {

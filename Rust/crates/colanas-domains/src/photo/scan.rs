@@ -521,6 +521,9 @@ async fn prune_missing(state: &KernelState, library_id: &str, rel_paths: &[Strin
             })
             .await
             .unwrap_or(0);
+        if n > 0 {
+            crate::photo::ai::photo_vector::invalidate_photo_vector_index();
+        }
         removed += n;
     }
     removed
