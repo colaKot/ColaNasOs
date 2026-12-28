@@ -349,6 +349,75 @@ pub fn prune_versions(data_dir: &Path, keep: usize) -> Vec<String> {
     removed
 }
 
+/// 版本目录里可用的 Rust 内核可执行文件（按优先级）。
+pub fn version_dir_exe(dir: &Path) -> Option<PathBuf> {
+    for rel in [
+        "kernel/colanas-server_Rust.exe",
+        "resources/rust/colanas-server_Rust.exe",
+        "colanas-server_Rust.exe",
+    ] {
+        let p = dir.join(rel);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+/// 版本目录完整性（对齐 TS `resolveKernelEntry` 的「齐了才算可用」思路）：
+/// 必须真的含有一份 Rust 内核可执行文件；否则视为不完整，退回安装目录内核。
+pub fn version_dir_complete(dir: &Path) -> bool {
+    dir.is_dir() && version_dir_exe(dir).is_some()
+}
+
+/// 首装播种（对应 TS `seedIfNeeded` / `seedVersionDir`）：没有 `versions/current.json` 时，
+/// 把安装包内核播种成 `versions/D<semverCode>/kernel/colanas-server_Rust.exe` 并写 `version.json`、
+/// 切指针与 `boot.json`，让首装机型也进入受管版本目录（增量更新 / 自愈 / prefer 才会生效）。
+/// 已有指针时返回 `Ok(None)`，不覆盖用户已激活的版本。
+pub fn seed_if_needed(
+    data_dir: &Path,
+    install_exe: &Path,
+    install_semver: &str,
+) -> Result<Option<String>, String> {
+    if data_dir.join("versions").join("current.json").exists() {
+        return Ok(None);
+    }
+    let Some(install_n) = semver_code(install_semver) else {
+        return Err(format!("非法版本号: {install_semver}"));
+    };
+    if !install_exe.is_file() {
+        return Err(format!("安装包内核不存在: {}", install_exe.display()));
+    }
+    let id = version_id(install_n);
+    let vdir = data_dir.join("versions").join(&id);
+    let meta = vdir.join("version.json");
+    let kdir = vdir.join("kernel");
+    fs::create_dir_all(&kdir).map_err(|e| e.to_string())?;
+    let dst = kdir.join("colanas-server_Rust.exe");
+    // 同目录已存在（重装/指针丢失）时只补指针；缺 exe 时重新复制。
+    if !dst.is_file() {
+        fs::copy(install_exe, &dst).map_err(|e| e.to_string())?;
+    }
+    if !meta.is_file() {
+        fs::write(
+            &meta,
+            json!({
+                "semver": install_semver,
+                "version": install_n,
+                "buildNumber": install_n % 100,
+                "versionCode": install_n,
+                "source": "seed",
+            })
+            .to_string(),
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    write_pointer(data_dir, &id)?;
+    // 不在这里写 boot.json：随后 prepare_boot 会按「首次看到该 id」写 attempts=0；
+    // 若这里先写，会被 prepare_boot 当成同版本续跑而误记成第 1 次重试。
+    Ok(Some(id))
+}
+
 /// 安装包升级后的内核对齐（对应 TS `preferInstalledKernel`）：
 /// 安装包版本比 `versions/current.json` 新 → 把安装包内核播种成新版本目录并切指针，返回新 id。
 pub fn prefer_installed_kernel(
@@ -389,15 +458,6 @@ pub fn prefer_installed_kernel(
         .map_err(|e| e.to_string())?;
     }
     write_pointer(data_dir, &id)?;
-    write_boot(
-        data_dir,
-        &BootState {
-            id: id.clone(),
-            attempts: 0,
-            first_boot_at: now_ms(),
-            healthy_at: None,
-        },
-    );
     Ok(Some(id))
 }
 
@@ -541,6 +601,56 @@ mod tests {
         );
         // 同版本再次调用不再切
         assert_eq!(prefer_installed_kernel(&dir, &exe, "1.15.0").unwrap(), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn seed_if_needed_creates_managed_version_dir() {
+        let dir = tmp_dir("seed");
+        let exe = dir
+            .join("resources")
+            .join("rust")
+            .join("colanas-server_Rust.exe");
+        fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        fs::write(&exe, b"exe").unwrap();
+        let id = seed_if_needed(&dir, &exe, "1.15.0").unwrap();
+        assert_eq!(id.as_deref(), Some("D11500"));
+        assert_eq!(current_pointer_id(&dir).as_deref(), Some("D11500"));
+        let vdir = dir.join("versions").join("D11500");
+        assert!(
+            vdir.join("kernel")
+                .join("colanas-server_Rust.exe")
+                .is_file()
+        );
+        assert!(vdir.join("version.json").is_file());
+        assert!(read_boot(&dir).is_none());
+        let decision = prepare_boot(&dir);
+        assert_eq!(decision.action, "ok");
+        assert_eq!(decision.id.as_deref(), Some("D11500"));
+        let boot = read_boot(&dir).unwrap();
+        assert_eq!(boot.id, "D11500");
+        assert_eq!(boot.attempts, 0);
+        assert!(version_dir_complete(&vdir));
+        // 已有指针后再次播种不覆盖
+        assert_eq!(seed_if_needed(&dir, &exe, "1.16.0").unwrap(), None);
+        assert_eq!(current_pointer_id(&dir).as_deref(), Some("D11500"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn incomplete_version_dir_is_not_complete() {
+        let dir = tmp_dir("incomplete");
+        let legacy = dir.join("versions").join("D11500");
+        fs::create_dir_all(legacy.join("electron")).unwrap();
+        fs::write(legacy.join("electron").join("kernel-host.js"), b"js").unwrap();
+        assert!(!version_dir_complete(&legacy));
+        fs::create_dir_all(legacy.join("kernel")).unwrap();
+        fs::write(
+            legacy.join("kernel").join("colanas-server_Rust.exe"),
+            b"exe",
+        )
+        .unwrap();
+        assert!(version_dir_complete(&legacy));
         let _ = fs::remove_dir_all(&dir);
     }
 

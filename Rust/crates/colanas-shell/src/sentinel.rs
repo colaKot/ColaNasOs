@@ -44,7 +44,17 @@ pub fn spawn(data_dir: &Path, shell_pid: u32, kernel_pid: u32) -> Result<u32, St
     let logs = data_dir.join("logs");
     fs::create_dir_all(&logs).map_err(|e| e.to_string())?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let cfg_path = logs.join(format!("sentinel-config-{shell_pid}.json"));
+    let cfg_name = format!("sentinel-config-{shell_pid}.json");
+    // 清理历史 shell 留下的哨兵配置（单实例锁已保证只有一个外壳在跑）
+    if let Ok(rd) = fs::read_dir(&logs) {
+        for ent in rd.flatten() {
+            let name = ent.file_name().to_string_lossy().to_string();
+            if name.starts_with("sentinel-config-") && name.ends_with(".json") && name != cfg_name {
+                let _ = fs::remove_file(ent.path());
+            }
+        }
+    }
+    let cfg_path = logs.join(&cfg_name);
     let cfg = json!({
         "dataDir": data_dir.to_string_lossy(),
         "logFile": logs.join("lifecycle.log").to_string_lossy(),
@@ -70,6 +80,23 @@ pub fn spawn(data_dir: &Path, shell_pid: u32, kernel_pid: u32) -> Result<u32, St
     let pid = child.id();
     drop(child);
     Ok(pid)
+}
+
+/// 内核拉起后由外壳调用：把真实 kernelPid 写回哨兵配置，哨兵循环里会刷新用于日志字段。
+pub fn update_kernel_pid(data_dir: &Path, shell_pid: u32, kernel_pid: u32) {
+    let cfg_path = data_dir
+        .join("logs")
+        .join(format!("sentinel-config-{shell_pid}.json"));
+    let Ok(raw) = fs::read_to_string(&cfg_path) else {
+        return;
+    };
+    let Ok(mut v) = serde_json::from_str::<Value>(&raw) else {
+        return;
+    };
+    if let Some(obj) = v.as_object_mut() {
+        obj.insert("kernelPid".to_string(), Value::from(kernel_pid));
+        let _ = fs::write(&cfg_path, v.to_string());
+    }
 }
 
 #[cfg(windows)]
@@ -255,7 +282,7 @@ pub fn run_sentinel(cfg_path: &str) {
     let Ok(raw) = fs::read_to_string(cfg_path) else {
         return;
     };
-    let Some(cfg) = SentinelCfg::parse(&raw) else {
+    let Some(mut cfg) = SentinelCfg::parse(&raw) else {
         return;
     };
     let pid_file = cfg
@@ -274,16 +301,25 @@ pub fn run_sentinel(cfg_path: &str) {
         return;
     }
     let _ = fs::write(&pid_file, me.to_string());
+    let cfg_path_owned = cfg_path.to_string();
     let cleanup = || {
         if let Ok(prev_raw) = fs::read_to_string(&pid_file)
             && prev_raw.trim().parse::<u32>().ok() == Some(me)
         {
             let _ = fs::remove_file(&pid_file);
         }
+        let _ = fs::remove_file(&cfg_path_owned);
     };
     cfg.append("sentinel-started", &json!({}));
     loop {
         std::thread::sleep(std::time::Duration::from_secs(2));
+        // 外壳拉起内核后会把真实 kernelPid 写回配置，这里每轮刷新用于事件字段。
+        if let Ok(raw) = fs::read_to_string(cfg_path)
+            && let Ok(v) = serde_json::from_str::<Value>(&raw)
+            && let Some(kp) = v.get("kernelPid").and_then(|x| x.as_u64())
+        {
+            cfg.kernel_pid = kp as u32;
+        }
         if cfg.stop_flag.exists() {
             cfg.append("sentinel-graceful-stop", &json!({}));
             cleanup();

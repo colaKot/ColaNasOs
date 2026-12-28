@@ -67,6 +67,12 @@ function main() {
   // ---- 1. 版本目录 -------------------------------------------------------
   const versionDir = path.join(out, id);
   const reuseVersionDir = L.arg('reuse-version-dir') !== undefined;
+  /**
+   * 服务端内核形态：默认仍是旧 TS 布局；传 `--rust` 时打 Rust 布局
+   * （kernel/colanas-server_Rust.exe + web/ + contracts/locales.json），
+   * 壳 `active_server_exe / active_web_dir / active_contracts_dir` 会优先用版本目录里的文件。
+   */
+  const rustServer = L.arg('rust') !== undefined;
   let copied = 0;
   if (reuseVersionDir) {
     // 补发场景：**绝不能**从当前 `dist/` 重建。发版之后往 dist/ 里编译的改动
@@ -80,7 +86,8 @@ function main() {
     console.log(`[release] 复用已有版本目录 ${id}（不重建，保持与已发布内容一致）`);
   } else {
     fs.rmSync(versionDir, { recursive: true, force: true });
-    copied = buildVersionDir(versionDir, product);
+    copied = rustServer ? buildVersionDirRust(versionDir, product) : buildVersionDir(versionDir, product);
+    if (rustServer) console.log('[release] 版本目录布局：Rust（kernel/colanas-server_Rust.exe + web + contracts）');
     L.writeJson(path.join(versionDir, 'version.json'), {
       semver: product.semver,
       version: product.version,
@@ -348,6 +355,41 @@ function assetUrl(base, fileName) {
       ? `${fileName.slice(0, dot)}${base.suffix}${fileName.slice(dot)}`
       : `${fileName}${base.suffix}`;
   return `${base.url}/${encodeURIComponent(name)}`;
+}
+
+/**
+ * Rust 服务端版本目录（P6a 默认切 Rust 后的新布局；`--rust` 启用）：
+ *   kernel/colanas-server_Rust.exe   ← Rust/target/release
+ *   web/                             ← apps/colanas_os/build/web
+ *   contracts/locales.json           ← contracts/locales.json
+ * 其余大资源（ffmpeg/models/geonames/transmission）仍由安装目录 resources/ 提供，
+ * 壳 `template_dir` 对这些继续回落到安装目录，只有 web/contracts 支持版本目录优先。
+ */
+function buildVersionDirRust(versionDir, product) {
+  const skip = (p) => !p.endsWith('.map') && !p.endsWith('.br');
+  let n = 0;
+  const exeName = process.platform === 'win32' ? 'colanas-server_Rust.exe' : 'colanas-server_Rust';
+  const exe = path.join(L.root, 'Rust', 'target', 'release', exeName);
+  if (!fs.existsSync(exe)) {
+    L.fail(`缺少 Rust 发布内核（先 cargo build --release）：${path.relative(L.root, exe)}`);
+  }
+  L.ensureDir(path.join(versionDir, 'kernel'));
+  fs.copyFileSync(exe, path.join(versionDir, 'kernel', exeName));
+  n += 1;
+
+  const web = path.join(L.root, 'apps', 'colanas_os', 'build', 'web');
+  if (!fs.existsSync(path.join(web, 'index.html'))) {
+    L.fail('缺少 Web 产物（先 build-web.bat）');
+  }
+  n += L.copyTree(web, path.join(versionDir, 'web'), skip);
+
+  const locales = path.join(L.root, 'contracts', 'locales.json');
+  if (!fs.existsSync(locales)) L.fail('缺少 contracts/locales.json');
+  L.ensureDir(path.join(versionDir, 'contracts'));
+  fs.copyFileSync(locales, path.join(versionDir, 'contracts', 'locales.json'));
+  n += 1;
+  void product;
+  return n;
 }
 
 function buildVersionDir(versionDir, product) {

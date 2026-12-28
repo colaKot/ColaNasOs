@@ -28,7 +28,9 @@ function backendName() {
 
 function findRustBin() {
   if (process.env.COLANAS_RUST_BIN && fs.existsSync(process.env.COLANAS_RUST_BIN)) return process.env.COLANAS_RUST_BIN;
-  for (const prof of ['release', 'debug']) {
+  // 默认优先 debug：verify-rust 跑的是 debug 二进制，避免测试打到上一次 release 的旧代码。
+  // 需要指定时用 COLANAS_RUST_BIN 显式覆盖。
+  for (const prof of ['debug', 'release']) {
     for (const name of ['colanas-server_Rust.exe', 'colanas-server_Rust']) {
       const p = path.join(ROOT, 'Rust', 'target', prof, name);
       if (fs.existsSync(p)) return p;
@@ -76,6 +78,8 @@ async function startRustKernel(options = {}) {
   let stopped = false;
   let stderrBuf = '';
   let stdoutBuf = '';
+  /** 可热更新的子进程环境（对应 TS 同进程 `process.env` 运行期改动，如 COLANAS_TTS_DISABLED）。 */
+  const extraEnv = {};
 
   function launch() {
     return new Promise((resolve, reject) => {
@@ -89,7 +93,7 @@ async function startRustKernel(options = {}) {
         LOG_LEVEL: process.env.LOG_LEVEL || 'warn',
         COLANAS_KERNEL_TEMPLATE: process.env.COLANAS_KERNEL_TEMPLATE || '',
         COLANAS_FILES_ROOT: filesRoot,
-      });
+      }, extraEnv);
       if (!env.COLANAS_JWT_SECRET) env.COLANAS_JWT_SECRET = 'test-secret-0123456789abcdef';
       child = spawn(bin, ['serve'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
       let settled = false;
@@ -232,6 +236,15 @@ async function startRustKernel(options = {}) {
     await launch();
   }
 
+  /** 模拟 TS 同进程运行期改 process.env：更新子进程环境并重启 Rust 内核。 */
+  async function restartWithEnv(patch = {}) {
+    for (const [k, v] of Object.entries(patch || {})) {
+      if (v === undefined || v === null) delete extraEnv[k];
+      else extraEnv[k] = String(v);
+    }
+    await restart();
+  }
+
   const app = {
     inject,
     async close() { await stop(); },
@@ -291,6 +304,7 @@ async function startRustKernel(options = {}) {
     config,
     media,
     queue,
+    restartWithEnv,
     get port() { return port; },
     async close() { await stop(); },
   };

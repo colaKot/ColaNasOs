@@ -78,8 +78,12 @@ impl RelocateProgress<'_> {
     }
 }
 
-/// 阻塞版递归拷贝并删除源（只在 `spawn_blocking` 线程中调用）：返回搬走的字节数。
-fn copy_tree_moving_sync(src: &Path, dst: &Path) -> Result<u64, String> {
+/// 阻塞版递归拷贝并删除源（只在 `spawn_blocking` 线程中调用）：每搬完一个文件回调一次字节数。
+fn copy_tree_moving_sync(
+    src: &Path,
+    dst: &Path,
+    on_file: &mut dyn FnMut(u64),
+) -> Result<u64, String> {
     let meta = fs::metadata(src).map_err(|e| e.to_string())?;
     if meta.is_dir() {
         fs::create_dir_all(dst).map_err(|e| e.to_string())?;
@@ -89,13 +93,14 @@ fn copy_tree_moving_sync(src: &Path, dst: &Path) -> Result<u64, String> {
             let ent = ent.map_err(|e| e.to_string())?;
             let child_src = ent.path();
             let child_dst = dst.join(ent.file_name());
-            moved += copy_tree_moving_sync(&child_src, &child_dst)?;
+            moved += copy_tree_moving_sync(&child_src, &child_dst, on_file)?;
         }
         let _ = fs::remove_dir_all(src);
         return Ok(moved);
     }
     fs::copy(src, dst).map_err(|e| e.to_string())?;
     let _ = fs::remove_file(src);
+    on_file(meta.len());
     Ok(meta.len())
 }
 
@@ -106,12 +111,36 @@ async fn copy_tree_moving(
 ) -> Result<(), String> {
     let src_c = src.to_path_buf();
     let dst_c = dst.to_path_buf();
-    let moved = tokio::task::spawn_blocking(move || copy_tree_moving_sync(&src_c, &dst_c))
-        .await
-        .map_err(|e| e.to_string())??;
-    prog.done += moved;
-    prog.report().await;
-    Ok(())
+    // 跨盘复制时按文件上报进度（旧实现整个顶层目录复制完才跳一次进度，大目录会长时间卡住）。
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<u64>();
+    let mut join = tokio::task::spawn_blocking(move || {
+        copy_tree_moving_sync(&src_c, &dst_c, &mut |n| {
+            let _ = tx.send(n);
+        })
+    });
+    let mut rx_open = true;
+    loop {
+        tokio::select! {
+            biased;
+            msg = rx.recv(), if rx_open => {
+                match msg {
+                    Some(n) => {
+                        prog.done += n;
+                        prog.report().await;
+                    }
+                    None => rx_open = false,
+                }
+            }
+            res = &mut join => {
+                let r = res.map_err(|e| e.to_string())?;
+                while let Ok(n) = rx.try_recv() {
+                    prog.done += n;
+                }
+                prog.report().await;
+                return r.map(|_| ());
+            }
+        }
+    }
 }
 
 async fn move_entry(src: &Path, dst: &Path, prog: &mut RelocateProgress<'_>) -> Result<(), String> {

@@ -49,6 +49,30 @@ fn epoch_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// 对齐 TS `dialog.showErrorBox`：内核 give-up / 自动回滚时给用户一个醒目提示。
+fn notify_error(title: &str, message: &str) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MessageBoxW,
+        };
+        let t: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+        let m: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                m.as_ptr(),
+                t.as_ptr(),
+                MB_OK | MB_ICONERROR | MB_SETFOREGROUND,
+            );
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (title, message);
+    }
+}
+
 fn data_dir() -> PathBuf {
     if let Ok(d) = std::env::var("COLANAS_DATA_DIR")
         && !d.trim().is_empty()
@@ -434,7 +458,9 @@ impl ShellPaths {
             return None;
         }
         let dir = self.data_dir.join("versions").join(id);
-        dir.is_dir().then_some(dir)
+        // 对齐 TS resolveKernelEntry 的完整性校验：必须真有一份 Rust 内核 exe；
+        // 缺 exe（例如历史 TS 布局目录或半截目录）返回 None，壳退回安装目录内核。
+        boot::version_dir_complete(&dir).then_some(dir)
     }
 
     fn active_version_semver(&self) -> Option<String> {
@@ -481,6 +507,28 @@ impl ShellPaths {
         self.resources_dir.clone()
     }
 
+    /// Web 产物目录：版本目录里带 `web/index.html`（Rust 发布布局）时优先用它，否则用安装目录。
+    fn active_web_dir(&self) -> Option<PathBuf> {
+        if let Some(vdir) = self.active_version_dir() {
+            let web = vdir.join("web");
+            if web.join("index.html").is_file() {
+                return Some(web);
+            }
+        }
+        self.template_dir("web", "apps/colanas_os/build/web")
+    }
+
+    /// 契约目录：版本目录里带 `contracts/locales.json` 时优先用它，否则用安装目录。
+    fn active_contracts_dir(&self) -> Option<PathBuf> {
+        if let Some(vdir) = self.active_version_dir() {
+            let c = vdir.join("contracts");
+            if c.join("locales.json").is_file() {
+                return Some(c);
+            }
+        }
+        self.template_dir("contracts", "contracts")
+    }
+
     fn kernel_env(&self, token: &str) -> Vec<(String, String)> {
         let app_version = self
             .active_version_semver()
@@ -515,14 +563,8 @@ impl ShellPaths {
                 env.push((key.to_string(), p.to_string_lossy().to_string()));
             }
         };
-        push_if_exists(
-            "COLANAS_WEB_DIR",
-            self.template_dir("web", "apps/colanas_os/build/web"),
-        );
-        push_if_exists(
-            "COLANAS_CONTRACTS_DIR",
-            self.template_dir("contracts", "contracts"),
-        );
+        push_if_exists("COLANAS_WEB_DIR", self.active_web_dir());
+        push_if_exists("COLANAS_CONTRACTS_DIR", self.active_contracts_dir());
         push_if_exists(
             "COLANAS_GEONAMES",
             self.template_dir("geo/geonames.sqlite", "vendor/geo/geonames.sqlite"),
@@ -714,7 +756,7 @@ struct Shell {
 impl Shell {
     fn new(paths: ShellPaths, proxy: EventLoopProxy<UserEvent>) -> Self {
         let port = preferred_port(&paths.data_dir);
-        let versioned = paths.active_version_dir().is_some();
+        let versioned = boot::current_pointer_id(&paths.data_dir).is_some();
         Self {
             paths,
             proxy,
@@ -824,6 +866,7 @@ impl Shell {
                 let pid = child.id();
                 self.kernel_pid = pid;
                 self.supervisor.reset_after_spawn();
+                sentinel::update_kernel_pid(&self.paths.data_dir, std::process::id(), pid);
                 if let Some(stdout) = child.stdout.take() {
                     let proxy = self.proxy.clone();
                     std::thread::spawn(move || {
@@ -909,7 +952,8 @@ impl Shell {
             self.update_tooltip("内核重启中");
         } else if self.crashes < MAX_RESTARTS {
             self.crashes += 1;
-            self.restart_at = Some(Instant::now() + Duration::from_millis(1000));
+            let delay = (1000u64 << self.crashes.saturating_sub(1).min(3)).min(8000);
+            self.restart_at = Some(Instant::now() + Duration::from_millis(delay));
             self.update_tooltip("内核重启中");
         } else {
             lifecycle(
@@ -965,6 +1009,13 @@ impl Shell {
                 "已回滚到 {}",
                 decision.id.clone().unwrap_or_default()
             ));
+            notify_error(
+                "ColaNasOs 服务端",
+                &format!(
+                    "新版本连续启动失败，已自动回滚到 {}。\n更新包与旧版本目录都保留着，排查后可在「设置 → 更新」里重试。",
+                    decision.id.clone().unwrap_or_default()
+                ),
+            );
             true
         } else {
             false
@@ -997,8 +1048,13 @@ impl Shell {
                 } else {
                     self.crashes += 1;
                 }
-                self.restart_at =
-                    Some(Instant::now() + Duration::from_millis(if rolled { 500 } else { 1000 }));
+                // 对齐 TS electron/main.ts：指数退避 1s → 2s → 4s → 8s 封顶（回滚固定 500ms）
+                let delay = if rolled {
+                    500
+                } else {
+                    (1000u64 << self.crashes.saturating_sub(1).min(3)).min(8000)
+                };
+                self.restart_at = Some(Instant::now() + Duration::from_millis(delay));
                 self.update_tooltip(if rolled {
                     "已回滚到上一版，正在重启"
                 } else {
@@ -1011,6 +1067,18 @@ impl Shell {
                     json!({"crashes": self.crashes}),
                 );
                 self.update_tooltip("内核已停止");
+                notify_error(
+                    "ColaNasOs 服务端",
+                    &format!(
+                        "内核连续退出 {} 次，已停止自动重启。\n诊断日志：{}",
+                        self.crashes,
+                        self.paths
+                            .data_dir
+                            .join("logs")
+                            .join("kernel-console.log")
+                            .display()
+                    ),
+                );
             }
         }
         // 外壳心跳监督（5s 一次）：5 分钟无心跳（或 always 模式 CPU 持续 95%）→ 杀进程树重启
@@ -1047,6 +1115,10 @@ impl Shell {
                         json!({"reason": res.reason, "silentMs": res.silent_ms}),
                     );
                     self.update_tooltip("内核无响应，已停止自动重启");
+                    notify_error(
+                        "ColaNasOs 服务端",
+                        "内核多次无响应，已停止自动重启（详见 watchdog.log）。",
+                    );
                 }
                 supervisor::Action::None => {}
             }
@@ -1084,7 +1156,11 @@ impl Shell {
         self.port = port;
         self.ready = true;
         self.crashes = 0;
-        if let Some(id) = boot::current_pointer_id(&self.paths.data_dir) {
+        // 只有当前指针指向的版本目录是“完整可用”的，才给这个版本记健康；
+        // 目录残缺退回安装目录内核时不能把坏版本标成 healthy。
+        if self.paths.active_version_dir().is_some()
+            && let Some(id) = boot::current_pointer_id(&self.paths.data_dir)
+        {
             boot::mark_healthy(&self.paths.data_dir, &id);
         }
         lifecycle(
@@ -1370,6 +1446,19 @@ fn main() {
         ),
     }
     let _ = boot::prune_versions(&paths.data_dir, 2);
+    // 首装播种（Rust 版 seedIfNeeded）：无 versions/current.json 时把安装包内核播种成受管版本目录。
+    // 开发态（target/debug 或 COLANAS_DEV_INSTANCE=1）不播种，避免开发二进制混进用户版本目录。
+    if !is_dev_binary() {
+        match boot::seed_if_needed(&paths.data_dir, &paths.server_exe, VERSION) {
+            Ok(Some(id)) => lifecycle(&paths.data_dir, "shell-seed-version-dir", json!({"id": id})),
+            Ok(None) => {}
+            Err(err) => lifecycle(
+                &paths.data_dir,
+                "shell-seed-version-dir-failed",
+                json!({"error": err}),
+            ),
+        }
+    }
     match boot::prefer_installed_kernel(&paths.data_dir, &paths.server_exe, VERSION) {
         Ok(Some(id)) => {
             lifecycle(

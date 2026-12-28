@@ -213,6 +213,29 @@ function shellKnownFolder(name) {
   });
   check('runtime_probe', probe.status === 0, `packaged-runtime exit=${probe.status}`);
 
+  // 3.4 Rust 壳首装播种（seedIfNeeded）：packaged-runtime 首次启动应在数据目录生成受管版本目录。
+  const versionsDir = path.join(dataDir, 'versions');
+  if (rust) {
+    let seededId = null;
+    try {
+      seededId = JSON.parse(fs.readFileSync(path.join(versionsDir, 'current.json'), 'utf8')).id;
+    } catch {
+      seededId = null;
+    }
+    check(
+      'seed_version_dir',
+      typeof seededId === 'string' &&
+        /^D\d+$/.test(seededId) &&
+        fs.existsSync(path.join(versionsDir, seededId, 'kernel', 'colanas-server_Rust.exe')) &&
+        fs.existsSync(path.join(versionsDir, seededId, 'version.json')) &&
+        fs.existsSync(path.join(dataDir, 'boot.json')),
+      `current=${seededId} boot=${fs.existsSync(path.join(dataDir, 'boot.json'))}`,
+    );
+    // 下面 updater-smoke 用 D101/D102 独立夹具验证版本目录逻辑；先清掉首装播种的 D11500，
+    // 否则 activate(101) 会被「禁止降级」挡住、list 数量也不等于 2。
+    fs.rmSync(versionsDir, { recursive: true, force: true });
+  }
+
   // 3.5 升级/回滚链路：在同一个隔离数据目录下落版本目录（D101 → D102），
   //     与安装目录一起构成「安装 → 升级 → 回滚」可复现链路。
   const upgrade = spawnSync(
@@ -222,7 +245,6 @@ function shellKnownFolder(name) {
   );
   check('upgrade_smoke', upgrade.status === 0, `updater-smoke exit=${upgrade.status}`);
 
-  const versionsDir = path.join(dataDir, 'versions');
   let currentId;
   try {
     currentId = JSON.parse(fs.readFileSync(path.join(versionsDir, 'current.json'), 'utf8')).id;

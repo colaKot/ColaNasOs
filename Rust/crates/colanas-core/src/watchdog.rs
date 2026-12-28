@@ -185,6 +185,7 @@ fn emit(state: &WdState, level: &str, obj: serde_json::Map<String, serde_json::V
         m.at = at;
         m
     };
+    let detail = serde_json::Value::Object(obj.clone()).to_string();
     let mut entry = serde_json::Map::new();
     entry.insert("at".into(), serde_json::Value::String(utc_iso(at)));
     entry.insert("level".into(), serde_json::Value::String(level.to_string()));
@@ -196,9 +197,27 @@ fn emit(state: &WdState, level: &str, obj: serde_json::Map<String, serde_json::V
     let line = serde_json::Value::Object(entry).to_string();
     write_watchdog_line(&state.data_dir, &line);
     match level {
-        "error" => tracing::error!(target: "watchdog", "{msg}"),
-        "warn" => tracing::warn!(target: "watchdog", "{msg}"),
-        _ => tracing::debug!(target: "watchdog", "{msg}"),
+        "error" => {
+            tracing::error!(
+                target: "watchdog",
+                stage = %state.stage,
+                busy = %state.last_metrics.busy,
+                detail = %detail,
+                "{}",
+                msg
+            );
+        }
+        "warn" => {
+            tracing::warn!(
+                target: "watchdog",
+                stage = %state.stage,
+                busy = %state.last_metrics.busy,
+                detail = %detail,
+                "{}",
+                msg
+            );
+        }
+        _ => tracing::info!(target: "watchdog", stage = %state.stage, "{}", msg),
     }
 }
 
@@ -316,6 +335,22 @@ pub fn leave_busy(label: &str) {
             }
         },
     );
+}
+
+/// RAII 版 `enterBusy` / `leaveBusy`（对齐 TS `files/thumb.ts` 的成对调用）：离开作用域自动 leave。
+pub struct BusyGuard {
+    label: &'static str,
+}
+
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        leave_busy(self.label);
+    }
+}
+
+pub fn busy_guard(label: &'static str) -> BusyGuard {
+    enter_busy(label);
+    BusyGuard { label }
 }
 
 pub fn busy_label() -> String {

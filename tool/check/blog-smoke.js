@@ -41,7 +41,7 @@ if (!process.versions.electron) {
 }
 
 const root = path.join(__dirname, '..', '..');
-const { startKernel } = require(path.join(root, 'tool', 'check', '_backend.js'));
+const { startKernel, backendName } = require(path.join(root, 'tool', 'check', '_backend.js'));
 
 process.chdir(root);
 process.env.COLANAS_LOG_FILE = '0';
@@ -201,7 +201,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   );
 
   // TTS 关闭时必须明确 503，而不是"接受了但永远 pending"
-  process.env.COLANAS_TTS_DISABLED = '1';
+  // TS 后端与内核同进程，直接改 process.env；Rust 后端是独立进程，需带新环境重启内核。
+  const setTtsDisabled = async (on) => {
+    if (backendName() === 'rust') {
+      await k.restartWithEnv({ COLANAS_TTS_DISABLED: on ? '1' : undefined });
+    } else if (on) {
+      process.env.COLANAS_TTS_DISABLED = '1';
+    } else {
+      delete process.env.COLANAS_TTS_DISABLED;
+    }
+  };
+  await setTtsDisabled(true);
   r = await app.inject({
     method: 'POST',
     url: '/api/v1/blog/preview',
@@ -218,7 +228,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     payload: { id: 'missing' },
   });
   check('resynth_503_when_tts_off', r.statusCode === 503, 'status=' + r.statusCode);
-  delete process.env.COLANAS_TTS_DISABLED;
+  await setTtsDisabled(false);
 
   // 只测错误分支：成功路径会真跑 20 分钟 TTS，不能放进冒烟
   r = await app.inject({

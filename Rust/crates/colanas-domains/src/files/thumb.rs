@@ -684,6 +684,8 @@ pub async fn thumb_response(
         std::process::id(),
         now_millis()
     ));
+    // 对齐 TS `files/thumb.ts`：看门狗重操作归因 enterBusy('thumb') / leaveBusy('thumb')
+    let _wd_busy = colanas_core::watchdog::busy_guard("thumb");
     match generate_thumb(
         &target.abs,
         &tmp.to_string_lossy(),
@@ -898,6 +900,8 @@ pub(crate) async fn warm_thumb_cache(
         std::process::id(),
         now_millis()
     ));
+    // 对齐 TS `files/thumb.ts`：看门狗重操作归因 enterBusy('thumb') / leaveBusy('thumb')
+    let _wd_busy = colanas_core::watchdog::busy_guard("thumb");
     match generate_thumb(
         &target.abs,
         &tmp.to_string_lossy(),

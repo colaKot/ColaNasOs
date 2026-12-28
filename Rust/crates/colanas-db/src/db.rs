@@ -6,7 +6,7 @@
 //! 读连接额外 `query_only=ON`（计划书 §5.3）。
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 use rusqlite::{Connection, OpenFlags, Transaction};
 use tokio::sync::oneshot;
@@ -16,9 +16,16 @@ use crate::error::DbError;
 /// 写者 actor 的任务：在写连接（独占）上执行一段闭包。
 type WriteJob = Box<dyn FnOnce(&mut Connection) + Send + 'static>;
 
+/// 读连接池：池空时调用方在 `readers_avail` 上等待，而不是直接报 `Closed`。
+struct ReaderPool {
+    conns: Vec<Connection>,
+    closed: bool,
+}
+
 struct DbInner {
     writer: std::sync::mpsc::Sender<WriteJob>,
-    readers: Mutex<Vec<Connection>>,
+    readers: Mutex<ReaderPool>,
+    readers_avail: Condvar,
     path: PathBuf,
 }
 
@@ -75,7 +82,11 @@ impl Db {
         Ok(Db {
             inner: Arc::new(DbInner {
                 writer: tx,
-                readers: Mutex::new(readers),
+                readers: Mutex::new(ReaderPool {
+                    conns: readers,
+                    closed: false,
+                }),
+                readers_avail: Condvar::new(),
                 path,
             }),
         })
@@ -86,6 +97,10 @@ impl Db {
     }
 
     /// 读请求：从读池取一条连接在阻塞线程池里执行，用完放回。
+    ///
+    /// 读池是固定容量（见 `open` 的 `reader_count`）；并发读超过容量时**排队等待**，
+    /// 不能把"池暂时空"当成 `DbError::Closed`（否则启动期后台任务/周期任务并发读会把
+    /// 正常请求打成 500 "database closed"）。`Closed` 只用于写者/池真正关闭的情况。
     pub async fn read<T, F>(&self, f: F) -> Result<T, DbError>
     where
         T: Send + 'static,
@@ -95,17 +110,30 @@ impl Db {
         tokio::task::spawn_blocking(move || {
             let conn = {
                 let mut pool = inner.readers.lock().unwrap_or_else(|e| e.into_inner());
-                pool.pop()
+                loop {
+                    if let Some(conn) = pool.conns.pop() {
+                        break conn;
+                    }
+                    if pool.closed {
+                        return Err(DbError::Closed);
+                    }
+                    pool = inner
+                        .readers_avail
+                        .wait(pool)
+                        .unwrap_or_else(|e| e.into_inner());
+                }
             };
-            let Some(conn) = conn else {
-                return Err(DbError::Closed);
-            };
-            let result = f(&conn);
+            // 即使查询闭包 panic 也要把连接还回池，避免永久泄漏一个读槽位。
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&conn)));
             {
                 let mut pool = inner.readers.lock().unwrap_or_else(|e| e.into_inner());
-                pool.push(conn);
+                pool.conns.push(conn);
+                inner.readers_avail.notify_one();
             }
-            result
+            match outcome {
+                Ok(result) => result,
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
         })
         .await
         .map_err(|e| DbError::Join(e.to_string()))?
@@ -212,4 +240,41 @@ fn apply_read_pragmas(conn: &Connection) -> Result<(), DbError> {
          PRAGMA query_only = ON;",
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 并发读超过读池容量时必须排队等待全部成功，不能把"池暂时空"当成 Closed。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn read_pool_waits_instead_of_closed() {
+        let base = std::env::temp_dir().join(format!(
+            "colanas-db-pool-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&base).unwrap();
+        let db = Db::open(base.join("pool.sqlite")).unwrap();
+        let mut tasks = Vec::new();
+        for i in 0..32i64 {
+            let d = db.clone();
+            tasks.push(tokio::spawn(async move {
+                d.read(move |conn| {
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                    let v: i64 = conn.query_row("select ?1", rusqlite::params![i], |r| r.get(0))?;
+                    Ok(v)
+                })
+                .await
+            }));
+        }
+        for (i, t) in tasks.into_iter().enumerate() {
+            let got = t.await.expect("task join").expect("read ok");
+            assert_eq!(got, i as i64);
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

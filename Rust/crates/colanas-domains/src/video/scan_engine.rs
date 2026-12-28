@@ -1589,7 +1589,7 @@ pub(crate) async fn scan_library_basic_for_source(
     // 缺了这段会导致首页 recentAdd 过滤 `l.items === 0` 把所有刚扫描的库都跳过。
     if target_count > 0 && acc.errors.len() < target_count {
         let lib_id = lib.id.clone();
-        let count: i64 = state
+        let count_res = state
             .db
             .read(move |conn| {
                 Ok(conn.query_row(
@@ -1599,20 +1599,23 @@ pub(crate) async fn scan_library_basic_for_source(
                     |r| r.get::<_, i64>(0),
                 )?)
             })
-            .await
-            .unwrap_or(0);
-        let lib_id = lib.id.clone();
-        let checked_at = now_secs();
-        let _ = state
-            .db
-            .write(move |tx| {
-                tx.execute(
-                    "update video_libraries set last_scan_at = ?1, items = ?2 where id = ?3",
-                    rusqlite::params![checked_at, count, lib_id],
-                )?;
-                Ok(())
-            })
             .await;
+        // 读失败时不能拿 0 去覆盖库计数（旧实现 unwrap_or(0) 会把正常库刷成 items=0，
+        // 首页按 items===0 过滤后刚扫完的库会消失）；失败直接跳过本次回写。
+        if let Ok(count) = count_res {
+            let lib_id = lib.id.clone();
+            let checked_at = now_secs();
+            let _ = state
+                .db
+                .write(move |tx| {
+                    tx.execute(
+                        "update video_libraries set last_scan_at = ?1, items = ?2 where id = ?3",
+                        rusqlite::params![checked_at, count, lib_id],
+                    )?;
+                    Ok(())
+                })
+                .await;
+        }
     }
     acc
 }
