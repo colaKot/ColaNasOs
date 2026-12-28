@@ -12,6 +12,7 @@
  *   npm run bench:server                 # 默认 2000 张合成照片
  *   npm run bench:server -- --count=10000
  *   node tool/qa/bench-server.js --keep  # 额外保留合成媒体（默认也保留，体积很小）
+ *   COLANAS_BACKEND=rust node tool/qa/bench-server.js  # 对 Rust 内核跑同一基线（报告落 server-bench-rust-latest.json）
  */
 'use strict';
 
@@ -79,7 +80,9 @@ try {
   process.exit(1);
 }
 
-const { startKernel } = require(path.join(repoRoot, 'dist', 'kernel', 'index'));
+// 默认 TS 内核（原行为）；`COLANAS_BACKEND=rust` 时走 _backend 的 Rust 子进程（报告落到 server-bench-rust-latest.json）
+const { startKernel, backendName } = require(path.join(repoRoot, 'tool', 'check', '_backend.js'));
+const IS_RUST = backendName() === 'rust';
 
 /** 1x1 PNG（photo/exif 只校验 IHDR） */
 const PNG_1PX = Buffer.from(
@@ -123,7 +126,7 @@ const round1 = (n) => Math.round(n * 10) / 10;
   const seeded = seedMedia();
   console.log(`[bench:server] seed ${COUNT} files in ${seeded.ms}ms`);
 
-  const k = await startKernel({ dataDir, port: 0, listen: false });
+  const k = await startKernel({ dataDir, filesRoot, port: 0, listen: false });
   const app = k.app;
   let exitCode = 0;
   try {
@@ -246,6 +249,7 @@ const round1 = (n) => Math.round(n * 10) / 10;
     const report = {
       runId,
       at: new Date().toISOString(),
+      backend: IS_RUST ? 'rust' : 'ts',
       count: COUNT,
       seedMs: seeded.ms,
       scan,
@@ -266,7 +270,7 @@ const round1 = (n) => Math.round(n * 10) / 10;
     };
     const benchDir = path.join(repoRoot, 'docs', 'bench');
     fs.mkdirSync(benchDir, { recursive: true });
-    const latestPath = path.join(benchDir, 'server-bench-latest.json');
+    const latestPath = path.join(benchDir, IS_RUST ? 'server-bench-rust-latest.json' : 'server-bench-latest.json');
     fs.writeFileSync(latestPath, JSON.stringify(report, null, 2) + '\n', 'utf-8');
     console.log(`[bench:server] watchdog blocked=${blocked} maxMs=${blockedMax}; report -> ${latestPath}`);
     console.log(`[bench:server] thresholds ${JSON.stringify(report.thresholds.ok)}`);

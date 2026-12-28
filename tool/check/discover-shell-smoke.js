@@ -14,6 +14,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const http = require('node:http');
 const { spawnSync } = require('node:child_process');
 
 // better-sqlite3 是 Electron ABI：普通 node 起不来，脚本自动用 Electron 自举（同 pt-smoke）
@@ -51,21 +52,21 @@ const PT_HTML =
   '<td><a href="download.php?id=11">DL</a></td></tr>' +
   '</table>';
 
-const realFetch = global.fetch;
-global.fetch = async (url, init) => {
-  const u = String(url);
-  if (u.startsWith('http://pt.local/torrents.php')) {
-    return new globalThis.Response(PT_HTML, {
-      status: 200,
-      headers: { 'content-type': 'text/html' },
-    });
-  }
-  // 豆瓣：mock 成「连不上」，验证降级路径不会抛 500
-  if (u.includes('douban.com')) {
-    return new globalThis.Response('', { status: 503 });
-  }
-  return realFetch(url, init);
-};
+// 本地假 PT 站点（真实 HTTP 回环服务，Rust 子进程内核也能连通；不依赖 global.fetch）
+function startMockServer() {
+  const server = http.createServer((req, res) => {
+    if ((req.url || '').split('?')[0] === '/torrents.php') {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(PT_HTML);
+      return;
+    }
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    res.end('not found');
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => resolve({ server, base: 'http://127.0.0.1:' + server.address().port }));
+  });
+}
 
 (async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-dw-'));
@@ -81,6 +82,7 @@ global.fetch = async (url, init) => {
 
   const k = await startKernel({ dataDir, port: 0, listen: false });
   const app = k.app;
+  const { server: mockServer, base: mockBase } = await startMockServer();
 
   const results = [];
   const check = (name, ok, detail) => results.push({ name, ok, detail: detail || '' });
@@ -279,7 +281,7 @@ global.fetch = async (url, init) => {
   // ---------------------------------------------------------------- PT 站点测试
   r = await post('/api/v1/pt/sites/upsert', {
     name: 'fake-pt',
-    baseUrl: 'http://pt.local',
+    baseUrl: mockBase,
     cookie: 'PHPSESSID=secret-value',
     priority: 10,
   });
@@ -398,6 +400,7 @@ global.fetch = async (url, init) => {
   console.log(`[discover-shell] ${passed}/${results.length} passed`);
 
   await app.close();
+  await new Promise((resolve) => mockServer.close(resolve));
   fs.rmSync(dataDir, { recursive: true, force: true });
   process.exit(passed === results.length ? 0 : 1);
 })().catch((e) => {

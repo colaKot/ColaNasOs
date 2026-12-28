@@ -10,6 +10,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
+const http = require('node:http');
 const { spawnSync } = require('node:child_process');
 
 if (!process.versions.electron) {
@@ -49,34 +50,40 @@ const PT_HTML =
   '<td><a href="download.php?id=12">DL</a></td></tr>' +
   '</table>';
 
-const realFetch = global.fetch;
+// 本地假站点 + 假 transmission：真实 HTTP 回环服务（Rust 子进程内核也能连通）
 let lastAdd = null;
 let addCount = 0;
 let lastMethod = '';
 let lastArgs = {};
-global.fetch = async (url, init) => {
-  const u = String(url);
-  if (u.startsWith('http://pt.local/torrents.php')) {
-    return new globalThis.Response(PT_HTML, { status: 200, headers: { 'content-type': 'text/html' } });
-  }
-  if (u.startsWith('http://tr.local')) {
-    const headers = (init && init.headers) || {};
-    if (!headers['x-transmission-session-id']) {
-      return new globalThis.Response('', { status: 409, headers: { 'x-transmission-session-id': 'abc' } });
-    }
-    try {
-      lastAdd = init && init.body ? JSON.parse(String(init.body)) : null;
-    } catch {
-      lastAdd = null;
-    }
-    lastMethod = String(lastAdd?.method || '');
-    lastArgs = (lastAdd && lastAdd.arguments) || {};
-    // torrent-get 必须按真实结构回（torrentList 读的是 arguments.torrents）：
-    // 以前不管什么方法都回 torrent-added，导致「删除前先看种子还在不在」
-    // 永远判成幽灵记录，于是跳过 torrent-remove 直接标 removed。
-    if (lastMethod === 'torrent-get') {
-      return new globalThis.Response(
-        JSON.stringify({
+function startMockServer() {
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url || '/', 'http://127.0.0.1');
+    let buf = '';
+    req.on('data', (c) => { buf += String(c); });
+    req.on('end', () => {
+      if (u.pathname === '/torrents.php') {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        res.end(PT_HTML);
+        return;
+      }
+      if (!req.headers['x-transmission-session-id']) {
+        res.writeHead(409, { 'x-transmission-session-id': 'abc' });
+        res.end();
+        return;
+      }
+      try {
+        lastAdd = buf ? JSON.parse(buf) : null;
+      } catch {
+        lastAdd = null;
+      }
+      lastMethod = String(lastAdd?.method || '');
+      lastArgs = (lastAdd && lastAdd.arguments) || {};
+      // torrent-get 必须按真实结构回（torrentList 读的是 arguments.torrents）：
+      // 以前不管什么方法都回 torrent-added，导致「删除前先看种子还在不在」
+      // 永远判成幽灵记录，于是跳过 torrent-remove 直接标 removed。
+      if (lastMethod === 'torrent-get') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({
           result: 'success',
           arguments: {
             torrents: [
@@ -106,21 +113,24 @@ global.fetch = async (url, init) => {
               },
             ],
           },
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      );
-    }
-    addCount += 1;
-    return new globalThis.Response(
-      JSON.stringify({
+        }));
+        return;
+      }
+      addCount += 1;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
         result: 'success',
         arguments: { 'torrent-added': { id: 7, name: 't', hashString: 'abc123' } },
-      }),
-      { status: 200, headers: { 'content-type': 'application/json' } },
-    );
-  }
-  return realFetch(url, init);
-};
+      }));
+    });
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const base = 'http://127.0.0.1:' + server.address().port;
+      resolve({ server, base });
+    });
+  });
+}
 
 (async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-pt-'));
@@ -131,6 +141,7 @@ global.fetch = async (url, init) => {
 
   const k = await startKernel({ dataDir, port: 0, listen: false });
   const app = k.app;
+  const { server: mockServer, base: mockBase } = await startMockServer();
 
   const results = [];
   const check = (name, ok, detail) => results.push({ name, ok, detail: detail || '' });
@@ -147,7 +158,7 @@ global.fetch = async (url, init) => {
   // 站点
   let r = await post('/api/v1/pt/sites/upsert', {
     name: 'fake-pt',
-    baseUrl: 'http://pt.local',
+    baseUrl: mockBase,
     cookie: 'PHPSESSID=secret-value',
     priority: 10,
   });
@@ -171,7 +182,7 @@ global.fetch = async (url, init) => {
   );
 
   // transmission 配置与探活
-  r = await post('/api/v1/pt/settings', { url: 'http://tr.local', username: 'u', password: 'p' });
+  r = await post('/api/v1/pt/settings', { url: mockBase, username: 'u', password: 'p' });
   check('settings_set', r.statusCode === 200, 'status=' + r.statusCode);
   r = await post('/api/v1/pt/transmission/test', {});
   check('transmission_test', r.statusCode === 200 && r.json().ok === true, JSON.stringify(r.json()));
@@ -311,7 +322,7 @@ global.fetch = async (url, init) => {
   r = await post('/api/v1/pt/sites/upsert', {
     id: sites[0].id,
     name: 'fake-pt-2',
-    baseUrl: 'http://pt.local',
+    baseUrl: mockBase,
     enabled: true,
     priority: 5,
   });
@@ -356,7 +367,7 @@ global.fetch = async (url, init) => {
   check('site_delete_gone', r.json().items.length === 0, 'items=' + r.json().items.length);
 
   await app.close();
-  global.fetch = realFetch;
+  await new Promise((resolve) => mockServer.close(resolve));
   try { fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* 句柄释放有延迟 */ }
 
   let failed = 0;

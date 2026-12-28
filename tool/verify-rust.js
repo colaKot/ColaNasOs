@@ -56,6 +56,11 @@ function run(name, cmd, cmdArgs, cwd, est) {
   console.log(`${ok ? 'OK' : 'FAIL'} (${ms} ms${est ? `, est ${est}` : ''})`);
   if (!ok) {
     const out = `${r.stdout || ''}\n${r.stderr || ''}`.trim();
+    try {
+      const failLog = path.join(require('node:os').tmpdir(), 'colanas-verify-fail.log');
+      require('node:fs').writeFileSync(failLog, out);
+      console.log(`[rust-verify] 完整失败输出已写入 ${failLog}`);
+    } catch { /* ignore */ }
     console.log(out.split('\n').slice(-60).join('\n'));
   }
   results.push({ name, ok, ms });

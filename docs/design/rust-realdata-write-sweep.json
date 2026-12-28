@@ -1,0 +1,144 @@
+{
+  "summary": {
+    "at": "2026-12-28T05:02:55.882Z",
+    "binary": "G:\\work\\ColaNasOs\\Rust\\target\\release\\colanas-server_Rust.exe",
+    "dataDir": "C:\\Users\\cola\\AppData\\Local\\Temp\\colanas-realdata-sweep",
+    "sub": "eo2h2hcDL5I",
+    "total": 26,
+    "passed": 26,
+    "failed": 0
+  },
+  "failures": [],
+  "results": [
+    {
+      "name": "accounts.create",
+      "ok": true,
+      "detail": "200 {\"id\":\"h6xxH45wQAs\",\"username\":\"qa_write_my6t9v7j\",\"scopes\":[\"read\"],\"totpEnabled\":false,\"disabled\":false,\"phone\":\"\",\"remark\":\"qa-write\",\"lastLoginAt\":null,\"createdAt\":1798434175}"
+    },
+    {
+      "name": "accounts.create.visible",
+      "ok": true,
+      "detail": "5"
+    },
+    {
+      "name": "accounts.update",
+      "ok": true,
+      "detail": "200 {\"id\":\"h6xxH45wQAs\",\"username\":\"qa_write_my6t9v7j\",\"scopes\":[\"read\"],\"totpEnabled\":false,\"disabled\":false,\"phone\":\"10000000000\",\"remark\":\"qa-write-updated\",\"lastLoginAt\":null,\"createdAt\":1798434175}"
+    },
+    {
+      "name": "accounts.disable",
+      "ok": true,
+      "detail": "200 {\"ok\":true}"
+    },
+    {
+      "name": "accounts.delete",
+      "ok": true,
+      "detail": "200 {\"ok\":true}"
+    },
+    {
+      "name": "accounts.delete.gone",
+      "ok": true,
+      "detail": "remaining=4"
+    },
+    {
+      "name": "photo.favorite.true",
+      "ok": true,
+      "detail": "200 {\"updated\":1}"
+    },
+    {
+      "name": "photo.favorite.false",
+      "ok": true,
+      "detail": "200 {\"updated\":1}"
+    },
+    {
+      "name": "photo.album.create",
+      "ok": true,
+      "detail": "200 {\"id\":\"ejV_kryPTN-o\",\"name\":\"QA Write Album my6t9v7j\",\"items\":1,\"coverPath\":\"G:/gnascab/gexuan/Photos/PTP-AN70/飞牛相册/1755397785043.jpeg\",\"createdAt\":1798434175,\"description\":null,\"coverItemId\":null,\"sortOrder\":0,\"rules\":[],\"ruleCount\":0}"
+    },
+    {
+      "name": "photo.album.visible",
+      "ok": true,
+      "detail": "albums=1"
+    },
+    {
+      "name": "photo.album.update",
+      "ok": true,
+      "detail": "200 {\"id\":\"ejV_kryPTN-o\",\"name\":\"QA Write Album my6t9v7j v2\",\"items\":1,\"coverPath\":\"G:/gnascab/gexuan/Photos/PTP-AN70/飞牛相册/1755397785043.jpeg\",\"createdAt\":1798434175,\"description\":\"qa write description\",\"coverItemId\":null,\"sortOrder\":0,\"rules\":[],\"ruleCount\":0}"
+    },
+    {
+      "name": "photo.album.updated.visible",
+      "ok": true,
+      "detail": "albums=1"
+    },
+    {
+      "name": "photo.album.delete",
+      "ok": true,
+      "detail": "200 {\"ok\":true}"
+    },
+    {
+      "name": "photo.album.delete.gone",
+      "ok": true,
+      "detail": "albums=0"
+    },
+    {
+      "name": "music.favorite.true",
+      "ok": true,
+      "detail": "200 {\"ok\":true}"
+    },
+    {
+      "name": "music.favorite.false",
+      "ok": true,
+      "detail": "200 {\"ok\":true}"
+    },
+    {
+      "name": "music.playlist.create",
+      "ok": true,
+      "detail": "200 {\"id\":\"OrG9Xg-_TvK3\",\"name\":\"QA Write Playlist my6t9v7j\",\"tracks\":1,\"coverTrackId\":\"-1aQG6zbaUU1_54Ot54uXLzIwMDEt54qsW2ZsYWNdLzIwMDEt54qsW2ZsYWNdLzA0IC0g6Z-T5rWB5L6G6KWyLmZsYWM\",\"createdAt\":1798434175}"
+    },
+    {
+      "name": "music.playlist.visible",
+      "ok": true,
+      "detail": "playlists=12"
+    },
+    {
+      "name": "music.playlist.rename",
+      "ok": true,
+      "detail": "200 {\"ok\":true}"
+    },
+    {
+      "name": "music.playlist.removeTrack",
+      "ok": true,
+      "detail": "200 {\"ok\":true}"
+    },
+    {
+      "name": "music.playlist.delete",
+      "ok": true,
+      "detail": "200 {\"ok\":true}"
+    },
+    {
+      "name": "music.playlist.delete.gone",
+      "ok": true,
+      "detail": "playlists=11"
+    },
+    {
+      "name": "webhook.create",
+      "ok": true,
+      "detail": "200 {\"id\":\"8xHffEd3TL0\",\"url\":\"https://example.invalid/hook/qa-write-my6t9v7j\",\"events\":[\"*\"],\"secret\":\"qa-secret-12345\",\"createdAt\":1798434175}"
+    },
+    {
+      "name": "webhook.visible",
+      "ok": true,
+      "detail": "webhooks=1"
+    },
+    {
+      "name": "webhook.remove",
+      "ok": true,
+      "detail": "200 {\"ok\":true}"
+    },
+    {
+      "name": "webhook.remove.gone",
+      "ok": true,
+      "detail": "webhooks=0"
+    }
+  ]
+}

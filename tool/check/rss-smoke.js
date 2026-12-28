@@ -220,29 +220,30 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
 
   // ---- 重新下载（台账行 → 再往下载器加一遍）----
   // 用假 transmission 兜住 RPC：真下载器依赖外部环境，冒烟里只看「加种请求确实发出去 + 任务号刷新」
-  await k.config.set('pt.transmission', { url: 'http://tr.local', username: '', password: '' });
-  const realFetch = global.fetch;
+  // 用本地假 transmission（真实 HTTP 回环，Rust 子进程内核也能连通）兜住 RPC：
+  // 第一次无 session-id 返回 409 + 新 session-id，带 header 重发时记录 torrent-add 参数。
+  const http = require('node:http');
   let addedArgs = null;
-  global.fetch = async (url, init) => {
-    if (String(url).startsWith('http://tr.local')) {
-      const headers = (init && init.headers) || {};
-      if (!headers['x-transmission-session-id']) {
-        return new globalThis.Response('', {
-          status: 409,
-          headers: { 'x-transmission-session-id': 'abc' },
-        });
+  const trMock = http.createServer((req, res) => {
+    let buf = '';
+    req.on('data', (c) => { buf += String(c); });
+    req.on('end', () => {
+      if (!req.headers['x-transmission-session-id']) {
+        res.writeHead(409, { 'x-transmission-session-id': 'abc' });
+        res.end();
+        return;
       }
-      addedArgs = init && init.body ? JSON.parse(String(init.body)) : null;
-      return new globalThis.Response(
-        JSON.stringify({
-          result: 'success',
-          arguments: { 'torrent-added': { id: 9, name: 't', hashString: 'feedbeef' } },
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      );
-    }
-    return realFetch(url, init);
-  };
+      try { addedArgs = buf ? JSON.parse(buf) : null; } catch { addedArgs = null; }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        result: 'success',
+        arguments: { 'torrent-added': { id: 9, name: 't', hashString: 'feedbeef' } },
+      }));
+    });
+  });
+  await new Promise((resolve) => trMock.listen(0, '127.0.0.1', resolve));
+  const trPort = trMock.address().port;
+  await k.config.set('pt.transmission', { url: 'http://127.0.0.1:' + trPort, username: '', password: '' });
 
   await sql`
     insert into rss_downloaded (id, uid, feed_id, guid, title, size_bytes,
@@ -293,7 +294,7 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
     JSON.stringify(r.json()),
   );
 
-  global.fetch = realFetch;
+  await new Promise((resolve) => trMock.close(resolve));
   await sql`delete from rss_downloaded where id = 'led-1'`.execute(k.db);
 
   r = await app.inject({

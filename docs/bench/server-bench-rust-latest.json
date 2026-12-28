@@ -1,0 +1,130 @@
+{
+  "runId": "bench-20261228045927",
+  "at": "2026-12-28T04:59:32.930Z",
+  "backend": "rust",
+  "count": 2000,
+  "seedMs": 1083,
+  "scan": {
+    "ms": 2571.8,
+    "status": 200,
+    "bytes": 89
+  },
+  "s01": [
+    {
+      "url": "/api/v1/photo/home/summary",
+      "ms": 15.2,
+      "status": 200,
+      "bytes": 900
+    },
+    {
+      "url": "/api/v1/photo/timeline?limit=60",
+      "ms": 9,
+      "status": 200,
+      "bytes": 15397
+    },
+    {
+      "url": "/api/v1/photo/faces/clusters",
+      "ms": 2.3,
+      "status": 200,
+      "bytes": 40
+    },
+    {
+      "url": "/api/v1/photo/scene-tags/summary",
+      "ms": 2,
+      "status": 200,
+      "bytes": 12
+    },
+    {
+      "url": "/api/v1/photo/activities/summary",
+      "ms": 1.7,
+      "status": 200,
+      "bytes": 12
+    },
+    {
+      "url": "/api/v1/photo/stats",
+      "ms": 8.5,
+      "status": 200,
+      "bytes": 780
+    },
+    {
+      "url": "/api/v1/photo/memories",
+      "ms": 32.2,
+      "status": 200,
+      "bytes": 1129
+    },
+    {
+      "url": "/api/v1/video/home",
+      "ms": 2.6,
+      "status": 200,
+      "bytes": 74
+    },
+    {
+      "url": "/api/v1/system/cache/info",
+      "ms": 0.9,
+      "status": 200,
+      "bytes": 21
+    }
+  ],
+  "s02": {
+    "requests": 50,
+    "p50": 6.9,
+    "p95": 9.2,
+    "max": 10.2,
+    "byRoute": [
+      {
+        "url": "/api/v1/photo/home/summary",
+        "p50": 8.1,
+        "p95": 9.5,
+        "max": 9.5
+      },
+      {
+        "url": "/api/v1/photo/timeline?limit=60",
+        "p50": 7.9,
+        "p95": 10.2,
+        "max": 10.2
+      },
+      {
+        "url": "/api/v1/photo/stats",
+        "p50": 6.9,
+        "p95": 8.3,
+        "max": 8.3
+      },
+      {
+        "url": "/api/v1/photo/scene-tags/summary",
+        "p50": 0.6,
+        "p95": 0.8,
+        "max": 0.8
+      },
+      {
+        "url": "/api/v1/photo/activities/summary",
+        "p50": 0.3,
+        "p95": 0.6,
+        "max": 0.6
+      }
+    ]
+  },
+  "s03": {
+    "requests": 24,
+    "concurrency": 6,
+    "p50": 233.1,
+    "p95": 369.3,
+    "max": 427.5,
+    "status": {
+      "200": 24
+    }
+  },
+  "watchdog": {
+    "blocked": 0,
+    "blockedMaxMs": 0
+  },
+  "thresholds": {
+    "coldPageEntryMs": 1500,
+    "warmReadP95Ms": 800,
+    "watchdogBlockedWarnMs": 500,
+    "ok": {
+      "coldPageEntry": true,
+      "warmReadP95": true,
+      "watchdogNoBlock500": true
+    }
+  }
+}

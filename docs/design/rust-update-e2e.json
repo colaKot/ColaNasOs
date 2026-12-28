@@ -1,0 +1,211 @@
+{
+  "summary": {
+    "at": "2026-12-28T05:06:54.671Z",
+    "workDir": "C:\\Users\\cola\\AppData\\Local\\Temp\\colanas-update-e2e-my6teqes",
+    "port": 17906,
+    "releaseSemver": "1.16.0",
+    "fromVersion": "D11500",
+    "toVersion": "D11600",
+    "total": 14,
+    "passed": 14,
+    "failed": 0
+  },
+  "steps": [
+    {
+      "name": "release.build.11600",
+      "ok": true,
+      "detail": "status=0  --url-base，update.json 里的 URL 是相对占位，上传前必须补\n[release] 下一步：node tool/release/publish.js --dir=C:\\Users\\cola\\AppData\\Local\\Temp\\colanas-update-e2e-my6teqes\\release --tag=v1.16.0\n[release] 本次共处理 275 个源文件"
+    },
+    {
+      "name": "release.manifest.layout",
+      "ok": true,
+      "detail": "version=11600 files=276"
+    },
+    {
+      "name": "boot.seed.ready",
+      "ok": true,
+      "detail": "pid=30292 port=17906"
+    },
+    {
+      "name": "boot.seed.D11500",
+      "ok": true,
+      "detail": "{\"seed\":\"D11500\",\"boot\":{\"action\":\"ok\",\"id\":\"D11500\",\"message\":\"\"},\"spawn\":\"C:\\\\Users\\\\cola\\\\AppData\\\\Local\\\\Temp\\\\colanas-update-e2e-my6teqes\\\\data\\\\versions\\\\D11500\\\\kernel/colanas-server_Rust.exe\",\"healthyAt\":1798434404357}"
+    },
+    {
+      "name": "offline.pkg.assembled",
+      "ok": true,
+      "detail": "files=276 inbox=pkg-D11600-my6teqes"
+    },
+    {
+      "name": "update.offline.import",
+      "ok": true,
+      "detail": "200 {\"ok\":true,\"id\":\"D11600\"}"
+    },
+    {
+      "name": "update.versiondir.D11600",
+      "ok": true,
+      "detail": "{\"ptr\":\"D11600\",\"boot\":\"D11600\"}"
+    },
+    {
+      "name": "update.pointer.boot",
+      "ok": true,
+      "detail": "{\"ptr\":\"D11600\",\"boot\":\"D11600\"}"
+    },
+    {
+      "name": "boot.switch.ready",
+      "ok": true,
+      "detail": "pid=36620"
+    },
+    {
+      "name": "boot.switch.D11600",
+      "ok": true,
+      "detail": "{\"boot\":{\"action\":\"retry\",\"id\":\"D11600\",\"message\":\"第 1 次启动 D11600\"},\"spawn\":\"C:\\\\Users\\\\cola\\\\AppData\\\\Local\\\\Temp\\\\colanas-update-e2e-my6teqes\\\\data\\\\versions\\\\D11600\\\\kernel/colanas-server_Rust.exe\",\"healthyAt\":1798434408719}"
+    },
+    {
+      "name": "update.rollback.api",
+      "ok": true,
+      "detail": "200 {\"ok\":true,\"id\":\"D11500\"}"
+    },
+    {
+      "name": "update.rollback.pointer.boot",
+      "ok": true,
+      "detail": "{\"ptr\":\"D11500\",\"boot\":\"D11500\"}"
+    },
+    {
+      "name": "boot.rollback.ready",
+      "ok": true,
+      "detail": "pid=34832"
+    },
+    {
+      "name": "boot.rollback.D11500",
+      "ok": true,
+      "detail": "{\"boot\":{\"action\":\"retry\",\"id\":\"D11500\",\"message\":\"第 1 次启动 D11500\"},\"spawn\":\"C:\\\\Users\\\\cola\\\\AppData\\\\Local\\\\Temp\\\\colanas-update-e2e-my6teqes\\\\data\\\\versions\\\\D11500\\\\kernel/colanas-server_Rust.exe\",\"healthyAt\":1798434411721}"
+    }
+  ],
+  "lifecycleTail": [
+    {
+      "at": 1798434408451,
+      "event": "shell-boot",
+      "pid": 36620,
+      "appVersion": "1.15.0",
+      "packaged": true,
+      "resourcesDir": "C:\\Users\\cola\\AppData\\Local\\Temp\\colanas-update-e2e-my6teqes\\Program\\resources",
+      "serverExe": "C:\\Users\\cola\\AppData\\Local\\Temp\\colanas-update-e2e-my6teqes\\Program\\resources\\rust\\colanas-server_Rust.exe"
+    },
+    {
+      "at": 1798434408459,
+      "event": "shell-sentinel-spawned",
+      "pid": 36620,
+      "appVersion": "1.15.0",
+      "sentinelPid": 35484
+    },
+    {
+      "at": 1798434408461,
+      "event": "boot-decision",
+      "pid": 36620,
+      "appVersion": "1.15.0",
+      "action": "retry",
+      "id": "D11600",
+      "message": "第 1 次启动 D11600"
+    },
+    {
+      "at": 1798434408467,
+      "event": "sentinel-started",
+      "shellPid": 36620,
+      "kernelPid": 0,
+      "appVersion": "1.15.0",
+      "sentinelPid": 35484
+    },
+    {
+      "at": 1798434408478,
+      "event": "shell-tray-ready",
+      "pid": 36620,
+      "appVersion": "1.15.0",
+      "resourcesDir": "C:\\Users\\cola\\AppData\\Local\\Temp\\colanas-update-e2e-my6teqes\\Program\\resources"
+    },
+    {
+      "at": 1798434408589,
+      "event": "kernel-spawned",
+      "pid": 30180,
+      "appVersion": "1.15.0",
+      "exe": "C:\\Users\\cola\\AppData\\Local\\Temp\\colanas-update-e2e-my6teqes\\data\\versions\\D11600\\kernel/colanas-server_Rust.exe"
+    },
+    {
+      "at": 1798434408722,
+      "event": "kernel-listening",
+      "pid": 36620,
+      "appVersion": "1.15.0",
+      "port": 17906
+    },
+    {
+      "at": 1798434410468,
+      "event": "sentinel-graceful-stop",
+      "shellPid": 36620,
+      "kernelPid": 30180,
+      "appVersion": "1.15.0",
+      "sentinelPid": 35484
+    },
+    {
+      "at": 1798434411569,
+      "event": "shell-boot",
+      "pid": 34832,
+      "appVersion": "1.15.0",
+      "packaged": true,
+      "resourcesDir": "C:\\Users\\cola\\AppData\\Local\\Temp\\colanas-update-e2e-my6teqes\\Program\\resources",
+      "serverExe": "C:\\Users\\cola\\AppData\\Local\\Temp\\colanas-update-e2e-my6teqes\\Program\\resources\\rust\\colanas-server_Rust.exe"
+    },
+    {
+      "at": 1798434411578,
+      "event": "shell-sentinel-spawned",
+      "pid": 34832,
+      "appVersion": "1.15.0",
+      "sentinelPid": 35512
+    },
+    {
+      "at": 1798434411581,
+      "event": "boot-decision",
+      "pid": 34832,
+      "appVersion": "1.15.0",
+      "action": "retry",
+      "id": "D11500",
+      "message": "第 1 次启动 D11500"
+    },
+    {
+      "at": 1798434411586,
+      "event": "sentinel-started",
+      "shellPid": 34832,
+      "kernelPid": 0,
+      "appVersion": "1.15.0",
+      "sentinelPid": 35512
+    },
+    {
+      "at": 1798434411599,
+      "event": "shell-tray-ready",
+      "pid": 34832,
+      "appVersion": "1.15.0",
+      "resourcesDir": "C:\\Users\\cola\\AppData\\Local\\Temp\\colanas-update-e2e-my6teqes\\Program\\resources"
+    },
+    {
+      "at": 1798434411611,
+      "event": "kernel-spawned",
+      "pid": 42136,
+      "appVersion": "1.15.0",
+      "exe": "C:\\Users\\cola\\AppData\\Local\\Temp\\colanas-update-e2e-my6teqes\\data\\versions\\D11500\\kernel/colanas-server_Rust.exe"
+    },
+    {
+      "at": 1798434411724,
+      "event": "kernel-listening",
+      "pid": 34832,
+      "appVersion": "1.15.0",
+      "port": 17906
+    },
+    {
+      "at": 1798434413587,
+      "event": "sentinel-graceful-stop",
+      "shellPid": 34832,
+      "kernelPid": 42136,
+      "appVersion": "1.15.0",
+      "sentinelPid": 35512
+    }
+  ]
+}

@@ -985,7 +985,8 @@ const requests = [
   // ------------------------------------------------------------------ P2a-T5（integrations Webhook + ai-access CLI 接入）
   { name: 'integration webhook create invalid url', method: 'POST', url: '/api/v1/integration/webhooks', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: 'ftp://example.com/hook', events: ['task.done'] }) },
   { name: 'integration webhook create missing events', method: 'POST', url: '/api/v1/integration/webhooks', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: 'http://127.0.0.1:45917/hook/ok' }) },
-  { name: 'integration webhook create ok', method: 'POST', url: '/api/v1/integration/webhooks', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: 'http://127.0.0.1:45917/hook/ok', events: ['*'], secret: 'secret-123456' }), normKeys: ['id', 'createdAt'] },
+  // 避开秒界：两个 webhook 在同一秒内创建，SQLite 按 rowid 稳定 tie-break，避免 TS/Rust 跨秒导致列表顺序偶发不一致
+  { name: 'integration webhook create ok', method: 'POST', url: '/api/v1/integration/webhooks', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: 'http://127.0.0.1:45917/hook/ok', events: ['*'], secret: 'secret-123456' }), normKeys: ['id', 'createdAt'], before: waitFreshSecond },
   { name: 'integration webhook create failing target', method: 'POST', url: '/api/v1/integration/webhooks', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: 'http://127.0.0.1:45917/hook/fail', events: ['task.done', 'custom'], secret: 'secret-abcdef' }), normKeys: ['id', 'createdAt'] },
   { name: 'integration webhook list', method: 'GET', url: '/api/v1/integration/webhooks', headers: { authorization: A }, normKeys: ['id', 'createdAt'] },
   { name: 'integration webhook remove unknown', method: 'POST', url: '/api/v1/integration/webhooks/remove', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'no-such-hook' }) },
@@ -2404,6 +2405,8 @@ const requests = [
   { name: 'pt settings set transmission', method: 'POST', url: '/api/v1/pt/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ url: ' http://127.0.0.1:19999/transmission/rpc ', username: 'u', password: 'p' }) },
   { name: 'pt webui unauthorized index', method: 'GET', url: '/transmission/web/', headers: {} },
   { name: 'pt webui unauthorized asset', method: 'GET', url: '/transmission/web/css/style.css', headers: {} },
+  { name: 'pt webui root redirect', method: 'GET', url: '/transmission', headers: {}, checkHeaders: ['location'] },
+  { name: 'pt webui web redirect', method: 'GET', url: '/transmission/web', headers: {}, checkHeaders: ['location'] },
   { name: 'pt webui rpc unauthorized', method: 'POST', url: '/transmission/rpc', headers: { 'content-type': JSON_CT }, body: JSON.stringify({ method: 'session-get' }) },
   { name: 'pt webui upload unauthorized', method: 'POST', url: '/transmission/upload', headers: { 'content-type': JSON_CT }, body: '{}' },  { name: 'pt site delete disabled', method: 'POST', url: '/api/v1/pt/sites/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'pts_disabled' }) },
   { name: 'pt site delete unknown', method: 'POST', url: '/api/v1/pt/sites/delete', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ id: 'nope' }) },
@@ -5583,6 +5586,12 @@ function faceMgmtFixtures() {
   }
 }
 
+/** 等到下一个整秒刚过 25ms 再继续：让同一秒内连续创建的记录获得确定的同秒时间戳。 */
+async function waitFreshSecond() {
+  const wait = (1000 - (Date.now() % 1000)) + 25;
+  await new Promise((r) => setTimeout(r, wait));
+}
+
 (async () => {
   const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-ts-'));
   const rsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'colanas-diff-rs-'));
@@ -5652,7 +5661,7 @@ function faceMgmtFixtures() {
   const verbose = process.argv.includes('--verbose');
   await ensureMockServer();
   for (const spec of requests) {
-    if (spec.before) spec.before();
+    if (spec.before) await spec.before();
     let a, b;
     try {
       const caps = globalThis.__caps || (globalThis.__caps = { ts: {}, rs: {} });

@@ -32,6 +32,27 @@ const OCR_SCORE_EPS = 2e-2;
 const GATE_MIN_SAMPLES = 200;
 const STRICT = process.argv.includes('--strict');
 const WRITE_MANIFEST = process.argv.includes('--write-manifest');
+// 并行 worker 数：每个 worker 独立启动一个 photo-ai sidecar，探针用异步 spawn。
+// 默认 3（24GB 机器上约 3 个 sidecar + 3 个探针同时跑；内存紧张可设 1 回退串行）。
+const CONCURRENCY = Math.max(1, Math.min(8, Number(process.env.COLANAS_AI_GOLDEN_CONCURRENCY || 3) || 3));
+
+function runProbe(probe, src) {
+  return new Promise((resolve) => {
+    const child = spawn(probe, ['analyze', src, '--all'], {
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (c) => {
+      out += String(c);
+      if (out.length > 96 * 1024 * 1024) child.kill();
+    });
+    child.stderr.on('data', (c) => { err += String(c); if (err.length > 1024 * 1024) err = err.slice(-512 * 1024); });
+    child.on('error', (e) => resolve({ status: -1, stdout: '', stderr: String(e) }));
+    child.on('close', (code) => resolve({ status: code === null ? -1 : code, stdout: out, stderr: err }));
+  });
+}
 
 function collect(dir) {
   const out = [];
@@ -255,46 +276,60 @@ function compareFull(node, rs) {
     console.error('[ai-golden] FAIL: ai-probe not built (cargo build -p colanas-ai --bin ai-probe)');
     process.exit(1);
   }
-  const sidecar = startSidecar();
+  const sidecars = [];
   let passed = 0;
   let minCos = 1;
   const failures = [];
-  try {
-    for (const src of samples) {
-      const name = path.relative(SAMPLE_DIR, src) || path.basename(src);
-      let nodeRes;
-      try {
-        nodeRes = await sidecar.invoke('analyze', {
-          src, faces: true, scenes: true, embed: true, ocr: true, activity: true,
-        });
-      } catch (e) {
-        failures.push(`${name}: sidecar ${e.message}`);
-        continue;
+  const workerCount = Math.min(CONCURRENCY, samples.length);
+  let cursor = 0;
+  const t0 = Date.now();
+  const runWorker = async () => {
+    const sidecar = startSidecar();
+    sidecars.push(sidecar);
+    try {
+      while (true) {
+        const idx = cursor++;
+        if (idx >= samples.length) break;
+        const src = samples[idx];
+        const name = path.relative(SAMPLE_DIR, src) || path.basename(src);
+        let nodeRes;
+        try {
+          nodeRes = await sidecar.invoke('analyze', {
+            src, faces: true, scenes: true, embed: true, ocr: true, activity: true,
+          });
+        } catch (e) {
+          failures.push(`${name}: sidecar ${e.message}`);
+          continue;
+        }
+        const p = await runProbe(probe, src);
+        if (p.status !== 0) {
+          failures.push(`${name}: probe ${String(p.stderr || '').trim().slice(0, 200)}`);
+          continue;
+        }
+        let rsRes;
+        try { rsRes = JSON.parse(p.stdout); } catch {
+          failures.push(`${name}: probe bad json`);
+          continue;
+        }
+        const cmp = compareFull(nodeRes, rsRes);
+        if (cmp.minCos < minCos) minCos = cmp.minCos;
+        if (cmp.ok) passed += 1;
+        else failures.push(`${name}: ${cmp.issues.join('; ')}`);
       }
-      const p = spawnSync(probe, ['analyze', src, '--all'], {
-        encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024,
-      });
-      if (p.status !== 0) {
-        failures.push(`${name}: probe ${String(p.stderr || '').trim().slice(0, 200)}`);
-        continue;
-      }
-      let rsRes;
-      try { rsRes = JSON.parse(p.stdout); } catch {
-        failures.push(`${name}: probe bad json`);
-        continue;
-      }
-      const cmp = compareFull(nodeRes, rsRes);
-      if (cmp.minCos < minCos) minCos = cmp.minCos;
-      if (cmp.ok) passed += 1;
-      else failures.push(`${name}: ${cmp.issues.join('; ')}`);
+    } finally {
+      sidecar.close();
     }
+  };
+  try {
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
   } finally {
-    sidecar.close();
+    for (const s of sidecars) s.close();
   }
+  const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1);
   const shortNote = samples.length < GATE_MIN_SAMPLES
     ? ` (WARN: ${samples.length} < ${GATE_MIN_SAMPLES} required real samples; full gate not met yet)`
     : '';
-  console.log(`[ai-golden] samples=${samples.length} passed=${passed} minCos=${minCos.toExponential(3)} full=faces+scenes+gate+embedding+ocr+activity${shortNote}`);
+  console.log(`[ai-golden] samples=${samples.length} passed=${passed} minCos=${minCos.toExponential(3)} full=faces+scenes+gate+embedding+ocr+activity concurrency=${workerCount} elapsed=${elapsedSec}s${shortNote}`);
   for (const f of failures.slice(0, 20)) console.log(`[ai-golden] FAIL ${f}`);
   if (failures.length > 0) process.exit(1);
 })().catch((e) => { console.error('[ai-golden] error', e); process.exit(1); });

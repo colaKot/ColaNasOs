@@ -4829,3 +4829,18 @@ P4-T4 路由 164/164 齐后，补齐 photo 域在内核启动/扫描后的后台
 | S3 收尾 | 看门狗 `BusyGuard` 接入缩略图生成；info 日志升 `tracing::info`、warn/error 带 `stage/busy/detail`；壳崩溃重启指数退避 1→2→4→8s + `MessageBoxW` 提示；哨兵回写真实 kernelPid 并清理配置；trickplay 跨盘复制逐文件上报进度；`_backend` 默认优先 debug 二进制 | clippy `-D warnings`/test 通过；soak `kernel.log` 含 `watchdog started/stage:*`；`sentinel-config-33296.json` kernelPid=42484 |
 | S4 重打包与 soak | 新签名包 `ColaNasOs-Server-1.15.0_Rust-Setup.exe` **426,312,848 B**（12:27:42，server exe SHA256 `EED06A92…977B1` = win-unpacked）；旧 soak 停止并归档 `logs-20261228-pre-s4`；静默安装后启动新壳：**shell 33296 / sentinel 27392 / kernel 42484**（运行 `versions\D11500\kernel\colanas-server_Rust.exe`），`/ready` 全 true，`boot.json` id D11500 attempts 0 healthyAt 已记；**新 soak 起点 2026-12-28 12:31:48（+08），72h 达标 2026-12-31 12:31:48，一周至 2027-01-04 12:31:48**；冷启动约 79.8s（安装后冷缓存+实库 quick_check） | `installer.js` 57/57；`install-smoke --rust` **26/26**（含 seed_version_dir）；`p0-rust-smoke` 17/17；`updater-smoke` 10/10；`verify-rust.js` **8/8，840.8s**（343 tests，golden 644s 全过） |
 | 后续未做 | 真实增量更新端到端演练（真实清单/增量资产→重启→回滚）；R5-1 ICU 排序；R5-2 GPU EP；剩余 7 个 Rust smoke 例外与 2 条 `/transmission*` 自动对照；cargo deny；Rust bench；实库副本写流程；golden 提速；`face_cold_sim/face_neighbor_k` 清理；**R6 P6b 待时间闸门（2026-12-31 12:31:48 / 2027-01-04 12:31:48）** | 已记入第二轮报告 §10.3 |
+
+### 13.295 第三轮收尾续作：真实更新端到端/写流程实库回归/hidden 73/73/Rust bench/smoke 40-44/golden 提速（v293，2026-12-28 第二百九十轮）
+
+按第二轮收尾计划 §10.3 把可立即执行的 P2 项一次做完（详细见第二轮报告 §11）。本轮不改 Rust 源码，实库 soak 内核/计时未动（shell 33296 / sentinel 27392 / kernel 42484，仍健康）。
+
+| 项目 | 实施内容 | 结果 |
+| --- | --- | --- |
+| 真实更新端到端 | 新增 `tool/check/rust-update-e2e.js`：`release.js --rust --no-delta --semver=1.16.0` 真实签名版本目录 → 组装离线包 → 隔离壳首装播种 D11500 → `/system/update/offline` 导入 D11600 → 重启切 `versions\D11600\kernel` → `/system/update/rollback` → 重启回 `versions\D11500\kernel` | **14/14**；`docs/design/rust-update-e2e.json` |
+| hidden 路由自动对照 | kernel-diff 增 `GET /transmission`、`GET /transmission/web` 302+location；6 条 `/transmission*` 全入对照（hidden 73/73） | 独立 **2265/2265 matched** |
+| smoke 例外 | rss/pt/discover-shell 三个脚本的 `global.fetch` 进程内 mock 改本地 HTTP 回环（Rust 子进程可连）：rss **24/24**、pt **30/30**、discover-shell **29/29**（TS/Rust 双过） | Rust smoke **40/44**（剩 api/task 依赖 TS TaskQueue 内部 API；music-compat/music-detail 依赖 TS 模块 `__setFetch`） |
+| Rust bench | `tool/qa/bench-server.js` 支持 `COLANAS_BACKEND=rust`（HTTP 经 `_backend`），报告 `docs/bench/server-bench-rust-latest.json` | 阈值全过；scan 1257.9→2571.8ms（Rust 慢约 2x，记为优化点）；S01 冷首屏 ≤32.2ms；S02 P50/P95 6.9/9.2ms（真实 HTTP）；S03 P95 369.3ms（优于 TS 859.5ms） |
+| 实库副本写流程 | 新增 `tool/check/rust-realdata-write-sweep.js`：accounts 生命周期、photo favorite+相册 CRUD、music favorite+歌单 CRUD、webhook CRUD（含 GET 读回与清理核对） | **26/26**；`docs/design/rust-realdata-write-sweep.json` |
+| golden 提速 | `tool/parity/ai-golden.js` 并行 worker（独立 sidecar + 异步 spawn 探针，默认并发 3，可 `COLANAS_AI_GOLDEN_CONCURRENCY` 调） | 200/200，644.1s → **315.0s（2.05x）**；verify 总耗时 840.8s → **427.9s** |
+| 门禁稳定性 | kernel-diff webhook 连续创建加 `waitFreshSecond`（避开秒界 tie 顺序 flake）；verify-rust.js 失败时落完整输出 `%TEMP%\colanas-verify-fail.log` | 加固后 `verify-rust.js` **8/8，427.9s**（kernel-diff 2265/2265，golden 200/200 334.4s） |
+| 仍未做/阻塞 | `cargo deny`（无 CLI，sbom --check 替代）；ICU 中文排序（需引 ICU4X crate + Node ICU 对齐，跨 6 模块，留 R6 前）；GPU EP（AMD 780M 无 CUDA）；死 helper 保留；**R6 P6b 等 2026-12-31 12:31:48（72h）/ 2027-01-04 12:31:48（一周）时间闸门** | — |
