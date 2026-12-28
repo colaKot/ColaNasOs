@@ -8,6 +8,7 @@
  *     - apps/colanas_os/ohos/AppScope/app.json5   versionName / versionCode
  *     - apps/colanas_os/ohos/entry/oh-package.json5
  *     - apps/colanas_os/lib/core/app_version.dart 关于页展示用常量
+ *     - Rust/Cargo.toml workspace.package.version + Rust/Cargo.lock 工作区 crate 版本（2026-12-28 R1-4）
  *
  * 用法：
  *   node tool/version.js                 只同步（不改版本号）
@@ -35,6 +36,8 @@ const pkgPath = path.join(root, 'package.json');
 const ohosAppPath = path.join(root, 'apps', 'colanas_os', 'ohos', 'AppScope', 'app.json5');
 const ohosPkgPath = path.join(root, 'apps', 'colanas_os', 'ohos', 'entry', 'oh-package.json5');
 const dartVersionPath = path.join(root, 'apps', 'colanas_os', 'lib', 'core', 'app_version.dart');
+const cargoTomlPath = path.join(root, 'Rust', 'Cargo.toml');
+const cargoLockPath = path.join(root, 'Rust', 'Cargo.lock');
 
 /** 所有随仓库发布的 Flutter 应用（存在才处理）。 */
 const appPaths = fs
@@ -87,6 +90,14 @@ function readOhosPkg() {
   return { text, name: m && m[1] };
 }
 
+function readCargoVersion() {
+  if (!fs.existsSync(cargoTomlPath)) return null;
+  const text = fs.readFileSync(cargoTomlPath, 'utf-8');
+  const sec = /\[workspace\.package\][\s\S]*?(?=\n\[|$)/.exec(text);
+  const m = sec ? /^version\s*=\s*"([^"]+)"/m.exec(sec[0]) : null;
+  return { text, version: m && m[1] };
+}
+
 function readDartVersion() {
   if (!fs.existsSync(dartVersionPath)) return null;
   const text = fs.readFileSync(dartVersionPath, 'utf-8');
@@ -100,6 +111,7 @@ const pubspecs = appPaths.map((a) => ({ ...a, pub: readPubspec(a.pubspec) }));
 const ohos = readOhos();
 const ohosPkg = readOhosPkg();
 const dartVersion = readDartVersion();
+const cargoVersion = readCargoVersion();
 const wantOhosCode = ohosCode(product);
 
 const mismatches = [];
@@ -111,6 +123,9 @@ if (ohos.code !== wantOhosCode) mismatches.push(`ohos.versionCode=${ohos.code}`)
 if (ohosPkg && ohosPkg.name !== product.raw) mismatches.push(`ohos.entry=${ohosPkg.name}`);
 if (dartVersion && dartVersion.name !== product.raw) {
   mismatches.push(`app_version.dart=${dartVersion.name}`);
+}
+if (cargoVersion && cargoVersion.version !== product.raw) {
+  mismatches.push(`Rust/Cargo.toml=${cargoVersion.version}`);
 }
 // 构建号：安卓自动更新按它比大小，必须与 pubspec 的 `+B` 一致
 const clientPubspec = pubspecs.find((a) => a.id === 'colanas_os');
@@ -188,6 +203,23 @@ if (dartVersion) {
     );
   }
   fs.writeFileSync(dartVersionPath, nextDart, 'utf-8');
+}
+
+/** 5b. Rust 工作区版本（Cargo.toml workspace.package + Cargo.lock 工作区 crate） */
+if (cargoVersion) {
+  const nextCargo = cargoVersion.text.replace(
+    /(\[workspace\.package\][\s\S]*?^version\s*=\s*")[^"]+(")/m,
+    `$1${target.raw}$2`,
+  );
+  fs.writeFileSync(cargoTomlPath, nextCargo, 'utf-8');
+  if (fs.existsSync(cargoLockPath)) {
+    const lock = fs.readFileSync(cargoLockPath, 'utf-8');
+    const nextLock = lock.replace(
+      /(name = "colanas-[a-z-]+"\nversion = ")[^"]+(")/g,
+      `$1${target.raw}$2`,
+    );
+    if (nextLock !== lock) fs.writeFileSync(cargoLockPath, nextLock, 'utf-8');
+  }
 }
 
 /** 6. Windows runner 的兜底字面量（FLUTTER_VERSION 分支保持不动） */

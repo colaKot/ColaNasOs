@@ -9,8 +9,6 @@ members = [
   "crates/colanas-ai",
   "crates/colanas-indexer",
   "crates/colanas-llm",
-  "crates/colanas-update",
-  "crates/colanas-sys",
   "crates/colanas-domains",
   "crates/colanas-server",
   "crates/colanas-shell",

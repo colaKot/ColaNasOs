@@ -1526,6 +1526,7 @@ pub(crate) async fn scan_library_basic_for_source(
         targets.retain(|t| norm(&t.root_path) == w);
     }
     let mut acc = empty_scan_summary();
+    let target_count = targets.len();
     for src in targets {
         let root = src.root_path.clone();
         let is_smb = unc_path_of(&src).is_some();
@@ -1561,7 +1562,57 @@ pub(crate) async fn scan_library_basic_for_source(
             let checked_at = now_secs();
             persist_smb_probe_status(state, &src, lib, ONLINE_NO, checked_at).await;
         }
+        // 对齐 TS scan.ts：单个来源完整扫过时刷新它自己的条数与 last_scan_at（列表页按来源显示条数）。
+        // 路径无效/不存在时 scan_library_one 直接返回错误（TS 会 throw 跳过更新），不写来源统计。
+        let hard_failed = part
+            .errors
+            .iter()
+            .any(|e| e.contains(": path not found") || e.contains(": invalid path"));
+        if sub_dir.is_none() && !hard_failed {
+            let src_count = part.videos + part.images;
+            let src_id = src.id.clone();
+            let checked_at = now_secs();
+            let _ = state
+                .db
+                .write(move |tx| {
+                    tx.execute(
+                        "update video_library_sources set items = ?1, last_scan_at = ?2 where id = ?3",
+                        rusqlite::params![src_count, checked_at, src_id],
+                    )?;
+                    Ok(())
+                })
+                .await;
+        }
         merge_scan_summary(&mut acc, part);
+    }
+    // 对齐 TS scan.ts：回写库级 items 汇总（video_items + image_items）与 last_scan_at。
+    // 缺了这段会导致首页 recentAdd 过滤 `l.items === 0` 把所有刚扫描的库都跳过。
+    if target_count > 0 && acc.errors.len() < target_count {
+        let lib_id = lib.id.clone();
+        let count: i64 = state
+            .db
+            .read(move |conn| {
+                Ok(conn.query_row(
+                    "select (select count(*) from video_items where library_id = ?1) \
+                          + (select count(*) from image_items where library_id = ?1)",
+                    rusqlite::params![lib_id],
+                    |r| r.get::<_, i64>(0),
+                )?)
+            })
+            .await
+            .unwrap_or(0);
+        let lib_id = lib.id.clone();
+        let checked_at = now_secs();
+        let _ = state
+            .db
+            .write(move |tx| {
+                tx.execute(
+                    "update video_libraries set last_scan_at = ?1, items = ?2 where id = ?3",
+                    rusqlite::params![checked_at, count, lib_id],
+                )?;
+                Ok(())
+            })
+            .await;
     }
     acc
 }
@@ -2477,7 +2528,7 @@ mod tests {
             image_taken_at(&p.to_string_lossy(), "IMG_20240102_123456.jpg"),
             Some(expected)
         );
-        // HEIF/AVIF：简化处理为在文件前 8MB 内扫描 TIFF 头（不解析 meta/iinf/iloc 盒子）。
+        // HEIF/AVIF 非标准结构回退：在文件前 8MB 内扫描 TIFF 头（标准结构优先走 heif_meta_exif_taken_at 的 meta/iinf/iloc 解析）。
         let mut heic = vec![0u8; 12];
         heic[4..8].copy_from_slice(b"ftyp");
         heic.extend_from_slice(b"Exif\0\0");

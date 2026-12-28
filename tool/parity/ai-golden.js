@@ -10,7 +10,8 @@
  *   - ocr：文本与行数/坐标完全一致、行分数容差 2e-2；
  *   - activity：标签顺序/键/文案完全一致、分数容差 2e-3。
  * 样本目录：`COLANAS_AI_GOLDEN_DIR` 或 `<repo>/.devdata/golden`（递归收集 jpg/jpeg/png/webp/heic/bmp）。
- * 样本为空 → 打印 SKIP 并 exit 0（本机无真实 golden 样本，门禁不虚报通过）。
+ * 样本为空 → 打印 SKIP 并 exit 0（本机无真实 golden 样本，门禁不虚报通过）；
+ *   `--strict` 时空样本目录直接 exit 2（CI/门禁要求样本就绪）；`--write-manifest` 生成样本列表 manifest.json（sha256/字节数）。
  * 其它可调：`COLANAS_AI_GOLDEN_LIMIT`（只跑前 N 张）、`COLANAS_AI_PROBE`（探针路径）、
  * `COLANAS_AI_GOLDEN_COS_MIN`（默认 0.999）、`COLANAS_AI_GOLDEN_EPS`（分数容差，默认 2e-3）。
  *
@@ -29,6 +30,8 @@ const COS_MIN = Number(process.env.COLANAS_AI_GOLDEN_COS_MIN || 0.999);
 const EPS = Number(process.env.COLANAS_AI_GOLDEN_EPS || 2e-3);
 const OCR_SCORE_EPS = 2e-2;
 const GATE_MIN_SAMPLES = 200;
+const STRICT = process.argv.includes('--strict');
+const WRITE_MANIFEST = process.argv.includes('--write-manifest');
 
 function collect(dir) {
   const out = [];
@@ -111,6 +114,14 @@ function near(a, b, eps) {
   return typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= eps;
 }
 
+/** 可选数值比较：两侧都缺失（null/undefined）视为一致；否则按 near 容差比较。 */
+function nearOpt(a, b, eps) {
+  const missA = a === null || a === undefined;
+  const missB = b === null || b === undefined;
+  if (missA && missB) return true;
+  return near(a, b, eps);
+}
+
 /** 全管线逐字段对比，返回 { ok, issues[], minCos }。 */
 function compareFull(node, rs) {
   const issues = [];
@@ -136,7 +147,7 @@ function compareFull(node, rs) {
     if (!near(a.score, b.score, EPS)) push(`faces[${i}].score node=${a.score} rust=${b.score}`);
     if (a.quality !== b.quality) push(`faces[${i}].quality node=${a.quality} rust=${b.quality}`);
     const pa = a.pose || {}, pb = b.pose || {};
-    if (!near(pa.yaw, pb.yaw, 0.05) || !near(pa.roll, pb.roll, 0.05) || !near(pa.iod, pb.iod, 1)) {
+    if (!nearOpt(pa.yaw, pb.yaw, 0.05) || !nearOpt(pa.roll, pb.roll, 0.05) || !nearOpt(pa.iod, pb.iod, 1)) {
       push(`faces[${i}].pose node=${JSON.stringify(pa)} rust=${JSON.stringify(pb)}`);
     }
     const ba = a.box || {}, bb = b.box || {};
@@ -219,8 +230,23 @@ function compareFull(node, rs) {
 (async () => {
   let samples = collect(SAMPLE_DIR);
   if (samples.length === 0) {
+    if (STRICT) {
+      console.error(`[ai-golden] FAIL(--strict): no golden samples under ${SAMPLE_DIR} (gate needs >=200 real samples)`);
+      process.exit(2);
+    }
     console.log(`[ai-golden] SKIP: no golden samples under ${SAMPLE_DIR} (gate needs >=200 real samples)`);
     return;
+  }
+  if (WRITE_MANIFEST) {
+    const crypto = require('node:crypto');
+    const entries = samples.map((p) => {
+      const buf = fs.readFileSync(p);
+      return { file: path.relative(SAMPLE_DIR, p).replace(/\\/g, '/'), bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex') };
+    });
+    const manifest = { version: 1, createdAt: new Date().toISOString(), count: entries.length, samples: entries };
+    const mp = path.join(SAMPLE_DIR, 'manifest.json');
+    fs.writeFileSync(mp, JSON.stringify(manifest, null, 2));
+    console.log(`[ai-golden] manifest written ${mp} (${entries.length} samples)`);
   }
   const limit = Number(process.env.COLANAS_AI_GOLDEN_LIMIT || 0);
   if (limit > 0) samples = samples.slice(0, limit);

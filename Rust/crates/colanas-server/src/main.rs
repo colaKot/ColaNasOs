@@ -287,6 +287,9 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
     init_data_dir(&data_dir).map_err(|e| format!("init data dir {}: {e}", data_dir.display()))?;
     let _ = std::fs::write(data_dir.join("kernel.pid"), std::process::id().to_string());
     let _log_guard = logging::init_logging(&data_dir);
+    colanas_core::watchdog::start(&data_dir);
+    colanas_core::watchdog::mark("db");
+    tokio::spawn(colanas_core::watchdog::loop_sampler());
 
     // 开发版重叠实例守卫（kernel/dev-instance.ts）：与后续启动阶段并行探活正式内核（默认 7788，800ms）
     let probe_data_dir = data_dir.clone();
@@ -316,6 +319,7 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         }
     }
 
+    colanas_core::watchdog::mark("migrate");
     let db =
         Arc::new(Db::open(&db_file).map_err(|e| format!("open db {}: {e}", db_file.display()))?);
     let integrity = db
@@ -424,6 +428,7 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         jwt_secret: Arc::new(secret.clone()),
     };
 
+    colanas_core::watchdog::mark("modules");
     // 16 个域模块按依赖拓扑挂载（路由由 routers 注册，这里校验拓扑元数据并记录结果）
     let domain_ctx = DomainCtx::new(handle);
     let mounted = colanas_domains::mount_all(&domain_ctx).await?;
@@ -483,6 +488,7 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
             .with_state(ctl);
         router = router.merge(shutdown_router);
     }
+    colanas_core::watchdog::mark("listen");
     let port = resolve_bind_port(args, &data_dir);
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     let listener = tokio::net::TcpListener::bind(addr)
@@ -492,6 +498,7 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
     tracing::info!(ms = el(t0), port = local_port, "kernel listening");
     // stdout 一行机器可读，供脚本/测试拿端口（PORT=0 时）
     println!("LISTENING {local_port}");
+    colanas_core::watchdog::mark("ready");
 
     // 任务 worker（模块注册后再启动）；并发 = min(COLANAS_TASK_CONCURRENCY || apiConcurrency || 1, 8)
     let task_concurrency = std::env::var("COLANAS_TASK_CONCURRENCY")
@@ -527,6 +534,7 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
             }
             _ = wait_parent_exit() => {}
         }
+        colanas_core::watchdog::stop();
         shutdown_state.lib_watch.stop_all();
         shutdown_state.watch.stop_all();
         shutdown_state.poll.stop_all();

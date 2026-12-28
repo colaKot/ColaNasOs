@@ -354,7 +354,7 @@ impl MediaEngine {
             range_args.push("-t".into());
             range_args.push(format!("{:.3}", limit_ms / 1000.0));
         }
-        let _ = std::fs::create_dir_all(&params.dir);
+        let _ = tokio::fs::create_dir_all(&params.dir).await;
         let canceled = self
             .canceled_hls
             .lock()
@@ -511,9 +511,9 @@ impl MediaEngine {
         } else {
             cpu_filter(&resolved.pipeline_ctx, tonemap_on)
         };
-        if let Ok(entries) = std::fs::read_dir(dir) {
-            for e in entries.flatten() {
-                let _ = std::fs::remove_file(e.path());
+        if let Ok(mut entries) = tokio::fs::read_dir(dir).await {
+            while let Ok(Some(e)) = entries.next_entry().await {
+                let _ = tokio::fs::remove_file(e.path()).await;
             }
         }
         let mut args: Vec<String> = vec![
@@ -648,7 +648,7 @@ impl MediaEngine {
             "audioCopy": resolved.audio_copy,
             "args": args,
         });
-        let _ = std::fs::write(dir_path.join(".ffmpeg-args.json"), plan_meta.to_string());
+        let _ = tokio::fs::write(dir_path.join(".ffmpeg-args.json"), plan_meta.to_string()).await;
 
         let started = Instant::now();
         let encoder = if resolved.copy_video {
@@ -725,20 +725,21 @@ impl MediaEngine {
         if !playlist_path.exists() {
             return Err(MediaError::ffmpeg("hls output missing"));
         }
-        let text = std::fs::read_to_string(&playlist_path).unwrap_or_default();
+        let text = tokio::fs::read_to_string(&playlist_path)
+            .await
+            .unwrap_or_default();
         if fmp4 && !text.contains("#EXT-X-MAP") {
             return Err(MediaError::ffmpeg("fmp4 playlist missing EXT-X-MAP"));
         }
-        let segments = std::fs::read_dir(&dir_path)
-            .map(|it| {
-                it.flatten()
-                    .filter(|e| {
-                        let n = e.file_name().to_string_lossy().to_string();
-                        n.ends_with(".ts") || n.ends_with(".m4s")
-                    })
-                    .count()
-            })
-            .unwrap_or(0);
+        let mut segments = 0usize;
+        if let Ok(mut rd) = tokio::fs::read_dir(&dir_path).await {
+            while let Ok(Some(e)) = rd.next_entry().await {
+                let n = e.file_name().to_string_lossy().to_string();
+                if n.ends_with(".ts") || n.ends_with(".m4s") {
+                    segments += 1;
+                }
+            }
+        }
         let duration_ms = read_playlist_duration_ms(&text);
         Ok(HlsAttemptOut {
             segments,
@@ -791,7 +792,7 @@ impl MediaEngine {
         if !Path::new(&params.src).exists() {
             return Err(MediaError::no_src(&params.src));
         }
-        let _ = std::fs::create_dir_all(&params.dir);
+        let _ = tokio::fs::create_dir_all(&params.dir).await;
         if let Ok(mut g) = self.canceled_hls.lock() {
             g.remove(&params.dir);
         }
@@ -810,7 +811,7 @@ impl MediaEngine {
         let dst_path = dir_path.join(&file);
         let dst = dst_path.to_string_lossy().to_string();
         let part = format!("{dst}.part");
-        let _ = std::fs::remove_file(&part);
+        let _ = tokio::fs::remove_file(&part).await;
 
         let resolved = if remux {
             None
@@ -938,14 +939,18 @@ impl MediaEngine {
             };
             self.with_limit(&self.encode_limit, || self.run_ffmpeg(&args, rails))
                 .await?;
-            let ok = std::fs::metadata(&part)
+            let ok = tokio::fs::metadata(&part)
+                .await
                 .map(|m| m.len() > 0)
                 .unwrap_or(false);
             if !ok {
                 return Err(MediaError::ffmpeg("remux output missing"));
             }
-            let _ = std::fs::rename(&part, &dst_path);
-            let bytes = std::fs::metadata(&dst_path).map(|m| m.len()).unwrap_or(0);
+            let _ = tokio::fs::rename(&part, &dst_path).await;
+            let bytes = tokio::fs::metadata(&dst_path)
+                .await
+                .map(|m| m.len())
+                .unwrap_or(0);
             self.bump(|s| s.transcodes += 1);
             return Ok(EncodeResult {
                 dir: params.dir,
@@ -1006,7 +1011,7 @@ impl MediaEngine {
                         return Err(err);
                     }
                     last_err = Some(err.clone());
-                    let _ = std::fs::remove_file(&part);
+                    let _ = tokio::fs::remove_file(&part).await;
                     if i + 1 < candidates.len() {
                         eprintln!(
                             "[media] encode {codec}/{} failed, fallback: {}",
@@ -1019,8 +1024,11 @@ impl MediaEngine {
         let Some(out) = out else {
             return Err(last_err.unwrap_or_else(|| MediaError::ffmpeg("encode failed")));
         };
-        let _ = std::fs::rename(&part, &dst_path);
-        let bytes = std::fs::metadata(&dst_path).map(|m| m.len()).unwrap_or(0);
+        let _ = tokio::fs::rename(&part, &dst_path).await;
+        let bytes = tokio::fs::metadata(&dst_path)
+            .await
+            .map(|m| m.len())
+            .unwrap_or(0);
         self.bump(|s| s.transcodes += 1);
         Ok(EncodeResult {
             dir: params.dir,
@@ -1160,10 +1168,11 @@ impl MediaEngine {
             "args": args,
             "at": now_ms(),
         });
-        let _ = std::fs::write(
+        let _ = tokio::fs::write(
             PathBuf::from(&params.dir).join(".encode.json"),
             log.to_string(),
-        );
+        )
+        .await;
         let rails = RunRails {
             timeout_ms,
             cwd: None,
@@ -1191,7 +1200,8 @@ impl MediaEngine {
             }
             return Err(err.clone());
         }
-        let ok = std::fs::metadata(part)
+        let ok = tokio::fs::metadata(part)
+            .await
             .map(|m| m.len() > 0)
             .unwrap_or(false);
         if !ok {

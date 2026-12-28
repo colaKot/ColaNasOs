@@ -33,7 +33,7 @@ if (!process.versions.electron) {
 }
 
 const root = path.join(__dirname, '..', '..');
-const { startKernel } = require(path.join(root, 'dist', 'kernel', 'index'));
+const { startKernel } = require(path.join(root, 'tool', 'check', '_backend.js'));
 
 process.env.COLANAS_LOG_FILE = '0';
 process.chdir(root);

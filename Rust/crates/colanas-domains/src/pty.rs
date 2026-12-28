@@ -306,6 +306,7 @@ async fn run_session(socket: WebSocket, owner: String, cols: u16, rows: u16) {
     {
         let tx = tx.clone();
         let budget = budget.clone();
+        let writer_rep = writer.clone();
         let mut reader = reader;
         std::thread::spawn(move || {
             let mut buf = [0u8; 8192];
@@ -314,6 +315,14 @@ async fn run_session(socket: WebSocket, owner: String, cols: u16, rows: u16) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
                         let s = String::from_utf8_lossy(&buf[..n]).to_string();
+                        // Windows ConPTY 启动时会输出 CSI 6n（询问光标位置）并等终端回应；
+                        // node-pty 会自动回，这里同样回一个合法 CPR，否则 cmd banner/输入都不会出现。
+                        if s.contains("\x1b[6n")
+                            && let Ok(mut w) = writer_rep.lock()
+                        {
+                            let _ = w.write_all(b"\x1b[1;1R");
+                            let _ = w.flush();
+                        }
                         let len = s.encode_utf16().count() as i64;
                         let mut b = match budget.lock() {
                             Ok(g) => g,

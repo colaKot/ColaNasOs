@@ -3166,6 +3166,33 @@ const requests = [
   { name: 'ip add localhost', method: 'POST', url: '/api/v1/security/ip/add', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ rule: '127.0.0.1' }) },
   { name: 'ip blocked me', method: 'GET', url: '/api/v1/auth/me', headers: { authorization: A } },
 
+  // R3-3 漏测路由补齐（未鉴权 401 分支：覆盖此前 kernel-diff 未触及的 26 条操作）
+  { name: 'blog tts model download unauth', method: 'POST', url: '/api/v1/blog/tts/model/download' },
+  { name: 'blog tts model cancel unauth', method: 'POST', url: '/api/v1/blog/tts/model/cancel' },
+  { name: 'blog mt model download unauth', method: 'POST', url: '/api/v1/blog/mt/model/download' },
+  { name: 'blog mt model cancel unauth', method: 'POST', url: '/api/v1/blog/mt/model/cancel' },
+  { name: 'blog warmup unauth', method: 'POST', url: '/api/v1/blog/warmup' },
+  { name: 'blog preview unauth', method: 'POST', url: '/api/v1/blog/preview' },
+  { name: 'discover douban unauth', method: 'GET', url: '/api/v1/discover/douban' },
+  { name: 'discover douban rating unauth', method: 'GET', url: '/api/v1/discover/douban/rating' },
+  { name: 'discover douban test unauth', method: 'POST', url: '/api/v1/discover/douban/test' },
+  { name: 'photo faces backfill unauth', method: 'POST', url: '/api/v1/photo/faces/backfill' },
+  { name: 'photo cleanup phash scan unauth', method: 'POST', url: '/api/v1/photo/cleanup/phash/scan' },
+  { name: 'pt torrents unauth', method: 'GET', url: '/api/v1/pt/torrents' },
+  { name: 'pt speed limit unauth', method: 'POST', url: '/api/v1/pt/speed-limit' },
+  { name: 'pt transmission test unauth', method: 'POST', url: '/api/v1/pt/transmission/test' },
+  { name: 'pt downloads sync status unauth', method: 'POST', url: '/api/v1/pt/downloads/sync-status' },
+  { name: 'sync tasks delete unauth', method: 'POST', url: '/api/v1/sync/tasks/delete' },
+  { name: 'system restart unauth', method: 'POST', url: '/api/v1/system/restart' },
+  { name: 'system update restart unauth', method: 'POST', url: '/api/v1/system/update/restart' },
+  { name: 'music compat collection create unauth', method: 'POST', url: '/api/v1/music/compat/collection/create' },
+  { name: 'music compat lastfm config unauth', method: 'POST', url: '/api/v1/music/compat/lastfm/config' },
+  { name: 'music compat playlist create unauth', method: 'POST', url: '/api/v1/music/compat/playlist/create' },
+  { name: 'music compat source add unauth', method: 'POST', url: '/api/v1/music/compat/source/add' },
+  { name: 'pt connection unauth', method: 'GET', url: '/api/v1/pt/connection' },
+  { name: 'pt torrents net unauth', method: 'GET', url: '/api/v1/pt/torrents/net' },
+  { name: 'pt torrents peers unauth', method: 'GET', url: '/api/v1/pt/torrents/peers' },
+  { name: 'system terminal ws unauth', method: 'GET', url: '/api/v1/system/terminal/ws' },
 
 ];
 

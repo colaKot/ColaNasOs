@@ -554,7 +554,7 @@ impl MediaEngine {
     }
 
     pub(crate) async fn probe_source_info(&self, src: &str) -> SourceInfo {
-        let meta = match std::fs::metadata(src) {
+        let meta = match tokio::fs::metadata(src).await {
             Ok(m) => m,
             Err(_) => return SourceInfo::empty(),
         };
@@ -886,7 +886,7 @@ impl MediaEngine {
         let started = Instant::now();
         let mut first_err: Option<MediaError> = None;
         for (i, (a_at, tolerant, tolerant_extra)) in attempts.iter().enumerate() {
-            let _ = std::fs::remove_file(&params.dst);
+            let _ = tokio::fs::remove_file(&params.dst).await;
             let mut args: Vec<String> = ["-hide_banner", "-loglevel", "error", "-y"]
                 .iter()
                 .map(|s| s.to_string())
@@ -916,7 +916,8 @@ impl MediaEngine {
                 })
                 .await;
             let ok = res.is_ok()
-                && std::fs::metadata(&params.dst)
+                && tokio::fs::metadata(&params.dst)
+                    .await
                     .map(|m| m.len() > 0)
                     .unwrap_or(false);
             if ok {
@@ -1079,7 +1080,8 @@ impl MediaEngine {
             };
             match seek_res {
                 Ok(()) => {
-                    if std::fs::metadata(&out)
+                    if tokio::fs::metadata(&out)
+                        .await
                         .map(|m| m.len() > 0)
                         .unwrap_or(false)
                     {
@@ -1128,7 +1130,7 @@ impl MediaEngine {
         {
             let _permit = self.trick_limit.clone().acquire_owned().await.ok();
             if let Some(parent) = Path::new(&out).parent() {
-                let _ = std::fs::create_dir_all(parent);
+                let _ = tokio::fs::create_dir_all(parent).await;
             }
             let mut last_err: Option<MediaError> = None;
             for extra in &variants {
@@ -1151,7 +1153,8 @@ impl MediaEngine {
                     .await;
                 match r {
                     Ok(()) => {
-                        if std::fs::metadata(&out)
+                        if tokio::fs::metadata(&out)
+                            .await
                             .map(|m| m.len() > 0)
                             .unwrap_or(false)
                         {
@@ -1249,7 +1252,7 @@ impl MediaEngine {
                 hw_args,
             )
             .await;
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = tokio::fs::remove_dir_all(&dir).await;
         result
     }
 
@@ -1326,7 +1329,8 @@ impl MediaEngine {
                 if r.is_err() {
                     return false;
                 }
-                std::fs::metadata(&file)
+                tokio::fs::metadata(&file)
+                    .await
                     .map(|m| m.len() > 0)
                     .unwrap_or(false)
             }
@@ -1365,7 +1369,7 @@ impl MediaEngine {
         for i in 0..cols * rows {
             let f = frame_path(i);
             if !f.exists() {
-                let _ = std::fs::copy(&filler, &f);
+                let _ = tokio::fs::copy(&filler, &f).await;
             } else {
                 filler = f;
             }
@@ -1591,7 +1595,7 @@ impl MediaEngine {
         if let Some(parent) = Path::new(dst).parent()
             && !parent.as_os_str().is_empty()
         {
-            let _ = std::fs::create_dir_all(parent);
+            let _ = tokio::fs::create_dir_all(parent).await;
         }
         let args = vec![
             "-hide_banner".into(),
@@ -1663,7 +1667,7 @@ impl MediaEngine {
         }
         let count = clamp(num_or_opt(params.count, 500.0), 1.0, 5000.0) as usize;
         let size = clamp(num_or_opt(params.size, 256.0), 16.0, 4096.0);
-        let _ = std::fs::create_dir_all(&params.dir);
+        let _ = tokio::fs::create_dir_all(&params.dir).await;
         let started = Instant::now();
         let src = params.src.clone();
         let dir = PathBuf::from(&params.dir);

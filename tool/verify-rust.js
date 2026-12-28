@@ -8,6 +8,8 @@
  *   3) cargo clippy --workspace --all-targets -- -D warnings
  *   4) cargo test --workspace
  *   5) node tool/parity/kernel-diff.js          TS oracle vs Rust 内核对照（内核路由 38 项）
+ *   6) node tool/sbom.js --check               SBOM/第三方许可一致性（第 7 步）
+ *   7) node tool/parity/ai-golden.js --strict  AI golden（有样本全量跑；无样本 WARN SKIP；第 8 步）
  *
  * 用法：
  *   node tool/verify-rust.js                 # 全部门禁（debug 二进制；不存在时自动 cargo build）
@@ -106,6 +108,27 @@ if (has('release')) {
     if (!run('TS↔Rust 内核对照 (kernel-diff)', process.execPath, [path.join(root, 'tool', 'parity', 'kernel-diff.js'), `--rust-bin=${debugBin}`], root)) {
       failed++;
     }
+  }
+}
+
+// 第 7 步：依赖许可/组件清单一致性（替代 cargo deny 的离线等价门禁；SBOM 由 node tool/sbom.js 重新生成）
+if (!run('sbom 依赖许可检查', process.execPath, [path.join(root, 'tool', 'sbom.js'), '--check'], root)) failed++;
+
+// 第 8 步：AI golden（有真实样本时全量对比；无样本机器 SKIP 但打印 WARN；已单独跑过可用 COLANAS_VERIFY_SKIP_GOLDEN=1 跳过）
+{
+  const goldenDir = process.env.COLANAS_AI_GOLDEN_DIR || path.join(root, '.devdata', 'golden');
+  let hasSamples = false;
+  try {
+    hasSamples = fs.existsSync(goldenDir) && fs.readdirSync(goldenDir).some((f) => /\.(jpe?g|png|webp|heic|bmp)$/i.test(f));
+  } catch { /* ignore */ }
+  if (process.env.COLANAS_VERIFY_SKIP_GOLDEN === '1') {
+    console.log('[rust-verify] AI golden 对比 ... SKIP (COLANAS_VERIFY_SKIP_GOLDEN=1)');
+    results.push({ name: 'AI golden 对比', ok: true, ms: 0 });
+  } else if (!hasSamples) {
+    console.log('[rust-verify] AI golden 对比 ... WARN 无真实样本（' + goldenDir + ' 为空），SKIP');
+    results.push({ name: 'AI golden 对比', ok: true, ms: 0 });
+  } else if (!run('AI golden 对比 (真实样本)', process.execPath, [path.join(root, 'tool', 'parity', 'ai-golden.js'), '--strict'], root)) {
+    failed++;
   }
 }
 

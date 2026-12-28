@@ -22,6 +22,7 @@ pub mod secret;
 pub mod system_settings;
 pub mod transfer_store;
 pub mod watch;
+pub mod watchdog;
 
 pub use error::{ApiError, ErrorCode};
 pub use kernel::KernelHandle;

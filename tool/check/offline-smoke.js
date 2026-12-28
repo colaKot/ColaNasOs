@@ -37,7 +37,7 @@ if (!process.versions.electron) {
 }
 
 const root = path.join(__dirname, '..', '..');
-const { startKernel } = require(path.join(root, 'dist', 'kernel', 'index'));
+const { startKernel } = require(path.join(root, 'tool', 'check', '_backend.js'));
 
 // 临时目录在 close 后立刻删，异步日志句柄会触发 ENOTEMPTY
 process.env.COLANAS_LOG_FILE = '0';
@@ -519,7 +519,8 @@ function finish(k, results, app) {
 
 main()
   .then(async (out) => {
-    // 不在这里 close：进程退出时 electron 会收尾；临时目录留给系统清理
+    // 关闭内核：否则 TS 内核的后台定时器会让 Electron 进程不退出（Rust 后端也统一走 close 回收子进程）
+    try { await out.app.close(); } catch { /* ignore */ }
     process.exitCode = out.failed.length === 0 ? 0 : 1;
   })
   .catch((err) => {

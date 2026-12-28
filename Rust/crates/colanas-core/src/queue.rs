@@ -326,6 +326,7 @@ impl TaskQueue {
     }
 
     async fn worker_loop(&self) {
+        crate::watchdog::note_worker_start("task-worker");
         loop {
             if !self.inner.started.load(Ordering::SeqCst) {
                 break;
@@ -375,6 +376,10 @@ impl TaskQueue {
                 .await;
             return;
         };
+        let _wd_guard = crate::watchdog::op_guard(
+            format!("task:{}", task.id),
+            format!("task:{}", task.task_type),
+        );
         let ctx = TaskContext {
             id: task.id.clone(),
             task_type: task.task_type.clone(),

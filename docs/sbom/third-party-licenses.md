@@ -2,7 +2,7 @@
 
 > 自动生成，请勿手改；更新依赖后执行 `npm run sbom`。
 
-- 组件总数：**866**（npm 538：运行时 173 / 开发期 365；Rust 328：Windows x64 依赖图）
+- 组件总数：**864**（npm 538：运行时 173 / 开发期 365；Rust 326：Windows x64 依赖图）
 - 许可未知：**0**
 
 ## 按许可汇总
@@ -17,7 +17,7 @@
 | BSD-3-Clause | 23 |
 | MIT/Apache-2.0 | 19 |
 | Unicode-3.0 | 18 |
-| GPL-3.0 | 14 |
+| GPL-3.0 | 12 |
 | BSD-2-Clause | 11 |
 | BlueOak-1.0.0 | 8 |
 | Unlicense OR MIT | 6 |
@@ -104,8 +104,6 @@
 | colanas-media | 1.15.0 | GPL-3.0 | cargo | runtime |
 | colanas-server | 1.15.0 | GPL-3.0 | cargo | runtime |
 | colanas-shell | 1.15.0 | GPL-3.0 | cargo | runtime |
-| colanas-sys | 1.15.0 | GPL-3.0 | cargo | runtime |
-| colanas-update | 1.15.0 | GPL-3.0 | cargo | runtime |
 | const-oid | 0.10.3 | Apache-2.0 OR MIT | cargo | runtime |
 | const-oid | 0.9.6 | Apache-2.0 OR MIT | cargo | runtime |
 | cpubits | 0.1.1 | MIT OR Apache-2.0 | cargo | runtime |

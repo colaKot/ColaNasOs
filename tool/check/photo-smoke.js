@@ -29,7 +29,7 @@ if (!process.versions.electron) {
 }
 
 const root = path.join(__dirname, '..', '..');
-const { startKernel } = require(path.join(root, 'dist', 'kernel', 'index'));
+const { startKernel } = require(path.join(root, 'tool', 'check', '_backend.js'));
 
 // 测试环境不落盘日志：临时目录在 app.close() 后立刻删除，异步日志句柄会触发 ENOTEMPTY
 process.env.COLANAS_LOG_FILE = '0';

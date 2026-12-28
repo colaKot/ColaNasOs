@@ -78,34 +78,53 @@ impl RelocateProgress<'_> {
     }
 }
 
+/// 阻塞版递归拷贝并删除源（只在 `spawn_blocking` 线程中调用）：返回搬走的字节数。
+fn copy_tree_moving_sync(src: &Path, dst: &Path) -> Result<u64, String> {
+    let meta = fs::metadata(src).map_err(|e| e.to_string())?;
+    if meta.is_dir() {
+        fs::create_dir_all(dst).map_err(|e| e.to_string())?;
+        let rd = fs::read_dir(src).map_err(|e| e.to_string())?;
+        let mut moved = 0u64;
+        for ent in rd {
+            let ent = ent.map_err(|e| e.to_string())?;
+            let child_src = ent.path();
+            let child_dst = dst.join(ent.file_name());
+            moved += copy_tree_moving_sync(&child_src, &child_dst)?;
+        }
+        let _ = fs::remove_dir_all(src);
+        return Ok(moved);
+    }
+    fs::copy(src, dst).map_err(|e| e.to_string())?;
+    let _ = fs::remove_file(src);
+    Ok(meta.len())
+}
+
 async fn copy_tree_moving(
     src: &Path,
     dst: &Path,
     prog: &mut RelocateProgress<'_>,
 ) -> Result<(), String> {
-    let meta = fs::metadata(src).map_err(|e| e.to_string())?;
-    if meta.is_dir() {
-        fs::create_dir_all(dst).map_err(|e| e.to_string())?;
-        let rd = fs::read_dir(src).map_err(|e| e.to_string())?;
-        for ent in rd {
-            let ent = ent.map_err(|e| e.to_string())?;
-            let child_src = ent.path();
-            let child_dst = dst.join(ent.file_name());
-            Box::pin(copy_tree_moving(&child_src, &child_dst, prog)).await?;
-        }
-        let _ = fs::remove_dir_all(src);
-        return Ok(());
-    }
-    fs::copy(src, dst).map_err(|e| e.to_string())?;
-    prog.done += meta.len();
+    let src_c = src.to_path_buf();
+    let dst_c = dst.to_path_buf();
+    let moved = tokio::task::spawn_blocking(move || copy_tree_moving_sync(&src_c, &dst_c))
+        .await
+        .map_err(|e| e.to_string())??;
+    prog.done += moved;
     prog.report().await;
-    let _ = fs::remove_file(src);
     Ok(())
 }
 
 async fn move_entry(src: &Path, dst: &Path, prog: &mut RelocateProgress<'_>) -> Result<(), String> {
-    let size = tree_bytes(src);
-    match fs::rename(src, dst) {
+    let src_c = src.to_path_buf();
+    let size = tokio::task::spawn_blocking(move || tree_bytes(&src_c))
+        .await
+        .unwrap_or(0);
+    let src_c = src.to_path_buf();
+    let dst_c = dst.to_path_buf();
+    let renamed = tokio::task::spawn_blocking(move || fs::rename(&src_c, &dst_c))
+        .await
+        .map_err(|e| e.to_string())?;
+    match renamed {
         Ok(()) => {
             prog.done += size;
             prog.report().await;
@@ -143,28 +162,44 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                 if to.is_empty() {
                     return Ok(json!(0));
                 }
-                let parent: PathBuf = absolute_like_resolve(&PathBuf::from(to));
+                let to_c = to.to_string();
+                let from_root = trickplay_root(&st);
+                let (parent, from) = tokio::task::spawn_blocking(move || {
+                    (
+                        absolute_like_resolve(&PathBuf::from(to_c)),
+                        absolute_like_resolve(&PathBuf::from(from_root)),
+                    )
+                })
+                .await
+                .map_err(|e| e.to_string())?;
                 let target = parent.join("trickplay");
-                let from = absolute_like_resolve(&PathBuf::from(trickplay_root(&st)));
                 if norm_for_cmp(&target) == norm_for_cmp(&from) {
                     return Err("trickplay cache dir unchanged".to_string());
                 }
                 if is_inside(&target, &from) || is_inside(&from, &target) {
                     return Err("trickplay cache dir overlaps".to_string());
                 }
-                fs::create_dir_all(&target).map_err(|e| e.to_string())?;
-                let mut names: Vec<PathBuf> = Vec::new();
-                match fs::read_dir(&from) {
-                    Ok(rd) => {
-                        for ent in rd {
-                            let ent = ent.map_err(|e| e.to_string())?;
-                            names.push(ent.path());
+                let from_c = from.clone();
+                let target_c = target.clone();
+                let (names, total) =
+                    tokio::task::spawn_blocking(move || -> Result<(Vec<PathBuf>, u64), String> {
+                        fs::create_dir_all(&target_c).map_err(|e| e.to_string())?;
+                        let mut names: Vec<PathBuf> = Vec::new();
+                        match fs::read_dir(&from_c) {
+                            Ok(rd) => {
+                                for ent in rd {
+                                    let ent = ent.map_err(|e| e.to_string())?;
+                                    names.push(ent.path());
+                                }
+                            }
+                            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                            Err(e) => return Err(e.to_string()),
                         }
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(e) => return Err(e.to_string()),
-                }
-                let total: u64 = names.iter().map(|p| tree_bytes(p)).sum();
+                        let total: u64 = names.iter().map(|p| tree_bytes(p)).sum();
+                        Ok((names, total))
+                    })
+                    .await
+                    .map_err(|e| e.to_string())??;
                 let mut prog = RelocateProgress {
                     ctx: Some(&ctx),
                     done: 0,
@@ -174,12 +209,17 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                 for src in &names {
                     let name = src.file_name().unwrap_or_default();
                     let dst = target.join(name);
-                    let _ = fs::remove_dir_all(&dst);
-                    let _ = fs::remove_file(&dst);
+                    let dst_c = dst.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let _ = fs::remove_dir_all(&dst_c);
+                        let _ = fs::remove_file(&dst_c);
+                    })
+                    .await;
                     move_entry(src, &dst, &mut prog).await?;
                 }
                 set_trickplay_cache_dir(&st, &parent.to_string_lossy()).await?;
-                let _ = fs::remove_dir_all(&from);
+                let from_c = from.clone();
+                let _ = tokio::task::spawn_blocking(move || fs::remove_dir_all(&from_c)).await;
                 ctx.progress(100.0, Some(total as i64), Some(total as i64))
                     .await;
                 let moved = names.len();

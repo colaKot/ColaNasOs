@@ -337,7 +337,7 @@ async fn actor_avatar(State(state): State<Arc<KernelState>>, req: Request) -> Re
         return res;
     };
     let abs_path = Path::new(&abs);
-    let meta = fs::metadata(abs_path).ok();
+    let meta = tokio::fs::metadata(abs_path).await.ok();
     let etag = meta.as_ref().map(|m| {
         let size = m.len();
         let mtime_ms = m
@@ -371,7 +371,7 @@ async fn actor_avatar(State(state): State<Arc<KernelState>>, req: Request) -> Re
         ".avif" => "image/avif",
         _ => "image/jpeg",
     };
-    let bytes = fs::read(abs_path).unwrap_or_default();
+    let bytes = tokio::fs::read(abs_path).await.unwrap_or_default();
     let mut res = Response::new(Body::from(bytes));
     let h = res.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));

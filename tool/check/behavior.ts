@@ -82,6 +82,8 @@ const onlyDomains = (option('domains') || onlyDomain || '')
 const onlyId = option('id');
 const jobs = Math.max(1, Number(option('jobs') || 1));
 const jsonOut = option('json');
+const backendOpt = option('backend');
+if (backendOpt) process.env.COLANAS_BACKEND = backendOpt;
 
 // ---------------------------------------------------------------- 执行
 
@@ -116,7 +118,7 @@ async function runDomain(file: string, results: CaseResult[]): Promise<void> {
   process.env.COLANAS_FILES_ROOT = filesRoot;
   Object.assign(process.env, extraEnv);
 
-  const { startKernel } = require(path.join(ROOT, 'dist', 'kernel', 'index'));
+  const { startKernel } = require(path.join(ROOT, 'tool', 'check', '_backend.js'));
   const k = await startKernel({ dataDir, port: 0, listen: false });
   const app = k.app;
 

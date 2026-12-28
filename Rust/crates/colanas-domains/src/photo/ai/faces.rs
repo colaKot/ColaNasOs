@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::config::{
     ai_config, face_ambiguity_margin, face_claim_max_abs_yaw, face_claim_min_quality,
-    face_max_group_faces_hard, face_min_quality,
+    face_consistency_sim, face_max_group_faces_hard, face_min_quality,
 };
 use crate::photo::state::not_trashed;
 use crate::photo::util::{new_id, now_sec, q};
@@ -359,7 +359,7 @@ fn claim_decision(
         };
     }
     if let Some(center) = centroid_centered(&faces, &picked.id) {
-        if dot(&q_centered, &center, EMB_DIM) < 0.58 {
+        if dot(&q_centered, &center, EMB_DIM) < face_consistency_sim() {
             return ClaimDecision {
                 cluster_id: None,
                 is_new: false,

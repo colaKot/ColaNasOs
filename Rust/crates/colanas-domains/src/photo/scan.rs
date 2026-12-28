@@ -58,6 +58,25 @@ struct Need {
     prev_exists: bool,
 }
 
+/// COLANAS_PARSE_WORKERS（默认 4，与既有扫描并发口径一致；上限 64）。
+fn parse_workers() -> usize {
+    std::env::var("COLANAS_PARSE_WORKERS")
+        .ok()
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v != 0.0)
+        .map(|v| v.max(1.0).min(64.0).trunc() as usize)
+        .unwrap_or(4)
+}
+/// COLANAS_PARSE_BATCH（默认 100 条落库一批；上限 5000）。
+fn parse_batch() -> usize {
+    std::env::var("COLANAS_PARSE_BATCH")
+        .ok()
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v != 0.0)
+        .map(|v| v.max(1.0).min(5000.0).trunc() as usize)
+        .unwrap_or(100)
+}
+
 fn walk_files_blocking(base: &Path, root: &Path, rel_prefix: &str, limit: usize) -> Vec<WalkEntry> {
     let patterns = load_ignore_patterns(root);
     walk_sorted_files(base, rel_prefix, &patterns, Some(limit), is_media_file)
@@ -256,7 +275,7 @@ pub async fn scan_library(
     let now = now_sec();
     // 与 TS parsePool/ffprobe limiter 对齐：小批并发解析，避免逐张串行拖慢大相册扫描，
     // 同时限制并发文件句柄 / ffprobe 进程数。
-    for chunk in needs.chunks(4) {
+    for chunk in needs.chunks(parse_workers()) {
         let metas = futures_util::future::join_all(
             chunk
                 .iter()
@@ -272,7 +291,7 @@ pub async fn scan_library(
                 item.mtime,
                 item.prev_exists,
             ));
-            if batch.len() >= 100 {
+            if batch.len() >= parse_batch() {
                 flush_batch(
                     state,
                     lib,
@@ -361,12 +380,10 @@ async fn flush_batch(
                 } else {
                     *mtime / 1000
                 };
-                let has_geo = meta.latitude.is_some() && meta.longitude.is_some();
                 let gh = |p: i32| -> Option<String> {
-                    if has_geo {
-                        Some(geohash_encode(meta.latitude.unwrap(), meta.longitude.unwrap(), p))
-                    } else {
-                        None
+                    match (meta.latitude, meta.longitude) {
+                        (Some(lat), Some(lon)) => Some(geohash_encode(lat, lon, p)),
+                        _ => None,
                     }
                 };
                 let id = format!(
@@ -405,8 +422,8 @@ async fn flush_batch(
                         meta.height,
                         &meta.mime,
                         created_at,
-                        if has_geo { meta.latitude } else { None },
-                        if has_geo { meta.longitude } else { None },
+                        meta.latitude,
+                        meta.longitude,
                         gh(8),
                         gh(2),
                         gh(3),

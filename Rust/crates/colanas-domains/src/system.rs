@@ -133,7 +133,7 @@ fn register_metas(state: &KernelState) {
         "/api/v1/system/tls/clear",
         RouteMeta::new("system:write"),
     );
-    // update.ts 第一片（status/cancel/config/cache clear/restart；check/install/rollback/offline/资产待后续片）
+    // system/update 全部操作（status/cancel/config/cache clear/restart/check/install/rollback/offline/资产/本地源）
     m(
         "GET",
         "/api/v1/system/update/check",

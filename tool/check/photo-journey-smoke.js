@@ -44,7 +44,7 @@ if (!process.versions.electron) {
 const root = path.join(__dirname, '..', '..');
 process.chdir(root);
 
-const { startKernel } = require(path.join(root, 'dist', 'kernel', 'index'));
+const { startKernel } = require(path.join(root, 'tool', 'check', '_backend.js'));
 const { sql } = require('kysely');
 
 process.env.COLANAS_LOG_FILE = '0';

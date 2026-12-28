@@ -390,8 +390,15 @@ pub async fn faces_list(State(state): State<Arc<KernelState>>, req: Request) -> 
 // GET /api/v1/photo/face/image
 // ---------------------------------------------------------------------------
 
-static CROP_SEM: LazyLock<tokio::sync::Semaphore> =
-    LazyLock::new(|| tokio::sync::Semaphore::new(4));
+static CROP_SEM: LazyLock<tokio::sync::Semaphore> = LazyLock::new(|| {
+    let n = std::env::var("COLANAS_FACE_IMAGE_CONCURRENCY")
+        .ok()
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v != 0.0)
+        .map(|v| v.max(1.0).trunc() as usize)
+        .unwrap_or(4);
+    tokio::sync::Semaphore::new(n)
+});
 
 fn redirect_to(location: &str) -> Response {
     let mut res = Response::new(Body::empty());

@@ -261,10 +261,10 @@ async fn trickplay_sprite(State(state): State<Arc<KernelState>>, req: Request) -
         return not_found(&rid, "sprite not found");
     }
     let file = dir.join(format!("s{n:03}.{}", index.ext));
-    let Ok(meta) = fs::metadata(&file) else {
+    let Ok(meta) = tokio::fs::metadata(&file).await else {
         return not_found(&rid, "sprite not found");
     };
-    let Ok(bytes) = fs::read(&file) else {
+    let Ok(bytes) = tokio::fs::read(&file).await else {
         return not_found(&rid, "sprite not found");
     };
     let content_type = if index.ext == "jpg" {

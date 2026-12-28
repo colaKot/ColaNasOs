@@ -174,7 +174,7 @@ mod tests {
                 if v.get("boom").is_some() {
                     panic!("handler boom");
                 }
-                *s2.lock().unwrap() += 1;
+                *s2.lock().unwrap_or_else(|e| e.into_inner()) += 1;
             }),
         );
         bus.on("t", Arc::new(|_| {}));
@@ -183,7 +183,7 @@ mod tests {
             bus.emit("t", Some(json!({"boom": true})))
         }));
         assert!(r.is_ok(), "emit itself must not unwind");
-        assert_eq!(*seen.lock().unwrap(), 1);
+        assert_eq!(*seen.lock().unwrap_or_else(|e| e.into_inner()), 1);
         assert_eq!(bus.emit("other", None), 0);
     }
 }

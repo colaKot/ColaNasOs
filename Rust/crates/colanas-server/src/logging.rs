@@ -300,7 +300,10 @@ mod tests {
         struct BufWriter(Arc<Mutex<Vec<u8>>>);
         impl std::io::Write for BufWriter {
             fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-                self.0.lock().unwrap().extend_from_slice(buf);
+                self.0
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .extend_from_slice(buf);
                 Ok(buf.len())
             }
             fn flush(&mut self) -> std::io::Result<()> {
@@ -322,7 +325,8 @@ mod tests {
         tracing::subscriber::with_default(sub, || {
             tracing::warn!(url = "/api/x?token=secret", n = 2, "request rejected");
         });
-        let text = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
+        let text = String::from_utf8(buf.0.lock().unwrap_or_else(|e| e.into_inner()).clone())
+            .expect("utf8 log buffer");
         let line = text.lines().next().expect("one log line");
         let rec: Value = serde_json::from_str(line).expect("json log");
         assert_eq!(rec["level"], 40);

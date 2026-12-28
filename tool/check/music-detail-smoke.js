@@ -44,7 +44,7 @@ if (!process.versions.electron) {
 }
 
 const root = path.join(__dirname, '..', '..');
-const { startKernel } = require(path.join(root, 'dist', 'kernel', 'index'));
+const { startKernel } = require(path.join(root, 'tool', 'check', '_backend.js'));
 
 const API_KEY = '0123456789abcdef0123456789abcdef';
 const API_SECRET = 'fedcba9876543210fedcba9876543210';

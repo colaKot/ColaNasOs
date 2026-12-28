@@ -654,14 +654,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "colanas-sys"
-version = "1.15.0"
-
-[[package]]
-name = "colanas-update"
-version = "1.15.0"
-
-[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

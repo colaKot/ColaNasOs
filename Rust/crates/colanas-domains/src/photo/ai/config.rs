@@ -40,12 +40,21 @@ impl Default for PhotoAiConfig {
             ocr_enabled: true,
             similar_enabled: false,
             pet_enabled: false,
-            face_min_show_count: 3,
+            face_min_show_count: {
+                let v = env_num("COLANAS_FACE_MIN_SHOW_COUNT", 3.0);
+                if v != 0.0 { v.trunc() as i64 } else { 3 }
+            },
             gpu_prefer: false,
             paused: false,
             tuning: FaceTuning {
-                match_sim: 0.45,
-                min_votes: 2.0,
+                match_sim: {
+                    let v = env_num("COLANAS_FACE_MATCH_SIM", 0.45);
+                    if v != 0.0 { v } else { 0.45 }
+                },
+                min_votes: {
+                    let v = env_num("COLANAS_FACE_MIN_VOTES", 2.0);
+                    if v != 0.0 { v } else { 2.0 }
+                },
                 threads: 3.0,
             },
         }
@@ -226,6 +235,21 @@ pub fn face_min_width_ratio() -> f64 {
     if v > 0.0 { v } else { 0.015 }
 }
 /// 二轮收割（sweep）门槛（对齐 `photo/ai/config.ts`）。
+/// 认领一致性门（TS FACE_CONSISTENCY_SIM，可用 COLANAS_FACE_CONSISTENCY_SIM 覆盖）。
+pub fn face_consistency_sim() -> f64 {
+    let v = env_num("COLANAS_FACE_CONSISTENCY_SIM", 0.58);
+    if v != 0.0 { v } else { 0.58 }
+}
+/// 单张簇冷启动门（TS FACE_COLD_SIM，可用 COLANAS_FACE_COLD_SIM 覆盖；当前仅作调参口径保留）。
+pub fn face_cold_sim() -> f64 {
+    let v = env_num("COLANAS_FACE_COLD_SIM", 0.52);
+    if v != 0.0 { v } else { 0.52 }
+}
+/// 近邻默认 K（TS FACE_NEIGHBOR_K，可用 COLANAS_FACE_NEIGHBOR_K 覆盖）。
+pub fn face_neighbor_k() -> usize {
+    let v = env_num("COLANAS_FACE_NEIGHBOR_K", 48.0);
+    if v > 0.0 { v.trunc() as usize } else { 48 }
+}
 pub fn face_sweep_sim() -> f64 {
     env_num("COLANAS_FACE_SWEEP_SIM", 0.52)
 }

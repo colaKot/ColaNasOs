@@ -1213,5 +1213,5 @@ pub fn sql_to_json(v: &rusqlite::types::Value) -> Value {
     }
 }
 
-/// 供任务队列 handler 使用的共享上下文（占位，保持签名一致）
+/// 供任务队列 handler 使用的共享上下文别名（= colanas_core::queue::TaskContext）。
 pub type PtCtx = TaskContext;

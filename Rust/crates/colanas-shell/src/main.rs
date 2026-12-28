@@ -25,6 +25,10 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, 
 use winit::application::ApplicationHandler;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 
+mod boot;
+mod sentinel;
+mod supervisor;
+
 const APP_TITLE: &str = "ColaNasOs 服务端_Rust";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const DEFAULT_PORT: u16 = 7789;
@@ -678,6 +682,12 @@ enum UserEvent {
     Tray(TrayIconEvent),
     Listening(u16),
     KernelStdoutLine(String),
+    Heartbeat {
+        cpu_pct: f64,
+        rss_mb: f64,
+        loop_delay_ms: f64,
+        stage: String,
+    },
 }
 
 struct Shell {
@@ -694,11 +704,17 @@ struct Shell {
     restart_at: Option<Instant>,
     pending_open: bool,
     pending_open_at: Option<Instant>,
+    supervisor: supervisor::Supervisor,
+    watchdog_gave_up: bool,
+    versioned: bool,
+    kernel_pid: u32,
+    last_supervisor_check: Instant,
 }
 
 impl Shell {
     fn new(paths: ShellPaths, proxy: EventLoopProxy<UserEvent>) -> Self {
         let port = preferred_port(&paths.data_dir);
+        let versioned = paths.active_version_dir().is_some();
         Self {
             paths,
             proxy,
@@ -713,6 +729,11 @@ impl Shell {
             restart_at: None,
             pending_open: false,
             pending_open_at: None,
+            supervisor: supervisor::Supervisor::from_env(),
+            watchdog_gave_up: false,
+            versioned,
+            kernel_pid: 0,
+            last_supervisor_check: Instant::now(),
         }
     }
 
@@ -801,6 +822,8 @@ impl Shell {
         match cmd.spawn() {
             Ok(mut child) => {
                 let pid = child.id();
+                self.kernel_pid = pid;
+                self.supervisor.reset_after_spawn();
                 if let Some(stdout) = child.stdout.take() {
                     let proxy = self.proxy.clone();
                     std::thread::spawn(move || {
@@ -810,6 +833,29 @@ impl Shell {
                                 && let Ok(port) = rest.trim().parse::<u16>()
                             {
                                 let _ = proxy.send_event(UserEvent::Listening(port));
+                            } else if let Some(rest) = line.trim().strip_prefix("HEARTBEAT ") {
+                                if let Ok(v) = serde_json::from_str::<Value>(rest) {
+                                    let ev = UserEvent::Heartbeat {
+                                        cpu_pct: v
+                                            .get("cpuPct")
+                                            .and_then(|x| x.as_f64())
+                                            .unwrap_or(0.0),
+                                        rss_mb: v
+                                            .get("rssMb")
+                                            .and_then(|x| x.as_f64())
+                                            .unwrap_or(0.0),
+                                        loop_delay_ms: v
+                                            .get("loopDelayMs")
+                                            .and_then(|x| x.as_f64())
+                                            .unwrap_or(0.0),
+                                        stage: v
+                                            .get("stage")
+                                            .and_then(|x| x.as_str())
+                                            .unwrap_or("")
+                                            .to_string(),
+                                    };
+                                    let _ = proxy.send_event(ev);
+                                }
                             } else {
                                 let _ = proxy.send_event(UserEvent::KernelStdoutLine(line));
                             }
@@ -875,6 +921,56 @@ impl Shell {
         }
     }
 
+    fn kill_kernel_tree(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let pid = child.id();
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                let _ = Command::new("taskkill")
+                    .args(["/PID", &pid.to_string(), "/T", "/F"])
+                    .creation_flags(0x0800_0000)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        self.child = None;
+        self.ready = false;
+        self.kernel_pid = 0;
+    }
+
+    /// 重启前自愈判定（仅当存在版本目录指针时生效）：连续 3 次起不来 → 回滚上一版。
+    fn heal_before_restart(&mut self) -> bool {
+        if !self.versioned {
+            return false;
+        }
+        let decision = boot::prepare_boot(&self.paths.data_dir);
+        if !decision.message.is_empty() {
+            trace(&format!(
+                "heal action={} id={:?} msg={}",
+                decision.action, decision.id, decision.message
+            ));
+        }
+        if decision.action == "rollback" {
+            lifecycle(
+                &self.paths.data_dir,
+                "shell-heal-rollback",
+                json!({"id": decision.id, "message": decision.message}),
+            );
+            self.update_tooltip(&format!(
+                "已回滚到 {}",
+                decision.id.clone().unwrap_or_default()
+            ));
+            true
+        } else {
+            false
+        }
+    }
+
     fn poll_kernel(&mut self) {
         let exit_code: Option<i32> = match self.child.as_mut() {
             Some(child) => match child.try_wait() {
@@ -887,8 +983,73 @@ impl Shell {
         if let Some(code) = exit_code {
             self.child = None;
             self.ready = false;
+            self.kernel_pid = 0;
             lifecycle(&self.paths.data_dir, "kernel-exit", json!({"code": code}));
-            self.schedule_restart(code == 0);
+            let rolled = self.heal_before_restart();
+            if code == 0 {
+                self.crashes = 0;
+                self.restart_at =
+                    Some(Instant::now() + Duration::from_millis(if rolled { 500 } else { 300 }));
+                self.update_tooltip("内核重启中");
+            } else if rolled || self.crashes < MAX_RESTARTS {
+                if rolled {
+                    self.crashes = 0;
+                } else {
+                    self.crashes += 1;
+                }
+                self.restart_at =
+                    Some(Instant::now() + Duration::from_millis(if rolled { 500 } else { 1000 }));
+                self.update_tooltip(if rolled {
+                    "已回滚到上一版，正在重启"
+                } else {
+                    "内核重启中"
+                });
+            } else {
+                lifecycle(
+                    &self.paths.data_dir,
+                    "kernel-give-up",
+                    json!({"crashes": self.crashes}),
+                );
+                self.update_tooltip("内核已停止");
+            }
+        }
+        // 外壳心跳监督（5s 一次）：5 分钟无心跳（或 always 模式 CPU 持续 95%）→ 杀进程树重启
+        if self.child.is_some()
+            && !self.watchdog_gave_up
+            && Instant::now().duration_since(self.last_supervisor_check) >= Duration::from_secs(5)
+        {
+            self.last_supervisor_check = Instant::now();
+            let res = self.supervisor.check(epoch_ms());
+            match res.action {
+                supervisor::Action::Restart => {
+                    lifecycle(
+                        &self.paths.data_dir,
+                        "shell-watchdog-restart",
+                        json!({
+                            "reason": res.reason,
+                            "silentMs": res.silent_ms,
+                            "restartsInWindow": res.restarts_in_window,
+                        }),
+                    );
+                    self.crashes = 0;
+                    let rolled = self.heal_before_restart();
+                    self.kill_kernel_tree();
+                    self.restart_at = Some(
+                        Instant::now() + Duration::from_millis(if rolled { 500 } else { 300 }),
+                    );
+                    self.update_tooltip("内核心跳超时，重启中");
+                }
+                supervisor::Action::Giveup => {
+                    self.watchdog_gave_up = true;
+                    lifecycle(
+                        &self.paths.data_dir,
+                        "shell-watchdog-giveup",
+                        json!({"reason": res.reason, "silentMs": res.silent_ms}),
+                    );
+                    self.update_tooltip("内核无响应，已停止自动重启");
+                }
+                supervisor::Action::None => {}
+            }
         }
         if let Some(at) = self.restart_at
             && Instant::now() >= at
@@ -923,6 +1084,9 @@ impl Shell {
         self.port = port;
         self.ready = true;
         self.crashes = 0;
+        if let Some(id) = boot::current_pointer_id(&self.paths.data_dir) {
+            boot::mark_healthy(&self.paths.data_dir, &id);
+        }
         lifecycle(
             &self.paths.data_dir,
             "kernel-listening",
@@ -956,6 +1120,7 @@ impl Shell {
         }
         self.quitting = true;
         trace("shutdown");
+        sentinel::write_stop_flag(&self.paths.data_dir, std::process::id());
         if self.ready && !self.token.is_empty() {
             post_shutdown(self.port, &self.token);
         }
@@ -998,6 +1163,22 @@ impl ApplicationHandler<UserEvent> for Shell {
         self.ensure_started();
         match event {
             UserEvent::Listening(port) => self.on_listening(port),
+            UserEvent::Heartbeat {
+                cpu_pct,
+                rss_mb,
+                loop_delay_ms,
+                stage,
+            } => {
+                self.supervisor.beat(
+                    epoch_ms(),
+                    supervisor::Metrics {
+                        cpu_pct,
+                        rss_mb,
+                        loop_delay_ms,
+                        stage,
+                    },
+                );
+            }
             UserEvent::KernelStdoutLine(line) => {
                 if !line.trim().is_empty() {
                     trace(&format!("kernel: {}", line.trim()));
@@ -1119,6 +1300,11 @@ fn main() {
         print_help();
         return;
     }
+    if args.first().map(String::as_str) == Some("--sentinel") {
+        let cfg = args.get(1).cloned().unwrap_or_default();
+        sentinel::run_sentinel(&cfg);
+        return;
+    }
 
     let paths = ShellPaths::resolve();
     let _ = fs::create_dir_all(paths.data_dir.join("logs"));
@@ -1169,6 +1355,43 @@ fn main() {
     if enabled {
         sync_autostart_registry(true);
     }
+
+    // 外部哨兵（外壳异常消失时被拉起）+ 版本目录自愈链（移植 Electron kernel-host / versioned）
+    match sentinel::spawn(&paths.data_dir, std::process::id(), 0) {
+        Ok(pid) => lifecycle(
+            &paths.data_dir,
+            "shell-sentinel-spawned",
+            json!({"sentinelPid": pid}),
+        ),
+        Err(err) => lifecycle(
+            &paths.data_dir,
+            "shell-sentinel-spawn-failed",
+            json!({"error": err}),
+        ),
+    }
+    let _ = boot::prune_versions(&paths.data_dir, 2);
+    match boot::prefer_installed_kernel(&paths.data_dir, &paths.server_exe, VERSION) {
+        Ok(Some(id)) => {
+            lifecycle(
+                &paths.data_dir,
+                "prefer-installed-kernel",
+                json!({"id": id}),
+            );
+            trace(&format!("prefer-installed-kernel id={id}"));
+        }
+        Ok(None) => {}
+        Err(err) => trace(&format!("prefer-installed-kernel failed: {err}")),
+    }
+    let decision = boot::prepare_boot(&paths.data_dir);
+    trace(&format!(
+        "boot={} id={:?} msg={}",
+        decision.action, decision.id, decision.message
+    ));
+    lifecycle(
+        &paths.data_dir,
+        "boot-decision",
+        json!({"action": decision.action, "id": decision.id, "message": decision.message}),
+    );
 
     let event_loop: EventLoop<UserEvent> = match EventLoop::with_user_event().build() {
         Ok(el) => el,

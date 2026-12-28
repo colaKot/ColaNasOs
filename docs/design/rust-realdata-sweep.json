@@ -1,0 +1,1593 @@
+{
+  "summary": {
+    "at": "2026-12-28T02:58:53.949Z",
+    "binary": "G:\\work\\ColaNasOs\\dist_installer\\win-unpacked\\resources\\rust\\colanas-server_Rust.exe",
+    "dataDir": "C:\\Users\\cola\\AppData\\Local\\Temp\\colanas-realdata-soak",
+    "sub": "eo2h2hcDL5I",
+    "total": 225,
+    "failed": 0,
+    "byStatus": {
+      "200": 145,
+      "400": 72,
+      "404": 8
+    }
+  },
+  "failures": [],
+  "results": [
+    {
+      "url": "/openapi.json",
+      "status": 200,
+      "ms": 29,
+      "bytes": 130945,
+      "error": ""
+    },
+    {
+      "url": "/health",
+      "status": 200,
+      "ms": 2,
+      "bytes": 50,
+      "error": ""
+    },
+    {
+      "url": "/ready",
+      "status": 200,
+      "ms": 1,
+      "bytes": 323,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/tasks",
+      "status": 200,
+      "ms": 39,
+      "bytes": 15846,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/events/recent",
+      "status": 200,
+      "ms": 1,
+      "bytes": 24,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/tasks/3gMntr745PM",
+      "status": 404,
+      "ms": 0,
+      "bytes": 83,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/auth/device/status",
+      "status": 400,
+      "ms": 1,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/auth/bootstrap",
+      "status": 200,
+      "ms": 2,
+      "bytes": 30,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/accounts/users",
+      "status": 200,
+      "ms": 1,
+      "bytes": 1098,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/accounts/users/policy",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/accounts/tokens",
+      "status": 200,
+      "ms": 0,
+      "bytes": 231,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/accounts/users/login-records",
+      "status": 200,
+      "ms": 1,
+      "bytes": 10087,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/accounts/users/audit-logs",
+      "status": 200,
+      "ms": 0,
+      "bytes": 10157,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/security/ip/list",
+      "status": 200,
+      "ms": 0,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/ai-access/status",
+      "status": 200,
+      "ms": 127,
+      "bytes": 1953,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/local/sources",
+      "status": 200,
+      "ms": 1,
+      "bytes": 112,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/local/browse",
+      "status": 400,
+      "ms": 0,
+      "bytes": 140,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/local/audio-url",
+      "status": 400,
+      "ms": 0,
+      "bytes": 153,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/local/audio",
+      "status": 400,
+      "ms": 0,
+      "bytes": 153,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/local/cover",
+      "status": 400,
+      "ms": 0,
+      "bytes": 153,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/collections",
+      "status": 200,
+      "ms": 1,
+      "bytes": 276,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/collections/items",
+      "status": 400,
+      "ms": 1,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/tts/model",
+      "status": 200,
+      "ms": 0,
+      "bytes": 207,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/mt/model",
+      "status": 200,
+      "ms": 1,
+      "bytes": 158,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/settings",
+      "status": 200,
+      "ms": 1,
+      "bytes": 495,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/voices",
+      "status": 200,
+      "ms": 1,
+      "bytes": 211,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/preview/audio",
+      "status": 400,
+      "ms": 0,
+      "bytes": 154,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/status",
+      "status": 400,
+      "ms": 0,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/episodes",
+      "status": 200,
+      "ms": 8,
+      "bytes": 72746,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/script",
+      "status": 400,
+      "ms": 1,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/audio-url",
+      "status": 400,
+      "ms": 0,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/audio",
+      "status": 400,
+      "ms": 1,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/blog/news",
+      "status": 200,
+      "ms": 11975,
+      "bytes": 13829,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/douban",
+      "status": 200,
+      "ms": 600,
+      "bytes": 9162,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/douban/rating",
+      "status": 400,
+      "ms": 0,
+      "bytes": 154,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/douban/settings",
+      "status": 200,
+      "ms": 0,
+      "bytes": 32,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/settings",
+      "status": 200,
+      "ms": 1,
+      "bytes": 230,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/catalog",
+      "status": 200,
+      "ms": 16,
+      "bytes": 10647,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/search",
+      "status": 400,
+      "ms": 0,
+      "bytes": 150,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/favorites",
+      "status": 200,
+      "ms": 1,
+      "bytes": 877,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/detail",
+      "status": 400,
+      "ms": 0,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/image",
+      "status": 400,
+      "ms": 0,
+      "bytes": 153,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/image-url",
+      "status": 400,
+      "ms": 0,
+      "bytes": 153,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/catalog/snapshots",
+      "status": 200,
+      "ms": 2,
+      "bytes": 7764,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/cache/stats",
+      "status": 200,
+      "ms": 0,
+      "bytes": 162,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/genres/3gMntr745PM",
+      "status": 200,
+      "ms": 0,
+      "bytes": 462,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/discover/meta",
+      "status": 200,
+      "ms": 4,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/files/list",
+      "status": 200,
+      "ms": 1,
+      "bytes": 619,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/files/roots",
+      "status": 200,
+      "ms": 0,
+      "bytes": 1126,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/files/download",
+      "status": 400,
+      "ms": 1,
+      "bytes": 153,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/files/thumb",
+      "status": 400,
+      "ms": 0,
+      "bytes": 153,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/files/index/status",
+      "status": 200,
+      "ms": 0,
+      "bytes": 107,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/files/search",
+      "status": 400,
+      "ms": 0,
+      "bytes": 133,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/files/trash",
+      "status": 200,
+      "ms": 6,
+      "bytes": 24234,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/files/op-logs",
+      "status": 200,
+      "ms": 336,
+      "bytes": 12200,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/integration/webhooks",
+      "status": 200,
+      "ms": 1,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/integration/deliveries",
+      "status": 200,
+      "ms": 0,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/favorites/ids",
+      "status": 200,
+      "ms": 0,
+      "bytes": 10,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/favorites",
+      "status": 200,
+      "ms": 1,
+      "bytes": 30,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/history",
+      "status": 200,
+      "ms": 1,
+      "bytes": 23950,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/libraries",
+      "status": 200,
+      "ms": 0,
+      "bytes": 127,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/cache",
+      "status": 200,
+      "ms": 0,
+      "bytes": 21,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/list",
+      "status": 200,
+      "ms": 1,
+      "bytes": 34088,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/albums",
+      "status": 200,
+      "ms": 3,
+      "bytes": 40222,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/artists",
+      "status": 200,
+      "ms": 2,
+      "bytes": 39259,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/item",
+      "status": 400,
+      "ms": 1,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/stats",
+      "status": 200,
+      "ms": 9,
+      "bytes": 82,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/folders",
+      "status": 400,
+      "ms": 1,
+      "bytes": 141,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/lyrics",
+      "status": 400,
+      "ms": 0,
+      "bytes": 134,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/cover",
+      "status": 400,
+      "ms": 0,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/stream-url",
+      "status": 400,
+      "ms": 0,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/stream",
+      "status": 400,
+      "ms": 0,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/playlists",
+      "status": 200,
+      "ms": 1,
+      "bytes": 1842,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/playlists/items",
+      "status": 400,
+      "ms": 1,
+      "bytes": 159,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/auto-playlists",
+      "status": 200,
+      "ms": 14,
+      "bytes": 567,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/auto-playlist",
+      "status": 400,
+      "ms": 0,
+      "bytes": 136,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/collections",
+      "status": 200,
+      "ms": 1,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/music/collections/items",
+      "status": 400,
+      "ms": 0,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/activities",
+      "status": 400,
+      "ms": 1,
+      "bytes": 154,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/activities/summary",
+      "status": 200,
+      "ms": 44,
+      "bytes": 22455,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/scenes/summary",
+      "status": 200,
+      "ms": 31,
+      "bytes": 3117,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/scene-tags/summary",
+      "status": 200,
+      "ms": 465,
+      "bytes": 30140,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/scene-tags",
+      "status": 400,
+      "ms": 0,
+      "bytes": 154,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/scene-tags/photo",
+      "status": 400,
+      "ms": 0,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/scenes",
+      "status": 400,
+      "ms": 0,
+      "bytes": 154,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/similar",
+      "status": 400,
+      "ms": 0,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/faces/clusters",
+      "status": 200,
+      "ms": 86,
+      "bytes": 12188,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/faces",
+      "status": 400,
+      "ms": 0,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/face/image",
+      "status": 400,
+      "ms": 0,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/semantic/parse",
+      "status": 400,
+      "ms": 1,
+      "bytes": 150,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/semantic/search",
+      "status": 400,
+      "ms": 0,
+      "bytes": 150,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/ai/config",
+      "status": 200,
+      "ms": 313,
+      "bytes": 1469,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/ai/model-api",
+      "status": 200,
+      "ms": 0,
+      "bytes": 149,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/map/bounds",
+      "status": 400,
+      "ms": 0,
+      "bytes": 138,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/map/journey",
+      "status": 200,
+      "ms": 42,
+      "bytes": 130945,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/map/cells",
+      "status": 400,
+      "ms": 1,
+      "bytes": 136,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/map/place",
+      "status": 400,
+      "ms": 0,
+      "bytes": 156,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/map/tile-servers",
+      "status": 200,
+      "ms": 1,
+      "bytes": 968,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/faces/relations",
+      "status": 200,
+      "ms": 260,
+      "bytes": 33099,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/operation/recent",
+      "status": 200,
+      "ms": 0,
+      "bytes": 935,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/cleanup/batches",
+      "status": 200,
+      "ms": 0,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/trash",
+      "status": 200,
+      "ms": 1,
+      "bytes": 40,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/trash/batches",
+      "status": 200,
+      "ms": 0,
+      "bytes": 22,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/memories/day-frames",
+      "status": 200,
+      "ms": 2,
+      "bytes": 2502,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/memories/chapters",
+      "status": 200,
+      "ms": 123,
+      "bytes": 130945,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/memories/tickets",
+      "status": 200,
+      "ms": 22,
+      "bytes": 4384,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/memories/year-report",
+      "status": 200,
+      "ms": 38,
+      "bytes": 6737,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/memories",
+      "status": 200,
+      "ms": 390,
+      "bytes": 16206,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/backup/status",
+      "status": 200,
+      "ms": 1,
+      "bytes": 3159,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/libraries",
+      "status": 200,
+      "ms": 0,
+      "bytes": 159,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/fs/roots",
+      "status": 200,
+      "ms": 1,
+      "bytes": 41,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/fs/list",
+      "status": 200,
+      "ms": 0,
+      "bytes": 169,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/timeline",
+      "status": 200,
+      "ms": 2,
+      "bytes": 23015,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/item",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/exif",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/search",
+      "status": 200,
+      "ms": 2,
+      "bytes": 23015,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/search/hybrid",
+      "status": 400,
+      "ms": 0,
+      "bytes": 134,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/stats",
+      "status": 200,
+      "ms": 77,
+      "bytes": 7945,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/calendar",
+      "status": 200,
+      "ms": 50,
+      "bytes": 1475,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/year-covers",
+      "status": 200,
+      "ms": 449,
+      "bytes": 2197,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/folders",
+      "status": 200,
+      "ms": 146,
+      "bytes": 176,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/folders/roots",
+      "status": 200,
+      "ms": 10,
+      "bytes": 188,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/ai/models",
+      "status": 200,
+      "ms": 1,
+      "bytes": 70,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/albums",
+      "status": 200,
+      "ms": 0,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/albums/items",
+      "status": 400,
+      "ms": 1,
+      "bytes": 140,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/smart-rules",
+      "status": 200,
+      "ms": 0,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/smart-rules/items",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/geo/missing",
+      "status": 200,
+      "ms": 1,
+      "bytes": 22912,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/geo/references",
+      "status": 200,
+      "ms": 3,
+      "bytes": 5337,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/geo/vision/status",
+      "status": 200,
+      "ms": 0,
+      "bytes": 50,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/geo/vision/candidates",
+      "status": 200,
+      "ms": 0,
+      "bytes": 2803,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/growth/persons",
+      "status": 200,
+      "ms": 80,
+      "bytes": 1141,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/growth/items",
+      "status": 400,
+      "ms": 1,
+      "bytes": 139,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/growth/stage/photos",
+      "status": 400,
+      "ms": 0,
+      "bytes": 140,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/growth/stage/photos/batch",
+      "status": 400,
+      "ms": 1,
+      "bytes": 141,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/growth/stage/candidates",
+      "status": 400,
+      "ms": 0,
+      "bytes": 140,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/home/summary",
+      "status": 200,
+      "ms": 122,
+      "bytes": 11424,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/on-this-day",
+      "status": 200,
+      "ms": 32,
+      "bytes": 11431,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/time-contrast",
+      "status": 200,
+      "ms": 7,
+      "bytes": 148,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/cleanup/phash/status",
+      "status": 200,
+      "ms": 1,
+      "bytes": 101,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/scan-policy",
+      "status": 200,
+      "ms": 0,
+      "bytes": 52,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/thumbs/cache",
+      "status": 200,
+      "ms": 1,
+      "bytes": 253,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/map/tile",
+      "status": 400,
+      "ms": 0,
+      "bytes": 134,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/journey/trips",
+      "status": 200,
+      "ms": 312,
+      "bytes": 14173,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/journey/trips/3gMntr745PM",
+      "status": 404,
+      "ms": 10,
+      "bytes": 91,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/journey/trips/3gMntr745PM/frames",
+      "status": 404,
+      "ms": 6,
+      "bytes": 91,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/journey/state",
+      "status": 200,
+      "ms": 0,
+      "bytes": 134,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/journey/regions",
+      "status": 200,
+      "ms": 0,
+      "bytes": 6545,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/journey/home",
+      "status": 200,
+      "ms": 1,
+      "bytes": 74,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/photo/live",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/pt/sites",
+      "status": 200,
+      "ms": 0,
+      "bytes": 282,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/pt/subscriptions",
+      "status": 200,
+      "ms": 1,
+      "bytes": 338,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/pt/downloads",
+      "status": 200,
+      "ms": 1,
+      "bytes": 70053,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/pt/torrents",
+      "status": 200,
+      "ms": 5,
+      "bytes": 6488,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/pt/limit-rules",
+      "status": 200,
+      "ms": 1,
+      "bytes": 219,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/pt/download/settings",
+      "status": 200,
+      "ms": 0,
+      "bytes": 281,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/pt/favorites",
+      "status": 200,
+      "ms": 1,
+      "bytes": 3361,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/rss/feeds",
+      "status": 200,
+      "ms": 1,
+      "bytes": 1828,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/rss/items",
+      "status": 200,
+      "ms": 1,
+      "bytes": 52249,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/rss/downloaded",
+      "status": 200,
+      "ms": 1,
+      "bytes": 33308,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/rss/rules",
+      "status": 200,
+      "ms": 0,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/sync/diff",
+      "status": 400,
+      "ms": 1,
+      "bytes": 139,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/sync/jobs",
+      "status": 200,
+      "ms": 0,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/sync/conflicts",
+      "status": 200,
+      "ms": 0,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/sync/tasks",
+      "status": 200,
+      "ms": 1,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/sync/runs",
+      "status": 200,
+      "ms": 0,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/sync/tasks/0001bf39-1fae-4719-9333-7cf5374f8655/versions",
+      "status": 404,
+      "ms": 0,
+      "bytes": 85,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/system/lan",
+      "status": 200,
+      "ms": 4,
+      "bytes": 80,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/system/cache/stats",
+      "status": 200,
+      "ms": 1,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/system/monitor",
+      "status": 200,
+      "ms": 485,
+      "bytes": 759,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/system/processes",
+      "status": 200,
+      "ms": 369,
+      "bytes": 4772,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/system/settings",
+      "status": 200,
+      "ms": 0,
+      "bytes": 377,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/system/tls",
+      "status": 200,
+      "ms": 1,
+      "bytes": 86,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/system/cache/info",
+      "status": 200,
+      "ms": 1,
+      "bytes": 27,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/system/logs",
+      "status": 200,
+      "ms": 0,
+      "bytes": 112,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/system/update/check",
+      "status": 200,
+      "ms": 1383,
+      "bytes": 665,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/system/update/status",
+      "status": 200,
+      "ms": 0,
+      "bytes": 192,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/system/update/config",
+      "status": 200,
+      "ms": 0,
+      "bytes": 384,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/transfer/sessions",
+      "status": 200,
+      "ms": 309,
+      "bytes": 21486,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/transfer/sessions/3gMntr745PM",
+      "status": 404,
+      "ms": 0,
+      "bytes": 88,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/transfer/retention",
+      "status": 200,
+      "ms": 0,
+      "bytes": 10,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/jp_actor/list",
+      "status": 200,
+      "ms": 47,
+      "bytes": 130944,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/jp_actor/favorites",
+      "status": 200,
+      "ms": 1,
+      "bytes": 113,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/jp_actor/works",
+      "status": 200,
+      "ms": 1,
+      "bytes": 22,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/libraries",
+      "status": 200,
+      "ms": 10,
+      "bytes": 3906,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/scrape/progress",
+      "status": 200,
+      "ms": 1,
+      "bytes": 9290,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/list",
+      "status": 200,
+      "ms": 5,
+      "bytes": 67778,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/series",
+      "status": 200,
+      "ms": 3,
+      "bytes": 10556,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/series/items",
+      "status": 400,
+      "ms": 1,
+      "bytes": 137,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/item",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/progress",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/progress/list",
+      "status": 200,
+      "ms": 0,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/stats",
+      "status": 200,
+      "ms": 2,
+      "bytes": 50,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/list/count",
+      "status": 200,
+      "ms": 18,
+      "bytes": 29,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/home",
+      "status": 200,
+      "ms": 133,
+      "bytes": 109504,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/favorites",
+      "status": 200,
+      "ms": 2,
+      "bytes": 1667,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/series/favorites",
+      "status": 200,
+      "ms": 0,
+      "bytes": 12,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/search",
+      "status": 400,
+      "ms": 1,
+      "bytes": 151,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/actor/avatar",
+      "status": 400,
+      "ms": 0,
+      "bytes": 89,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/facets",
+      "status": 200,
+      "ms": 20,
+      "bytes": 1168,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/poster",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/audio-tracks",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/stream-url",
+      "status": 400,
+      "ms": 1,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/trickplay/index",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/trickplay/sprite",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/subtitles",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/subtitle",
+      "status": 400,
+      "ms": 1,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/stream",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/collections",
+      "status": 200,
+      "ms": 1,
+      "bytes": 1553,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/collections/items",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/browse",
+      "status": 400,
+      "ms": 0,
+      "bytes": 142,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/duplicates",
+      "status": 200,
+      "ms": 231,
+      "bytes": 47049,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/actors",
+      "status": 200,
+      "ms": 4,
+      "bytes": 3562,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/image/folders",
+      "status": 400,
+      "ms": 0,
+      "bytes": 159,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/smart-albums",
+      "status": 200,
+      "ms": 30,
+      "bytes": 210,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/smart-albums/items",
+      "status": 400,
+      "ms": 0,
+      "bytes": 136,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/tmdb/settings",
+      "status": 200,
+      "ms": 1,
+      "bytes": 115,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/art",
+      "status": 400,
+      "ms": 0,
+      "bytes": 152,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/video/settings",
+      "status": 200,
+      "ms": 0,
+      "bytes": 556,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/offline-downloads/jobs",
+      "status": 200,
+      "ms": 1,
+      "bytes": 1324,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/offline-downloads/jobs/3gMntr745PM",
+      "status": 404,
+      "ms": 0,
+      "bytes": 88,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/offline-downloads/storage",
+      "status": 200,
+      "ms": 1,
+      "bytes": 36,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/offline-downloads/jobs/3gMntr745PM/artifact",
+      "status": 404,
+      "ms": 0,
+      "bytes": 88,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/offline-downloads/artifacts/3gMntr745PM",
+      "status": 404,
+      "ms": 0,
+      "bytes": 89,
+      "error": ""
+    },
+    {
+      "url": "/api/v1/player/sessions",
+      "status": 400,
+      "ms": 1,
+      "bytes": 152,
+      "error": ""
+    }
+  ]
+}

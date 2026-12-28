@@ -256,6 +256,10 @@ async fn request_middleware(
     let path = req.uri().path().to_string();
     let request_id = state.next_request_id();
     req.extensions_mut().insert(RequestId(request_id.clone()));
+    let _wd_guard = colanas_core::watchdog::op_guard(
+        format!("req:{request_id}"),
+        format!("{} {}", method.as_str(), path),
+    );
     let ip = req
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
