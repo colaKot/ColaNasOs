@@ -4775,3 +4775,19 @@ P4-T4 路由 164/164 齐后，补齐 photo 域在内核启动/扫描后的后台
 | PT 与音乐 | `pt/daemon.rs` 启动时配置/下载目录创建改异步，日志文件打开与 daemon 信息写入/读取、日志尾部读取移入 `spawn_blocking`；`music/routes.rs` 歌词/封面/转码流源文件校验与 `music/compat_extra.rs` 流式源校验改 `tokio::fs::try_exists` | clippy/test/kernel-diff 通过 |
 | 门禁 | `cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、debug build 通过；`colanas-domains --lib` **222 passed**；`node tool\verify-rust.js` **6/6（201.4 s）**，kernel-diff **2237/2237**；`node tool\check\installer.js` **57/57** | 通过 |
 | 说明 | 本轮仍为源码修复，未重打安装包、未覆盖运行的 72h soak（保持 2026-12-28 00:50:54 开始计时）；新二进制在下次打包时生效。 | 如实记录 |
+
+### 13.291 独立核查：1:1 对照清单、未移植项与收尾计划（v289，2026-12-28 第二百八十六轮）
+
+本轮不改代码，按用户要求对 Rust 服务端做一次独立核查（源码静态清点 + 重跑门禁 + 运行态探活），完整报告见 `docs/design/Rust版本核查与收尾计划-2026-12-28.md`。结论摘要：
+
+| 核对项 | 实测结果 | 处理 |
+| --- | --- | --- |
+| 路由 1:1 | 独立解析全部 `.rs` 生产段：OpenAPI 517/517 操作 + hidden 73/73 定义（含 1 WS）均有对应 axum 路由；meta 517/517；无重复注册 | 通过 |
+| 任务 / 表 / sidecar | 20/20 任务名逐字注册；实库 134 表（131 业务+3 sqlite_*）+1 视图，唯一 Rust 未引用的 `photo_memory_excludes` 双端均只建表未用（死表）；13 个 sidecar 文件全部有去向（media/photo-ai/indexer 折叠，gpu-probe.ps1 保留，ai-infer/echo 为旧 SP2 测试侧车不迁） | 通过 |
+| 环境变量 133 | 106 个有同名读取；27 个未在 Rust 出现 = 8 watchdog + 7 `COLANAS_FACE_*`（MATCH_SIM/MIN_VOTES/NEIGHBOR_K/COLD_SIM/CONSISTENCY_SIM/MIN_SHOW_COUNT/IMAGE_CONCURRENCY）+ 2 `COLANAS_PARSE_*`（WORKERS/BATCH）+ 10 废弃/宿主/发布侧（SIDECAR_NODE/SIDECAR_SCRIPT/MEDIA_SIDECAR/MT_MODEL_SCRIPT/TTS_MODEL_SCRIPT/VERSIONED_KERNEL/VERSION_ID/SENTINEL_CONFIG/UPDATE_KEY_ID/PHOTO_AI_DEBUG） | 9 个有效项列入 R1-3；8 个 watchdog 列入 R2-5；10 个标注不迁 |
+| 未移植（最大缺口） | 看门狗/守护/自愈整条子系统 4 项：① `kernel/watchdog.ts` 进程内 watchdog（采样/watchdog.log/归因/心跳）② `kernel/watchdog-supervisor.ts` 外壳心跳监督（5min 无心跳重启、hang/always/off、3 次/30min 预算）③ Electron shell sentinel（外壳异常消失被拉起）④ `electron/versioned.ts#prepareBoot`（连续 3 次启动失败回滚上一版）、`preferInstalledKernel`（装新 Setup 后对齐版本指针）。Rust 托盘壳仅 `try_wait` 退出重启最多 5 次；`boot.json` 只写不读；shell 无条件优先旧 `versions/current.json`。P1-T7 遗留的 watchdog 采样至此仍未关闭 | 列入 R2（P6b 删 Electron 前必须完成） |
+| 缺陷 | ① `video/trickplay_relocate_task.rs:81-125` 在 async 任务内递归同步复制/改名/删文件（无 spawn_blocking）② `video/actor_avatar_route.rs:340,374`、`video/trickplay.rs:264,267`、`colanas-media/src/engine.rs:557,889,919,1082,1131,1154,1666`、`transcode.rs:357` 仍有 13 处 async 内同步 fs（另有启动期 main.rs 可接受）③ 9 个调参 env 未读取 ④ golden ≥200 门禁 `.devdata/golden` 不存在一直 SKIP ⑤ 44 smoke 双后端 `tool/check/_backend.js` 从未创建，44 smoke 与 8 behavior 均只跑 TS ⑥ `tool/version.js` 未同步 `Rust/Cargo.toml` 版本 ⑦ kernel-diff 只触及 499/517 OpenAPI + 63/73 hidden（18+10 条漏测）⑧ `cargo deny` 未配置 ⑨ 无 `deny.toml` | R1/R3 逐条处理 |
+| 门禁重跑 | `node tool\verify-rust.js` **6/6 通过（87.1 s**：fmt 2.2s / clippy 1.0s / test 16.8s 325 项 / build 0.5s / kernel-diff 66.6s）；`/health` 200、`/ready` 全绿（soak PID 7184 @7789，background normal） | 通过 |
+| soak / 打包 | soak 进程 12-28 00:50:54 启动，二进制 mtime 00:32:14、安装包 00:37:47，**早于 v282–v288 的 8 个提交（01:18–08:30）**，且用 1.7 MB 空库（实库 2.98 GB 未被 Rust 使用）；72h 最早 12-31 00:50:54。建议 R1/R2/R3 完成后重打签名包并用实库副本重启 soak 计时（或明确补记旧计时只覆盖 v281 前空库并补 ≥24h 新包观察） | 列入 R4（待用户拍板是否归零计时） |
+| 优化项 | 中文排序为近似（`video/pinyin.rs:3,29` 多音字；music compat/video facets/subtitles/blog local/files 的 localeCompare 近似）；AI 加速 EP 仅 cpu（ort rc.15 无 dml、`cuda` feature 未编译验证，`gpuPrefer`/`COLANAS_PHOTO_AI_GPU=1` 实际仍 CPU）；`colanas-sys`/`colanas-update` 空壳 crate；D-03 typify 未落地（建议标不做）；4 处 lock().unwrap() + release panic=abort | R5 / 文档标注 |
+| 计划 | **R1** 缺陷收口（0.5–1 天）→ **R2** 守护自愈移植（1.5–2 天）→ **R3** 门禁补齐（1 天）→ **R4** 重打包+soak 重启决策（0.5 天）→ **R5** 一致性/清理（2–3 天，可并行）→ soak+一周 → **R6** P6b 最终切换。每批验收命令与判据见独立报告 §6/§7 | 待执行 |
