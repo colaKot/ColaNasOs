@@ -448,7 +448,7 @@ async fn ensure_daemon_locked(opts: DaemonOpts) -> Option<String> {
                 let pid = pid_on_port(port);
                 with_state(|s| s.adopted_pid = pid);
                 if pid != 0 {
-                    write_daemon_info(pid, port);
+                    let _ = tokio::task::spawn_blocking(move || write_daemon_info(pid, port)).await;
                 }
                 let pp = peer_port();
                 apply_seed_profile(&port_url, pp, opts.port_map).await;
@@ -462,8 +462,8 @@ async fn ensure_daemon_locked(opts: DaemonOpts) -> Option<String> {
         with_state(|s| s.last_error = "没找到内置 transmission-daemon 二进制".to_string());
         return None;
     }
-    let _ = std::fs::create_dir_all(&config_dir);
-    let _ = std::fs::create_dir_all(&opts.download_dir);
+    let _ = tokio::fs::create_dir_all(&config_dir).await;
+    let _ = tokio::fs::create_dir_all(&opts.download_dir).await;
 
     let mut args: Vec<String> = vec![
         "-f".into(),
@@ -481,16 +481,22 @@ async fn ensure_daemon_locked(opts: DaemonOpts) -> Option<String> {
         args.push("--no-portmap".into());
     }
     let log_file = config_dir.join("daemon.log");
-    let log_stdout = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log_file)
-        .ok();
-    let log_stderr = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log_file)
-        .ok();
+    let log_file_c = log_file.clone();
+    let (log_stdout, log_stderr) = tokio::task::spawn_blocking(move || {
+        let out = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_file_c)
+            .ok();
+        let err = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_file_c)
+            .ok();
+        (out, err)
+    })
+    .await
+    .unwrap_or((None, None));
     let mut cmd = Command::new(&bin);
     cmd.args(&args)
         .current_dir(Path::new(&bin).parent().unwrap_or_else(|| Path::new(".")));
@@ -534,7 +540,7 @@ async fn ensure_daemon_locked(opts: DaemonOpts) -> Option<String> {
         s.last_error = String::new();
     });
     if pid != 0 {
-        write_daemon_info(pid, port);
+        let _ = tokio::task::spawn_blocking(move || write_daemon_info(pid, port)).await;
     }
 
     // 监控退出：有限次重启（与 TS proc.on('exit') 对齐）
@@ -584,7 +590,10 @@ async fn ensure_daemon_locked(opts: DaemonOpts) -> Option<String> {
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
-    let tail = read_log_tail(&log_file);
+    let log_c = log_file.clone();
+    let tail = tokio::task::spawn_blocking(move || read_log_tail(&log_c))
+        .await
+        .unwrap_or_default();
     with_state(|s| {
         if s.last_error.is_empty() {
             s.last_error = if !tail.is_empty() {
@@ -614,7 +623,9 @@ pub fn stop_daemon() {
 
 /// 优雅停止：先让所有活动种子停下来（发 event=stopped），再杀进程
 pub async fn stop_daemon_gracefully() {
-    let info = read_daemon_info();
+    let info = tokio::task::spawn_blocking(read_daemon_info)
+        .await
+        .unwrap_or(None);
     let (cur_port, child_pid, adopted_pid) =
         with_state(|s| (s.current_port, s.child_pid, s.adopted_pid));
     let port = if cur_port != 0 {

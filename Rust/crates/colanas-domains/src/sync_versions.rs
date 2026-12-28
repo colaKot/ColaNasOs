@@ -183,7 +183,7 @@ pub async fn snapshot(
         })
         .await;
     if ins.is_err() {
-        let _ = std::fs::remove_file(&target);
+        let _ = tokio::fs::remove_file(&target).await;
         return None;
     }
     let _ = prune_versions(state, task, Some(&conf)).await;
@@ -270,15 +270,26 @@ pub async fn prune_versions(
     }
     let root = versions_root(&state.data_dir);
     let ids: Vec<String> = drop_ids.keys().cloned().collect();
-    for r in drop_ids.values() {
-        let mut abs = root.clone();
-        for seg in r.stored_rel.split('/') {
-            if !seg.is_empty() {
-                abs.push(seg);
+    let paths: Vec<PathBuf> = drop_ids
+        .values()
+        .map(|r| {
+            let mut abs = root.clone();
+            for seg in r.stored_rel.split('/') {
+                if !seg.is_empty() {
+                    abs.push(seg);
+                }
             }
+            abs
+        })
+        .collect();
+    let root_c = root.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        for abs in paths {
+            let _ = std::fs::remove_file(&abs);
         }
-        let _ = std::fs::remove_file(&abs);
-    }
+        remove_empty_dirs(&root_c);
+    })
+    .await;
     let _ = state
         .db
         .write(move |tx| {
@@ -288,7 +299,6 @@ pub async fn prune_versions(
             Ok(())
         })
         .await;
-    remove_empty_dirs(&root);
     drop_ids.len()
 }
 
@@ -551,15 +561,26 @@ pub async fn delete_versions(state: &Arc<KernelState>, task_id: &str, ids: &[Str
         .unwrap_or_default();
     let root = versions_root(&state.data_dir);
     let del_ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
-    for r in &rows {
-        let mut abs = root.clone();
-        for seg in r.stored_rel.split('/') {
-            if !seg.is_empty() {
-                abs.push(seg);
+    let paths: Vec<PathBuf> = rows
+        .iter()
+        .map(|r| {
+            let mut abs = root.clone();
+            for seg in r.stored_rel.split('/') {
+                if !seg.is_empty() {
+                    abs.push(seg);
+                }
             }
+            abs
+        })
+        .collect();
+    let root_c = root.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        for abs in paths {
+            let _ = std::fs::remove_file(&abs);
         }
-        let _ = std::fs::remove_file(&abs);
-    }
+        remove_empty_dirs(&root_c);
+    })
+    .await;
     if !del_ids.is_empty() {
         let _ = state
             .db
@@ -571,7 +592,6 @@ pub async fn delete_versions(state: &Arc<KernelState>, task_id: &str, ids: &[Str
             })
             .await;
     }
-    remove_empty_dirs(&root);
     rows.len()
 }
 
@@ -588,7 +608,8 @@ pub async fn clear_versions(state: &Arc<KernelState>, task_id: &str) -> usize {
         })
         .await
         .unwrap_or(0);
-    let _ = std::fs::remove_dir_all(versions_root(&state.data_dir).join(task_id));
+    let dir = versions_root(&state.data_dir).join(task_id);
+    let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
     affected
 }
 

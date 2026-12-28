@@ -4762,3 +4762,16 @@ P4-T4 路由 164/164 齐后，补齐 photo 域在内核启动/扫描后的后台
 | 博客/音乐/更新阻塞治理 | `blog/local.rs` 本地源校验、目录浏览（含封面索引与音频 stat）、封面查找、删除文件/目录、合集封面扫描、合集条目大小/封面索引、合集添加目录扫描全部阻塞化或异步 FS；`blog/generate.rs` 合成目录/临时 wav 清理改异步；`music/routes.rs` 建库目录校验、`music/compat_extra.rs` 源校验与封面存在/负标记读写改异步；`update.rs` 配置读写/缓存清理/资产与本地 APK 查找（含 APK sha256）/本地文件 metadata 全部阻塞化 | clippy/test/kernel-diff 通过 |
 | 门禁 | `cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、debug build 通过；`colanas-domains --lib` **222 passed**；`node tool\verify-rust.js` **6/6（216.3 s）**，kernel-diff **2237/2237**；`node tool\check\installer.js` **57/57** | 通过 |
 | 说明 | 本轮仍为源码修复，未重打安装包、未覆盖运行的 72h soak（保持 2026-12-28 00:50:54 开始计时）；新二进制在下次打包时生效。 | 如实记录 |
+
+### 13.290 七次查缺补漏：收尾异步文件 I/O、版本库清理与字幕/更新残留路径（v288，2026-12-28 第二百八十五轮）
+
+继续复查所有仍直接位于 `async fn` 中的同步文件调用，并核对 TS `proxyFetch` 与 `std::fs` 残留位置，本轮未发现新的未重写路由或占位实现（OpenAPI 483 路径此前已核对、全仓无 `todo!`/未实现占位），集中修完以下阻塞点。
+
+| 项目 | 实施内容 | 验证 |
+| --- | --- | --- |
+| 发现页/同步版本库 | `discover.rs::discover_cache_stats` 的 TMDB/豆瓣图片目录递归 `dir_stats` 移入 `spawn_blocking`；`sync_versions.rs` 的 `prune_versions`/`delete_versions` 版本文件删除与空目录清理、`clear_versions` 整任务目录删除全部阻塞化，`snapshot` 数据库写入失败后的清理改 `tokio::fs::remove_file` | clippy/test/kernel-diff 通过 |
+| 更新模块 | `snapshot_db` 建目录改异步；`import_offline` 的 update.json/.sig 与 files/manifest.json/.sig 存在性检查与读取改异步，切指针/写 boot 移入 `spawn_blocking`；`update_offline` 存在性检查、`update_rollback` 的回滚查找与 boot 写入阻塞化 | clippy/test/kernel-diff 通过 |
+| 博客 AI / TTS | `blog/routes_ai.rs` 音色列表/音色上传（写临时 wav + ffmpeg 保存）/音色删除/预热音色查找/试听固定音色查找/试听缓存检查与清理/试听音频候选检查/删除节目音频文件全部阻塞化或异步 FS；`blog/generate.rs::audio_file_of` 改异步，合成前音色查找移入 `spawn_blocking`；`colanas-llm/tts.rs` 合成目录/临时 wav/分段目录/合并列表与 MP3/WAV 元数据/预热标记全部改 `tokio::fs` | clippy/test/kernel-diff 通过 |
+| PT 与音乐 | `pt/daemon.rs` 启动时配置/下载目录创建改异步，日志文件打开与 daemon 信息写入/读取、日志尾部读取移入 `spawn_blocking`；`music/routes.rs` 歌词/封面/转码流源文件校验与 `music/compat_extra.rs` 流式源校验改 `tokio::fs::try_exists` | clippy/test/kernel-diff 通过 |
+| 门禁 | `cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、debug build 通过；`colanas-domains --lib` **222 passed**；`node tool\verify-rust.js` **6/6（201.4 s）**，kernel-diff **2237/2237**；`node tool\check\installer.js` **57/57** | 通过 |
+| 说明 | 本轮仍为源码修复，未重打安装包、未覆盖运行的 72h soak（保持 2026-12-28 00:50:54 开始计时）；新二进制在下次打包时生效。 | 如实记录 |

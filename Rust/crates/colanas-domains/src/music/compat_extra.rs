@@ -1590,7 +1590,7 @@ async fn compat_stream(State(state): State<Arc<KernelState>>, req: Request) -> R
     let Some((row, abs)) = resolve_track_abs(&state, &raw).await else {
         return compat_404(&rid(&req), "track not found");
     };
-    if !StdPath::new(&abs).exists() {
+    if !tokio::fs::try_exists(&abs).await.unwrap_or(false) {
         return compat_404(&rid(&req), "track not found");
     }
     if fmt == "transcoded" {

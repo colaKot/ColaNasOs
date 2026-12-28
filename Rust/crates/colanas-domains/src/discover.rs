@@ -1627,8 +1627,15 @@ fn dir_stats(dir: &FsPath) -> (i64, i64) {
 }
 
 async fn discover_cache_stats(State(state): State<Arc<KernelState>>) -> Response {
-    let tmdb = dir_stats(&state.data_dir.join("discover-images"));
-    let douban_dir = dir_stats(&state.data_dir.join("discover-douban-images"));
+    let dd = state.data_dir.clone();
+    let (tmdb, douban_dir) = tokio::task::spawn_blocking(move || {
+        (
+            dir_stats(&dd.join("discover-images")),
+            dir_stats(&dd.join("discover-douban-images")),
+        )
+    })
+    .await
+    .unwrap_or(((0, 0), (0, 0)));
     let mut ratings_tmdb = 0i64;
     let mut ratings_douban = 0i64;
     let rows_res: Result<Vec<(String, i64)>, _> = state

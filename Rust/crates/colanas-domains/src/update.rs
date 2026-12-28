@@ -960,9 +960,16 @@ fn updater_rollback(data_dir: &Path) -> Result<String, String> {
 
 pub async fn update_rollback(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     let rid = request_id_of(&req);
-    match updater_rollback(&state.data_dir) {
+    let dd = state.data_dir.clone();
+    let rolled = tokio::task::spawn_blocking(move || -> Result<String, String> {
+        let id = updater_rollback(&dd)?;
+        write_boot(&dd, &id);
+        Ok(id)
+    })
+    .await
+    .unwrap_or_else(|e| Err(e.to_string()));
+    match rolled {
         Ok(id) => {
-            write_boot(&state.data_dir, &id);
             if let Ok(mut j) = job_cell().lock()
                 && let Some(o) = j.as_object_mut()
             {
@@ -1418,7 +1425,7 @@ fn write_version_meta(dir: &Path, semver: &Value, version: &Value) {
 
 async fn snapshot_db(db: &colanas_db::Db, data_dir: &Path, target_id: &str) {
     let dir = data_dir.join("backup").join("db-snapshots");
-    if std::fs::create_dir_all(&dir).is_err() {
+    if tokio::fs::create_dir_all(&dir).await.is_err() {
         return;
     }
     let file = dir.join(format!("{target_id}-{}.db", now_ms()));
@@ -1437,11 +1444,17 @@ async fn import_offline(
     let dir = update_dir(data_dir).join("inbox").join(&base);
     let update_path = dir.join("update.json");
     let sig_path = dir.join("update.json.sig");
-    if !update_path.exists() || !sig_path.exists() {
+    if !tokio::fs::try_exists(&update_path).await.unwrap_or(false)
+        || !tokio::fs::try_exists(&sig_path).await.unwrap_or(false)
+    {
         return Err(format!("离线包不完整（缺 update.json / .sig）：{base}"));
     }
-    let data = std::fs::read(&update_path).map_err(|e| e.to_string())?;
-    let sig = std::fs::read_to_string(&sig_path).map_err(|e| e.to_string())?;
+    let data = tokio::fs::read(&update_path)
+        .await
+        .map_err(|e| e.to_string())?;
+    let sig = tokio::fs::read_to_string(&sig_path)
+        .await
+        .map_err(|e| e.to_string())?;
     let manifest = parse_new_manifest(&data, &sig)?;
     let server = manifest
         .get("components")
@@ -1454,11 +1467,15 @@ async fn import_offline(
     let files_dir = dir.join("files");
     let mf_path = files_dir.join("manifest.json");
     let mf_sig_path = files_dir.join("manifest.json.sig");
-    if !mf_path.exists() || !mf_sig_path.exists() {
+    if !tokio::fs::try_exists(&mf_path).await.unwrap_or(false)
+        || !tokio::fs::try_exists(&mf_sig_path).await.unwrap_or(false)
+    {
         return Err("离线包里缺 files/manifest.json 或其签名".to_string());
     }
-    let mf_text = std::fs::read(&mf_path).map_err(|e| e.to_string())?;
-    let mf_sig_raw = std::fs::read_to_string(&mf_sig_path).map_err(|e| e.to_string())?;
+    let mf_text = tokio::fs::read(&mf_path).await.map_err(|e| e.to_string())?;
+    let mf_sig_raw = tokio::fs::read_to_string(&mf_sig_path)
+        .await
+        .map_err(|e| e.to_string())?;
     let mf_sig = mf_sig_raw.trim().to_string();
     let mut parsed: Option<(Value, Map<String, Value>)> = None;
     let mut last_err = String::new();
@@ -1526,8 +1543,15 @@ async fn import_offline(
     staged?;
     // beforeActivate：切指针前做一次 DB 快照（失败不拦更新，对齐 TS 的尽力快照）
     snapshot_db(db, data_dir, &target_id).await;
-    write_pointer(data_dir, &target_id).map_err(|e| e.to_string())?;
-    write_boot(data_dir, &target_id);
+    let dd = data_dir.to_path_buf();
+    let tid = target_id.clone();
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        write_pointer(&dd, &tid).map_err(|e| e.to_string())?;
+        write_boot(&dd, &tid);
+        Ok(())
+    })
+    .await
+    .unwrap_or_else(|e| Err(e.to_string()))?;
     Ok(target_id)
 }
 
@@ -1546,7 +1570,10 @@ pub async fn update_offline(State(state): State<Arc<KernelState>>, req: Request)
         );
     }
     let dir = update_dir(&state.data_dir).join("inbox").join(&name);
-    if !dir.join("update.json").exists() {
+    if !tokio::fs::try_exists(&dir.join("update.json"))
+        .await
+        .unwrap_or(false)
+    {
         return error_response(
             &ApiError::not_found(format!("离线包不存在或不是有效目录: {name}")).with_status(400),
             &rid,

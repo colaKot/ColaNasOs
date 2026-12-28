@@ -552,7 +552,7 @@ impl TtsEngine {
                     why.clone().unwrap_or_default()
                 ),
             );
-            let _ = std::fs::remove_file(out_wav);
+            let _ = tokio::fs::remove_file(out_wav).await;
             let mut args0 = args.clone();
             if let Some(i) = args0.iter().position(|a| a == "-ngl")
                 && i + 1 < args0.len()
@@ -619,7 +619,7 @@ impl TtsEngine {
                 let short: String = text.chars().take(40).collect();
                 return Err(format!("{e}（文本：{short}…）"));
             };
-            let _ = std::fs::remove_file(&out);
+            let _ = tokio::fs::remove_file(&out).await;
             self.log(
                 "warn",
                 &format!(
@@ -650,7 +650,7 @@ impl TtsEngine {
             && depth < 3
             && let Some((left, right)) = halve_for_retry(text)
         {
-            let _ = std::fs::remove_file(&out);
+            let _ = tokio::fs::remove_file(&out).await;
             self.log(
                 "warn",
                 &format!(
@@ -730,15 +730,15 @@ impl TtsEngine {
             tmp.clone(),
         ];
         let ok = match self.exec(&o.ffmpeg, &args, CHUNK_TIMEOUT_MS, false).await {
-            Ok(r) => r.0 == 0 && Path::new(&tmp).exists(),
+            Ok(r) => r.0 == 0 && tokio::fs::try_exists(&tmp).await.unwrap_or(false),
             Err(_) => false,
         };
         if !ok {
-            let _ = std::fs::remove_file(&tmp);
+            let _ = tokio::fs::remove_file(&tmp).await;
             return;
         }
-        let _ = std::fs::remove_file(file);
-        let _ = std::fs::rename(&tmp, file);
+        let _ = tokio::fs::remove_file(file).await;
+        let _ = tokio::fs::rename(&tmp, file).await;
     }
 
     pub async fn synth(&self, p: SynthParams) -> Result<SynthResult, String> {
@@ -746,7 +746,7 @@ impl TtsEngine {
         if !available {
             return Err(reason.unwrap_or_else(|| "语音合成不可用".into()));
         }
-        if !Path::new(&p.voice_path).exists() {
+        if !tokio::fs::try_exists(&p.voice_path).await.unwrap_or(false) {
             return Err(format!("参考音色不存在：{}", p.voice_path));
         }
         let text = p.text.trim().to_string();
@@ -768,7 +768,9 @@ impl TtsEngine {
             return Err("没有可合成的文本".into());
         }
         if let Some(dir) = Path::new(&p.wav).parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            tokio::fs::create_dir_all(dir)
+                .await
+                .map_err(|e| e.to_string())?;
         }
         let o = {
             let g = self.opts.lock().unwrap_or_else(|e| e.into_inner());
@@ -779,7 +781,9 @@ impl TtsEngine {
             .map(|d| d.as_millis())
             .unwrap_or(0);
         let part_dir = Path::new(&o.work_dir).join(format!("p-{millis}"));
-        std::fs::create_dir_all(&part_dir).map_err(|e| e.to_string())?;
+        tokio::fs::create_dir_all(&part_dir)
+            .await
+            .map_err(|e| e.to_string())?;
         let part_dir_s = part_dir.to_string_lossy().to_string();
         let result: Result<SynthResult, String> = async {
             let silence = part_dir.join("_gap.wav").to_string_lossy().to_string();
@@ -820,7 +824,9 @@ impl TtsEngine {
                     lines.push(format!("file '{}'", gap.replace('\\', "/")));
                 }
             }
-            std::fs::write(&list_file, lines.join("\n")).map_err(|e| e.to_string())?;
+            tokio::fs::write(&list_file, lines.join("\n"))
+                .await
+                .map_err(|e| e.to_string())?;
             let speed = effective_tempo(p.speed);
             let filters = if (speed - 1.0).abs() > 0.01 {
                 vec!["-filter:a".to_string(), format!("atempo={speed:.3}")]
@@ -867,7 +873,9 @@ impl TtsEngine {
             let mut mp3_bytes: u64 = 0;
             if let Some(mp3_path) = &p.mp3 {
                 if let Some(dir) = Path::new(mp3_path).parent() {
-                    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+                    tokio::fs::create_dir_all(dir)
+                        .await
+                        .map_err(|e| e.to_string())?;
                 }
                 let bitrate = p.mp3_bitrate.clone().unwrap_or_else(|| "q2".into());
                 let enc: Vec<String> = if bitrate.ends_with('k') {
@@ -897,12 +905,18 @@ impl TtsEngine {
                 args.extend(enc);
                 args.push(mp3_path.clone());
                 let rm = self.exec(&o.ffmpeg, &args, CHUNK_TIMEOUT_MS, false).await?;
-                if rm.0 == 0 && Path::new(mp3_path).exists() {
+                if rm.0 == 0 && tokio::fs::try_exists(mp3_path).await.unwrap_or(false) {
                     mp3 = Some(mp3_path.clone());
-                    mp3_bytes = std::fs::metadata(mp3_path).map(|m| m.len()).unwrap_or(0);
+                    mp3_bytes = tokio::fs::metadata(mp3_path)
+                        .await
+                        .map(|m| m.len())
+                        .unwrap_or(0);
                 }
             }
-            let wav_bytes = std::fs::metadata(&p.wav).map(|m| m.len()).unwrap_or(0);
+            let wav_bytes = tokio::fs::metadata(&p.wav)
+                .await
+                .map(|m| m.len())
+                .unwrap_or(0);
             Ok(SynthResult {
                 duration_sec: (duration_sec * 1000.0).round() / 1000.0,
                 sample_rate: SAMPLE_RATE,
@@ -915,7 +929,7 @@ impl TtsEngine {
             })
         }
         .await;
-        let _ = std::fs::remove_dir_all(&part_dir);
+        let _ = tokio::fs::remove_dir_all(&part_dir).await;
         result
     }
 
@@ -929,26 +943,26 @@ impl TtsEngine {
             g.clone()
         };
         let marker = Path::new(&o.cache_dir).join(".warm");
-        if marker.exists() {
+        if tokio::fs::try_exists(&marker).await.unwrap_or(false) {
             return true;
         }
         let voice = voice_path.unwrap_or("").trim();
-        if voice.is_empty() || !Path::new(voice).exists() {
+        if voice.is_empty() || !tokio::fs::try_exists(voice).await.unwrap_or(false) {
             return false;
         }
-        if std::fs::create_dir_all(&o.cache_dir).is_err() {
+        if tokio::fs::create_dir_all(&o.cache_dir).await.is_err() {
             return false;
         }
         let tmp = Path::new(&o.cache_dir).join("warm.wav");
         let tmp_s = tmp.to_string_lossy().to_string();
         match self.synth_chunk("预热", voice, &tmp_s, None).await {
             Ok(()) => {
-                let _ = std::fs::remove_file(&tmp);
+                let _ = tokio::fs::remove_file(&tmp).await;
                 let millis = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map(|d| d.as_millis())
                     .unwrap_or(0);
-                let _ = std::fs::write(&marker, millis.to_string());
+                let _ = tokio::fs::write(&marker, millis.to_string()).await;
                 self.log("info", "[tts] 模型预热完成（Vulkan 着色器已缓存）");
                 true
             }

@@ -1,5 +1,6 @@
 //! AI 新闻 / TTS / 节目路由（对齐 `src/modules/blog/index.ts` 的 23 条）。
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
@@ -99,17 +100,22 @@ pub async fn settings_post(State(state): State<Arc<KernelState>>, req: Request) 
 }
 
 pub async fn voices_list(State(state): State<Arc<KernelState>>) -> Response {
-    let items: Vec<Value> = voices_of(&state)
-        .into_iter()
-        .map(|v| {
-            json!({
-                "id": v.id,
-                "gender": v.gender,
-                "builtin": v.builtin,
-                "label": v.label,
+    let st = state.clone();
+    let items: Vec<Value> = tokio::task::spawn_blocking(move || {
+        voices_of(&st)
+            .into_iter()
+            .map(|v| {
+                json!({
+                    "id": v.id,
+                    "gender": v.gender,
+                    "builtin": v.builtin,
+                    "label": v.label,
+                })
             })
-        })
-        .collect();
+            .collect()
+    })
+    .await
+    .unwrap_or_default();
     json_ok(json!({ "items": items, "defaultVoice": DEFAULT_VOICE }))
 }
 
@@ -148,11 +154,11 @@ pub async fn voice_upload(State(state): State<Arc<KernelState>>, req: Request) -
         .map(|d| d.as_millis())
         .unwrap_or(0);
     let dir = state.data_dir.join("tts");
-    if let Err(e) = std::fs::create_dir_all(&dir) {
+    if let Err(e) = tokio::fs::create_dir_all(&dir).await {
         return error_response(&ApiError::internal(e.to_string()), &rid);
     }
     let tmp = dir.join(format!("upload-{ms}.wav"));
-    if let Err(e) = std::fs::write(&tmp, &buf) {
+    if let Err(e) = tokio::fs::write(&tmp, &buf).await {
         return error_response(&ApiError::internal(e.to_string()), &rid);
     }
     let paths = colanas_llm::paths::resolve_tts_paths();
@@ -164,8 +170,15 @@ pub async fn voice_upload(State(state): State<Arc<KernelState>>, req: Request) -
     } else {
         format!("voice_{ms}")
     };
-    let res = save_user_voice(&ffmpeg, &user_dir, &name, &tmp.to_string_lossy());
-    let _ = std::fs::remove_file(&tmp);
+    let tmp_c = tmp.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        let tmp_s = tmp_c.to_string_lossy().to_string();
+        let r = save_user_voice(&ffmpeg, &user_dir, &name, &tmp_s);
+        let _ = std::fs::remove_file(&tmp_c);
+        r
+    })
+    .await
+    .unwrap_or_else(|e| Err(e.to_string()));
     match res {
         Ok(voice) => json_ok(json!({ "ok": true, "voice": voice_json(&voice) })),
         Err(e) => error_response(&ApiError::bad_request(e), &rid),
@@ -175,7 +188,8 @@ pub async fn voice_upload(State(state): State<Arc<KernelState>>, req: Request) -
 pub async fn voice_remove(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     let body = body_json(&req);
     let id = js_str(body.get("id"));
-    remove_user_voice(&user_voices_dir(&state), &id);
+    let dir = user_voices_dir(&state);
+    let _ = tokio::task::spawn_blocking(move || remove_user_voice(&dir, &id)).await;
     json_ok(json!({ "ok": true }))
 }
 
@@ -188,7 +202,10 @@ pub async fn warmup(State(state): State<Arc<KernelState>>) -> Response {
             "reason": reason,
         }));
     }
-    let picked = voice_file_of(&state, DEFAULT_VOICE);
+    let st = state.clone();
+    let picked = tokio::task::spawn_blocking(move || voice_file_of(&st, DEFAULT_VOICE))
+        .await
+        .unwrap_or(None);
     let ready = match picked {
         Some((_, file)) => get_tts(&state).warmup(Some(&file)).await,
         None => false,
@@ -204,7 +221,12 @@ pub async fn preview(State(state): State<Arc<KernelState>>, req: Request) -> Res
         Some(v) if !v.is_null() => clean_voice(Some(v)),
         _ => clean_voice(Some(&Value::String(settings.voice.clone()))),
     };
-    let Some((picked, file)) = voice_file_of(&state, &wanted) else {
+    let st = state.clone();
+    let wanted_c = wanted.clone();
+    let Some((picked, file)) = tokio::task::spawn_blocking(move || voice_file_of(&st, &wanted_c))
+        .await
+        .unwrap_or(None)
+    else {
         return error_response(
             &ApiError::code(
                 colanas_core::error::ErrorCode::Unavailable,
@@ -217,7 +239,7 @@ pub async fn preview(State(state): State<Arc<KernelState>>, req: Request) -> Res
     let dir = tts_dir(&state).join("preview");
     let mp3 = dir.join(format!("{voice}.mp3"));
     let wav = dir.join(format!("{voice}.wav"));
-    let mut cached = mp3.exists();
+    let mut cached = tokio::fs::try_exists(&mp3).await.unwrap_or(false);
     if !cached {
         let (available, reason) = engine_status(&state);
         if !available {
@@ -232,7 +254,7 @@ pub async fn preview(State(state): State<Arc<KernelState>>, req: Request) -> Res
                 &rid,
             );
         }
-        if let Err(e) = std::fs::create_dir_all(&dir) {
+        if let Err(e) = tokio::fs::create_dir_all(&dir).await {
             return error_response(
                 &ApiError::code(
                     colanas_core::error::ErrorCode::Unavailable,
@@ -256,7 +278,7 @@ pub async fn preview(State(state): State<Arc<KernelState>>, req: Request) -> Res
             Ok(r) => {
                 cached = r.mp3.is_some();
                 if r.mp3.is_some() {
-                    let _ = std::fs::remove_file(&wav);
+                    let _ = tokio::fs::remove_file(&wav).await;
                 }
             }
             Err(e) => {
@@ -294,16 +316,25 @@ pub async fn preview_audio(State(state): State<Arc<KernelState>>, req: Request) 
     let rid = request_id_of(&req);
     let q = parse_query(req.uri().query());
     let voice = clean_voice(q.get("voice"));
-    if !voices_of(&state).iter().any(|v| v.id == voice) {
-        return error_response(&ApiError::not_found("unknown voice"), &rid);
-    }
-    let dir = tts_dir(&state).join("preview");
-    let candidates = [
-        dir.join(format!("{voice}.mp3")),
-        dir.join(format!("{voice}.wav")),
-    ];
-    let Some(file) = candidates.iter().find(|p| p.exists()) else {
-        return error_response(&ApiError::not_found("preview not generated"), &rid);
+    let st = state.clone();
+    let voice_c = voice.clone();
+    let found = tokio::task::spawn_blocking(move || -> Result<Option<PathBuf>, ()> {
+        if !voices_of(&st).iter().any(|v| v.id == voice_c) {
+            return Err(());
+        }
+        let dir = tts_dir(&st).join("preview");
+        let candidates = [
+            dir.join(format!("{voice_c}.mp3")),
+            dir.join(format!("{voice_c}.wav")),
+        ];
+        Ok(candidates.into_iter().find(|p| p.exists()))
+    })
+    .await
+    .unwrap_or(Err(()));
+    let file = match found {
+        Ok(Some(f)) => f,
+        Ok(None) => return error_response(&ApiError::not_found("preview not generated"), &rid),
+        Err(()) => return error_response(&ApiError::not_found("unknown voice"), &rid),
     };
     stream_abs_file(req.headers(), &file.to_string_lossy(), 0, Some(true), &rid).await
 }
@@ -542,14 +573,13 @@ pub async fn audio_url(State(state): State<Arc<KernelState>>, req: Request) -> R
     let rid = request_id_of(&req);
     let q = parse_query(req.uri().query());
     let id = q_str(&q, "id");
-    let file = if id.is_empty() {
+    let Some(_file) = (if id.is_empty() {
         None
     } else {
-        audio_file_of(&state, &id)
-    };
-    if file.is_none() {
+        audio_file_of(&state, &id).await
+    }) else {
         return error_response(&ApiError::not_found("audio missing"), &rid);
-    }
+    };
     let token = sign_token(
         "blog-audio",
         &["blog:read".to_string()],
@@ -565,12 +595,11 @@ pub async fn audio(State(state): State<Arc<KernelState>>, req: Request) -> Respo
     let rid = request_id_of(&req);
     let q = parse_query(req.uri().query());
     let id = q_str(&q, "id");
-    let file = if id.is_empty() {
+    let Some(file) = (if id.is_empty() {
         None
     } else {
-        audio_file_of(&state, &id)
-    };
-    let Some(file) = file else {
+        audio_file_of(&state, &id).await
+    }) else {
         return error_response(&ApiError::not_found("audio missing"), &rid);
     };
     stream_abs_file(req.headers(), &file, 0, Some(true), &rid).await
@@ -601,13 +630,16 @@ pub async fn remove(State(state): State<Arc<KernelState>>, req: Request) -> Resp
         })
         .await;
     let dir = tts_dir(&state);
-    for name in [
-        format!("{id}.mp3"),
-        format!("{id}.wav"),
-        format!("tmp/{id}.wav"),
-    ] {
-        let _ = std::fs::remove_file(dir.join(name));
-    }
+    let _ = tokio::task::spawn_blocking(move || {
+        for name in [
+            format!("{id}.mp3"),
+            format!("{id}.wav"),
+            format!("tmp/{id}.wav"),
+        ] {
+            let _ = std::fs::remove_file(dir.join(name));
+        }
+    })
+    .await;
     json_ok(json!({ "ok": true }))
 }
 

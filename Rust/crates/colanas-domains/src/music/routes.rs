@@ -877,7 +877,7 @@ async fn music_lyrics(State(state): State<Arc<KernelState>>, req: Request) -> Re
     let Ok(abs) = resolve_any_path(&files_root(), Some(&row.rel_path)) else {
         return not_found(&rid, "source missing");
     };
-    if !StdPath::new(&abs).exists() {
+    if !tokio::fs::try_exists(&abs).await.unwrap_or(false) {
         return not_found(&rid, "source missing");
     }
     let lang = query_str(&q, "lang");
@@ -916,7 +916,7 @@ async fn music_cover(State(state): State<Arc<KernelState>>, req: Request) -> Res
     let Ok(abs) = resolve_any_path(&files_root(), Some(&row.rel_path)) else {
         return not_found(&rid, "source missing");
     };
-    if !StdPath::new(&abs).exists() {
+    if !tokio::fs::try_exists(&abs).await.unwrap_or(false) {
         return not_found(&rid, "source missing");
     }
     let hash = cover_hash(&row.rel_path, row.mtime);
@@ -1006,7 +1006,7 @@ async fn music_stream(State(state): State<Arc<KernelState>>, req: Request) -> Re
         let Ok(abs) = resolve_any_path(&files_root(), Some(&row.rel_path)) else {
             return not_found(&rid, "source missing");
         };
-        if !StdPath::new(&abs).exists() {
+        if !tokio::fs::try_exists(&abs).await.unwrap_or(false) {
             return not_found(&rid, "source missing");
         }
         if needs_audio_transcode(&row.rel_path, row.codec.as_deref()) {

@@ -630,7 +630,13 @@ pub async fn synthesize_episode(
             reason.unwrap_or_else(|| "缺少模型".into())
         ));
     }
-    let Some((picked, file)) = voice_file_of(state, voice) else {
+    let state_c = state.clone();
+    let voice_c = voice.to_string();
+    let Some((picked, file)) =
+        tokio::task::spawn_blocking(move || voice_file_of(&state_c, &voice_c))
+            .await
+            .unwrap_or(None)
+    else {
         return Err("没有可用的参考音色（vendor/voices 下至少要有一个 wav）".into());
     };
     if picked.id != voice {
@@ -781,20 +787,26 @@ pub async fn stop_tts() {
     }
 }
 
-pub fn audio_file_of(state: &KernelState, id: &str) -> Option<String> {
-    let mp3 = episode_audio_path(state, id);
-    if std::path::Path::new(&mp3).exists() {
-        return Some(mp3);
-    }
-    let wav = tts_dir(state).join(format!("{id}.wav"));
-    if wav.exists() {
-        return Some(wav.to_string_lossy().to_string());
-    }
-    let tmp = tts_dir(state).join("tmp").join(format!("{id}.wav"));
-    if tmp.exists() {
-        return Some(tmp.to_string_lossy().to_string());
-    }
-    None
+pub async fn audio_file_of(state: &Arc<KernelState>, id: &str) -> Option<String> {
+    let st = state.clone();
+    let id_c = id.to_string();
+    tokio::task::spawn_blocking(move || {
+        let mp3 = episode_audio_path(&st, &id_c);
+        if std::path::Path::new(&mp3).exists() {
+            return Some(mp3);
+        }
+        let wav = tts_dir(&st).join(format!("{id_c}.wav"));
+        if wav.exists() {
+            return Some(wav.to_string_lossy().to_string());
+        }
+        let tmp = tts_dir(&st).join("tmp").join(format!("{id_c}.wav"));
+        if tmp.exists() {
+            return Some(tmp.to_string_lossy().to_string());
+        }
+        None
+    })
+    .await
+    .unwrap_or(None)
 }
 
 pub async fn load_episode_json(state: &Arc<KernelState>, id: &str) -> Option<Value> {
