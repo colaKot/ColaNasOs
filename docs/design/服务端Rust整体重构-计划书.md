@@ -4804,3 +4804,16 @@ P4-T4 路由 164/164 齐后，补齐 photo 域在内核启动/扫描后的后台
 | R4 重打包与 soak | 重打 release+签名安装包（`dist_installer/ColaNasOs-Server-1.15.0_Rust-Setup.exe` 426,375,112 B，10:54:53，server exe sha256 与 win-unpacked 一致）；旧 soak 停止归档；实库 SQLite backup（quick_check ok，2,992,820,224 B，66,769 张照片，无 WAL）替换进 `%APPDATA%\colanas_os_server_rust`；静默安装新包；新壳启动 shell PID 41296 / sentinel PID 41636 / kernel PID 23736，端口 7789 | installer **57/57**；install-smoke --rust **25/25**；p0-rust-smoke **17/17**；updater-smoke **10/10**；实库冷启动 `/ready` **26.8s** 全 true（tasksRecovered 3、watch roots 3、poll roots 2、background normal）；lifecycle: shell-boot / shell-sentinel-spawned / boot-decision ok / kernel-listening 7789；**新 soak 起点 2026-12-28 11:00:25，72h 达标 2026-12-31 11:00:25，一周至 2027-01-04 11:00:25** |
 | R5 清理/评估 | 删除空壳 crate `colanas-sys`/`colanas-update` 并更新 Cargo.toml/lock/SBOM；4 处 lock().unwrap() 改 poison 恢复；scan geo unwrap 去除；R5-1 中文排序差异清单化（标点顺序、多音词、繁简折叠）暂不引 ICU；R5-2 确认默认构建 `best_eps()=["cpu"]`、photo-ai stats 已标 `eps:["cpu"]`，cuda feature 未启用 | clippy -D warnings/test/SBOM 通过；排序与 GPU 项写入报告 §9.1/§9.4 待办 |
 | R6 状态 | 未到时间闸门，暂不执行；前置的 R2 守护自愈已落地，当前 soak 为实库+最新包 | 待 2026-12-31 / 2027-01-04 后按计划书 §12 执行 |
+
+### 13.293 第二轮独立核查：读池竞态与自愈链缺口（v291，2026-12-28 第二百八十八轮）
+
+按用户要求对 R1–R5 后的 Rust 版做第二轮独立核查（重跑全部门禁 + 源码/运行态取证），详细 1:1 清单与收尾计划见 `docs/design/Rust版本第二轮核查与收尾计划-2026-12-28.md`。
+
+| 项目 | 本轮实测/结论 | 处理 |
+| --- | --- | --- |
+| 1:1 对比 | Rust 270 文件 / 165,435 行（TS：kernel 56/13,154 + modules 220/92,410 + sidecars 11/5,092）；**kernel-diff 2263/2263**；20 任务 20/20；env 131 有效名 123 命中（8 个废弃/宿主/发布侧不迁）；131 业务表/13 sidecar 复核未变 | 对比表见报告 §2 |
+| 门禁重跑 | `verify-rust.js` **8/8，715.5 s**（343 tests；golden 200 样本 626 s）；`version.js --check`、`sbom.js --check` 通过；smoke **TS 44/44、Rust 36/44**；behavior **TS 55/55、Rust release 35/55 / debug 55/55** | 修正上轮"behavior Rust 55/55"为不稳定；列入 S1 |
+| 新发现 P0 | **D-N1** `colanas-db/src/db.rs:89-112` 读连接池 pop 为空直接 `DbError::Closed`（"database closed" 500）：空库启动 2ms 内 watch/photo 回填即失败；release 二进制 behavior 掉到 35/55（debug 55/55）；顺序双内核第 2 个 `GET /music/list` 500 | S1-1 改等待队列池 + 并发单测 |
+| 新发现 P0/P1 | **D-N3** `tool/release/release.js:353-399` 版本目录仍是 TS 内核布局（无 Rust exe）；**D-N2/N4** 首装 `seedIfNeeded` 与 `resolveKernelEntry` 完整性校验未移植（当前 soak 无 `versions/`、`boot-decision id=null`、`versioned=false` → 自愈/prefer 空转、首次更新只能全量）；**D-N5** blog `resynth_missing_404` Rust 409 vs TS 404；**D-N8** `scan_engine.rs:1603` 读失败 `unwrap_or(0)` 可能写坏库计数 | S1-2/S1-3 + S2-1~S2-5 |
+| 其他 | D-N6 看门狗 info 走 debug（kernel.log 0 行 watchdog）、`enter_busy('thumb')` 零调用；D-N7 壳固定 1s 退避/无弹窗/哨兵 kernelPid=0；D-N9 trickplay 进度粒度回退；D-N10 `_backend` 优先 release 二进制；R5-1 ICU/R5-2 GPU 未做；bench/实库写流程/cargo deny/8 smoke 例外仍在 | S3 收尾（可与 soak 并行） |
+| 剩余计划 | **S1** 缺陷修复（0.5–1d）→ **S2** 版本目录/更新/发布链补齐（1–1.5d）→ **S4** 重打签名包并重启 soak（需用户拍板；建议新计时）→ **S3** P2 收尾并行 → 72h + 一周 → **R6** P6b | 详表见报告 §7 |
