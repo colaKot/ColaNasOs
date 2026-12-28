@@ -87,41 +87,8 @@ fn is_under(root_abs: &str, target_abs: &str) -> bool {
 }
 
 pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    // 近似 localeCompare(a, b, undefined, { numeric: true })
-    let ac: Vec<char> = a.chars().collect();
-    let bc: Vec<char> = b.chars().collect();
-    let (mut i, mut j) = (0usize, 0usize);
-    while i < ac.len() && j < bc.len() {
-        if ac[i].is_ascii_digit() && bc[j].is_ascii_digit() {
-            let si = i;
-            while i < ac.len() && ac[i].is_ascii_digit() {
-                i += 1;
-            }
-            let sj = j;
-            while j < bc.len() && bc[j].is_ascii_digit() {
-                j += 1;
-            }
-            let na: String = ac[si..i].iter().collect();
-            let nb: String = bc[sj..j].iter().collect();
-            let va: u128 = na.trim_start_matches('0').parse().unwrap_or(0);
-            let vb: u128 = nb.trim_start_matches('0').parse().unwrap_or(0);
-            if va != vb {
-                return va.cmp(&vb);
-            }
-            if na.len() != nb.len() {
-                return na.len().cmp(&nb.len());
-            }
-            continue;
-        }
-        let ca = ac[i].to_lowercase().next().unwrap_or(ac[i]);
-        let cb = bc[j].to_lowercase().next().unwrap_or(bc[j]);
-        if ca != cb {
-            return ca.cmp(&cb);
-        }
-        i += 1;
-        j += 1;
-    }
-    ac.len().cmp(&bc.len())
+    // 对齐 TS：localeCompare(a, b, undefined, { numeric: true })（ICU4X en-US numeric）
+    crate::collate::en_numeric_cmp(a, b)
 }
 
 fn image_priority(ext: &str) -> usize {

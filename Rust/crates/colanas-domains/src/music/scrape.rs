@@ -190,10 +190,8 @@ pub async fn search_lyrics(keyword: &str) -> Vec<LyricHit> {
         return Vec::new();
     }
     for term in lyric_queries(q) {
-        let url = format!(
-            "https://lrclib.net/api/search?q={}",
-            net::encode_uri_component(&term)
-        );
+        let base = net::env_base("COLANAS_MUSIC_LRCLIB_BASE", "https://lrclib.net");
+        let url = format!("{}/api/search?q={}", base, net::encode_uri_component(&term));
         let res = get_json(&url).await;
         if !res.ok {
             continue;
@@ -284,8 +282,10 @@ fn cover_queries(q: &CoverQuery) -> Vec<String> {
 }
 
 async fn itunes(term: &str, entity: &str) -> JsonResp {
+    let base = net::env_base("COLANAS_MUSIC_ITUNES_BASE", "https://itunes.apple.com");
     let url = format!(
-        "https://itunes.apple.com/search?term={}&entity={}&limit=20",
+        "{}/search?term={}&entity={}&limit=20",
+        base,
         net::encode_uri_component(term),
         entity
     );

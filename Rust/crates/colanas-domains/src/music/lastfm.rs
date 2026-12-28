@@ -19,6 +19,10 @@ use super::net::{self, form_encode};
 use super::search::fold_han;
 
 const API_ROOT: &str = "https://ws.audioscrobbler.com/2.0/";
+
+fn api_root() -> String {
+    net::env_base("COLANAS_MUSIC_LASTFM_API_ROOT", API_ROOT)
+}
 const UA: &str = "ColaNasOs/1.0 (personal NAS music metadata)";
 const TIMEOUT_MS: u64 = 8000;
 
@@ -224,7 +228,7 @@ async fn call_api(
         ("format".to_string(), "json".to_string()),
     ];
     pairs.extend(params);
-    let url = format!("{API_ROOT}?{}", form_encode(&pairs));
+    let url = format!("{}?{}", api_root(), form_encode(&pairs));
     let headers = vec![
         ("user-agent".to_string(), UA.to_string()),
         ("accept".to_string(), "application/json".to_string()),
@@ -814,7 +818,7 @@ async fn call_api_signed(
         ),
         ("accept".to_string(), "application/json".to_string()),
     ];
-    match net::post_form(API_ROOT.to_string(), body, headers, TIMEOUT_MS).await {
+    match net::post_form(api_root(), body, headers, TIMEOUT_MS).await {
         Err(_) => ApiResult {
             ok: false,
             data: Value::Null,

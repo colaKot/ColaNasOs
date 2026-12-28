@@ -17,6 +17,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
+const http = require('node:http');
 const { spawnSync } = require('node:child_process');
 const { sql } = require('kysely');
 
@@ -40,7 +41,8 @@ if (!process.versions.electron) {
 }
 
 const root = path.join(__dirname, '..', '..');
-const { startKernel } = require(path.join(root, 'tool', 'check', '_backend.js'));
+const { startKernel, backendName } = require(path.join(root, 'tool', 'check', '_backend.js'));
+const IS_RUST = backendName() === 'rust';
 
 // ---------------------------------------------------------------- 在线刮削 mock
 // 所有断言都不依赖外网：把 scrape.ts 的出站请求换成可控假响应。
@@ -90,7 +92,7 @@ let itunesMode = 'ok'; // ok | error | empty
 let imageHits = 0;
 let lrclibHits = 0;
 let albumHits = 0;
-scrape.__setFetch(async (url) => {
+async function mockFetchHandler(url) {
   const u = String(url);
   if (u.startsWith('https://lrclib.net/')) {
     lrclibHits += 1;
@@ -110,7 +112,59 @@ scrape.__setFetch(async (url) => {
     return fakeRes(null, 'image/jpeg');
   }
   return fakeRes(null, 'text/plain', 404);
-});
+}
+if (!IS_RUST) scrape.__setFetch(mockFetchHandler);
+
+function rewriteImgUrls(value, base) {
+  if (typeof value === 'string') return value.replace(/^https:\/\/img\.local\//, base + '/__img/');
+  if (Array.isArray(value)) return value.map((v) => rewriteImgUrls(v, base));
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) out[k] = rewriteImgUrls(v, base);
+    return out;
+  }
+  return value;
+}
+
+/** Rust 内核走真实 HTTP：把本地回环路径映射回原外网 URL 交给同一 mock handler，图片 URL 重写回本地。 */
+function startHttpMock(rustMode) {
+  const server = http.createServer((req, res) => {
+    let buf = '';
+    req.on('data', (c) => { buf += String(c); });
+    req.on('end', async () => {
+      try {
+        const u = new URL(req.url || '/', 'http://127.0.0.1');
+        let orig = null;
+        if (u.pathname === '/__lrclib' || u.pathname.startsWith('/__lrclib/')) {
+          orig = 'https://lrclib.net' + (u.pathname.slice('/__lrclib'.length) || '/') + u.search;
+        } else if (u.pathname === '/__itunes' || u.pathname.startsWith('/__itunes/')) {
+          orig = 'https://itunes.apple.com' + (u.pathname.slice('/__itunes'.length) || '/') + u.search;
+        } else if (u.pathname.startsWith('/__img/')) {
+          orig = 'https://img.local/' + u.pathname.slice('/__img/'.length) + u.search;
+        }
+        const r = orig ? await mockFetchHandler(orig) : fakeRes(null, 'text/plain', 404);
+        const ct = (r.headers && typeof r.headers.get === 'function' && r.headers.get('content-type')) || 'application/octet-stream';
+        let body;
+        if (ct.includes('application/json')) {
+          let j = await r.json();
+          if (rustMode) j = rewriteImgUrls(j, mockBase);
+          body = Buffer.from(JSON.stringify(j));
+        } else {
+          body = Buffer.from(await r.arrayBuffer());
+        }
+        res.writeHead(r.status || 200, { 'content-type': ct });
+        res.end(body);
+      } catch (e) {
+        res.writeHead(500, { 'content-type': 'text/plain' });
+        res.end(String(e && e.message || e));
+      }
+    });
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => resolve({ server, base: 'http://127.0.0.1:' + server.address().port }));
+  });
+}
+let mockBase = '';
 
 process.env.COLANAS_LOG_FILE = '0';
 process.chdir(root);
@@ -203,6 +257,15 @@ function makeAudio(out, opts) {
   process.env.COLANAS_DEV_TOKEN = '1';
   process.env.COLANAS_FILES_ROOT = filesRoot;
   process.env.COLANAS_JWT_SECRET = 'test-secret-0123456789abcdef';
+
+  let mockServer = null;
+  if (IS_RUST) {
+    const started = await startHttpMock(true);
+    mockServer = started.server;
+    mockBase = started.base;
+    process.env.COLANAS_MUSIC_LRCLIB_BASE = mockBase + '/__lrclib';
+    process.env.COLANAS_MUSIC_ITUNES_BASE = mockBase + '/__itunes';
+  }
 
   const k = await startKernel({ dataDir, port: 0, listen: false });
   const app = k.app;
@@ -803,6 +866,7 @@ function makeAudio(out, opts) {
   }
 
   await app.close();
+  if (mockServer) await new Promise((resolve) => mockServer.close(resolve));
   try {
     fs.rmSync(dataDir, { recursive: true, force: true });
   } catch {

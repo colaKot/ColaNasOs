@@ -83,6 +83,8 @@ function findProbe() {
 function startSidecar() {
   const child = spawn(process.execPath, [path.join(ROOT, 'sidecars', 'photo-ai', 'main.js')], {
     cwd: ROOT,
+    // TS 侧车作为确定性的 CPU oracle：即使外部为验证 Rust GPU EP 设了 COLANAS_PHOTO_AI_GPU=1，也不让侧车跟着切 GPU
+    env: Object.assign({}, process.env, { COLANAS_PHOTO_AI_GPU: '0' }),
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
   });

@@ -14,12 +14,23 @@ use std::sync::atomic::{AtomicU8, Ordering};
 /// 与侧车一致的 EP 白名单（顺序即优先级）。webgpu 永久排除。
 pub const EP_ALLOW: &[&str] = &["dml", "cuda", "cpu"];
 
-/// 当前构建实际编入的 EP：只有 `cpu` 无条件可用；cuda 由 cargo feature `cuda` 打开；
-/// dml 在 ort 2.0.0-rc.15 无对应 EP 实现（feature `dml` 为空占位），永不放行。
-#[cfg(feature = "cuda")]
+/// 当前构建实际编入的 EP（优先级 dml > cuda > cpu）：
+/// - dml：`ort/directml`（Windows 默认编入）；
+/// - cuda：`ort/cuda`（可选 feature）；
+/// - cpu 永远可用，作为回落兜底。
+#[cfg(all(feature = "dml", feature = "cuda"))]
+const COMPILED_EPS: &[&str] = &["dml", "cuda", "cpu"];
+#[cfg(all(feature = "dml", not(feature = "cuda")))]
+const COMPILED_EPS: &[&str] = &["dml", "cpu"];
+#[cfg(all(not(feature = "dml"), feature = "cuda"))]
 const COMPILED_EPS: &[&str] = &["cuda", "cpu"];
-#[cfg(not(feature = "cuda"))]
+#[cfg(not(any(feature = "dml", feature = "cuda")))]
 const COMPILED_EPS: &[&str] = &["cpu"];
+
+/// 当前构建编入的 EP 列表（诊断/测试用）。
+pub fn compiled_eps() -> &'static [&'static str] {
+    COMPILED_EPS
+}
 
 fn env_string(name: &str) -> Option<String> {
     match std::env::var(name) {
@@ -258,4 +269,28 @@ pub fn find_ort_dylib() -> Option<PathBuf> {
 /// 路径是否存在（供调用方给出与侧车一致的错误码）。
 pub fn exists(p: &Path) -> bool {
     p.exists()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ep_allow_matches_sidecar_priority() {
+        assert_eq!(EP_ALLOW, &["dml", "cuda", "cpu"]);
+    }
+
+    #[test]
+    fn compiled_eps_contains_cpu_and_compiled_features() {
+        let eps = compiled_eps();
+        assert_eq!(eps.last(), Some(&"cpu"));
+        #[cfg(feature = "dml")]
+        assert!(eps.contains(&"dml"));
+        #[cfg(feature = "cuda")]
+        assert!(eps.contains(&"cuda"));
+        #[cfg(not(feature = "dml"))]
+        assert!(!eps.contains(&"dml"));
+        #[cfg(not(feature = "cuda"))]
+        assert!(!eps.contains(&"cuda"));
+    }
 }

@@ -21,6 +21,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
+const http = require('node:http');
 const { spawnSync } = require('node:child_process');
 const { sql } = require('kysely');
 
@@ -44,7 +45,8 @@ if (!process.versions.electron) {
 }
 
 const root = path.join(__dirname, '..', '..');
-const { startKernel } = require(path.join(root, 'tool', 'check', '_backend.js'));
+const { startKernel, backendName } = require(path.join(root, 'tool', 'check', '_backend.js'));
+const IS_RUST = backendName() === 'rust';
 
 const API_KEY = '0123456789abcdef0123456789abcdef';
 const API_SECRET = 'fedcba9876543210fedcba9876543210';
@@ -65,7 +67,7 @@ const jsonRes = (obj) => ({
 });
 
 // 假 Last.fm：方法名对着实现里真正调的那几个
-lastfm.__setLastfmFetch(async (url, init = {}) => {
+async function mockLastfmFetch(url, init = {}) {
   const u = new URL(url);
   if ((init.method || 'GET').toUpperCase() === 'POST') {
     const p = Object.fromEntries(new URLSearchParams(String(init.body || '')));
@@ -120,7 +122,49 @@ lastfm.__setLastfmFetch(async (url, init = {}) => {
     });
   }
   return jsonRes({});
-});
+}
+if (!IS_RUST) lastfm.__setLastfmFetch(mockLastfmFetch);
+
+function rewriteImgUrls(value, base) {
+  if (typeof value === 'string') return value.replace(/^https:\/\/img\.local\//, base + '/__img/');
+  if (Array.isArray(value)) return value.map((v) => rewriteImgUrls(v, base));
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) out[k] = rewriteImgUrls(v, base);
+    return out;
+  }
+  return value;
+}
+let mockBase = '';
+/** Rust 内核走真实 HTTP：把本地回环 /__lastfm 还原为 ws.audioscrobbler.com 交给同一 mock handler。 */
+function startHttpMock() {
+  const server = http.createServer((req, res) => {
+    let buf = '';
+    req.on('data', (c) => { buf += String(c); });
+    req.on('end', async () => {
+      try {
+        const u = new URL(req.url || '/', 'http://127.0.0.1');
+        if (u.pathname.startsWith('/__img/')) {
+          res.writeHead(200, { 'content-type': 'image/jpeg' });
+          res.end(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+          return;
+        }
+        const origUrl = 'https://ws.audioscrobbler.com/2.0/' + (u.search || '');
+        const r = await mockLastfmFetch(origUrl, { method: req.method, body: buf });
+        let j = await r.json();
+        j = rewriteImgUrls(j, mockBase);
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(j));
+      } catch (e) {
+        res.writeHead(500, { 'content-type': 'text/plain' });
+        res.end(String(e && e.message || e));
+      }
+    });
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => resolve({ server, base: 'http://127.0.0.1:' + server.address().port }));
+  });
+}
 
 process.env.COLANAS_LOG_FILE = '0';
 process.chdir(root);
@@ -133,6 +177,14 @@ process.chdir(root);
   process.env.COLANAS_DEV_TOKEN = '1';
   process.env.COLANAS_FILES_ROOT = filesRoot;
   process.env.COLANAS_JWT_SECRET = 'test-secret-0123456789abcdef';
+
+  let mockServer = null;
+  if (IS_RUST) {
+    const started = await startHttpMock();
+    mockServer = started.server;
+    mockBase = started.base;
+    process.env.COLANAS_MUSIC_LASTFM_API_ROOT = mockBase + '/__lastfm';
+  }
 
   const k = await startKernel({ dataDir, port: 0, listen: false });
   const app = k.app;
@@ -424,6 +476,7 @@ process.chdir(root);
   }
   console.log(`[summary] ${results.length - failed}/${results.length} passed`);
   await app.close();
+  if (mockServer) await new Promise((resolve) => mockServer.close(resolve));
   try {
     fs.rmSync(dataDir, { recursive: true, force: true });
   } catch {

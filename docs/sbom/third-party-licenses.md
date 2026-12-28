@@ -2,21 +2,21 @@
 
 > 自动生成，请勿手改；更新依赖后执行 `npm run sbom`。
 
-- 组件总数：**864**（npm 538：运行时 173 / 开发期 365；Rust 326：Windows x64 依赖图）
+- 组件总数：**870**（npm 538：运行时 173 / 开发期 365；Rust 332：Windows x64 依赖图）
 - 许可未知：**0**
 
 ## 按许可汇总
 
 | 许可 | 数量 |
 | --- | --- |
-| MIT | 464 |
-| MIT OR Apache-2.0 | 149 |
+| MIT | 462 |
+| MIT OR Apache-2.0 | 148 |
 | ISC | 46 |
-| Apache-2.0 OR MIT | 35 |
+| Apache-2.0 OR MIT | 41 |
 | Apache-2.0 | 34 |
 | BSD-3-Clause | 23 |
-| MIT/Apache-2.0 | 19 |
-| Unicode-3.0 | 18 |
+| Unicode-3.0 | 22 |
+| MIT/Apache-2.0 | 18 |
 | GPL-3.0 | 12 |
 | BSD-2-Clause | 11 |
 | BlueOak-1.0.0 | 8 |
@@ -26,17 +26,18 @@
 | Zlib | 2 |
 | MIT OR Zlib OR Apache-2.0 | 2 |
 | BSD-3-Clause OR Apache-2.0 | 2 |
-| Apache-2.0 OR ISC OR MIT | 2 |
 | CDLA-Permissive-2.0 | 2 |
 | 0BSD OR MIT OR Apache-2.0 | 1 |
 | BSD-3-Clause AND MIT | 1 |
 | BSD-3-Clause/MIT | 1 |
 | Zlib OR Apache-2.0 OR MIT | 1 |
+| CC0-1.0 OR MIT-0 OR Apache-2.0 | 1 |
 | Apache-2.0 AND MIT | 1 |
 | MIT OR BSD-3-Clause | 1 |
 | MIT AND BSD-3-Clause | 1 |
 | CC0-1.0 | 1 |
 | Apache-2.0 AND ISC | 1 |
+| Apache-2.0 OR ISC OR MIT | 1 |
 | Apache-2.0 OR BSL-1.0 | 1 |
 | BSD-2-Clause OR Apache-2.0 | 1 |
 | Apache-2.0/MIT | 1 |
@@ -71,7 +72,7 @@
 | autocfg | 1.5.2 | Apache-2.0 OR MIT | cargo | runtime |
 | axum | 0.8.9 | MIT | cargo | runtime |
 | axum-core | 0.5.6 | MIT | cargo | runtime |
-| base16ct | 0.2.0 | Apache-2.0 OR MIT | cargo | runtime |
+| base16ct | 1.0.0 | Apache-2.0 OR MIT | cargo | runtime |
 | base64 | 0.22.1 | MIT OR Apache-2.0 | cargo | runtime |
 | base64 | 0.23.1 | MIT OR Apache-2.0 | cargo | runtime |
 | base64ct | 1.8.3 | Apache-2.0 OR MIT | cargo | runtime |
@@ -105,7 +106,7 @@
 | colanas-server | 1.15.0 | GPL-3.0 | cargo | runtime |
 | colanas-shell | 1.15.0 | GPL-3.0 | cargo | runtime |
 | const-oid | 0.10.3 | Apache-2.0 OR MIT | cargo | runtime |
-| const-oid | 0.9.6 | Apache-2.0 OR MIT | cargo | runtime |
+| constant_time_eq | 0.6.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 | cargo | runtime |
 | cpubits | 0.1.1 | MIT OR Apache-2.0 | cargo | runtime |
 | cpufeatures | 0.2.17 | MIT OR Apache-2.0 | cargo | runtime |
 | cpufeatures | 0.3.2 | MIT OR Apache-2.0 | cargo | runtime |
@@ -114,18 +115,19 @@
 | crossbeam-deque | 0.8.8 | MIT OR Apache-2.0 | cargo | runtime |
 | crossbeam-epoch | 0.9.21 | MIT OR Apache-2.0 | cargo | runtime |
 | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 | cargo | runtime |
-| crypto-bigint | 0.5.5 | Apache-2.0 OR MIT | cargo | runtime |
+| crypto-bigint | 0.7.12 | Apache-2.0 OR MIT | cargo | runtime |
 | crypto-common | 0.1.7 | MIT OR Apache-2.0 | cargo | runtime |
 | crypto-common | 0.2.2 | MIT OR Apache-2.0 | cargo | runtime |
+| crypto-primes | 0.7.2 | Apache-2.0 OR MIT | cargo | runtime |
 | csv | 1.4.0 | Unlicense/MIT | cargo | runtime |
 | csv-core | 0.1.13 | Unlicense/MIT | cargo | runtime |
 | ctr | 0.10.1 | MIT OR Apache-2.0 | cargo | runtime |
 | ctutils | 0.4.9 | Apache-2.0 OR MIT | cargo | runtime |
 | cursor-icon | 1.2.0 | MIT OR Apache-2.0 OR Zlib | cargo | runtime |
-| curve25519-dalek | 4.1.3 | BSD-3-Clause | cargo | runtime |
+| curve25519-dalek | 5.1.1 | BSD-3-Clause | cargo | runtime |
 | curve25519-dalek-derive | 0.1.1 | MIT/Apache-2.0 | cargo | runtime |
 | data-encoding | 2.11.1 | MIT | cargo | runtime |
-| der | 0.7.10 | Apache-2.0 OR MIT | cargo | runtime |
+| der | 0.8.3 | Apache-2.0 OR MIT | cargo | runtime |
 | der-parser | 10.0.0 | MIT OR Apache-2.0 | cargo | runtime |
 | deranged | 0.5.9 | MIT OR Apache-2.0 | cargo | runtime |
 | digest | 0.10.7 | MIT OR Apache-2.0 | cargo | runtime |
@@ -133,16 +135,16 @@
 | displaydoc | 0.2.7 | MIT OR Apache-2.0 | cargo | runtime |
 | downcast-rs | 1.2.1 | MIT/Apache-2.0 | cargo | runtime |
 | dpi | 0.1.2 | Apache-2.0 AND MIT | cargo | runtime |
-| ecdsa | 0.16.9 | Apache-2.0 OR MIT | cargo | runtime |
-| ed25519 | 2.2.3 | Apache-2.0 OR MIT | cargo | runtime |
-| ed25519-dalek | 2.2.0 | BSD-3-Clause | cargo | runtime |
+| ecdsa | 0.17.1 | Apache-2.0 OR MIT | cargo | runtime |
+| ed25519 | 3.0.0 | Apache-2.0 OR MIT | cargo | runtime |
+| ed25519-dalek | 3.0.0 | BSD-3-Clause | cargo | runtime |
 | either | 1.19.0 | MIT OR Apache-2.0 | cargo | runtime |
-| elliptic-curve | 0.13.8 | Apache-2.0 OR MIT | cargo | runtime |
+| elliptic-curve | 0.14.3 | Apache-2.0 OR MIT | cargo | runtime |
 | equivalent | 1.0.3 | Apache-2.0 OR MIT | cargo | runtime |
 | fallible-iterator | 0.3.0 | MIT/Apache-2.0 | cargo | runtime |
 | fallible-streaming-iterator | 0.1.9 | MIT/Apache-2.0 | cargo | runtime |
 | fdeflate | 0.3.7 | MIT OR Apache-2.0 | cargo | runtime |
-| ff | 0.13.1 | MIT/Apache-2.0 | cargo | runtime |
+| ff | 0.14.0 | MIT/Apache-2.0 | cargo | runtime |
 | filedescriptor | 0.8.3 | MIT | cargo | runtime |
 | find-msvc-tools | 0.1.18 | MIT OR Apache-2.0 | cargo | runtime |
 | flate2 | 1.1.11 | MIT OR Apache-2.0 | cargo | runtime |
@@ -158,7 +160,7 @@
 | getrandom | 0.3.4 | MIT OR Apache-2.0 | cargo | runtime |
 | getrandom | 0.4.4 | MIT OR Apache-2.0 | cargo | runtime |
 | ghash | 0.6.0 | Apache-2.0 OR MIT | cargo | runtime |
-| group | 0.13.0 | MIT/Apache-2.0 | cargo | runtime |
+| group | 0.14.0 | MIT/Apache-2.0 | cargo | runtime |
 | hashbrown | 0.17.2 | MIT OR Apache-2.0 | cargo | runtime |
 | hashlink | 0.12.3 | MIT OR Apache-2.0 | cargo | runtime |
 | hex | 0.4.3 | MIT OR Apache-2.0 | cargo | runtime |
@@ -172,8 +174,12 @@
 | hybrid-array | 0.4.16 | MIT OR Apache-2.0 | cargo | runtime |
 | hyper | 1.13.1 | MIT | cargo | runtime |
 | hyper-util | 0.1.22 | MIT | cargo | runtime |
+| icu_collator | 2.4.1 | Unicode-3.0 | cargo | runtime |
+| icu_collator_data | 2.4.0 | Unicode-3.0 | cargo | runtime |
 | icu_collections | 2.4.0 | Unicode-3.0 | cargo | runtime |
 | icu_locale_core | 2.4.0 | Unicode-3.0 | cargo | runtime |
+| icu_locale_fallback | 2.4.0 | Unicode-3.0 | cargo | runtime |
+| icu_locale_fallback_data | 2.4.0 | Unicode-3.0 | cargo | runtime |
 | icu_normalizer | 2.4.0 | Unicode-3.0 | cargo | runtime |
 | icu_normalizer_data | 2.4.0 | Unicode-3.0 | cargo | runtime |
 | icu_properties | 2.4.0 | Unicode-3.0 | cargo | runtime |
@@ -194,7 +200,6 @@
 | lazy_static | 1.5.1 | MIT OR Apache-2.0 | cargo | runtime |
 | libc | 0.2.192 | MIT OR Apache-2.0 | cargo | runtime |
 | libloading | 0.9.1 | ISC | cargo | runtime |
-| libm | 0.2.16 | MIT | cargo | runtime |
 | libsqlite3-sys | 0.41.0 | MIT | cargo | runtime |
 | litemap | 0.8.3 | Unicode-3.0 | cargo | runtime |
 | log | 0.4.35 | MIT OR Apache-2.0 | cargo | runtime |
@@ -217,25 +222,23 @@
 | ntapi | 0.4.3 | Apache-2.0 OR MIT | cargo | runtime |
 | nu-ansi-term | 0.50.3 | MIT | cargo | runtime |
 | num-bigint | 0.4.8 | MIT OR Apache-2.0 | cargo | runtime |
-| num-bigint-dig | 0.8.6 | MIT/Apache-2.0 | cargo | runtime |
 | num-complex | 0.4.6 | MIT OR Apache-2.0 | cargo | runtime |
 | num-conv | 0.2.2 | MIT OR Apache-2.0 | cargo | runtime |
 | num-integer | 0.1.47 | MIT OR Apache-2.0 | cargo | runtime |
-| num-iter | 0.1.46 | MIT OR Apache-2.0 | cargo | runtime |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 | cargo | runtime |
 | oid-registry | 0.8.1 | MIT OR Apache-2.0 | cargo | runtime |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 | cargo | runtime |
 | ort | 2.0.0-rc.15 | MIT OR Apache-2.0 | cargo | runtime |
 | ort-sys | 2.0.0-rc.15 | MIT OR Apache-2.0 | cargo | runtime |
-| p256 | 0.13.2 | Apache-2.0 OR MIT | cargo | runtime |
+| p256 | 0.14.0 | Apache-2.0 OR MIT | cargo | runtime |
 | password-hash | 0.5.0 | MIT OR Apache-2.0 | cargo | runtime |
 | pbkdf2 | 0.12.2 | MIT OR Apache-2.0 | cargo | runtime |
 | pbkdf2 | 0.13.0 | MIT OR Apache-2.0 | cargo | runtime |
-| pem-rfc7468 | 0.7.0 | Apache-2.0 OR MIT | cargo | runtime |
+| pem-rfc7468 | 1.0.0 | Apache-2.0 OR MIT | cargo | runtime |
 | percent-encoding | 2.3.2 | MIT OR Apache-2.0 | cargo | runtime |
 | pin-project-lite | 0.2.19 | Apache-2.0 OR MIT | cargo | runtime |
-| pkcs1 | 0.7.5 | Apache-2.0 OR MIT | cargo | runtime |
-| pkcs8 | 0.10.2 | Apache-2.0 OR MIT | cargo | runtime |
+| pkcs1 | 0.8.0 | Apache-2.0 OR MIT | cargo | runtime |
+| pkcs8 | 0.11.0 | Apache-2.0 OR MIT | cargo | runtime |
 | pkg-config | 0.3.34 | MIT OR Apache-2.0 | cargo | runtime |
 | png | 0.18.1 | MIT OR Apache-2.0 | cargo | runtime |
 | polyval | 0.7.3 | Apache-2.0 OR MIT | cargo | runtime |
@@ -243,13 +246,12 @@
 | potential_utf | 0.1.6 | Unicode-3.0 | cargo | runtime |
 | powerfmt | 0.2.1 | MIT OR Apache-2.0 | cargo | runtime |
 | ppv-lite86 | 0.2.21 | MIT OR Apache-2.0 | cargo | runtime |
-| primeorder | 0.13.6 | Apache-2.0 OR MIT | cargo | runtime |
+| primefield | 0.14.0 | Apache-2.0 OR MIT | cargo | runtime |
+| primeorder | 0.14.0 | Apache-2.0 OR MIT | cargo | runtime |
 | proc-macro2 | 1.0.109 | MIT OR Apache-2.0 | cargo | runtime |
 | pxfm | 0.2.4 | BSD-3-Clause OR Apache-2.0 | cargo | runtime |
 | quote | 1.0.47 | MIT OR Apache-2.0 | cargo | runtime |
-| rand | 0.8.8 | MIT OR Apache-2.0 | cargo | runtime |
 | rand | 0.9.5 | MIT OR Apache-2.0 | cargo | runtime |
-| rand_chacha | 0.3.1 | MIT OR Apache-2.0 | cargo | runtime |
 | rand_chacha | 0.9.0 | MIT OR Apache-2.0 | cargo | runtime |
 | rand_core | 0.10.1 | MIT OR Apache-2.0 | cargo | runtime |
 | rand_core | 0.6.4 | MIT OR Apache-2.0 | cargo | runtime |
@@ -260,23 +262,23 @@
 | rayon-core | 1.13.0 | MIT OR Apache-2.0 | cargo | runtime |
 | regex-automata | 0.4.19 | MIT OR Apache-2.0 | cargo | runtime |
 | regex-syntax | 0.8.12 | MIT OR Apache-2.0 | cargo | runtime |
-| rfc6979 | 0.4.0 | Apache-2.0 OR MIT | cargo | runtime |
+| rfc6979 | 0.6.0 | Apache-2.0 OR MIT | cargo | runtime |
 | ring | 0.17.14 | Apache-2.0 AND ISC | cargo | runtime |
-| rsa | 0.9.10 | MIT OR Apache-2.0 | cargo | runtime |
+| rsa | 0.10.0 | MIT OR Apache-2.0 | cargo | runtime |
 | rusqlite | 0.44.0 | MIT | cargo | runtime |
 | rustc_version | 0.4.1 | MIT OR Apache-2.0 | cargo | runtime |
 | rusticata-macros | 4.1.0 | MIT/Apache-2.0 | cargo | runtime |
 | rustls | 0.23.49 | Apache-2.0 OR ISC OR MIT | cargo | runtime |
-| rustls-pemfile | 2.2.0 | Apache-2.0 OR ISC OR MIT | cargo | runtime |
 | rustls-pki-types | 1.16.0 | MIT OR Apache-2.0 | cargo | runtime |
 | rustls-webpki | 0.103.17 | ISC | cargo | runtime |
+| rustversion | 1.0.23 | MIT OR Apache-2.0 | cargo | runtime |
 | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 | cargo | runtime |
 | salsa20 | 0.10.2 | MIT OR Apache-2.0 | cargo | runtime |
 | salsa20 | 0.11.0 | MIT OR Apache-2.0 | cargo | runtime |
 | same-file | 1.0.6 | Unlicense/MIT | cargo | runtime |
 | scrypt | 0.11.0 | MIT OR Apache-2.0 | cargo | runtime |
 | scrypt | 0.12.0 | MIT OR Apache-2.0 | cargo | runtime |
-| sec1 | 0.7.3 | Apache-2.0 OR MIT | cargo | runtime |
+| sec1 | 0.8.1 | Apache-2.0 OR MIT | cargo | runtime |
 | semver | 1.0.28 | MIT OR Apache-2.0 | cargo | runtime |
 | serde | 1.0.230 | MIT OR Apache-2.0 | cargo | runtime |
 | serde_core | 1.0.230 | MIT OR Apache-2.0 | cargo | runtime |
@@ -284,6 +286,7 @@
 | serde_json | 1.0.157 | MIT OR Apache-2.0 | cargo | runtime |
 | serde_path_to_error | 0.1.20 | MIT OR Apache-2.0 | cargo | runtime |
 | serde_urlencoded | 0.7.1 | MIT/Apache-2.0 | cargo | runtime |
+| serdect | 0.4.3 | Apache-2.0 OR MIT | cargo | runtime |
 | serial2 | 0.2.41 | BSD-2-Clause OR Apache-2.0 | cargo | runtime |
 | sha1 | 0.10.7 | MIT OR Apache-2.0 | cargo | runtime |
 | sha2 | 0.10.9 | MIT OR Apache-2.0 | cargo | runtime |
@@ -292,14 +295,13 @@
 | shared_library | 0.1.9 | Apache-2.0/MIT | cargo | runtime |
 | shell-words | 1.1.1 | MIT/Apache-2.0 | cargo | runtime |
 | shlex | 2.0.1 | MIT OR Apache-2.0 | cargo | runtime |
-| signature | 2.2.0 | Apache-2.0 OR MIT | cargo | runtime |
+| signature | 3.0.0 | Apache-2.0 OR MIT | cargo | runtime |
 | simd-adler32 | 0.3.10 | MIT | cargo | runtime |
 | slab | 0.4.12 | MIT | cargo | runtime |
 | smallvec | 1.16.7 | MIT OR Apache-2.0 | cargo | runtime |
 | smol_str | 0.2.2 | MIT OR Apache-2.0 | cargo | runtime |
 | socket2 | 0.6.7 | MIT OR Apache-2.0 | cargo | runtime |
-| spin | 0.9.9 | MIT | cargo | runtime |
-| spki | 0.7.3 | Apache-2.0 OR MIT | cargo | runtime |
+| spki | 0.8.1 | Apache-2.0 OR MIT | cargo | runtime |
 | stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 | cargo | runtime |
 | subtle | 2.6.1 | BSD-3-Clause | cargo | runtime |
 | symlink | 0.1.0 | MIT/Apache-2.0 | cargo | runtime |
@@ -334,6 +336,7 @@
 | tracing-subscriber | 0.3.24 | MIT | cargo | runtime |
 | tray-icon | 0.29.0 | MIT OR Apache-2.0 | cargo | runtime |
 | tungstenite | 0.29.0 | MIT OR Apache-2.0 | cargo | runtime |
+| typed-path | 0.13.0 | MIT OR Apache-2.0 | cargo | runtime |
 | typenum | 1.20.1 | MIT OR Apache-2.0 | cargo | runtime |
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | cargo | runtime |
 | unicode-segmentation | 1.14.0 | MIT OR Apache-2.0 | cargo | runtime |
@@ -342,6 +345,7 @@
 | ureq | 2.12.1 | MIT OR Apache-2.0 | cargo | runtime |
 | url | 2.5.9 | MIT OR Apache-2.0 | cargo | runtime |
 | utf_types | 1.0.0 | Apache-2.0 OR MIT | cargo | runtime |
+| utf16_iter | 1.1.0 | Apache-2.0 OR MIT | cargo | runtime |
 | utf8_iter | 1.1.0 | Apache-2.0 OR MIT | cargo | runtime |
 | uuid | 1.30.0 | Apache-2.0 OR MIT | cargo | runtime |
 | vcpkg | 0.2.15 | MIT/Apache-2.0 | cargo | runtime |
@@ -366,6 +370,8 @@
 | windows-targets | 0.52.6 | MIT OR Apache-2.0 | cargo | runtime |
 | winit | 0.30.13 | Apache-2.0 | cargo | runtime |
 | winreg | 0.10.1 | MIT | cargo | runtime |
+| wnaf | 0.14.1 | Apache-2.0 OR MIT | cargo | runtime |
+| write16 | 1.0.0 | Apache-2.0 OR MIT | cargo | runtime |
 | writeable | 0.6.4 | Unicode-3.0 | cargo | runtime |
 | x509-parser | 0.17.0 | MIT OR Apache-2.0 | cargo | runtime |
 | xxhash-rust | 0.8.21 | BSL-1.0 | cargo | runtime |
@@ -375,10 +381,11 @@
 | zerofrom | 0.1.8 | Unicode-3.0 | cargo | runtime |
 | zerofrom-derive | 0.1.8 | Unicode-3.0 | cargo | runtime |
 | zeroize | 1.9.2 | Apache-2.0 OR MIT | cargo | runtime |
+| zeroize_derive | 1.5.0 | Apache-2.0 OR MIT | cargo | runtime |
 | zerotrie | 0.2.5 | Unicode-3.0 | cargo | runtime |
 | zerovec | 0.11.9 | Unicode-3.0 | cargo | runtime |
 | zerovec-derive | 0.11.7 | Unicode-3.0 | cargo | runtime |
-| zip | 2.6.1 | MIT | cargo | runtime |
+| zip | 9.10.1 | MIT | cargo | runtime |
 | zlib-rs | 0.6.10 | Zlib | cargo | runtime |
 | zmij | 1.0.23 | MIT | cargo | runtime |
 | zopfli | 0.8.4 | Apache-2.0 | cargo | runtime |

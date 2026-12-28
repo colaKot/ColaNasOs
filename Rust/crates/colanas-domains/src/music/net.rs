@@ -5,6 +5,14 @@
 
 use std::time::Duration;
 
+/// 出站服务基址覆盖（测试/私有代理用）：取 `env` 指定环境变量（非空则去尾部 `/`），否则默认常量。
+pub fn env_base(key: &str, default: &str) -> String {
+    match std::env::var(key) {
+        Ok(v) if !v.trim().is_empty() => v.trim().trim_end_matches('/').to_string(),
+        _ => default.trim_end_matches('/').to_string(),
+    }
+}
+
 pub struct HttpResp {
     pub status: u16,
     pub body: String,

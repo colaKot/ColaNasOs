@@ -26,34 +26,6 @@ fn is_cjk(ch: char) -> bool {
     matches!(ch as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF)
 }
 
-/// 近似 `Intl.Collator('zh')`（ICU zh）的排序键：数字 < 汉字（按拼音）< 拉丁字母 < 其它符号。
-/// 汉字拼音取单字默认读音（无声调，同音字再按原串码点兜底），空间/标点在辅级之后比较。
-pub(crate) fn zh_collate_key(raw: &str) -> String {
-    let map = table();
-    let mut out = String::with_capacity(raw.len() * 3);
-    for c in raw.chars() {
-        for c in c.to_lowercase() {
-            if c.is_ascii_digit() {
-                out.push('\u{1}');
-                out.push(c);
-            } else if is_cjk(c) {
-                out.push('\u{2}');
-                match map.get(&c) {
-                    Some(py) => out.push_str(py),
-                    None => out.push(c),
-                }
-            } else if c.is_alphanumeric() {
-                out.push('\u{3}');
-                out.push(c);
-            } else {
-                out.push('\u{4}');
-                out.push(c);
-            }
-        }
-    }
-    out
-}
-
 const PHRASES: &[(&str, &str, &str)] = &[
     ("重庆", "chongqing", "cq"),
     ("银行", "yinhang", "yh"),

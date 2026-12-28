@@ -13,14 +13,15 @@ authors.workspace = true
 ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-20"] }
 thiserror.workspace = true
 serde_json.workspace = true
+tracing.workspace = true
 
 [features]
-# 加速 EP（默认不编入，仅 cpu；`COLANAS_PHOTO_AI_GPU=1` 且编译了对应 EP 才放行）：
-# - cuda：ort 2.0.0-rc.15 提供 `ort/cuda`（CUDAExecutionProvider，运行时需 CUDA/cuDNN DLL）；
-# - dml：ort 2.0.0-rc.15 **没有** DirectML EP 实现（无 `ort/dml` feature），暂不可编译，
-#   保留开关占位（打开为空操作，`best_eps()` 不会放行 dml）。
+# 加速 EP（`COLANAS_PHOTO_AI_GPU=1` 或内核配置 gpuPrefer=true 才启用；运行时缺少对应 provider DLL 会自动回落 CPU）：
+# - dml：Windows DirectML（`ort/directml`，适配 AMD/Intel/NVIDIA 任意 DX12 GPU；Windows 下默认编入，本机 AMD 780M 走这条）；
+# - cuda：NVIDIA CUDA（需 CUDA/cuDNN DLL，默认不编入，`--features cuda` 开启）。
+default = ["dml"]
 cuda = ["ort/cuda"]
-dml = []
+dml = ["ort/directml"]
 
 [lints]
 workspace = true

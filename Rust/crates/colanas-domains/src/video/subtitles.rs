@@ -141,31 +141,9 @@ pub(crate) fn list_subtitles(abs_video: &Path) -> Vec<SubFile> {
     found
 }
 
-/// Node `localeCompare`（en-US ICU）的轻量近似：先按大小写折叠后的主权重比较，
-/// 主权重相同再让同一字母的小写排在大写前；其余不同字符按码点序。
+/// Node `localeCompare`（默认 locale en-US ICU）排序：委托 ICU4X en-US collator。
 pub(crate) fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
-    let al = a.to_lowercase();
-    let bl = b.to_lowercase();
-    match al.cmp(&bl) {
-        std::cmp::Ordering::Equal => {
-            for (ca, cb) in a.chars().zip(b.chars()) {
-                if ca != cb {
-                    let ca_l = ca.is_lowercase();
-                    let cb_l = cb.is_lowercase();
-                    if ca_l != cb_l {
-                        return if ca_l {
-                            std::cmp::Ordering::Less
-                        } else {
-                            std::cmp::Ordering::Greater
-                        };
-                    }
-                    return ca.cmp(&cb);
-                }
-            }
-            a.cmp(b)
-        }
-        ord => ord,
-    }
+    crate::collate::en_cmp(a, b)
 }
 
 fn read_digits(b: &[u8], i: &mut usize, min: usize, max: usize) -> Option<i64> {

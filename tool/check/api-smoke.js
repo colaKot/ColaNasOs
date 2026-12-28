@@ -42,7 +42,8 @@ if (!process.versions.electron) {
 }
 
 const root = path.join(__dirname, '..', '..');
-const { startKernel } = require(path.join(root, 'tool', 'check', '_backend.js'));
+const { startKernel, backendName } = require(path.join(root, 'tool', 'check', '_backend.js'));
+const IS_RUST = backendName() === 'rust';
 
 // 测试环境不落盘日志：临时目录在 app.close() 后立刻删除，异步日志句柄会触发 ENOTEMPTY
 process.env.COLANAS_LOG_FILE = '0';
@@ -155,25 +156,43 @@ process.chdir(root);
   r = await app.inject({ method: 'GET', url: '/health' });
   check('public_health', r.statusCode === 200, 'status=' + r.statusCode);
 
-  // 9. 队列：enqueue → claim → recover（模拟崩溃）
-  // claim 只认本进程注册过的类型（旧版实例共用库时不抢新任务），
-  // 所以这里先注册一个 noop 并停掉 worker，避免它自己把任务执行掉。
-  k.queue.register('noop', async () => 0);
-  await k.queue.stop();
-  const id = await k.queue.enqueue('noop', { a: 1 });
-  // 不限定 limit=1：内核启动后可能已有别的后台任务入队（例如 video 的 8s 头像回填定时器，
-  // 高负载并发跑门禁时会落在本用例之前），limit=1 偶发领到别的任务，导致本任务 attempts 仍为 0。
-  // 这里按任务 id 断言，recover 计数只要求 ≥1（包含同时被领走的其它任务）。
-  const claimed = await k.queue.claim(50);
-  const mine = claimed.find((t) => t.id === id);
-  const wasRunning = !!mine && mine.state === 'running' && mine.attempts === 1;
-  const recovered = await k.queue.recover();
-  const after = await k.queue.get(id);
-  check(
-    'queue_claim_recover',
-    wasRunning && recovered >= 1 && after.state === 'pending' && after.attempts === 1,
-    `claimed=${claimed.length} mine=${mine ? mine.state + '/' + mine.attempts : 'missing'} recovered=${recovered} state=${after && after.state} attempts=${after && after.attempts}`,
-  );
+  // 9. 队列：TS 侧验 TaskQueue 内部 enqueue→claim→recover；Rust 侧任务队列不暴露 enqueue HTTP，
+  //    改验同一条任务经 Rust tasks API 的状态流转（DB 待执行 → GET → cancel → GET canceled），
+  //    内部 claim/recover/retry 语义由 colanas-core queue 单测覆盖。
+  if (IS_RUST) {
+    const id = 'api-smoke-rust-task';
+    k.handle.raw
+      .prepare('insert into tasks (id, type, payload, state, priority, max_attempts, created_at) values (?,?,?,?,?,?,?)')
+      .run(id, 'noop', '{"a":1}', 'pending', 1, 3, Date.now());
+    r = await app.inject({ method: 'GET', url: '/api/v1/tasks/' + id, headers: adminBearer });
+    const pending = r.statusCode === 200 && r.json().state === 'pending';
+    r = await app.inject({ method: 'POST', url: '/api/v1/tasks/cancel', headers: adminBearer, payload: { id } });
+    const canceled = r.statusCode === 200;
+    r = await app.inject({ method: 'GET', url: '/api/v1/tasks/' + id, headers: adminBearer });
+    const after = r.json();
+    check(
+      'queue_claim_recover',
+      pending && canceled && after.state === 'canceled',
+      `rust-http pending=${pending} cancel=${canceled} state=${after && after.state}`,
+    );
+  } else {
+    k.queue.register('noop', async () => 0);
+    await k.queue.stop();
+    const id = await k.queue.enqueue('noop', { a: 1 });
+    // 不限定 limit=1：内核启动后可能已有别的后台任务入队（例如 video 的 8s 头像回填定时器，
+    // 高负载并发跑门禁时会落在本用例之前），limit=1 偶发领到别的任务，导致本任务 attempts 仍为 0。
+    // 这里按任务 id 断言，recover 计数只要求 ≥1（包含同时被领走的其它任务）。
+    const claimed = await k.queue.claim(50);
+    const mine = claimed.find((t) => t.id === id);
+    const wasRunning = !!mine && mine.state === 'running' && mine.attempts === 1;
+    const recovered = await k.queue.recover();
+    const after = await k.queue.get(id);
+    check(
+      'queue_claim_recover',
+      wasRunning && recovered >= 1 && after.state === 'pending' && after.attempts === 1,
+      `claimed=${claimed.length} mine=${mine ? mine.state + '/' + mine.attempts : 'missing'} recovered=${recovered} state=${after && after.state} attempts=${after && after.attempts}`,
+    );
+  }
 
   await app.close();
   try { fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* 句柄释放有延迟 */ }

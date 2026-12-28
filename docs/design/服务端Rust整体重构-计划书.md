@@ -4844,3 +4844,16 @@ P4-T4 路由 164/164 齐后，补齐 photo 域在内核启动/扫描后的后台
 | golden 提速 | `tool/parity/ai-golden.js` 并行 worker（独立 sidecar + 异步 spawn 探针，默认并发 3，可 `COLANAS_AI_GOLDEN_CONCURRENCY` 调） | 200/200，644.1s → **315.0s（2.05x）**；verify 总耗时 840.8s → **427.9s** |
 | 门禁稳定性 | kernel-diff webhook 连续创建加 `waitFreshSecond`（避开秒界 tie 顺序 flake）；verify-rust.js 失败时落完整输出 `%TEMP%\colanas-verify-fail.log` | 加固后 `verify-rust.js` **8/8，427.9s**（kernel-diff 2265/2265，golden 200/200 334.4s） |
 | 仍未做/阻塞 | `cargo deny`（无 CLI，sbom --check 替代）；ICU 中文排序（需引 ICU4X crate + Node ICU 对齐，跨 6 模块，留 R6 前）；GPU EP（AMD 780M 无 CUDA）；死 helper 保留；**R6 P6b 等 2026-12-31 12:31:48（72h）/ 2027-01-04 12:31:48（一周）时间闸门** | — |
+
+### 13.296 第四轮收尾：cargo deny / ICU 中文排序 / GPU DirectML / smoke 44-44 / 重打包重装新 soak（v294，2026-12-28 第二百九十一轮）
+
+按用户要求把剩余项全部做完并重打包部署（详细见第二轮报告 §12）。
+
+| 项目 | 实施内容 | 验证 |
+| --- | --- | --- |
+| cargo deny | 安装 cargo-deny 0.22.3，新增 `Rust/deny.toml`；升级 zip 9.10.1 / rsa 0.10 / p256 0.14 / ed25519-dalek 3；rustls-pemfile 换 rustls-pki-types；verify-rust 增 cargo deny 步骤 | `cargo deny check` 四项全 ok；verify 9/9 586.7s；SBOM 重生成 870 组件 |
+| ICU 中文排序 | 新增 `collate.rs`（icu_collator 2.4.1）：en-US / zh 拼音 / en-US numeric（前导零归一化匹配 Node 语义）；接入 subtitles(全部调用方)/blog::natural_cmp/music compat；删 pinyin zh_collate_key | 单测对照 Node 22 样本全过；kernel-diff 2265/2265 |
+| GPU DirectML | colanas-ai 默认 feature `dml=ort/directml`，`cuda` 编译验证；按 dml→cuda 逐 EP 尝试并回落 CPU；lmk/edgeface 固定 CPU 保精度 | AMD 780M 实测 7 会话均走 DirectML（包内 ORT 1.20 dll）；单样本 debug 10.9s→6.0s；GPU 数值偏差 ~0.986–0.993 余弦，golden 保持 CPU 基线；默认 CPU/显式 opt-in |
+| 4 个 smoke | api/task 加 Rust HTTP 级 tasks 契约分支；music-compat/music-detail 改本地 HTTP 回环 mock + Rust 新增 LRCLIB/ITUNES/LASTFM API 基址 env 覆盖 | Rust smoke **44/44**；TS 四个脚本通过 |
+| 重打包/新 soak | 新签名 Setup **426,688,664 B**（14:38:22）；installer 57/57、install-smoke --rust 26/26；安装新包并归档旧日志/版本目录；**新 soak 起点 2026-12-28 14:41:40**（shell 3336 / sentinel 13304 / kernel 34812，运行 versions\D11500\kernel 新 exe hash 1487B4F7…；`/ready` 全绿，冷启动 80.7s）；**72h 2026-12-31 14:41:40，一周 2027-01-04 14:41:40** | — |
+| 后续 | 仅 R6 P6b 最终切换（等时间闸门；含去 `_Rust` 改名/目录合并/停旧 TS 7788/清理死 helper 等） | — |

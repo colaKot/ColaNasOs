@@ -13,7 +13,8 @@
 //! 已落地管线：配置/EP 策略、ort 会话管理、ffmpeg raw 解码封装（含 `decode_many` 一次多路解码）、
 //! 预处理工具、CLIP 视觉特征、places365 + sceneBlend 场景融合、faceLandMark + edgeface 人脸、
 //! activity（SigLIP2）、semantic（查询解析）、ppocrv6 OCR、`pipeline::analyze` 编排。
-//! 未落地：ai-infer（LLM 侧，计划书 §5.6 另述）、dml/cuda EP 编译特性（仅 cpu 编入）。
+//! EP：默认编入 DirectML（dml，Windows 任意 DX12 GPU；运行期不可用时自动回落 CPU），可选 feature `cuda`。
+//! 未落地：ai-infer（LLM 侧，计划书 §5.6 另述）。
 
 pub mod activity;
 pub mod config;

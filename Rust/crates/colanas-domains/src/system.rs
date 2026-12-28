@@ -1631,18 +1631,18 @@ fn tls_dir(state: &KernelState) -> std::path::PathBuf {
 }
 
 fn parse_cert_der(cert_pem: &str) -> Option<Vec<u8>> {
-    let mut rd = std::io::BufReader::new(cert_pem.as_bytes());
-    rustls_pemfile::certs(&mut rd)
-        .next()?
+    use rustls_pki_types::CertificateDer;
+    use rustls_pki_types::pem::PemObject;
+    CertificateDer::from_pem_slice(cert_pem.as_bytes())
         .ok()
         .map(|c| c.to_vec())
 }
 
 fn parse_key_der(key_pem: &str) -> Option<Vec<u8>> {
-    let mut rd = std::io::BufReader::new(key_pem.as_bytes());
-    rustls_pemfile::private_key(&mut rd)
+    use rustls_pki_types::PrivateKeyDer;
+    use rustls_pki_types::pem::PemObject;
+    PrivateKeyDer::from_pem_slice(key_pem.as_bytes())
         .ok()
-        .flatten()
         .map(|k| k.secret_der().to_vec())
 }
 
@@ -1654,12 +1654,12 @@ const EC_OID: &str = "1.2.840.10045.2.1";
 fn spki_from_private_key(der: &[u8]) -> Option<(&'static str, Vec<u8>)> {
     use rsa::pkcs1::DecodeRsaPrivateKey;
     use rsa::pkcs8::{DecodePrivateKey, EncodePublicKey};
-    if let Ok(k) = rsa::RsaPrivateKey::from_pkcs8_der(der)
+    if let Ok(k) = rsa::PrivateKey::from_pkcs8_der(der)
         && let Ok(doc) = k.to_public_key().to_public_key_der()
     {
         return Some((RSA_OID, doc.as_bytes().to_vec()));
     }
-    if let Ok(k) = rsa::RsaPrivateKey::from_pkcs1_der(der)
+    if let Ok(k) = rsa::PrivateKey::from_pkcs1_der(der)
         && let Ok(doc) = k.to_public_key().to_public_key_der()
     {
         return Some((RSA_OID, doc.as_bytes().to_vec()));

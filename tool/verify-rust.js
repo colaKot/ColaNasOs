@@ -116,10 +116,13 @@ if (has('release')) {
   }
 }
 
-// 第 7 步：依赖许可/组件清单一致性（替代 cargo deny 的离线等价门禁；SBOM 由 node tool/sbom.js 重新生成）
+// 第 7 步：cargo deny 依赖门禁（Rust/deny.toml：漏洞库 / 许可证 / 来源 / bans）
+if (!run('cargo deny 依赖门禁', cargo, ['deny', 'check'], rustDir)) failed++;
+
+// 第 8 步：依赖许可/组件清单一致性（SBOM 由 node tool/sbom.js 重新生成）
 if (!run('sbom 依赖许可检查', process.execPath, [path.join(root, 'tool', 'sbom.js'), '--check'], root)) failed++;
 
-// 第 8 步：AI golden（有真实样本时全量对比；无样本机器 SKIP 但打印 WARN；已单独跑过可用 COLANAS_VERIFY_SKIP_GOLDEN=1 跳过）
+// 第 9 步：AI golden（有真实样本时全量对比；无样本机器 SKIP 但打印 WARN；已单独跑过可用 COLANAS_VERIFY_SKIP_GOLDEN=1 跳过）
 {
   const goldenDir = process.env.COLANAS_AI_GOLDEN_DIR || path.join(root, '.devdata', 'golden');
   let hasSamples = false;

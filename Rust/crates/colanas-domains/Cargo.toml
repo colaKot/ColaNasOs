@@ -32,13 +32,13 @@ base64 = { workspace = true }
 futures-util = "0.3"
 if-addrs = "0.13"
 x509-parser = "0.17"
-rustls-pemfile = "2"
-rsa = "0.9"
-p256 = { version = "0.13", features = ["pkcs8"] }
+rustls-pki-types = "1"
+rsa = "0.10"
+p256 = { version = "0.14", features = ["pkcs8"] }
 sysinfo = "0.32"
 portable-pty = "0.9"
 uuid = { workspace = true }
-ed25519-dalek = { version = "2", features = ["pkcs8"] }
+ed25519-dalek = { version = "3", features = ["pkcs8"] }
 ureq = "2"
 brotli = "7"
 flate2 = "1"
@@ -46,6 +46,8 @@ scrypt = "0.11"
 url = "2"
 regex-automata = "0.4"
 regex-syntax = "0.8"
+icu_collator = "2.4"
+icu_locale_core = "2.4"
 
 [lints]
 workspace = true

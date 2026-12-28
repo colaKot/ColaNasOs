@@ -35,7 +35,8 @@ if (!process.versions.electron) {
 }
 
 const root = path.join(__dirname, '..', '..');
-const { startKernel } = require(path.join(root, 'tool', 'check', '_backend.js'));
+const { startKernel, backendName } = require(path.join(root, 'tool', 'check', '_backend.js'));
+const IS_RUST = backendName() === 'rust';
 
 // 测试环境不落盘日志：临时目录在 app.close() 后立刻删除，异步日志句柄会触发 ENOTEMPTY
 process.env.COLANAS_LOG_FILE = '0';
@@ -89,6 +90,60 @@ async function waitFor(fn, timeoutMs = 8000, stepMs = 50) {
     payload: { sub: 'task', scopes: ['*'] },
   });
   const bearer = { authorization: 'Bearer ' + tokenRes.json().token };
+
+  // Rust 后端：TaskQueue 不对外暴露 register/enqueue（worker 由内核内置任务注册），
+  // 这里用 DB 夹具 + HTTP /api/v1/tasks* 验证队列状态机对外契约（get/list/cancel/pause/resume/404/400）；
+  // 内部 claim/retry/recover 语义由 colanas-core queue 单测与内核启动恢复覆盖。
+  if (IS_RUST) {
+    const raw = k.handle.raw;
+    const ins = raw.prepare(
+      'insert into tasks (id, type, payload, state, priority, max_attempts, created_at) values (?,?,?,?,?,?,?)',
+    );
+    const now = Date.now();
+    const getTask = async (id) => (await app.inject({ method: 'GET', url: '/api/v1/tasks/' + id, headers: bearer })).json();
+
+    ins.run('rq-pending', 'test.echo', '{"hello":"world"}', 'pending', 1, 3, now);
+    let r = await app.inject({ method: 'GET', url: '/api/v1/tasks/rq-pending', headers: bearer });
+    check('task_get_pending', r.statusCode === 200 && r.json().state === 'pending' && r.json().type === 'test.echo', r.statusCode + ' ' + r.text().slice(0, 80));
+    r = await app.inject({ method: 'GET', url: '/api/v1/tasks?limit=50', headers: bearer });
+    const list = r.json();
+    check('task_list_contains', r.statusCode === 200 && Array.isArray(list.items) && list.items.some((t) => t.id === 'rq-pending') && !!list.stats, r.statusCode + ' items=' + (list.items || []).length);
+
+    r = await app.inject({ method: 'POST', url: '/api/v1/tasks/cancel', headers: bearer, payload: { id: 'rq-pending' } });
+    const canceled = await getTask('rq-pending');
+    check('cancel_endpoint', r.statusCode === 200, 'status=' + r.statusCode);
+    check('cancel_state', canceled && canceled.state === 'canceled', canceled && canceled.state);
+
+    ins.run('rq-pause', 'test.echo', '{"pause":true}', 'pending', 1, 3, now);
+    r = await app.inject({ method: 'POST', url: '/api/v1/tasks/pause', headers: bearer, payload: { id: 'rq-pause' } });
+    const paused = await getTask('rq-pause');
+    check('pause_endpoint', r.statusCode === 200, 'status=' + r.statusCode);
+    check('pause_state', Boolean(paused) && paused.state === 'paused', paused && paused.state);
+    r = await app.inject({ method: 'POST', url: '/api/v1/tasks/resume', headers: bearer, payload: { id: 'rq-pause' } });
+    const resumed = await getTask('rq-pause');
+    check('resume_endpoint', r.statusCode === 200, 'status=' + r.statusCode);
+    check('resume_state', Boolean(resumed) && resumed.state === 'pending', resumed && resumed.state);
+
+    ins.run('rq-running', 'test.echo', '{"run":true}', 'running', 1, 3, now);
+    r = await app.inject({ method: 'POST', url: '/api/v1/tasks/cancel', headers: bearer, payload: { id: 'rq-running' } });
+    const runningCanceled = await getTask('rq-running');
+    check('cancel_running_state', r.statusCode === 200 && runningCanceled.state === 'canceled', (runningCanceled && runningCanceled.state) || '');
+
+    r = await app.inject({ method: 'POST', url: '/api/v1/tasks/cancel', headers: bearer, payload: { id: 'nope' } });
+    check('cancel_missing_404', r.statusCode === 404, 'status=' + r.statusCode);
+    r = await app.inject({ method: 'POST', url: '/api/v1/tasks/cancel', headers: bearer, payload: {} });
+    check('cancel_requires_id_400', r.statusCode === 400, 'status=' + r.statusCode);
+    r = await app.inject({ method: 'GET', url: '/api/v1/tasks/rq-missing', headers: bearer });
+    check('task_get_missing_404', r.statusCode === 404, 'status=' + r.statusCode);
+    r = await app.inject({ method: 'GET', url: '/api/v1/tasks?state=pending&limit=50', headers: bearer });
+    const filtered = r.json();
+    check('task_list_state_filter', r.statusCode === 200 && (filtered.items || []).every((t) => t.state === 'pending') && (filtered.items || []).some((t) => t.id === 'rq-pause'), 'items=' + ((filtered.items || []).length));
+    ok('kernel_close');
+    await app.close();
+    try { fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
+    console.log(`[summary] ${passed}/${passed + failed} passed`);
+    process.exit(failed === 0 ? 0 : 1);
+  }
 
   // 1. 正常执行 + 进度
   let progressSeen = 0;

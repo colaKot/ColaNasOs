@@ -19,6 +19,7 @@ pub use colanas_core::module::ModuleFuture;
 pub mod accounts;
 pub mod ai_access;
 pub mod blog;
+pub mod collate;
 pub mod discover;
 pub mod discover_remote;
 pub mod files;

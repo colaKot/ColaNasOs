@@ -457,9 +457,7 @@ pub(super) fn dedupe_by_title(rows: Vec<CompatTrackRow>) -> Vec<CompatTrackRow> 
 
 /// 近似 `localeCompare(zh)`：折叠繁简/大小写后按「数字 < 汉字拼音 < 拉丁」排序键比较
 fn zh_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    let ka = crate::video::pinyin::zh_collate_key(&fold_han(&a.to_lowercase()));
-    let kb = crate::video::pinyin::zh_collate_key(&fold_han(&b.to_lowercase()));
-    ka.cmp(&kb).then_with(|| a.cmp(b))
+    crate::collate::zh_cmp(a, b).then_with(|| a.cmp(b))
 }
 
 fn cmp_tracks(
