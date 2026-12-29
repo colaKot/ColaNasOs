@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nas_core/nas_core.dart';
 import 'package:nas_ui/nas_ui.dart';
 
+import '../../../core/session.dart';
 import '../tv_focus.dart';
 import 'tv_photo_widgets.dart';
 
@@ -38,6 +39,9 @@ class TvPhotoHome extends StatefulWidget {
     required this.onOpenJourney,
     required this.onOpenRecent,
     required this.onOpenOnThisDay,
+    this.albums = const <PhotoAlbum>[],
+    this.albumNodes = const <String, FocusNode>{},
+    this.onOpenAlbum,
   });
 
   final FocusNode? firstFocusNode;
@@ -71,8 +75,93 @@ class TvPhotoHome extends StatefulWidget {
   final void Function(PhotoItem item, int index) onOpenRecent;
   final void Function(PhotoHomeOnThisDay day) onOpenOnThisDay;
 
+  /// P2 相册排：有相册（items > 0）才出现；默认空不显示。
+  final List<PhotoAlbum> albums;
+  final Map<String, FocusNode> albumNodes;
+  final void Function(PhotoAlbum album)? onOpenAlbum;
+
   @override
   State<TvPhotoHome> createState() => _TvPhotoHomeState();
+}
+
+class _TvAlbumCard extends StatelessWidget {
+  const _TvAlbumCard({
+    required this.album,
+    required this.width,
+    required this.focusNode,
+    required this.onTap,
+  });
+
+  final PhotoAlbum album;
+  final double width;
+  final FocusNode focusNode;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = TvMetricsScope.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final cover = (album.coverPath ?? '').trim();
+    return SizedBox(
+      width: width,
+      child: TvFocusCard(
+        focusNode: focusNode,
+        radius: m.px(14),
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(m.px(14)),
+              child: Container(
+                width: width,
+                height: width * 2 / 3,
+                color: Colors.white.withValues(alpha: 0.06),
+                child: cover.isEmpty
+                    ? Icon(
+                        Icons.photo_album_outlined,
+                        size: m.px(46),
+                        color: scheme.primary,
+                      )
+                    : Image.network(
+                        tvThumbUrlOfPath(cover, size: 480),
+                        headers: ApiSession.instance.authHeaders,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Icon(
+                          Icons.photo_album_outlined,
+                          size: m.px(46),
+                          color: scheme.primary,
+                        ),
+                      ),
+              ),
+            ),
+            SizedBox(height: m.px(8)),
+            Text(
+              album.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: m.px(16),
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
+              ),
+            ),
+            SizedBox(height: m.px(3)),
+            Text(
+              tr('tv.photo.people.photosCount', {'count': album.items}),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: m.px(12.5),
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _TvPhotoHomeState extends State<TvPhotoHome> {
@@ -225,6 +314,25 @@ class _TvPhotoHomeState extends State<TvPhotoHome> {
         ),
       );
       children.add(_horizontalRow(m, journeyRow));
+      gap(18);
+    }
+
+    // ---------------- 相册（P2，有才显示） ----------------
+    if (widget.albums.isNotEmpty && widget.onOpenAlbum != null) {
+      final albumRow = <Widget>[
+        for (final album in widget.albums)
+          _TvAlbumCard(
+            album: album,
+            width: m.px(220),
+            focusNode: widget.albumNodes.putIfAbsent(
+              album.id,
+              () => FocusNode(debugLabel: 'tv-photo-home-album-${album.id}'),
+            ),
+            onTap: () => widget.onOpenAlbum!(album),
+          ),
+      ];
+      children.add(TvSectionHeader(title: tr('tv.photo.home.albums')));
+      children.add(_horizontalRow(m, albumRow));
       gap(18);
     }
 

@@ -6,6 +6,7 @@ import 'package:nas_ui/nas_ui.dart';
 
 import '../../../core/session.dart';
 import '../tv_focus.dart';
+import 'tv_photo_album_page.dart';
 import 'tv_photo_feed.dart';
 import 'tv_photo_home.dart';
 import 'tv_photo_journeys_page.dart';
@@ -40,7 +41,7 @@ class TvPhotoSection extends StatefulWidget {
   State<TvPhotoSection> createState() => _TvPhotoSectionState();
 }
 
-enum _PhotoRouteKind { timeline, peopleWall, person, journeys, journey }
+enum _PhotoRouteKind { timeline, peopleWall, unnamedPeople, person, journeys, journey, album }
 
 class _PhotoRoute {
   const _PhotoRoute({
@@ -53,6 +54,8 @@ class _PhotoRoute {
     this.tripId,
     this.trip,
     this.returnFocus,
+    this.unnamedTotal,
+    this.album,
   });
 
   final _PhotoRouteKind kind;
@@ -66,6 +69,12 @@ class _PhotoRoute {
 
   /// 从哪个入口打开的时间轴页（返回时聚焦回该入口）。
   final FocusNode? returnFocus;
+
+  /// 未命名人物簇墙的总簇数（来自人物墙统计）。
+  final int? unnamedTotal;
+
+  /// 打开的相册（相册详情页用）。
+  final PhotoAlbum? album;
 }
 
 class _TvPhotoSectionState extends State<TvPhotoSection> {
@@ -83,6 +92,7 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
   PhotoTimelineResponse? _recent;
   TvPhotoFeed? _recentFeed;
   bool _recentFailed = false;
+  List<PhotoAlbum> _albums = const <PhotoAlbum>[];
 
   // 跨页面持有的焦点节点池（返回时能聚焦回原卡）。
   final Map<String, FocusNode> _homeJourneyNodes = <String, FocusNode>{};
@@ -90,6 +100,7 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
   final Map<String, FocusNode> _homeOnThisDayNodes = <String, FocusNode>{};
   final Map<String, FocusNode> _peopleWallNodes = <String, FocusNode>{};
   final Map<String, FocusNode> _journeyListNodes = <String, FocusNode>{};
+  final Map<String, FocusNode> _albumNodes = <String, FocusNode>{};
   final FocusNode _homeTimelineEntry = FocusNode(
     debugLabel: 'tv-photo-home-timeline',
   );
@@ -127,6 +138,7 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
       _homeOnThisDayNodes,
       _peopleWallNodes,
       _journeyListNodes,
+      _albumNodes,
     ]) {
       for (final node in map.values) {
         node.dispose();
@@ -146,6 +158,23 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
     unawaited(_loadSummary());
     unawaited(_loadTrips());
     unawaited(_loadRecent());
+    unawaited(_loadAlbums());
+  }
+
+  Future<void> _loadAlbums() async {
+    try {
+      final res = await _client.photoAlbumList();
+      if (!mounted) return;
+      setState(() {
+        _albums = [
+          for (final a in res.items)
+            if (a.items > 0) a,
+        ];
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _albums = const <PhotoAlbum>[]);
+    }
   }
 
   Future<void> _loadSummary() async {
@@ -214,7 +243,7 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
     setState(() => _stack.add(route));
   }
 
-  void _openTimeline() => _push(const _PhotoRoute(kind: _PhotoRouteKind.timeline));
+  void _openTimeline() => _openTimelineFromTop();
 
   void _openTimelineFromTop() {
     final switchTab = widget.onSwitchToTimelineTab;
@@ -232,6 +261,14 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
 
   void _openPeopleWall() =>
       _push(const _PhotoRoute(kind: _PhotoRouteKind.peopleWall));
+
+  void _openUnnamedPeople(int total) {
+    _push(_PhotoRoute(kind: _PhotoRouteKind.unnamedPeople, unnamedTotal: total));
+  }
+
+  void _openAlbum(PhotoAlbum album) {
+    _push(_PhotoRoute(kind: _PhotoRouteKind.album, album: album));
+  }
 
   void _openPersonFromHome(PhotoHomePerson person) {
     _push(
@@ -342,19 +379,26 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
       target = switch (popped.kind) {
         _PhotoRouteKind.timeline =>
           popped.returnFocus ?? _homeTimelineEntry,
-        _PhotoRouteKind.peopleWall => _homePeopleEntry,
+        _PhotoRouteKind.peopleWall =>
+          _peopleWallNodes[popped.personId] ?? _homePeopleEntry,
+        _PhotoRouteKind.unnamedPeople => _peopleWallNodes['__unnamed__'],
         _PhotoRouteKind.person =>
           _homePersonNodes[popped.personId] ?? _homePeopleEntry,
         _PhotoRouteKind.journeys => _homeJourneysEntry,
         _PhotoRouteKind.journey =>
           _homeJourneyNodes[popped.tripId] ?? _homeJourneysEntry,
+        _PhotoRouteKind.album =>
+          popped.album == null ? null : _albumNodes[popped.album!.id],
       };
     } else {
       final nowTop = _stack.last;
-      if (nowTop.kind == _PhotoRouteKind.peopleWall &&
+      if ((nowTop.kind == _PhotoRouteKind.peopleWall ||
+              nowTop.kind == _PhotoRouteKind.unnamedPeople) &&
           popped.kind == _PhotoRouteKind.person &&
           popped.personId != null) {
         target = _peopleWallNodes[popped.personId];
+      } else if (popped.kind == _PhotoRouteKind.unnamedPeople) {
+        target = _peopleWallNodes['__unnamed__'] ?? _homePeopleEntry;
       } else if (nowTop.kind == _PhotoRouteKind.journeys &&
           popped.kind == _PhotoRouteKind.journey &&
           popped.tripId != null) {
@@ -396,6 +440,9 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
         onOpenJourney: _openJourney,
         onOpenRecent: _openRecent,
         onOpenOnThisDay: _openOnThisDay,
+        albums: _albums,
+        albumNodes: _albumNodes,
+        onOpenAlbum: _openAlbum,
       );
     }
     final top = _stack.last;
@@ -410,6 +457,14 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
         return TvPhotoPeoplePage(
           nodes: _peopleWallNodes,
           onOpenPerson: _openPersonFromWall,
+          onOpenUnnamed: _openUnnamedPeople,
+        );
+      case _PhotoRouteKind.unnamedPeople:
+        return TvUnnamedPeoplePage(
+          key: const ValueKey<String>('unnamed-people'),
+          nodes: _peopleWallNodes,
+          onOpenPerson: _openPersonFromWall,
+          initialTotal: top.unnamedTotal,
         );
       case _PhotoRouteKind.person:
         return TvPersonDetailPage(
@@ -425,6 +480,14 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
         return TvPhotoJourneyListPage(
           nodes: _journeyListNodes,
           onOpenTrip: _openJourney,
+        );
+      case _PhotoRouteKind.album:
+        final album = top.album;
+        if (album == null) return const SizedBox.shrink();
+        return TvAlbumPage(
+          key: ValueKey<String>('album-${album.id}'),
+          album: album,
+          onOpenViewer: _openViewer,
         );
       case _PhotoRouteKind.journey:
         return TvPhotoJourneyDetailPage(

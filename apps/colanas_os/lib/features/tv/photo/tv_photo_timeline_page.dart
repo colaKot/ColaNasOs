@@ -451,6 +451,20 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
     });
   }
 
+  /// 切月后清掉已不在当前窗口里的旧 `_tileNodes`，避免跨月累积陈旧焦点节点。
+  void _pruneStaleTileNodes() {
+    if (!mounted) return;
+    final live = _feed.items.map((e) => e.id).toSet();
+    final stale = <String>[
+      for (final id in _tileNodes.keys)
+        if (!live.contains(id)) id,
+    ];
+    for (final id in stale) {
+      final node = _tileNodes.remove(id);
+      if (node != null && !_attached(node)) node.dispose();
+    }
+  }
+
   /// 外壳 Back 先问这里：焦点在索引栏内 → 先退回网格（不离开时间轴）。
   bool exitRailIfFocused() {
     if (!_focusInRail) return false;
@@ -534,6 +548,7 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || seq != _jumpSeq) return;
       if (_gridScroll.hasClients) _gridScroll.jumpTo(0);
+      _pruneStaleTileNodes();
       // 焦点继续留在索引栏（用户此时可能已移到下一个月，不抢焦点）。
       if (!_focusInRail) return;
       final focused = FocusManager.instance.primaryFocus;

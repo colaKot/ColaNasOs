@@ -9,21 +9,26 @@ import 'tv_photo_grid.dart';
 import 'tv_photo_viewer_page.dart';
 import 'tv_photo_widgets.dart';
 
-/// 人物墙（设计稿 §5.5）：只列已命名人物；未命名簇不上电视。
+/// 人物墙（设计稿 §5.5）：已命名人物 + 行尾「未命名人物」入口（P2，有未命名簇才出现）。
 ///
 /// 数据：`photoFaceClusters(limit: 500, namedOnly: true)` 按 size 倒序；具名簇豁免 minCount
 /// 必在。服务端 `namedOnly` 直接过滤未命名碎簇（P1）；客户端仍保留一次
 /// `name` 非空兜底过滤（兼容未升级的旧内核），具名不足且还有 nextCursor 再翻一页（上限 2 页）。
+/// 未命名总数 = `minCount=1` 全量 total - 具名 total；电视上不提供命名，只读浏览。
 class TvPhotoPeoplePage extends StatefulWidget {
   const TvPhotoPeoplePage({
     super.key,
     required this.nodes,
     required this.onOpenPerson,
+    required this.onOpenUnnamed,
+    this.unnamedTotal,
   });
 
   /// 焦点节点池（按 cluster.id），由分区持有 → 从人物详情返回还能聚焦回原卡。
   final Map<String, FocusNode> nodes;
   final void Function(PhotoFaceClusterItem cluster) onOpenPerson;
+  final int? unnamedTotal;
+  final ValueChanged<int> onOpenUnnamed;
 
   @override
   State<TvPhotoPeoplePage> createState() => _TvPhotoPeoplePageState();
@@ -34,6 +39,7 @@ class _TvPhotoPeoplePageState extends State<TvPhotoPeoplePage> {
   bool _failed = false;
   bool _autoFocused = false;
   final List<PhotoFaceClusterItem> _people = <PhotoFaceClusterItem>[];
+  int _unnamedTotal = 0;
 
   ApiClient get _client => ApiSession.instance.client;
 
@@ -50,6 +56,7 @@ class _TvPhotoPeoplePageState extends State<TvPhotoPeoplePage> {
     });
     final result = <PhotoFaceClusterItem>[];
     String? cursor;
+    int? namedTotal;
     try {
       for (var page = 0; page < 2; page += 1) {
         final res = await _client.photoFaceClusters(
@@ -57,6 +64,7 @@ class _TvPhotoPeoplePageState extends State<TvPhotoPeoplePage> {
           cursor: cursor == null ? null : int.tryParse(cursor),
           namedOnly: true,
         );
+        namedTotal ??= res.total;
         for (final item in res.items) {
           final name = (item.name ?? '').trim();
           if (name.isEmpty) continue;
@@ -78,6 +86,16 @@ class _TvPhotoPeoplePageState extends State<TvPhotoPeoplePage> {
       return;
     }
     if (!mounted) return;
+    var unnamedTotal = 0;
+    try {
+      final all = await _client.photoFaceClusters(limit: 1, minCount: 1);
+      final allTotal = all.total ?? 0;
+      unnamedTotal = (allTotal - (namedTotal ?? 0)).clamp(0, 1 << 30);
+      if (allTotal == 0) unnamedTotal = 0;
+    } catch (_) {
+      unnamedTotal = 0;
+    }
+    if (!mounted) return;
     result.sort((a, b) {
       final s = b.size.compareTo(a.size);
       if (s != 0) return s;
@@ -87,6 +105,7 @@ class _TvPhotoPeoplePageState extends State<TvPhotoPeoplePage> {
       _people
         ..clear()
         ..addAll(result);
+      _unnamedTotal = widget.unnamedTotal ?? unnamedTotal;
       _loading = false;
       _failed = false;
     });
@@ -112,7 +131,10 @@ class _TvPhotoPeoplePageState extends State<TvPhotoPeoplePage> {
     if (_failed && _people.isEmpty) {
       return NasErrorState(message: tr('common.error'), onRetry: _load);
     }
-    if (_people.isEmpty) {
+    if (_failed && _people.isEmpty && _unnamedTotal <= 0) {
+      return NasErrorState(message: tr('common.error'), onRetry: _load);
+    }
+    if (_people.isEmpty && _unnamedTotal <= 0) {
       return NasEmptyState(
         title: tr('tv.photo.people.empty'),
         message: tr('tv.photo.people.emptyHint'),
@@ -172,6 +194,16 @@ class _TvPhotoPeoplePageState extends State<TvPhotoPeoplePage> {
                           onTap: () => widget.onOpenPerson(person),
                         ),
                       ),
+                    if (_unnamedTotal > 0)
+                      SizedBox(
+                        width: width,
+                        child: _TvUnnamedEntryCard(
+                          count: _unnamedTotal,
+                          focusNode: _nodeOf('__unnamed__'),
+                          avatarSize: width - m.px(18),
+                          onTap: () => widget.onOpenUnnamed(_unnamedTotal),
+                        ),
+                      ),
                   ],
                 );
               },
@@ -179,6 +211,322 @@ class _TvPhotoPeoplePageState extends State<TvPhotoPeoplePage> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 人物墙行尾的「未命名人物」入口卡（样式对齐 TvPersonCard 的圆头像 + 名称 + 副标题）。
+class _TvUnnamedEntryCard extends StatelessWidget {
+  const _TvUnnamedEntryCard({
+    required this.count,
+    required this.focusNode,
+    required this.avatarSize,
+    required this.onTap,
+  });
+
+  final int count;
+  final FocusNode focusNode;
+  final double avatarSize;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = TvMetricsScope.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return TvFocusCard(
+      focusNode: focusNode,
+      radius: m.px(14),
+      onTap: onTap,
+      semanticLabel: tr('tv.photo.people.unnamed'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: avatarSize,
+            height: avatarSize,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white.withValues(alpha: 0.06),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+            ),
+            child: Icon(
+              Icons.person_search_outlined,
+              size: avatarSize * 0.42,
+              color: scheme.primary,
+            ),
+          ),
+          SizedBox(height: m.px(10)),
+          Text(
+            tr('tv.photo.people.unnamed'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: m.px(16.5),
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface,
+            ),
+          ),
+          SizedBox(height: m.px(4)),
+          Text(
+            tr('tv.photo.people.unnamedCount', {'count': count}),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: m.px(12.5),
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 未命名人物簇墙（P2）：只读浏览，电视上不提供命名。
+///
+/// 数据：`photoFaceClusters(minCount: 1, limit: 120, cursor)` 按 size 倒序分页，
+/// 客户端过滤 `name` 为空的簇；行尾「加载更多」继续翻页（最多 20 页）。
+class TvUnnamedPeoplePage extends StatefulWidget {
+  const TvUnnamedPeoplePage({
+    super.key,
+    required this.nodes,
+    required this.onOpenPerson,
+    this.initialTotal,
+  });
+
+  final Map<String, FocusNode> nodes;
+  final void Function(PhotoFaceClusterItem cluster) onOpenPerson;
+  final int? initialTotal;
+
+  @override
+  State<TvUnnamedPeoplePage> createState() => _TvUnnamedPeoplePageState();
+}
+
+class _TvUnnamedPeoplePageState extends State<TvUnnamedPeoplePage> {
+  final List<PhotoFaceClusterItem> _items = <PhotoFaceClusterItem>[];
+  final Set<String> _ids = <String>{};
+  bool _loading = true;
+  bool _failed = false;
+  bool _loadingMore = false;
+  String? _nextCursor;
+  int _pages = 0;
+
+  ApiClient get _client => ApiSession.instance.client;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMore(first: true);
+  }
+
+  FocusNode _nodeOf(String id) => widget.nodes.putIfAbsent(
+    id,
+    () => FocusNode(debugLabel: 'tv-photo-person-$id'),
+  );
+
+  Future<void> _loadMore({bool first = false}) async {
+    if (_loadingMore) return;
+    if (!first && _nextCursor == null) return;
+    if (_pages >= 20) return;
+    setState(() {
+      if (first) {
+        _loading = true;
+        _failed = false;
+      } else {
+        _loadingMore = true;
+      }
+    });
+    try {
+      final res = await _client.photoFaceClusters(
+        limit: 120,
+        minCount: 1,
+        cursor: first ? 0 : int.tryParse(_nextCursor ?? ''),
+      );
+      if (!mounted) return;
+      for (final item in res.items) {
+        if ((item.name ?? '').trim().isNotEmpty) continue;
+        if (_ids.add(item.id)) _items.add(item);
+      }
+      _pages += 1;
+      _nextCursor = res.nextCursor;
+      setState(() {
+        _loading = false;
+        _loadingMore = false;
+        _failed = false;
+      });
+      if (first && _items.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final node = _nodeOf(_items.first.id);
+          if (node.context?.mounted ?? false) node.requestFocus();
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadingMore = false;
+        _failed = first && _items.isEmpty;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = TvMetricsScope.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_failed && _items.isEmpty) {
+      return NasErrorState(
+        message: tr('common.error'),
+        onRetry: () => _loadMore(first: true),
+      );
+    }
+    if (_items.isEmpty) {
+      return NasEmptyState(
+        title: tr('tv.photo.people.unnamed'),
+        message: tr('tv.photo.people.unnamedHint'),
+        icon: Icons.person_search_outlined,
+      );
+    }
+    final total = widget.initialTotal ?? _items.length;
+    final canMore = _nextCursor != null && _pages < 20;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: m.px(40),
+          child: Row(
+            children: [
+              Text(
+                tr('tv.photo.people.unnamed'),
+                style: TextStyle(
+                  fontSize: m.px(20),
+                  fontWeight: FontWeight.w800,
+                  color: scheme.onSurface,
+                ),
+              ),
+              SizedBox(width: m.px(14)),
+              Text(
+                tr('tv.photo.people.unnamedCount', {'count': total}),
+                style: TextStyle(
+                  fontSize: m.px(13),
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              SizedBox(width: m.px(12)),
+              Expanded(
+                child: Text(
+                  tr('tv.photo.people.unnamedHint'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: m.px(12.5),
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.85),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: m.px(8)),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.only(bottom: m.px(24), top: m.px(4)),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = 14.0;
+                final cols = 9;
+                final width =
+                    (constraints.maxWidth - m.px(gap) * (cols - 1)) / cols - 1;
+                return Wrap(
+                  spacing: m.px(gap),
+                  runSpacing: m.px(16),
+                  children: [
+                    for (final cluster in _items)
+                      SizedBox(
+                        width: width,
+                        child: TvPersonCard(
+                          name: tr('tv.photo.people.unnamedName'),
+                          count: cluster.size,
+                          faceId: cluster.coverFaceId,
+                          coverPath: null,
+                          width: width,
+                          avatarSize: width - m.px(18),
+                          focusNode: _nodeOf(cluster.id),
+                          onTap: () => widget.onOpenPerson(cluster),
+                        ),
+                      ),
+                    if (canMore)
+                      SizedBox(
+                        width: width,
+                        child: _TvLoadMoreCard(
+                          focusNode: _nodeOf('__unnamed_more__'),
+                          loading: _loadingMore,
+                          onTap: () => _loadMore(),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TvLoadMoreCard extends StatelessWidget {
+  const _TvLoadMoreCard({
+    required this.focusNode,
+    required this.loading,
+    required this.onTap,
+  });
+
+  final FocusNode focusNode;
+  final bool loading;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = TvMetricsScope.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return TvFocusCard(
+      focusNode: focusNode,
+      radius: m.px(14),
+      onTap: loading ? null : onTap,
+      child: Container(
+        height: m.px(150),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(m.px(14)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        ),
+        child: Center(
+          child: loading
+              ? const CircularProgressIndicator(strokeWidth: 2.4)
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.expand_more_rounded,
+                      size: m.px(34),
+                      color: scheme.primary,
+                    ),
+                    SizedBox(height: m.px(6)),
+                    Text(
+                      tr('tv.photo.people.loadMore'),
+                      style: TextStyle(
+                        fontSize: m.px(14),
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
     );
   }
 }
