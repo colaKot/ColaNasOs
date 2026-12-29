@@ -59,6 +59,7 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
   bool _olderFailed = false;
   bool _jumping = false;
   String? _jumpLabel;
+  int _jumpSeq = 0;
 
   bool _focusInRail = false;
   String? _railFocusedKey;
@@ -316,7 +317,7 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
         return KeyEventResult.handled;
       }
       if (arrow == 0) {
-        if (isDown) _exitRail();
+        if (isDown && !_jumping) _exitRail();
         return KeyEventResult.handled;
       }
       // → 在栏内不动
@@ -418,6 +419,8 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
   }
 
   void _exitRail() {
+    // 跳月请求还没回来时不让焦点离开索引栏，避免网格替换时焦点丢失。
+    if (_jumping) return;
     _repeater.stop();
     final id =
         _gridFocusBeforeRail ??
@@ -482,6 +485,7 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
 
   Future<void> _jumpToEntry(TvRailMonthEntry entry) async {
     _repeater.stop();
+    final seq = ++_jumpSeq;
     final range = tvMonthRangeSec(entry.year, entry.month);
     setState(() {
       _jumping = true;
@@ -489,15 +493,17 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
         'year': entry.year,
         'month': entry.month,
       });
-      _focusInRail = false;
-      _railFocusedKey = null;
+      // 焦点留在右侧索引栏的选中月份上：可以继续 ↑↓ 换月、OK 直接跳，
+      // 不把焦点甩到网格第一张照片（2026-12-29 用户反馈）。
+      _focusInRail = true;
+      _railFocusedKey = entry.key;
       _currentYear = entry.year;
       _currentMonth = entry.month;
     });
     try {
       await _feed.jumpTo(from: range.from, to: range.to);
     } catch (_) {
-      if (mounted) {
+      if (mounted && seq == _jumpSeq) {
         setState(() {
           _jumping = false;
           _jumpLabel = null;
@@ -505,21 +511,27 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
       }
       return;
     }
-    if (!mounted) return;
+    if (!mounted || seq != _jumpSeq) return;
     final first = _feed.items.isNotEmpty ? _feed.items.first : null;
+    // 网格当前窗口已换成新月份：退出索引栏时落到该月第一张（不能留旧月份节点）。
     _focusedTileId = first?.id;
+    _gridFocusBeforeRail = null;
     _olderFailed = false;
     setState(() {
       _jumping = false;
       _jumpLabel = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || seq != _jumpSeq) return;
       if (_gridScroll.hasClients) _gridScroll.jumpTo(0);
-      if (first != null) {
-        final node = _tileNodes[first.id];
-        if (node != null && node.context != null) node.requestFocus();
-      }
+      // 焦点继续留在索引栏（用户此时可能已移到下一个月，不抢焦点）。
+      if (!_focusInRail) return;
+      final focused = FocusManager.instance.primaryFocus;
+      if (focused != null && _railNodes.containsValue(focused)) return;
+      final key = _railFocusedKey;
+      if (key == null) return;
+      final node = _railNodes[key];
+      if (node != null && node.context != null) node.requestFocus();
     });
   }
 
