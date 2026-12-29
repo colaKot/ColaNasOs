@@ -33,6 +33,7 @@ class TvPhotoGrid extends StatefulWidget {
     this.hasMore = true,
     this.loadMoreFailed = false,
     this.onRetryLoadMore,
+    this.retryFocusNode,
     this.endLabel,
     this.topLoading = false,
     this.topLoadingLabel,
@@ -68,6 +69,9 @@ class TvPhotoGrid extends StatefulWidget {
   final bool hasMore;
   final bool loadMoreFailed;
   final VoidCallback? onRetryLoadMore;
+
+  /// 底部「加载失败，按 OK 重试」行的焦点节点（时间轴页自管方向键时用）。
+  final FocusNode? retryFocusNode;
   final String? endLabel;
 
   /// 顶部「正在加载更新的照片…」行（时间轴向上续翻用）。
@@ -420,7 +424,7 @@ class TvPhotoGridState extends State<TvPhotoGrid> {
     if (widget.loadMoreFailed) {
       return Center(
         child: TvPhotoRetryRow(
-          focusNode: _retryNode,
+          focusNode: widget.retryFocusNode ?? _retryNode,
           label: tr('tv.photo.timeline.loadFailed'),
           onRetry: () => widget.onRetryLoadMore?.call(),
         ),

@@ -52,6 +52,7 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
     canRequestFocus: false,
     skipTraversal: true,
   );
+  final FocusNode _retryNode = FocusNode(debugLabel: 'tv-photo-load-retry');
 
   bool _initialLoading = true;
   bool _initialFailed = false;
@@ -96,6 +97,7 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
       node.dispose();
     }
     _pageFocus.dispose();
+    _retryNode.dispose();
     super.dispose();
   }
 
@@ -205,22 +207,57 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
     unawaited(_rail.anchor(year: year, month: month));
   }
 
-  /// 同一行右边是否还有别的照片瓦片（按几何位置判断，兼容某天最后一行不满 6 列）。
-  bool _hasTileToRight(FocusNode focused) {
-    final cur = focused.rect;
-    if (cur.isEmpty) return false;
+  /// 在照片瓦片之间按几何方向找下一张（只扫瓦片，**绝不扫右侧索引栏**）。
+  ///
+  /// 为什么自己不交给外壳的 `_moveContentRow` / `_moveContentColumn`：外壳扫全部
+  /// `traversalDescendants`，右侧 32px 高的索引栏条目几何上也在「下一行 / 右侧」，
+  /// 会被当成候选导致焦点斜跳进索引栏 —— 进栏必须只由最右列按 → 触发。
+  FocusNode? _findTileInDirection({required int dx, required int dy}) {
+    final current = FocusManager.instance.primaryFocus;
+    if (current == null || current.context == null) return null;
+    final cur = current.rect;
+    if (cur.isEmpty || cur.width <= 0 || cur.height <= 0) return null;
+    FocusNode? best;
+    var bestPrimary = double.infinity;
+    var bestSecondary = double.infinity;
     for (final node in _tileNodes.values) {
-      if (node == focused || node.context == null) continue;
+      if (node == current || !node.canRequestFocus || node.context == null) {
+        continue;
+      }
       final r = node.rect;
-      if (r.isEmpty) continue;
-      final overlap =
-          (r.bottom < cur.bottom ? r.bottom : cur.bottom) -
-          (r.top > cur.top ? r.top : cur.top);
-      final minH = r.height < cur.height ? r.height : cur.height;
-      if (overlap < minH * 0.5) continue;
-      if (r.center.dx > cur.center.dx + cur.width * 0.4) return true;
+      if (r.isEmpty || r.width <= 0 || r.height <= 0) continue;
+      if (dx != 0) {
+        final overlap =
+            (r.bottom < cur.bottom ? r.bottom : cur.bottom) -
+            (r.top > cur.top ? r.top : cur.top);
+        final minH = r.height < cur.height ? r.height : cur.height;
+        if (overlap < minH * 0.5) continue;
+        final d = dx < 0
+            ? cur.center.dx - r.center.dx
+            : r.center.dx - cur.center.dx;
+        if (d < cur.width * 0.4) continue;
+        final other = (r.center.dy - cur.center.dy).abs();
+        if (d < bestPrimary - 1 ||
+            (d <= bestPrimary + 1 && other < bestSecondary)) {
+          best = node;
+          bestPrimary = d;
+          bestSecondary = other;
+        }
+      } else {
+        final d = dy < 0
+            ? cur.center.dy - r.center.dy
+            : r.center.dy - cur.center.dy;
+        if (d < cur.height * 0.4) continue;
+        final other = (r.center.dx - cur.center.dx).abs();
+        if (d < bestPrimary - 1 ||
+            (d <= bestPrimary + 1 && other < bestSecondary)) {
+          best = node;
+          bestPrimary = d;
+          bestSecondary = other;
+        }
+      }
     }
-    return false;
+    return best;
   }
 
   // ---------------------------------------------------------------------------
@@ -286,27 +323,46 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
       return KeyEventResult.handled;
     }
 
-    if (arrow == 1 && isDown) {
-      final focused = FocusManager.instance.primaryFocus;
-      final id = _focusedTileId;
-      if (focused != null &&
-          id != null &&
-          _tileNodes[id] == focused &&
-          !_hasTileToRight(focused)) {
-        _enterRail();
+    // 网格内（含底部重试行）：四个方向由本页在瓦片之间自己找下一张并消费事件，
+    // 外壳的几何行/列移动不会把焦点扫进右侧索引栏。
+    if (arrow == 0 || arrow == 1) {
+      final target = _findTileInDirection(dx: arrow == 0 ? -1 : 1, dy: 0);
+      if (target != null) {
+        target.requestFocus();
         return KeyEventResult.handled;
       }
-      return KeyEventResult.ignored;
+      if (arrow == 1) {
+        // 同一行右边已经没有照片（含某天最后一行不满 6 列）→ 进索引栏。
+        final focused = FocusManager.instance.primaryFocus;
+        final id = _focusedTileId;
+        if (focused != null && id != null && _tileNodes[id] == focused) {
+          _enterRail();
+        }
+      }
+      return KeyEventResult.handled;
     }
-    if (arrow == 2 && isDown) {
+    if (arrow == 2) {
+      final target = _findTileInDirection(dx: 0, dy: -1);
+      if (target != null) {
+        target.requestFocus();
+        return KeyEventResult.handled;
+      }
       // 网格第一行再按 ↑：若上面还有更新的照片（跳转过来的窗口），先补一页。
       final id = _focusedTileId;
       final index = id == null ? -1 : _feed.items.indexWhere((e) => e.id == id);
       if (index >= 0 && index < _columns && _feed.hasNewer) {
         unawaited(_loadNewer());
       }
+      return KeyEventResult.handled;
     }
-    return KeyEventResult.ignored;
+    // 下：瓦片 → 瓦片；↓ 到底且尾部是「加载失败，按 OK 重试」时落到重试行。
+    final down = _findTileInDirection(dx: 0, dy: 1);
+    if (down != null) {
+      down.requestFocus();
+    } else if (_olderFailed && _retryNode.context != null) {
+      _retryNode.requestFocus();
+    }
+    return KeyEventResult.handled;
   }
 
   // ---------------------------------------------------------------------------
@@ -685,6 +741,7 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
       loadingMore: _feed.loadingOlder,
       hasMore: _feed.hasOlder,
       loadMoreFailed: _olderFailed,
+      retryFocusNode: _retryNode,
       onRetryLoadMore: () {
         setState(() => _olderFailed = false);
         unawaited(_loadOlder());
