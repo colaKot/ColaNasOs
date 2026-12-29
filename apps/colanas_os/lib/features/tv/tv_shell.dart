@@ -732,7 +732,13 @@ class _TvShellState extends State<TvShell> {
 
   /// 相册首页的「时间轴」长按钮：切到顶部「时间轴」tab 并聚焦其内容。
   void _switchToTimelineTab() {
+    if (!_tabs.any((t) => t.kind == _TvTabKind.timeline)) return;
     _disarmExit();
+    // 先把焦点交给「时间轴」tab 的节点，再切选中态/内容。
+    // 若直接切走内容，被卸载的长按钮会把焦点退回之前聚焦过的「相册」tab，
+    // 触发 _onTabFocused('photo') 把选中态又切回相册（用户反馈的「没切换」）。
+    _tabNodeFor('photo-timeline').requestFocus();
+    _onTabFocused('photo-timeline');
     _focusContent('photo-timeline');
   }
 
