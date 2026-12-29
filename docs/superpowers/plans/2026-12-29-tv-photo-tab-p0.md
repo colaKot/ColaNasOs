@@ -101,3 +101,12 @@
 - 裁决：Flutter 3.47 的 `cacheExtent` 已废弃 → 改用 `scrollCacheExtent: ScrollCacheExtent.viewport(2)`（等价 2 屏）。
 - 裁决：`loadNewer` 的 asc 结果先按 `taken_at DESC, id ASC` 重排再 prepend（直接 reverse 会把同秒多张的 id 顺序倒过来）。
 - 验证：`flutter analyze` 无问题；`flutter test test/tv_photo_feed_test.dart test/tv_photo_ui_smoke_test.dart` 12/12 通过；`node tool/check/dart-pkgs.js` 全通过；`node tool/check/music-compat-smoke.js` 单跑 96/96 通过（并行 verify:fast 首轮该步疑似抢端口偶发失败）。
+
+## P1 执行记录（2026-12-29，承接设计稿 §10.2）
+
+- [x] 旅程回放页 `tv_photo_journey_replay_page.dart`：`JourneyPlayer` 固定 1 秒/帧自动播；`OK`/媒体播放暂停 = 暂停/继续（播完再按 = 从头重播）；`←/→` 逐帧并暂停；`↑` 开/关信息面板；返回退出；分段进度条高亮当前站；右下 416×248 FlutterMap 小地图跟随当前站；预取 ±2 帧；接近尾部按游标 `photoJourneyFrames` 续翻 `appendFrames`；尾部提示 5 秒淡出。
+- [x] 旅程详情页：加 `回放整趟` 按钮（`_replayNode`，为默认焦点），保留原始 `PhotoJourneyFrame` 与 `nextCursor` 传给回放页。
+- [x] 查看器实况照片：切到实况张自动 `media_kit` 静音播一次（`setVolume(0)`、`livePhoto(id)` + 鉴权头），播完/出错回静态图；离开该张或进视频前 `dispose`。
+- 裁决：人物 `namedOnly` 服务端优化、查看器视频统一两个可选项本轮不做（服务端 Rust/TS 双实现改动且无用户可见阻塞，留作后续）。
+- 验证：`flutter analyze` 无问题；`flutter test test/tv_photo_feed_test.dart test/tv_photo_ui_smoke_test.dart test/journey_player_test.dart` 24/24 通过；`node tool/gen-i18n.js --check` 通过（keys=4460）；`node tool/check/dart-pkgs.js` 全通过。
+- 说明：新增 i18n 键（`tv.photo.journey.replay.{hint,place,onTheWay,frameCounter}` 等）与用户未提交 i18n 改动同 hunk，仍只改不提交，留给用户一并提交。

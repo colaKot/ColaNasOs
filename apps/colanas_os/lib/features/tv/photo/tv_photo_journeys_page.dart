@@ -11,6 +11,7 @@ import '../../../core/session.dart';
 import '../tv_focus.dart';
 import 'tv_photo_feed.dart';
 import 'tv_photo_grid.dart';
+import 'tv_photo_journey_replay_page.dart';
 import 'tv_photo_viewer_page.dart';
 import 'tv_photo_widgets.dart';
 
@@ -236,7 +237,12 @@ class TvPhotoJourneyDetailPage extends StatefulWidget {
 class _TvPhotoJourneyDetailPageState extends State<TvPhotoJourneyDetailPage> {
   final Map<String, FocusNode> _frameNodes = <String, FocusNode>{};
   final Map<String, FocusNode> _stopNodes = <String, FocusNode>{};
+  final FocusNode _replayNode = FocusNode(debugLabel: 'tv-photo-trip-replay');
   final ScrollController _gridScroll = ScrollController();
+
+  /// 原始帧（回放页要拿 `PhotoJourneyFrame`，网格用的是映射后的 PhotoItem）。
+  final List<PhotoJourneyFrame> _rawFrames = <PhotoJourneyFrame>[];
+  String? _rawFramesNextCursor;
 
   PhotoJourneyTripDetail? _detail;
   TvPhotoFeed? _feed;
@@ -257,6 +263,7 @@ class _TvPhotoJourneyDetailPageState extends State<TvPhotoJourneyDetailPage> {
   @override
   void dispose() {
     _gridScroll.dispose();
+    _replayNode.dispose();
     for (final n in _frameNodes.values) {
       n.dispose();
     }
@@ -296,6 +303,10 @@ class _TvPhotoJourneyDetailPageState extends State<TvPhotoJourneyDetailPage> {
       final frames = await framesFuture;
       if (!mounted) return;
       _rememberFrames(frames.items);
+      _rawFrames
+        ..clear()
+        ..addAll(frames.items);
+      _rawFramesNextCursor = frames.nextCursor;
       final firstItems = [for (final f in frames.items) _frameToItem(f)];
       setState(() {
         _detail = detail;
@@ -309,6 +320,8 @@ class _TvPhotoJourneyDetailPageState extends State<TvPhotoJourneyDetailPage> {
               limit: 60,
             );
             _rememberFrames(res.items);
+            _rawFrames.addAll(res.items);
+            _rawFramesNextCursor = res.nextCursor;
             return TvPhotoFeedPage(
               items: [for (final f in res.items) _frameToItem(f)],
               nextCursor: res.nextCursor,
@@ -320,15 +333,12 @@ class _TvPhotoJourneyDetailPageState extends State<TvPhotoJourneyDetailPage> {
         _loading = false;
         _failed = false;
       });
-      if (!_autoFocused && detail.stops.isNotEmpty) {
+      if (!_autoFocused) {
         _autoFocused = true;
+        // 设计稿 §5.6.2：有「回放整趟」按钮时默认焦点落在它上面（P1 已提供）。
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
-          final id = detail.stops.first.id;
-          _stopNodes.putIfAbsent(
-            id,
-            () => FocusNode(debugLabel: 'tv-photo-trip-stop-$id'),
-          ).requestFocus();
+          _replayNode.requestFocus();
         });
       }
     } catch (_) {
@@ -358,6 +368,56 @@ class _TvPhotoJourneyDetailPageState extends State<TvPhotoJourneyDetailPage> {
     id,
     () => FocusNode(debugLabel: 'tv-photo-trip-stop-$id'),
   );
+
+  Future<void> _openReplay() async {
+    final detail = _detail;
+    if (detail == null) return;
+    await TvJourneyReplayPage.open(
+      context,
+      detail: detail,
+      frames: List<PhotoJourneyFrame>.of(_rawFrames),
+      nextCursor: _rawFramesNextCursor,
+    );
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_replayNode.context != null) _replayNode.requestFocus();
+    });
+  }
+
+  Widget _replayButton(BuildContext context, TvMetrics m) {
+    final scheme = Theme.of(context).colorScheme;
+    return TvFocusCard(
+      focusNode: _replayNode,
+      radius: m.px(12),
+      focusScale: 1.04,
+      onTap: () => unawaited(_openReplay()),
+      child: Container(
+        height: m.px(42),
+        padding: EdgeInsets.symmetric(horizontal: m.px(16)),
+        decoration: BoxDecoration(
+          color: scheme.primary.withValues(alpha: 0.20),
+          borderRadius: BorderRadius.circular(m.px(12)),
+          border: Border.all(color: scheme.primary.withValues(alpha: 0.55)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.play_arrow_rounded, size: m.px(20), color: scheme.primary),
+            SizedBox(width: m.px(6)),
+            Text(
+              tr('tv.photo.journey.playAll'),
+              style: TextStyle(
+                fontSize: m.px(15),
+                fontWeight: FontWeight.w700,
+                color: scheme.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   void _focusFrameOfStop(PhotoJourneyStop stop) {
     final feed = _feed;
@@ -447,6 +507,11 @@ class _TvPhotoJourneyDetailPageState extends State<TvPhotoJourneyDetailPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _replayButton(context, m),
+                    ),
+                    SizedBox(height: m.px(12)),
                     _sectionLabel(context, m, tr('tv.photo.journey.stops')),
                     SizedBox(height: m.px(8)),
                     SizedBox(

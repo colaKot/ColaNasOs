@@ -3,7 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 import 'package:nas_core/nas_core.dart';
+import 'package:nas_media/nas_media.dart';
 import 'package:nas_ui/nas_ui.dart';
 
 import '../../../core/session.dart';
@@ -80,6 +83,14 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
   DateTime? _lastStepAt;
   bool _loadingMore = false;
 
+  // 实况照片（P1）：切到该张自动静音播一次，播完回静态；不循环、不需要按键。
+  Player? _livePlayer;
+  VideoController? _liveController;
+  final List<StreamSubscription<dynamic>> _liveSubs =
+      <StreamSubscription<dynamic>>[];
+  String? _liveItemId;
+  bool _livePlaying = false;
+
   List<PhotoItem> get _items => widget.source.items;
 
   @override
@@ -94,15 +105,67 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
       _focus.requestFocus();
       _preloadAround();
       if (_items.isNotEmpty) _maybeLoadMore();
+      _maybePlayLive(_item);
     });
   }
 
   @override
   void dispose() {
+    _stopLive();
     _focus.dispose();
     _slideTimer?.cancel();
     _hintTimer?.cancel();
     super.dispose();
+  }
+
+  void _stopLive() {
+    for (final sub in _liveSubs) {
+      unawaited(sub.cancel());
+    }
+    _liveSubs.clear();
+    final player = _livePlayer;
+    _livePlayer = null;
+    _liveController = null;
+    _liveItemId = null;
+    _livePlaying = false;
+    if (player != null) {
+      unawaited(player.dispose());
+    }
+  }
+
+  void _maybePlayLive(PhotoItem? item) {
+    if (item == null || isVideoItem(item) || !isLiveItem(item)) {
+      if (_livePlayer != null) {
+        _stopLive();
+        if (mounted) setState(() {});
+      }
+      return;
+    }
+    if (_liveItemId == item.id) return;
+    _stopLive();
+    final player = Player();
+    final controller = VideoController(player);
+    _livePlayer = player;
+    _liveController = controller;
+    _liveItemId = item.id;
+    _livePlaying = true;
+    _liveSubs.add(
+      player.stream.completed.listen((done) {
+        if (!done || !mounted || _liveItemId != item.id) return;
+        setState(() => _livePlaying = false);
+      }),
+    );
+    unawaited(player.setVolume(0));
+    final url = MediaUrls(ApiSession.instance.baseUrl).livePhoto(item.id);
+    unawaited(
+      player
+          .open(Media(url, httpHeaders: ApiSession.instance.authHeaders))
+          .catchError((_) {
+            if (!mounted || _liveItemId != item.id) return;
+            setState(() => _livePlaying = false);
+          }),
+    );
+    if (mounted) setState(() {});
   }
 
   PhotoItem? get _item {
@@ -174,6 +237,8 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
     _showHint();
     _preloadAround();
     _maybeLoadMore();
+    _stopLive();
+    _maybePlayLive(_item);
   }
 
   void _step(int delta) {
@@ -198,6 +263,8 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
     });
     _preloadAround();
     _maybeLoadMore();
+    _stopLive();
+    _maybePlayLive(_item);
   }
 
   void _startSlideshow() {
@@ -284,6 +351,7 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
 
   Future<void> _openVideo(PhotoItem item) async {
     _stopSlideshow();
+    _stopLive();
     final name = item.path.split('/').last;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -489,6 +557,21 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
         ),
       ],
     );
+    // 实况照片：自动静音播一次（播完/出错回到静态图）。
+    final liveController = _liveController;
+    if (!isVideoItem(item) &&
+        isLiveItem(item) &&
+        _livePlaying &&
+        _liveItemId == item.id &&
+        liveController != null) {
+      return SizedBox.expand(
+        child: Video(
+          controller: liveController,
+          controls: NoVideoControls,
+          fit: BoxFit.contain,
+        ),
+      );
+    }
     if (isVideoItem(item)) {
       return Stack(
         alignment: Alignment.center,
