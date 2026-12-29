@@ -211,7 +211,8 @@ class _SeriesCoverImageState extends State<SeriesCoverImage> {
       url,
       key: ValueKey<String>(url),
       fit: BoxFit.cover,
-      headers: videoArtHeaders,
+      // 剧集展示海报可能是 TMDB 外链：外链不带 Authorization（否则被 CORS 预检拦）
+      headers: NasCoverImage.headersForUrl(url, videoArtHeaders),
       cacheWidth: widget.cacheWidth,
       errorBuilder: (ctx, _, _) {
         // 不能在 build 里同步 setState，挪到下一帧

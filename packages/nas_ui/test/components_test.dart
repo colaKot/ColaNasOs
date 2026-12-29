@@ -102,4 +102,24 @@ void main() {
     );
     expect(find.byType(NasSkeleton), findsNWidgets(6));
   });
+
+  test('图片请求头：外链去掉 Authorization，同源与相对地址保留', () {
+    const h = <String, String>{'authorization': 'Bearer t', 'x': '1'};
+    const base = 'http://127.0.0.1:7788';
+    final local = sanitizeImageHeaders(
+      '$base/api/v1/video/art?id=1',
+      h,
+      apiBaseUrl: base,
+    );
+    expect(local['authorization'], 'Bearer t');
+    final rel = sanitizeImageHeaders('/api/v1/video/art', h, apiBaseUrl: base);
+    expect(rel['authorization'], 'Bearer t');
+    final ext = sanitizeImageHeaders(
+      'https://image.tmdb.org/t/p/w500/a.jpg',
+      h,
+      apiBaseUrl: base,
+    );
+    expect(ext.containsKey('authorization'), isFalse);
+    expect(ext['x'], '1');
+  });
 }

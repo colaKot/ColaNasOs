@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 /**
- * Rust 托盘壳服务端打包（P5-T2/T3）：`npm run dist:rust` / `pack:rust` / `dist:rust:signed`。
+ * Rust 托盘壳服务端打包（2026-12-29 起为服务端唯一发布实现）：`npm run dist` / `dist:signed` / `dist:lite` / `pack`。
  *
- * 与旧版 TS/Electron 打包（tool/build-pack.js + electron-builder.js）完全分开：
- *   1. cargo build --release -p colanas-server -p colanas-shell
+ * 与旧版 TS/Electron 打包（tool/build-pack.js --legacy-ts + electron-builder.js）完全分开：
+ *   1. cargo build --release -p colanas-server -p colanas-shell -p colanas-cli
  *   2. 暂存到 dist_installer/win-unpacked：
  *        ColaNasOs_Rust.exe                     （托盘壳，不是 Electron）
  *        resources/rust/colanas-server_Rust.exe + onnxruntime.dll
  *        resources/{web,contracts,geo,transmission-daemon,transmission-web,sidecars/gpu,models,llama,voices,ffmpeg,cli/colanas.exe+SKILL.md,icon.*}
  *   3. 可选 --sign：用 .devcert/colanas-codesign.pfx 签名 shell / 内核 / 最终安装器
- *   4. 默认用 makensis 编译 resources/installer-rust.nsi，产出
- *        dist_installer/ColaNasOs-Server-<version>_Rust-Setup.exe
+ *   4. 默认用 makensis 编译 resources/installer-rust.nsi，产出正式文件名
+ *        dist_installer/ColaNasOs-Server-<version>-Setup.exe（精简版 ...-x64-lite-setup.exe）
+ *
+ * 注意：对外安装包文件名已去 `_Rust`，内部托盘壳/内核/安装目录/数据目录仍保留 `_Rust` 隔离名，
+ * 以便 1.15.x 已有 Rust 安装可原地覆盖升级，待后续切换日再统一改名。
  *
  * 用法：
  *   node tool/build-pack-rust.js [--dir] [--lite] [--sign] [--skip-build]
@@ -79,7 +82,7 @@ function findTool(envName, globRoot, pattern) {
   const stack = [globRoot];
   while (stack.length) {
     const dir = stack.pop();
-    let entries = [];
+    let entries;
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
     } catch {
@@ -327,8 +330,8 @@ function main() {
     root,
     'dist_installer',
     lite
-      ? `ColaNasOs-Server-${version}-x64-lite_Rust-setup.exe`
-      : `ColaNasOs-Server-${version}_Rust-Setup.exe`,
+      ? `ColaNasOs-Server-${version}-x64-lite-setup.exe`
+      : `ColaNasOs-Server-${version}-Setup.exe`,
   );
   const nsisScript = path.join(root, 'resources', 'installer-rust.nsi');
   const icon = path.join(root, 'resources', 'icon.ico');

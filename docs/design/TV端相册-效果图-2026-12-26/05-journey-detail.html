@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>05 旅程详情</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  .dheader { flex: none; height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 8px; }
+  .dback { display: flex; align-items: center; gap: 5px; color: #9BA6B2; font-size: 14px; font-weight: 600; }
+  .dback .ic { width: 16px; height: 16px; }
+  .dtitle { font-size: 28px; font-weight: 800; margin-left: 4px; }
+  .dmeta { font-size: 14px; color: #9BA6B2; margin-left: 10px; }
+  .dplay {
+    margin-left: auto; height: 48px; padding: 0 24px; border-radius: 99px;
+    background: #2F6FED; color: #fff; font-size: 16px; font-weight: 800;
+    display: flex; align-items: center; gap: 8px;
+    box-shadow: 0 0 0 3px rgba(255,255,255,.92), 0 0 24px 4px rgba(47,111,237,.55);
+  }
+  .dplay .ic { width: 17px; height: 17px; }
+
+  .dbody { flex: 1; min-height: 0; display: flex; gap: 16px; padding: 0 8px 4px; }
+  .mapwrap { position: relative; width: 700px; flex: none; border-radius: 18px; overflow: hidden; background: #0B1524; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
+  .mapwrap svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .map-pill {
+    position: absolute; left: 14px; top: 14px; z-index: 2;
+    display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px;
+    border-radius: 99px; background: rgba(4,10,20,.62); border: 1px solid rgba(255,255,255,.14);
+    font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,.9); backdrop-filter: blur(6px);
+  }
+  .map-pill .ic { width: 13px; height: 13px; color: #7FA8FF; }
+  .map-legend {
+    position: absolute; left: 14px; bottom: 14px; z-index: 2; display: flex; align-items: center; gap: 14px;
+    padding: 8px 12px; border-radius: 12px; background: rgba(4,10,20,.62); border: 1px solid rgba(255,255,255,.1);
+    font-size: 11.5px; color: rgba(255,255,255,.78); backdrop-filter: blur(6px);
+  }
+  .map-legend i { display: inline-block; width: 16px; height: 4px; border-radius: 4px; background: #5E93FF; margin-right: 6px; vertical-align: middle; }
+  .map-legend i.dot { width: 9px; height: 9px; border-radius: 50%; background: #2F6FED; border: 2px solid #fff; margin-right: 6px; }
+
+  .dright { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .stops { flex: none; display: flex; gap: 10px; overflow: hidden; padding: 2px 2px 8px; }
+  .stop {
+    flex: none; width: 208px; height: 74px; border-radius: 14px; background: rgba(255,255,255,.055);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.07);
+    display: flex; align-items: center; gap: 11px; padding: 0 13px;
+  }
+  .stop .num { width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,.12); display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #C9D2DD; flex: none; }
+  .stop-name { font-size: 15px; font-weight: 700; line-height: 1.2; }
+  .stop-sub { margin-top: 3px; font-size: 11.5px; color: #9BA6B2; }
+  .stop.active { background: rgba(47,111,237,.16); box-shadow: inset 0 0 0 2px rgba(47,111,237,.75); }
+  .stop.active .num { background: #2F6FED; color: #fff; }
+
+  .grouplabel { flex: none; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 4px; margin-bottom: 8px; font-size: 13px; color: #9BA6B2; }
+  .grouplabel b { color: #E6ECF4; font-weight: 700; }
+  .pgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding: 0 2px; }
+  .ptile { position: relative; height: 160px; border-radius: 12px; overflow: hidden; background-size: cover; background-position: center; }
+</style></head>
+<body>
+<script src="icons.js"></script>
+<div class="screen">
+  <div class="bg"></div>
+
+  <div class="brand">
+    <div class="brand-logo"><svg class="ic"><use href="#ic-photo"/></svg></div>
+    <span class="brand-name">ColaNasOs</span><span class="tvchip">TV</span>
+    <span class="brand-host">192.168.1.8:7788</span>
+    <span class="brand-keys">方向键移动 · 回车 / 空格确认 · Backspace 返回</span>
+  </div>
+
+  <div class="tabbar">
+    <div class="tab"><svg class="ic"><use href="#ic-search"/></svg>搜索</div>
+    <div class="tab"><svg class="ic"><use href="#ic-movie"/></svg>电影</div>
+    <div class="tab"><svg class="ic"><use href="#ic-tv"/></svg>电视剧</div>
+    <div class="tab"><svg class="ic"><use href="#ic-bookmark"/></svg>合集</div>
+    <div class="tab"><svg class="ic"><use href="#ic-music"/></svg>音乐</div>
+    <div class="tab selected"><svg class="ic"><use href="#ic-photo"/></svg>相册</div>
+    <div class="tab"><svg class="ic"><use href="#ic-movie"/></svg>电影2</div>
+    <div class="tab"><svg class="ic"><use href="#ic-photo"/></svg>down</div>
+    <div class="tab"><svg class="ic"><use href="#ic-photo"/></svg>other</div>
+    <div class="tab-spacer"></div>
+    <div class="tab"><svg class="ic"><use href="#ic-person"/></svg>我的</div>
+  </div>
+
+  <div class="content">
+    <div class="dheader">
+      <div class="dback"><svg class="ic"><use href="#ic-back"/></svg>旅程</div>
+      <div class="dtitle">26年国庆荔波</div>
+      <div class="dmeta">2026.10.01 – 10.05 · 5 天 4 夜 · 500 km · 8 站 · 95 张</div>
+      <div class="dplay"><svg class="ic"><use href="#ic-play"/></svg>回放整趟</div>
+    </div>
+
+    <div class="dbody">
+      <!-- 左侧：静态路线地图（不可交互，不抢焦点） -->
+      <div class="mapwrap">
+        <svg viewBox="0 0 700 800" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="mapbg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#0F2036"/><stop offset="1" stop-color="#0A1422"/>
+            </linearGradient>
+            <radialGradient id="terr1" cx="0.3" cy="0.25" r="0.5">
+              <stop offset="0" stop-color="#2C7A6B" stop-opacity=".28"/><stop offset="1" stop-color="#2C7A6B" stop-opacity="0"/>
+            </radialGradient>
+            <radialGradient id="terr2" cx="0.75" cy="0.7" r="0.55">
+              <stop offset="0" stop-color="#3B5E9E" stop-opacity=".25"/><stop offset="1" stop-color="#3B5E9E" stop-opacity="0"/>
+            </radialGradient>
+            <filter id="routeglow" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="6"/>
+            </filter>
+          </defs>
+          <rect width="700" height="800" fill="url(#mapbg)"/>
+          <rect width="700" height="800" fill="url(#terr1)"/>
+          <rect width="700" height="800" fill="url(#terr2)"/>
+
+          <!-- 水系 -->
+          <path d="M 690 500 C 600 470 560 520 500 512 C 440 504 420 560 360 548 C 300 536 280 600 210 588 C 160 579 120 610 60 596"
+                fill="none" stroke="#2E6BA8" stroke-opacity=".38" stroke-width="14" stroke-linecap="round"/>
+          <path d="M 300 360 C 250 330 210 300 160 268 C 130 248 100 220 70 200"
+                fill="none" stroke="#2E6BA8" stroke-opacity=".32" stroke-width="10" stroke-linecap="round"/>
+          <ellipse cx="170" cy="252" rx="52" ry="26" fill="#2A8C9C" fill-opacity=".30"/>
+          <text x="170" y="288" text-anchor="middle" font-size="11" fill="#8FB5D9" fill-opacity=".82">荔波 · 樟江</text>
+
+          <!-- 路网（极淡） -->
+          <g stroke="#FFFFFF" stroke-opacity=".09" stroke-width="2" fill="none">
+            <path d="M 590 640 L 500 560 L 410 470 L 330 385 L 245 300 L 185 240 L 270 170 L 405 110"/>
+            <path d="M 410 470 L 520 400 L 600 360"/>
+            <path d="M 330 385 L 250 420 L 190 470"/>
+            <path d="M 245 300 L 320 250 L 405 110"/>
+            <path d="M 500 560 L 470 640 L 520 720"/>
+          </g>
+
+          <!-- 路线（整趟一条静态线） -->
+          <path d="M 590 640 C 548 610 530 590 500 560 C 468 532 442 500 410 470 C 384 444 356 414 330 385 C 300 354 274 326 245 300 C 220 278 204 258 185 240 C 214 204 240 188 270 170 C 314 150 364 130 405 110"
+                fill="none" stroke="#2F6FED" stroke-opacity=".55" stroke-width="12" stroke-linecap="round" filter="url(#routeglow)"/>
+          <path d="M 590 640 C 548 610 530 590 500 560 C 468 532 442 500 410 470 C 384 444 356 414 330 385 C 300 354 274 326 245 300 C 220 278 204 258 185 240 C 214 204 240 188 270 170 C 314 150 364 130 405 110"
+                fill="none" stroke="#7FA8FF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+          <!-- 站点 -->
+          <g font-family="Microsoft YaHei UI, Microsoft YaHei, sans-serif" font-weight="700" text-anchor="middle">
+            <g><circle cx="590" cy="640" r="12" fill="#12203A" stroke="#7FA8FF" stroke-width="2.5"/><text x="590" y="645" font-size="12" fill="#DCE7F7">1</text><text x="622" y="645" font-size="13" fill="#DCE7F7" text-anchor="start">肇庆市</text></g>
+            <g><circle cx="500" cy="560" r="12" fill="#12203A" stroke="#7FA8FF" stroke-width="2.5"/><text x="500" y="565" font-size="12" fill="#DCE7F7">2</text><text x="520" y="584" font-size="13" fill="#B9C6D8" text-anchor="start">梧州市</text></g>
+            <g><circle cx="410" cy="470" r="12" fill="#12203A" stroke="#7FA8FF" stroke-width="2.5"/><text x="410" y="475" font-size="12" fill="#DCE7F7">3</text><text x="388" y="466" font-size="13" fill="#B9C6D8" text-anchor="end">桂林市</text></g>
+            <g><circle cx="330" cy="385" r="12" fill="#12203A" stroke="#7FA8FF" stroke-width="2.5"/><text x="330" y="390" font-size="12" fill="#DCE7F7">4</text><text x="352" y="390" font-size="13" fill="#B9C6D8" text-anchor="start">从江县</text></g>
+            <!-- 当前站：荔波 -->
+            <g>
+              <circle cx="245" cy="300" r="27" fill="none" stroke="#2F6FED" stroke-opacity=".38" stroke-width="7"/>
+              <circle cx="245" cy="300" r="15" fill="#2F6FED" stroke="#FFFFFF" stroke-width="2.5"/>
+              <text x="245" y="305" font-size="13" fill="#FFFFFF">5</text>
+              <g transform="translate(268,262)">
+                <rect x="0" y="0" width="146" height="34" rx="10" fill="#0B1628" fill-opacity=".9" stroke="#2F6FED" stroke-opacity=".7"/>
+                <text x="73" y="22" font-size="13.5" fill="#FFFFFF" font-weight="800">荔波县 · 第 5 站</text>
+              </g>
+            </g>
+            <g><circle cx="185" cy="240" r="12" fill="#12203A" stroke="#7FA8FF" stroke-width="2.5"/><text x="185" y="245" font-size="12" fill="#DCE7F7">6</text><text x="160" y="232" font-size="13" fill="#B9C6D8" text-anchor="end">小七孔</text></g>
+            <g><circle cx="270" cy="170" r="12" fill="#12203A" stroke="#7FA8FF" stroke-width="2.5"/><text x="270" y="175" font-size="12" fill="#DCE7F7">7</text><text x="292" y="166" font-size="13" fill="#B9C6D8" text-anchor="start">西江千户苗寨</text></g>
+            <g><circle cx="405" cy="110" r="12" fill="#12203A" stroke="#7FA8FF" stroke-width="2.5"/><text x="405" y="115" font-size="12" fill="#DCE7F7">8</text><text x="428" y="115" font-size="13" fill="#B9C6D8" text-anchor="start">贵阳市</text></g>
+          </g>
+
+          <!-- 指北 / 比例尺 -->
+          <g opacity=".7">
+            <text x="650" y="52" font-size="12" fill="#9FB3CC" text-anchor="middle">N</text>
+            <path d="M 650 58 l 6 16 l -6 -4 l -6 4 z" fill="#9FB3CC"/>
+            <path d="M 556 756 h 84" stroke="#9FB3CC" stroke-width="2"/>
+            <path d="M 556 750 v 12 M 640 750 v 12" stroke="#9FB3CC" stroke-width="2"/>
+            <text x="598" y="746" font-size="11" fill="#9FB3CC" text-anchor="middle">100 km</text>
+          </g>
+        </svg>
+        <div class="map-pill"><svg class="ic"><use href="#ic-pin"/></svg>路线示意 · 全程 500 km · 8 站</div>
+        <div class="map-legend"><span><i></i>行驶路线</span><span><i class="dot"></i>停留站点</span></div>
+      </div>
+
+      <!-- 右侧：站点条 + 照片网格 -->
+      <div class="dright">
+        <div class="stops">
+          <div class="stop"><div class="num">1</div><div><div class="stop-name ell">肇庆市</div><div class="stop-sub">10.01 · 12 张</div></div></div>
+          <div class="stop"><div class="num">2</div><div><div class="stop-name ell">梧州市</div><div class="stop-sub">10.01 · 6 张</div></div></div>
+          <div class="stop"><div class="num">3</div><div><div class="stop-name ell">桂林市</div><div class="stop-sub">10.02 · 18 张</div></div></div>
+          <div class="stop"><div class="num">4</div><div><div class="stop-name ell">从江县</div><div class="stop-sub">10.02 · 9 张</div></div></div>
+          <div class="stop active"><div class="num">5</div><div><div class="stop-name ell">荔波县</div><div class="stop-sub">10.03 · 30 张</div></div></div>
+          <div class="stop"><div class="num">6</div><div><div class="stop-name ell">小七孔</div><div class="stop-sub">10.03 · 22 张</div></div></div>
+          <div class="stop"><div class="num">7</div><div><div class="stop-name ell">西江千户苗寨</div><div class="stop-sub">10.04 · 13 张</div></div></div>
+        </div>
+
+        <div class="grouplabel"><b>第 5 站 · 荔波县</b><span>10 月 3 日 · 30 张</span></div>
+
+        <div class="pgrid">
+          <div class="ptile cover" style="background-image:url('assets/libo.jpg')"></div>
+          <div class="ptile cover" style="background-image:url('assets/libo_waterfall.jpg')"><div class="badge br"><svg class="ic"><use href="#ic-video"/></svg>0:18</div></div>
+          <div class="ptile cover" style="background-image:url('assets/vertical.jpg');background-position:center 58%"></div>
+          <div class="ptile cover" style="background-image:url('assets/guilin.jpg')"></div>
+          <div class="ptile cover" style="background-image:url('assets/qingyuan.jpg')"></div>
+
+          <div class="ptile cover" style="background-image:url('assets/foshan.jpg')"></div>
+          <div class="ptile cover" style="background-image:url('assets/xiamen.jpg')"></div>
+          <div class="ptile cover" style="background-image:url('assets/camping.jpg')"></div>
+          <div class="ptile cover" style="background-image:url('assets/park.jpg')"></div>
+          <div class="ptile cover" style="background-image:url('assets/sunrise.jpg')"></div>
+
+          <div class="ptile cover" style="background-image:url('assets/beach.jpg')"><div class="badge tl"><svg class="ic"><use href="#ic-live"/></svg>实况</div></div>
+          <div class="ptile cover" style="background-image:url('assets/autumn.jpg')"></div>
+          <div class="ptile cover" style="background-image:url('assets/fireworks.jpg')"></div>
+          <div class="ptile cover" style="background-image:url('assets/food.jpg')"></div>
+          <div class="ptile cover" style="background-image:url('assets/birthday.jpg')"></div>
+
+          <div class="ptile cover" style="background-image:url('assets/chongqing.jpg')"></div>
+          <div class="ptile cover" style="background-image:url('assets/libo.jpg');background-position:center 70%"></div>
+          <div class="ptile cover" style="background-image:url('assets/guilin.jpg');background-position:center 70%"></div>
+          <div class="ptile cover" style="background-image:url('assets/vertical.jpg');background-position:center 30%"></div>
+          <div class="ptile cover" style="background-image:url('assets/camping.jpg');background-position:center 70%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="nowbar">
+    <div class="nowcover"><svg class="ic"><use href="#ic-music"/></svg></div>
+    <div>
+      <div class="nowtitle">还没有播放</div>
+      <div class="nowsub">长按或按菜单键打开操作</div>
+    </div>
+  </div>
+</div>
+</body></html>

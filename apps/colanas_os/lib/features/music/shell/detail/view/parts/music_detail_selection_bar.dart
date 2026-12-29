@@ -71,7 +71,10 @@ class _MusicDetailSelectionBarState extends State<MusicDetailSelectionBar> {
           right: NasTokens.spaceLg,
           bottom: NasTokens.spaceLg,
         ),
-        child: MusicListMultiSelectBottomBar(controller: widget.controller),
+        child: MusicListMultiSelectBottomBar(
+          controller: widget.controller,
+          allowDeleteFile: widget.allowDeleteFile,
+        ),
       );
     });
   }

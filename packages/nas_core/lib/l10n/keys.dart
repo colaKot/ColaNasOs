@@ -1606,6 +1606,10 @@ class I18nKeys {
   static const musicNoLyric = 'music_no_lyric';
   // ---- music_no_more ----
   static const musicNoMore = 'music_no_more';
+  // ---- music_playlist_added_count ----
+  static const musicPlaylistAddedCount = 'music_playlist_added_count';
+  // ---- music_playlist_added_none ----
+  static const musicPlaylistAddedNone = 'music_playlist_added_none';
   // ---- music_playlist_load_more ----
   static const musicPlaylistLoadMore = 'music_playlist_load_more';
   // ---- music_playlist_no_more ----
@@ -2751,6 +2755,8 @@ class I18nKeys {
   static const photoTimeContrastUnnamed = 'photo.timeContrast.unnamed';
   static const photoTimeContrastUnnamedPerson = 'photo.timeContrast.unnamedPerson';
   static const photoTimeContrastYearCount = 'photo.timeContrast.yearCount';
+  static const photoFavoritesEmptyHint = 'photo.favorites.emptyHint';
+  static const photoFavoritesEmptyTitle = 'photo.favorites.emptyTitle';
   static const photoTimelineAll = 'photo.timeline.all';
   static const photoTimelineBatchFavorite = 'photo.timeline.batchFavorite';
   static const photoTimelineDateFmt = 'photo.timeline.dateFmt';
@@ -4783,4 +4789,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 4291;
+const int i18nKeyCount = 4295;

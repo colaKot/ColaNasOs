@@ -59,12 +59,13 @@ pub(crate) fn batch_limit(auth_cookie: &str, is_jp: bool) -> i64 {
 }
 
 pub(crate) fn candidate_cond(
+    library_id: &str,
     offline: &[String],
     retry_days: i64,
     now_sec: i64,
 ) -> (String, Vec<SqlValue>) {
     let mut cond = String::from("library_id = ? and media_type = 'video'");
-    let mut params: Vec<SqlValue> = Vec::new();
+    let mut params: Vec<SqlValue> = vec![SqlValue::Text(library_id.to_string())];
     if !offline.is_empty() {
         let (frag, ps) = offline_cond(offline, "rel_path");
         cond.push_str(" and ");
@@ -250,7 +251,8 @@ pub(crate) fn register_tasks(state: &Arc<KernelState>) {
                     .await
                     .map_err(|e| e.to_string())?;
                 let now_sec = now_secs();
-                let (cond, cond_params) = candidate_cond(&offline, retry_days, now_sec);
+                let (cond, cond_params) =
+                    candidate_cond(&library_id, &offline, retry_days, now_sec);
                 let total = st
                     .db
                     .read({
@@ -490,13 +492,13 @@ mod tests {
         assert_eq!(retry_days_of(Some(&json!(0))), 0);
         assert_eq!(retry_days_of(Some(&json!(500))), 365);
         assert_eq!(retry_days_of(Some(&json!(-5))), 0);
-        let (cond, params) = candidate_cond(&[], 7, 1000);
+        let (cond, params) = candidate_cond("l", &[], 7, 1000);
         assert!(cond.contains("sub_fetch_state = 0"));
         assert!(cond.contains("min(30, 7 * max"));
-        assert_eq!(params.len(), 1);
-        let (cond0, params0) = candidate_cond(&[], 0, 1000);
+        assert_eq!(params.len(), 2); // library_id + now_sec
+        let (cond0, params0) = candidate_cond("l", &[], 0, 1000);
         assert!(!cond0.contains("sub_fetch_at"));
-        assert!(params0.is_empty());
+        assert_eq!(params0.len(), 1); // library_id
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         conn.execute_batch(
             "create table video_items (id text primary key, library_id text, media_type text, rel_path text, sub_fetch_state integer, sub_fetch_at integer, sub_fetch_tries integer);
@@ -507,23 +509,50 @@ mod tests {
                ('fail1_old','l','video','d.mkv',5,1000,1),
                ('fail1_new','l','video','e.mkv',5,692000,1),
                ('fail2_old','l','video','f.mkv',5,1000,2),
-               ('nochinese_old','l','video','g.mkv',4,1000,1);",
+               ('nochinese_old','l','video','g.mkv',4,1000,1),
+               ('smb_off','l','video','//192.168.2.188/unity/x.mkv',0,null,null),
+               ('smb_win','l','video','\\\\192.168.2.188\\other\\y.mkv',0,null,null);",
         )
         .unwrap();
         // retryDays=7, now=1000+8*86400：state3/4 冷却7天；state5 tries<=1 冷却1天，tries=2 冷却14天
         let now = 1000 + 8 * 86400;
-        let (cond, params) = candidate_cond(&[], 7, now);
-        let sql = format!("select id from video_items where library_id = 'l' and {cond}");
-        let mut all = vec![SqlValue::Text("l".to_string())];
-        all.extend(params);
+        let (cond, params) = candidate_cond("l", &[], 7, now);
+        let sql = format!("select id from video_items where {cond}");
         let mut stmt = conn.prepare(&sql).unwrap();
         let mut ids: Vec<String> = stmt
-            .query_map(params_from_iter(all.iter()), |r| r.get(0))
+            .query_map(params_from_iter(params.iter()), |r| r.get(0))
             .unwrap()
             .map(|r| r.unwrap())
             .collect();
         ids.sort();
-        assert_eq!(ids, vec!["fail1_old", "nf_old", "nochinese_old", "p"]);
+        assert_eq!(
+            ids,
+            vec![
+                "fail1_old",
+                "nf_old",
+                "nochinese_old",
+                "p",
+                "smb_off",
+                "smb_win"
+            ]
+        );
+
+        // 2 个离线 SMB 前缀 + retryDays 场景（线上实库同款）：占位符 6 个 / 参数也必须 6 个，且离线路径被排除
+        let offline = vec![
+            "//192.168.2.188/unity/".to_string(),
+            "//192.168.2.188/other/".to_string(),
+        ];
+        let (cond_off, params_off) = candidate_cond("l", &offline, 7, now);
+        assert_eq!(params_off.len(), 6);
+        let sql_off = format!("select id from video_items where {cond_off}");
+        let mut stmt_off = conn.prepare(&sql_off).unwrap();
+        let mut ids_off: Vec<String> = stmt_off
+            .query_map(params_from_iter(params_off.iter()), |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        ids_off.sort();
+        assert_eq!(ids_off, vec!["fail1_old", "nf_old", "nochinese_old", "p"]);
     }
 
     #[test]

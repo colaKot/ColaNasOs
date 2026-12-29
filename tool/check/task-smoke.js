@@ -140,7 +140,7 @@ async function waitFor(fn, timeoutMs = 8000, stepMs = 50) {
     check('task_list_state_filter', r.statusCode === 200 && (filtered.items || []).every((t) => t.state === 'pending') && (filtered.items || []).some((t) => t.id === 'rq-pause'), 'items=' + ((filtered.items || []).length));
     ok('kernel_close');
     await app.close();
-    try { fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
+    try { fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* ignore */ }
     console.log(`[summary] ${passed}/${passed + failed} passed`);
     process.exit(failed === 0 ? 0 : 1);
   }

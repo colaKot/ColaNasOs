@@ -21,7 +21,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const SAMPLE_DIR = process.env.COLANAS_AI_GOLDEN_DIR || path.join(ROOT, '.devdata', 'golden');
@@ -120,8 +120,8 @@ function startSidecar() {
     child.stdin.write(JSON.stringify({ type: 'invoke', id, method, params }) + '\n');
   });
   const close = () => {
-    try { child.stdin.write(JSON.stringify({ type: 'shutdown', id: 0 }) + '\n'); } catch {}
-    setTimeout(() => { try { child.kill(); } catch {} }, 50).unref();
+    try { child.stdin.write(JSON.stringify({ type: 'shutdown', id: 0 }) + '\n'); } catch { /* ignore */ }
+    setTimeout(() => { try { child.kill(); } catch { /* ignore */ } }, 50).unref();
   };
   return { invoke, close };
 }

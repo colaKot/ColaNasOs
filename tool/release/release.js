@@ -68,11 +68,14 @@ function main() {
   const versionDir = path.join(out, id);
   const reuseVersionDir = L.arg('reuse-version-dir') !== undefined;
   /**
-   * 服务端内核形态：默认仍是旧 TS 布局；传 `--rust` 时打 Rust 布局
-   * （kernel/colanas-server_Rust.exe + web/ + contracts/locales.json），
-   * 壳 `active_server_exe / active_web_dir / active_contracts_dir` 会优先用版本目录里的文件。
+   * 服务端内核形态：2026-12-29 起只发布 Rust 布局
+   * （kernel/colanas-server_Rust.exe + web/ + contracts/locales.json）。
+   * 旧 TS/Electron 服务端代码暂留仓库，但 release.js 不再产出其安装/版本目录；
+   * `--rust` 保留为兼容旧命令的空参数。
    */
-  const rustServer = L.arg('rust') !== undefined;
+  if (L.arg('legacy-ts') !== undefined) {
+    L.fail('旧 TS/Electron 服务端已停止发布；release.js 只支持 Rust 服务端布局（去掉 --legacy-ts）');
+  }
   let copied = 0;
   if (reuseVersionDir) {
     // 补发场景：**绝不能**从当前 `dist/` 重建。发版之后往 dist/ 里编译的改动
@@ -86,8 +89,8 @@ function main() {
     console.log(`[release] 复用已有版本目录 ${id}（不重建，保持与已发布内容一致）`);
   } else {
     fs.rmSync(versionDir, { recursive: true, force: true });
-    copied = rustServer ? buildVersionDirRust(versionDir, product) : buildVersionDir(versionDir, product);
-    if (rustServer) console.log('[release] 版本目录布局：Rust（kernel/colanas-server_Rust.exe + web + contracts）');
+    copied = buildVersionDirRust(versionDir, product);
+    console.log('[release] 版本目录布局：Rust（kernel/colanas-server_Rust.exe + web + contracts）');
     L.writeJson(path.join(versionDir, 'version.json'), {
       semver: product.semver,
       version: product.version,
@@ -358,7 +361,7 @@ function assetUrl(base, fileName) {
 }
 
 /**
- * Rust 服务端版本目录（P6a 默认切 Rust 后的新布局；`--rust` 启用）：
+ * Rust 服务端版本目录（2026-12-29 起为唯一发布布局）：
  *   kernel/colanas-server_Rust.exe   ← Rust/target/release
  *   web/                             ← apps/colanas_os/build/web
  *   contracts/locales.json           ← contracts/locales.json
@@ -392,53 +395,6 @@ function buildVersionDirRust(versionDir, product) {
   return n;
 }
 
-function buildVersionDir(versionDir, product) {
-  const skip = (p) => !p.endsWith('.map') && !p.endsWith('.br');
-  let n = 0;
-  n += L.copyTree(path.join(L.root, 'dist', 'kernel'), path.join(versionDir, 'kernel'), skip);
-  // 内核的模块实现：`dist/kernel/modules.js` 里是 `require("../src/modules/…")`，
-  // 少了这一份，版本目录里的内核一启动就 MODULE_NOT_FOUND（2026-11-21 复查发现）
-  const srcDir = path.join(L.root, 'dist', 'src');
-  if (!fs.existsSync(path.join(srcDir, 'modules', 'system', 'index.js'))) {
-    L.fail('缺少 dist/src（先 npm run build）——版本目录必须带 src/，否则内核起不来');
-  }
-  n += L.copyTree(srcDir, path.join(versionDir, 'src'), skip);
-  // electron 内核宿主：单个文件
-  const host = path.join(L.root, 'dist', 'electron', 'kernel-host.js');
-  if (!fs.existsSync(host)) L.fail('缺少 dist/electron/kernel-host.js（先 npm run build）');
-  L.ensureDir(path.join(versionDir, 'electron'));
-  fs.copyFileSync(host, path.join(versionDir, 'electron', 'kernel-host.js'));
-  n += 1;
-
-  const web = path.join(L.root, 'apps', 'colanas_os', 'build', 'web');
-  if (!fs.existsSync(path.join(web, 'index.html'))) {
-    L.fail('缺少 Web 产物（先 build-web.bat）');
-  }
-  n += L.copyTree(web, path.join(versionDir, 'web'), skip);
-
-  /**
-   * 契约：**只放安装包里真正随包的那几个**（见 electron-builder.js 的
-   * `extraResources` 里 `contracts` 那条的 filter）。
-   *
-   * 为什么不能整目录拷：安装包只把 `resources/contracts/locales.json` 解出来，
-   * 装机后播种出来的版本目录里也就只有这一个文件。清单里多列 `apps.json` /
-   * `errors.json` 这些「本机根本没有」的文件，增量装配时会去当前目录硬链接它们
-   * → 缺文件 → 校验失败 → **每次增量都退化成 550 MB 全量**（2026-11-22 实测）。
-   * 内核运行时也只读 locales.json（`kernel/index.ts` 唯一一处 resolveContractFile）。
-   */
-  const shippedContracts = new Set(['locales.json']);
-  const contracts = path.join(L.root, 'contracts');
-  L.ensureDir(path.join(versionDir, 'contracts'));
-  for (const name of fs.readdirSync(contracts)) {
-    if (!shippedContracts.has(name)) continue;
-    fs.copyFileSync(path.join(contracts, name), path.join(versionDir, 'contracts', name));
-    n += 1;
-  }
-
-  n += L.copyTree(path.join(L.root, 'sidecars'), path.join(versionDir, 'sidecars'), skip);
-  void product;
-  return n;
-}
 
 /**
  * 增量：所有基线**变化文件的并集**。

@@ -1438,12 +1438,12 @@ class _TicketsTabState extends State<_TicketsTab> {
     return all.where((t) => t.kind == _kind).toList();
   }
 
-  /// 按「年-月」分组。date 来自 OCR，格式不对时退回拍摄时间。
+  /// 按「年-月」分组。date 来自 OCR，格式或日期不合法时退回拍摄时间。
   Map<String, List<PhotoTicket>> _groups(List<PhotoTicket> list) {
     final map = <String, List<PhotoTicket>>{};
     for (final t in list) {
-      var key = t.date.length >= 7 ? t.date.substring(0, 7) : '';
-      if (!RegExp(r'^\d{4}-\d{2}$').hasMatch(key) && t.takenAt > 0) {
+      var key = _validTicketDate(t.date) ? t.date.substring(0, 7) : '';
+      if (key.isEmpty && t.takenAt > 0) {
         final d = DateTime.fromMillisecondsSinceEpoch(t.takenAt * 1000);
         key = '${d.year}-${d.month.toString().padLeft(2, '0')}';
       }
@@ -1458,10 +1458,12 @@ class _TicketsTabState extends State<_TicketsTab> {
   }
 
   String _monthLabel(String key) {
-    if (!RegExp(r'^\d{4}-\d{2}$').hasMatch(key)) return tr('common.unknown');
+    final m = RegExp(r'^(\d{4})-(\d{2})$').firstMatch(key);
+    final month = m == null ? 0 : int.parse(m.group(2)!);
+    if (m == null || month < 1 || month > 12) return tr('common.unknown');
     return tr('photo.ticket.month', {
-      'year': key.substring(0, 4),
-      'month': '${int.parse(key.substring(5, 7))}',
+      'year': m.group(1)!,
+      'month': '$month',
     });
   }
 
@@ -1601,7 +1603,9 @@ class _TicketCard extends StatelessWidget {
     final from = _stationShort(t.fromStation);
     final to = _stationShort(t.toStation);
     final route = from.isEmpty && to.isEmpty
-        ? (t.code.isEmpty ? t.date : t.code)
+        ? (t.code.isNotEmpty
+            ? t.code
+            : (_validTicketDate(t.date) ? t.date : ''))
         : '$from → $to';
     // 票面基本信息压成一行：车次 · 席别座位 · 月/日 时间；票价单独放类型行右侧
     final seatText = [t.seatClass ?? '', t.seat ?? '']
@@ -1727,10 +1731,23 @@ String _stationShort(String s) {
   return t;
 }
 
+/// 票夹日期必须是真实存在的 `YYYY-MM-DD`（月份 1–12、当月合法天数）。
+/// OCR 坏数据（如 `2026-00-09`）不能直接拿来分组显示「2026 年 0 月」。
+bool _validTicketDate(String d) {
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(d);
+  if (m == null) return false;
+  final y = int.parse(m.group(1)!);
+  final mo = int.parse(m.group(2)!);
+  final day = int.parse(m.group(3)!);
+  if (y < 1970 || y > 2100 || mo < 1 || mo > 12 || day < 1) return false;
+  final dt = DateTime(y, mo, day);
+  return dt.year == y && dt.month == mo && dt.day == day;
+}
+
 String _shortDate(String d) {
+  if (!_validTicketDate(d)) return '';
   final p = d.split('-');
-  if (p.length < 3) return d;
-  return '${int.tryParse(p[1]) ?? p[1]}/${p[2]}';
+  return '${int.parse(p[1])}/${p[2]}';
 }
 
 void _openTicketPhoto(BuildContext context, String path) {

@@ -33,7 +33,7 @@ async function waitHealth() {
     try {
       const r = await fetch(base + '/health');
       if (r.ok) return true;
-    } catch {}
+    } catch { /* ignore */ }
     await sleep(500);
   }
   return false;
@@ -76,7 +76,7 @@ function runCli(args, env) {
   let json = null;
   try {
     json = lines.length ? JSON.parse(lines[lines.length - 1]) : null;
-  } catch {}
+  } catch { /* ignore */ }
   return { status: r.status, stdout: out, stderr: String(r.stderr || ''), lines, json };
 }
 
@@ -134,11 +134,11 @@ function runCli(args, env) {
       // launcher 实际可运行
       const l = spawnSync('cmd.exe', ['/d', '/c', lp, 'version'], { cwd: tmp, env: cliEnv, encoding: 'utf8', timeout: 30000, windowsHide: true });
       let lj = null;
-      try { lj = JSON.parse(String(l.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop()); } catch {}
+      try { lj = JSON.parse(String(l.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop()); } catch { /* ignore */ }
       check('cli_launcher_cmd', l.status === 0 && lj && lj.ok === true && lj.cliVersion === '1.0.0', String(l.stdout || l.stderr || '').slice(0, 160));
     }
   } finally {
-    try { spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }); } catch {}
+    try { spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }); } catch { /* ignore */ }
   }
   const failed = results.filter((x) => !x.ok);
   console.log(`\n[p0-smoke] ${results.length - failed.length}/${results.length} passed; tmp=${tmp}`);

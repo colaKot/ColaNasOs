@@ -63,7 +63,7 @@ function httpJson(method, urlPath, payload, token) {
       let text = '';
       res.on('data', (c) => { text += c; });
       res.on('end', () => {
-        let json = null; try { json = JSON.parse(text); } catch {}
+        let json = null; try { json = JSON.parse(text); } catch { /* ignore */ }
         resolve({ status: res.statusCode, json, text: text.slice(0, 400) });
       });
     });
@@ -133,7 +133,7 @@ async function stopShell(dataDir, proc) {
     try {
       fs.mkdirSync(path.join(dataDir, 'logs'), { recursive: true });
       fs.writeFileSync(path.join(dataDir, 'logs', `graceful-stop-${proc.pid}.flag`), String(Date.now()));
-    } catch {}
+    } catch { /* ignore */ }
   }
   await sleep(2500);
   if (proc.exitCode === null) {
@@ -275,11 +275,11 @@ async function stopShell(dataDir, proc) {
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(report, null, 2));
   console.log(`[update-e2e] total=${report.summary.total} passed=${report.summary.passed} failed=${failed.length} report=${OUT}`);
-  if (!KEEP) { try { fs.rmSync(WORK, { recursive: true, force: true }); } catch {} }
+  if (!KEEP) { try { fs.rmSync(WORK, { recursive: true, force: true }); } catch { /* ignore */ } }
   process.exit(failed.length ? 1 : 0);
 })().catch(async (e) => {
   console.error('[update-e2e] fatal:', e && e.stack ? e.stack : e);
-  try { if (shellProc) await stopShell(path.join(WORK, 'data'), shellProc); } catch {}
-  try { fs.writeFileSync(OUT, JSON.stringify({ summary: { at: new Date().toISOString(), error: String(e && e.message || e) }, steps }, null, 2)); } catch {}
+  try { if (shellProc) await stopShell(path.join(WORK, 'data'), shellProc); } catch { /* ignore */ }
+  try { fs.writeFileSync(OUT, JSON.stringify({ summary: { at: new Date().toISOString(), error: String(e && e.message || e) }, steps }, null, 2)); } catch { /* ignore */ }
   process.exit(2);
 });

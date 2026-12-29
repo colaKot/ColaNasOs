@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>06 全屏查看器</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  body { background: #05060A; }
+  .viewer { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #05060A; }
+  .vblur {
+    position: absolute; inset: -60px;
+    background: url("assets/vertical.jpg") center 45% / cover no-repeat;
+    filter: blur(40px) brightness(.56) saturate(1.3);
+    transform: scale(1.08);
+  }
+  .vgrain { position: absolute; inset: 0; background: radial-gradient(1200px 700px at 50% 45%, rgba(0,0,0,0) 0%, rgba(5,6,10,.55) 100%); }
+  .vtop, .vbottom { position: absolute; left: 0; right: 0; z-index: 3; }
+  .vtop { top: 0; height: 150px; padding: 30px 44px 0; background: linear-gradient(180deg, rgba(0,0,0,.62), rgba(0,0,0,0)); display: flex; align-items: flex-start; }
+  .vdate { font-size: 19px; font-weight: 600; color: rgba(255,255,255,.94); letter-spacing: .2px; }
+  .vplace { margin-top: 5px; font-size: 13px; color: rgba(255,255,255,.62); display: flex; align-items: center; gap: 5px; }
+  .vplace .ic { width: 12px; height: 12px; }
+  .vidx { margin-left: auto; font-size: 19px; font-weight: 700; color: rgba(255,255,255,.9); font-variant-numeric: tabular-nums; }
+  .vidx span { color: rgba(255,255,255,.5); font-weight: 500; }
+
+  .vphoto {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    height: 880px; width: 660px; border-radius: 10px;
+    background: url("assets/vertical.jpg") center/cover no-repeat;
+    box-shadow: 0 30px 90px rgba(0,0,0,.72), 0 0 0 1px rgba(255,255,255,.08);
+    z-index: 2;
+  }
+
+  .vbottom {
+    bottom: 0; padding: 120px 44px 26px;
+    background: linear-gradient(0deg, rgba(0,0,0,.82) 0%, rgba(0,0,0,.45) 45%, rgba(0,0,0,0) 100%);
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .vwhere { font-size: 15px; color: rgba(255,255,255,.78); margin-bottom: 10px; letter-spacing: .2px; }
+  .vhint { font-size: 15.5px; color: rgba(255,255,255,.6); letter-spacing: .5px; }
+</style></head>
+<body>
+<script src="icons.js"></script>
+<div class="viewer">
+  <div class="vblur"></div>
+  <div class="vgrain"></div>
+
+  <div class="vtop">
+    <div>
+      <div class="vdate">2026年10月3日 14:22</div>
+      <div class="vplace"><svg class="ic"><use href="#ic-pin"/></svg>黔南布依族苗族自治州 · 荔波县</div>
+    </div>
+    <div class="vidx">12 <span>/ 95</span></div>
+  </div>
+
+  <div class="vphoto"></div>
+
+  <div class="vbottom">
+    <div class="vwhere">黔南布依族苗族自治州 · 荔波县</div>
+    <div class="vhint">← → 切图 · OK 幻灯片 · ↑ 信息 · 返回 退出</div>
+  </div>
+</div>
+</body></html>

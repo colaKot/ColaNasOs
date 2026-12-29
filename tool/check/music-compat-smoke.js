@@ -129,8 +129,7 @@ function rewriteImgUrls(value, base) {
 /** Rust 内核走真实 HTTP：把本地回环路径映射回原外网 URL 交给同一 mock handler，图片 URL 重写回本地。 */
 function startHttpMock(rustMode) {
   const server = http.createServer((req, res) => {
-    let buf = '';
-    req.on('data', (c) => { buf += String(c); });
+        req.resume();
     req.on('end', async () => {
       try {
         const u = new URL(req.url || '/', 'http://127.0.0.1');

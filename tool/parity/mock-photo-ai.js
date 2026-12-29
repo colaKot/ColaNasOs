@@ -21,11 +21,11 @@ function analyze(params) {
   const wantEmbed = params?.embed === true;
   const wantOcr = params?.ocr === true;
   const wantActivity = params?.activity === true;
-  let faces = [];
-  let scenes = [];
-  let embedding = [];
-  let ocr = null;
-  let activity = null;
+  let faces;
+  let scenes;
+  let embedding;
+  let ocr;
+  let activity;
   if (base === 'ai1.jpg') {
     faces = [
       {

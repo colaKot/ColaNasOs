@@ -69,6 +69,14 @@ class IoTransport implements Transport {
   final Duration timeout;
   final HttpClient _client = HttpClient();
 
+  /// 同步接口（plan / report / preview）需要服务端全量扫描远端目录，
+  /// 10 万级文件目录可能超过默认 30 秒；给同步接口单独放宽到 5 分钟，
+  /// 其它接口维持原超时。
+  Duration _timeoutFor(Uri url) {
+    if (url.path.startsWith('/api/v1/sync/')) return const Duration(minutes: 5);
+    return timeout;
+  }
+
   @override
   Future<ApiResponse> send(
     String method,
@@ -76,7 +84,8 @@ class IoTransport implements Transport {
     Map<String, String>? headers,
     List<int>? body,
   }) async {
-    final request = await _client.openUrl(method, url).timeout(timeout);
+    final limit = _timeoutFor(url);
+    final request = await _client.openUrl(method, url).timeout(limit);
     request.followRedirects = true;
     headers?.forEach((k, v) => request.headers.set(k, v));
 
@@ -85,7 +94,7 @@ class IoTransport implements Transport {
       request.add(body);
     }
 
-    final response = await request.close().timeout(timeout);
+    final response = await request.close().timeout(limit);
     final bytes = <int>[];
     await for (final chunk in response) {
       bytes.addAll(chunk);

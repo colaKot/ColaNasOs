@@ -31,7 +31,7 @@ mod supervisor;
 
 const APP_TITLE: &str = "ColaNasOs 服务端_Rust";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const DEFAULT_PORT: u16 = 7789;
+const DEFAULT_PORT: u16 = 7788;
 const MAX_RESTARTS: u32 = 5;
 const OPEN_DEFER_MS: u64 = 20_000;
 
@@ -47,6 +47,21 @@ fn epoch_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
+}
+
+/// 子进程不创建控制台窗口（Windows `CREATE_NO_WINDOW`）。
+/// 内核的 stdout/stderr 已由外壳管道接管，隐藏控制台不影响日志与心跳。
+fn hide_console_window(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cmd;
+    }
 }
 
 /// 对齐 TS `dialog.showErrorBox`：内核 give-up / 自动回滚时给用户一个醒目提示。
@@ -145,7 +160,7 @@ fn autostart_enabled(data_dir: &Path) -> bool {
 fn set_autostart_enabled(data_dir: &Path, enabled: bool) {
     let mut cfg = read_config(data_dir);
     cfg.insert("autostart".to_string(), Value::Bool(enabled));
-    cfg.entry("version".to_string()).or_insert(Value::from(1));
+    cfg.entry("version".to_string()).or_insert(Value::from(2));
     cfg.entry("port".to_string())
         .or_insert(Value::from(DEFAULT_PORT));
     let _ = fs::create_dir_all(data_dir);
@@ -855,6 +870,9 @@ impl Shell {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        // 内核是 console 子系统 exe；外壳本身是 windows 子系统（无控制台），
+        // 不加 CREATE_NO_WINDOW 时 Windows 会给内核弹出黑色控制台窗口。
+        hide_console_window(&mut cmd);
         for (k, v) in self.paths.kernel_env(&self.token) {
             cmd.env(k, v);
         }

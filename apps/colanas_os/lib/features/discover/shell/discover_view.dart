@@ -68,6 +68,11 @@ String _fmtSize(dynamic bytes) {
   return '${(n / mb).toStringAsFixed(1)} MB';
 }
 
+/// 图片请求头：与 API 服务同源才带鉴权头；外链（TMDB / 豆瓣封面）不带，
+/// 带 `Authorization` 会触发 CORS 预检导致图片被浏览器拦截（W-001）。
+Map<String, String> _imageHeaders(String url) =>
+    NasCoverImage.headersForUrl(url, compatAuthHeaders);
+
 /// 把 TMDB 图片统一改写成**服务端代理地址**。
 /// 服务端会带上用户配置的代理去抓 image.tmdb.org 并落盘缓存；
 /// 浏览器直连 TMDB CDN 在国内经常几十秒不出图，这是「慢」的主要观感来源之一。
@@ -833,7 +838,7 @@ class _BrowseCard extends StatelessWidget {
                               color: Colors.black12,
                               child: const Icon(Icons.broken_image_outlined),
                             ),
-                            headers: compatAuthHeaders,
+                            headers: _imageHeaders(poster),
                           ),
                   ),
                 ),
@@ -1698,7 +1703,7 @@ class _CoverThumb extends StatelessWidget {
                   color: bg,
                   child: const Icon(Icons.broken_image_outlined, size: 20),
                 ),
-                headers: compatAuthHeaders,
+                headers: _imageHeaders(url),
               ),
       ),
     );
@@ -3153,7 +3158,7 @@ class _MediaDetailPageState extends State<_MediaDetailPage> {
                   errorBuilder: (_, __, ___) => Container(
                     color: theme.colorScheme.surfaceContainerHighest,
                   ),
-                  headers: compatAuthHeaders,
+                  headers: _imageHeaders(_poster),
                 ),
           DecoratedBox(
             decoration: BoxDecoration(
@@ -3266,7 +3271,7 @@ class _MediaDetailPageState extends State<_MediaDetailPage> {
                             fit: BoxFit.contain,
                             errorBuilder: (_, __, ___) =>
                                 Container(color: Colors.black26),
-                            headers: compatAuthHeaders,
+                            headers: _imageHeaders(_posterSmall),
                           ),
                   ),
                 ),
@@ -3597,7 +3602,7 @@ class _MediaDetailPageState extends State<_MediaDetailPage> {
                                   color:
                                       theme.colorScheme.surfaceContainerHighest,
                                 ),
-                                headers: compatAuthHeaders,
+                                headers: _imageHeaders(url),
                               ),
                       ),
                       const SizedBox(height: 4),

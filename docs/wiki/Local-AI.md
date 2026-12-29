@@ -1,7 +1,8 @@
 # 本地 AI 与模型
 
 > ColaNasOs 的 AI 能力**全部在用户本机推理**，图片不上传、不出网。
-> 模型随安装包分发在 `vendor/models/`（不入库），也可以在应用内按需下载。
+> **v2.0.0 起服务端 AI 由 Rust `colanas-ai` 在服务端进程内直接推理**（`ort 2.0.0-rc.15` 动态加载随包 ONNX Runtime 1.20 DLL），不再使用 Node sidecar；FFmpeg 与翻译 / TTS 也由 Rust（`colanas-media` / `colanas-llm`）直接调度。
+> 模型随安装包分发在安装目录 `resources/models`（源码运行时位于 `vendor/models/`，不入库），翻译 / TTS 可在应用内按需下载。
 
 ## 能力一览
 
@@ -43,20 +44,24 @@
 
 ## 两个踩过坑的地方
 
-### 1. ONNX 版本不能随便升
+### 1. ONNX 版本不能随便升（Rust 侧同样冻结 1.20）
 
-实测 `onnxruntime-node` **1.30 在 Windows + DML 上硬回归**：`webgpu` 与 `dml` 互斥导致会话全废、CLIP 直接崩进程、DETR/SigLIP 慢约 90%。
+实测 ONNX Runtime **1.30 在 Windows + DML 上硬回归**：`webgpu` 与 `dml` 互斥导致会话全废、CLIP 直接崩进程、DETR/SigLIP 慢约 90%。
 
-**结论：继续用 1.20**，且 `getBestExecutionProviders()` 必须**显式排除 `webgpu`**。
+**结论：继续用 1.20**。Rust `colanas-ai` 通过 `ort 2.0.0-rc.15` 的 `load-dynamic + api-20` **动态加载与旧版 onnxruntime-node 完全相同的 `onnxruntime.dll`（1.20）**；不要使用 `ort` 默认下载的 1.31+，也不要升级随包 DLL，否则量化算子精度会漂移。执行提供程序必须显式排除 `webgpu`。
 
 ### 2. 没有 GPU 也能跑
 
-ONNX 走 CPU（DML）也能工作，只是慢。应用里会先探测硬件能力（`sidecars/gpu/gpu-probe.ps1`），按结果选执行提供程序。
+ONNX 走 CPU 也能工作（可选 DirectML 加速），只是慢。应用里会先探测硬件能力（`sidecars/gpu/gpu-probe.ps1` / `colanas-sys` GPU 探测），按结果选择执行提供程序；探测结果落盘缓存。
 
-> 相关：`kernel/gpu-probe.ts` 是**硬件编码器**探测（转码用），和 AI 推理探测是两回事。前者的探测结果会落盘缓存，第二次启动不再重复试编——这就是「冷启动 8 秒、第二次 0.3 秒」的来源。
+> 相关：媒体硬件编码器探测由 Rust `colanas-media` 负责（转码用），与 AI 推理探测是两回事。缓存命中后第二次启动不再重复探测。
+
+### 3. 模型下载与复用（纯 Rust）
+
+`colanas-llm` 用纯 Rust 实现流式下载（Range 续传 + 校验 + zip 解压），不再依赖 Node / Python。翻译 / TTS 模型约 1.4 GB，首次在应用内按需下载；下载完成后自动替换到当前模型目录，旧版已下载模型会被正确复用（2.0.0 修复）。
 
 ## 相关页面
 
-- [服务端内核](Server-Kernel) —— sidecar 怎么被拉起与监管
+- [服务端内核](Server-Kernel) —— Rust `colanas-ai` / `colanas-media` / `colanas-llm` 如何工作
 - [功能模块](Modules) —— 相册与 AI 播客
 - [贡献与许可](Contributing) —— 第三方组件与许可口径

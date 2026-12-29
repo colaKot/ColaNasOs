@@ -103,20 +103,28 @@ v1.9.0 已把删除请求改为 500 条一批、失败重试一次，并把服�
 正常。服务端是**托盘常驻**，在右下角托盘图标里右键可以看版本号、开关开机自启、打开 Web 界面、退出。
 
 **Q：托盘右键第一行是干嘛的**
-那是版本号（`ColaNasOs 服务端 v1.10.x`），方便确认装的是哪一版。
+那是版本号（`ColaNasOs 服务端 v2.0.0`），方便确认装的是哪一版。
 
 **Q：相册独立端能和主客户端同时装吗？更新会串包吗**
 可以。相册独立端 applicationId 是 `com.colanas.photo`，与主客户端 `com.colanas.os` 不同，能并存安装。它检查更新时带 `build=photo`，服务端只回 `apk_photo`，不会串成主客户端或电视包。
 
 **Q：相册端提示有新版本，点进去却没包**
-`release/update.json` 的 `client_android.assets` 含 `apk` / `apk_tv` / `apk_photo` 三份身份不同的包，客户端按 `build=phone｜tv｜photo` 只会拿到自己那份，不会亮无效红点。v1.15.0 的相册独立端（`com.colanas.photo`）可与主客户端并存安装。
+`release/update.json` 的 `client_android.assets` 含 `apk` / `apk_tv` / `apk_photo` 三份身份不同的包，客户端按 `build=phone｜tv｜photo` 只会拿到自己那份，不会亮无效红点。v2.0.0 的相册独立端（`com.colanas.photo`）可与主客户端并存安装。
+
+**Q：服务端 1.15.x 能直接升级到 2.0.0 吗？**
+
+可以，但 **2.0.0 是跨架构升级（Electron/TS → Rust），必须下载全量安装包**，本版不提供增量包。2.0.0 服务端是纯 Rust 单进程 + Rust 托盘壳，不再包含 Electron / Node；数据目录保留（`%APPDATA%\colanas_os_server_rust`）。1.15.x 的旧服务端建议卸载或停止后再运行 2.0.0 安装包，避免新旧服务同时占用端口。
+
+**Q：2.0.0 有什么重大变化？**
+
+**服务端 Rust 重写正式转正**：14 个 Rust crate 替换 Electron + TS/Fastify + Node sidecar；axum HTTP、SQLite 单写者读池、进程内 ONNX（ORT 1.20 动态加载）/ FFmpeg / 纯 Rust 模型下载与 CLI；安装包约 431 MB、常驻更轻。HTTP 契约（483 路径 / 517 操作）、数据库与客户端保持兼容。
 
 **Q：安装包提示「未知发布者」**
-项目没有做代码签名（自签证书不在公开信任链里）。确认文件来自官网或 GitHub Releases 并核对 SHA256 后，选择「更多信息 → 仍要运行」。
+项目没有做代码签名（自签证书不在公开信任链里，SignPath 审核中）。确认文件来自官网或 GitHub Releases 并核对 SHA256 后，选择「更多信息 → 仍要运行」。
 
 ## 还是解决不了
 
-1. **先看客户端日志**：`%APPDATA%\colanas_os_server\logs\kernel.log`，搜 `player.` / `stall` / 报错关键字，路由里带平台与会话号。
+1. **先看客户端日志**：2.0.0 服务端日志在 `%APPDATA%\colanas_os_server_rust\logs\kernel.log` / `shell.log`（旧 TS 回退为 `%APPDATA%\colanas_os_server\logs\kernel.log`），搜 `player.` / `stall` / 报错关键字，路由里带平台与会话号。
 2. 再看服务端日志里的 `incoming request` 与错误码。
 3. 提 Issue 时附上：版本号（客户端「关于」页 / 托盘右键）、复现步骤、相关日志片段。
 

@@ -302,6 +302,28 @@ check(
     rustPackSrc.includes('--sign'),
   'build-pack-rust 应支持 --sign 签名壳体 / 内核 / 安装器',
 );
+const buildPackSrc = read('tool/build-pack.js');
+check(
+  'rust_pack_canonical_installer',
+  rustPackSrc.includes('ColaNasOs-Server-${version}-Setup.exe') &&
+    rustPackSrc.includes('ColaNasOs-Server-${version}-x64-lite-setup.exe') &&
+    !rustPackSrc.includes('_Rust-Setup.exe') &&
+    !rustPackSrc.includes('_Rust-setup.exe'),
+  'Rust 打包输出应使用正式文件名 ColaNasOs-Server-<version>-Setup.exe（不再带 _Rust）',
+);
+check(
+  'rust_default_pack',
+  buildPackSrc.includes("args.includes('--legacy-ts')") &&
+    buildPackSrc.includes('if (!legacyTs)') &&
+    buildPackSrc.includes('build-pack-rust.js'),
+  'build-pack.js 默认走 Rust 打包，旧 TS/Electron 只在显式 --legacy-ts 时本机回退',
+);
+check(
+  'release_rust_only',
+  read('tool/release/release.js').includes('buildVersionDirRust(versionDir, product)') &&
+    !read('tool/release/release.js').includes('rustServer ? buildVersionDirRust'),
+  'release.js 只生成 Rust 服务端版本目录，不再回退旧 TS 布局',
+);
 check(
   'kernel_switch_main',
   main.includes("process.env.COLANAS_KERNEL === 'ts' ? 'ts' : 'rust'") &&
@@ -471,7 +493,7 @@ if (installers.length) {
   );
   check('installer_artifact', true, sizes.join(', '));
 } else {
-  console.log('[info]   installer_artifact   尚未产出（npm run dist / dist:lite 生成）');
+  console.log('[info]   installer_artifact   尚未产出（npm run dist / dist:lite 生成，默认 Rust）');
 }
 
 for (const r of results) console.log(`${r.ok ? '[OK]  ' : '[FAIL]'} ${r.name.padEnd(20)} ${r.detail}`);

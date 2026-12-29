@@ -20,7 +20,7 @@
  * 脚本只删除自己指定的隔离目录，不触碰用户已有安装与真实数据目录。
  *
  * 用法：node tool/check/install-smoke.js [--rust] [--installer=<setup.exe>] [--keep]
- *   --rust      测试 _Rust-Setup.exe（Rust 托盘壳自定义 NSIS 安装包）
+ *   --rust      测试 Rust 服务端安装包（ColaNasOs-Server-<ver>-Setup.exe，兼容历史 _Rust-Setup.exe）
  *   --keep      卸载后保留隔离目录（排查用）
  */
 'use strict';
@@ -28,6 +28,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { TextDecoder } = require('node:util');
 
 const root = path.join(__dirname, '..', '..');
 const args = Object.fromEntries(
@@ -38,6 +39,7 @@ const args = Object.fromEntries(
     .map((m) => [m[1], m[2] === undefined ? '1' : m[2]]),
 );
 const keep = args.keep === '1';
+const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const rust = args.rust === '1' || (args.installer && /_Rust/i.test(args.installer));
 
 const outDir = path.join(root, 'dist_installer');
@@ -63,13 +65,19 @@ function findInstaller() {
         /setup[^\\/]*\.exe$/i.test(f) &&
         !/uninstall/i.test(f) &&
         !/^ColaNasOs-Client-/i.test(f) &&
-        (rust ? /_Rust/i.test(f) : !/_Rust/i.test(f)),
+        // 2026-12-29 起 Rust 服务端安装包使用正式名 ColaNasOs-Server-<ver>-Setup.exe（不带 _Rust）；
+        // 同时兼容历史 _Rust 命名的已签名产物。
+        (rust
+          ? /_Rust/i.test(f) || f.startsWith(`ColaNasOs-Server-${pkgVersion}-`)
+          : !/_Rust/i.test(f)),
     )
     .sort((a, b) => {
-      // 优先完整包（ColaNasOs-Server-*），其次精简包（*-lite-setup.exe）
+      // 优先完整包（ColaNasOs-Server-*），其次精简包（*-lite-setup.exe）；同版本优先正式名。
       const rank = (n) => (/-lite-/.test(n) ? 1 : 0);
+      const legacyName = (n) => (rust && /_Rust/i.test(n) ? 1 : 0);
       return (
         rank(a) - rank(b) ||
+        legacyName(a) - legacyName(b) ||
         fs.statSync(path.join(outDir, b)).mtimeMs - fs.statSync(path.join(outDir, a)).mtimeMs
       );
     });
@@ -79,7 +87,7 @@ function findInstaller() {
 const installer = findInstaller();
 if (!installer) {
   console.error(
-    `[smoke:install] 找不到安装器；先执行 ${rust ? 'npm run dist:rust' : 'npm run dist（或 dist:lite）'}`,
+    `[smoke:install] 找不到安装器；先执行 ${rust ? 'npm run dist（Rust，或 dist:lite）' : 'npm run build && node tool/build-pack.js --legacy-ts --dir（旧 TS 回退）'}`,
   );
   process.exit(1);
 }
@@ -216,7 +224,7 @@ function shellKnownFolder(name) {
   // 3.4 Rust 壳首装播种（seedIfNeeded）：packaged-runtime 首次启动应在数据目录生成受管版本目录。
   const versionsDir = path.join(dataDir, 'versions');
   if (rust) {
-    let seededId = null;
+    let seededId;
     try {
       seededId = JSON.parse(fs.readFileSync(path.join(versionsDir, 'current.json'), 'utf8')).id;
     } catch {

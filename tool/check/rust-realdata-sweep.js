@@ -161,7 +161,7 @@ async function main() {
     if (bad) failures.push(row);
     if (bad || args.verbose) console.log(`${bad ? 'FAIL' : ' ok '} ${r.error ? 'ERR ' + r.error : r.status} ${r.ms}ms ${url}`);
   }
-  try { child.kill(); } catch {}
+  try { child.kill(); } catch { /* ignore */ }
   const byStatus = {};
   for (const r of results) byStatus[r.error ? 'error:' + r.error : String(r.status)] = (byStatus[r.error ? 'error:' + r.error : String(r.status)] || 0) + 1;
   const summary = {

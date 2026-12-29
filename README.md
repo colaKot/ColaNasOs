@@ -10,13 +10,13 @@
 <p align="center">
   <a href="https://cola.gexuan.net/"><b>官网</b></a> ·
   <a href="https://cola.gexuan.net/#download">在线下载</a> ·
-  <a href="https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.15.0">GitCode Releases</a> ·
-  <a href="https://github.com/colaKot/ColaNasOs/releases/tag/v1.15.0">GitHub Releases</a> ·
+  <a href="https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v2.0.0">GitCode Releases</a> ·
+  <a href="https://github.com/colaKot/ColaNasOs/releases/tag/v2.0.0">GitHub Releases</a> ·
   <a href="https://github.com/colaKot/ColaNasOs/wiki">Wiki 文档</a>
 </p>
 
 <p align="center">
-  <code>Windows 10/11 x64</code> · <code>GPL-3.0</code> · <code>v1.15.0</code> · <code>Flutter</code> · <code>Electron</code> · <code>本地 AI</code>
+  <code>Windows 10/11 x64</code> · <code>GPL-3.0</code> · <code>v2.0.0</code> · <code>Rust 服务端</code> · <code>Flutter 客户端</code> · <code>本地 AI</code>
 </p>
 
 <p align="center">
@@ -24,6 +24,18 @@
 </p>
 
 > 在一台 Windows 主机上，把照片、影视、音乐、文件、下载、同步与本地 AI 收进同一个自托管 NAS 系统；桌面 / 手机 / Web / Android TV / Apple TV / 鸿蒙六端共用一套 Flutter 界面。独立实现，代码、界面与数据模型均为自有。
+
+## v2.0.0：服务端 Rust 重构正式转正
+
+**这是 ColaNasOs 迄今最大的一次底层重构。** 服务端从 Electron + TypeScript/Fastify + 多个 Node sidecar，整体重写为 **纯 Rust 单进程服务端 + Rust 托盘外壳**：
+
+- **14 个 Rust crate**：`colanas-server`（axum HTTP）、`colanas-core`、`colanas-db`（SQLite 单写者读池）、`colanas-http`、`colanas-contract`、`colanas-domains`（16 个域模块 / 483 条路径 / 517 个操作）、`colanas-ai`、`colanas-media`、`colanas-indexer`、`colanas-llm`、`colanas-update`、`colanas-sys`、`colanas-shell`、`colanas-cli`。
+- **彻底移除 Electron 与 Node 运行时**：托盘常驻、单实例、开机自启、更新器改由 Rust 托盘壳承担；AI 推理（ONNX Runtime 动态加载）、FFmpeg 媒体能力、翻译 / TTS 下载、`colanas` CLI 全部进程内或纯 Rust 实现，不再打包 `node.exe`、`app.asar` 或 JS sidecar。
+- **零客户端改动切换**：冻结 OpenAPI 契约、SQLite schema（131 张表）、数据目录与客户端协议保持兼容；2265 条 TS↔Rust 逐接口差异对照用例通过，Rust 门禁覆盖 parity / fmt / clippy / cargo test / kernel-diff / 更新端到端。
+- **更轻、更快、更稳**：安装包约 431 MB（旧 Electron 服务端约 591 MB），解包体积与常驻内存显著下降；异步文件 I/O 与读池避免大库扫描、同步和 AI 推理阻塞请求。
+- **发版链路一并转正**：`npm run dist` / `npm run dist:signed` / `release.js` 只构建与发布 Rust 服务端，正式安装包为 `ColaNasOs-Server-2.0.0-Setup.exe`；旧 TS/Electron 源码仅保留作本地对照回退，不再发布旧服务端 exe。
+
+> 2.0.0 为跨架构版本：服务端从 1.15.x 升级请下载 **全量安装包**（本版不提供增量包）；PC 客户端、Android 手机 / 平板、Android TV、相册独立端安卓包同步更新到 2.0.0。
 
 ## 界面预览
 
@@ -51,7 +63,7 @@
 
 ## 核心亮点
 
-- **为 Windows NAS 而生**：面向单台 Windows 主机设计，装好即用；Fastify + SQLite 内核直接读写本机目录，不依赖云账号或额外数据库服务，一个 Electron 外壳 + `utilityProcess` 内核即可跑起来。
+- **为 Windows NAS 而生**：面向单台 Windows 主机设计，装好即用；**Rust 单进程服务端 + Rust 托盘壳**直接读写本机目录与 SQLite，不依赖云账号、Node、Electron、Docker 或额外数据库服务。
 - **六端一套代码**：`desktop / mobile / web / tv_android / tv_apple / harmony` 由同一份 Flutter 代码与同一份导航契约驱动，二级侧栏、页面栈、权限域在各端一致；Apple TV 另有原生壳，鸿蒙端保留独立工程骨架。端能力矩阵按 `contracts/apps.json#capabilities` 的 6 类能力 × 6 端档位收敛。
 - **本地 AI 全离线**：人脸检测与对齐、人脸聚类与人物关系、365 类场景、CLIP 语义检索、OCR、活动识别、短文本翻译、TTS 朗读，全部由 ONNX Runtime / llama.cpp 在本机推理，图片不上传。
 - **媒体链路闭环**：TMDB / 豆瓣评分与刮削、NFO 读写与「用户手改优先」冲突合并、剧集识别、字幕、海报缓存、HLS 分片续转；下载完成经文件监控自动入库并触发「入库即刮」。
@@ -65,14 +77,15 @@
 - **电视端按遥控器设计**：TV 独立入口用顶部 tab + D-pad 逐行焦点；返回键先回当前栏目 tab、在 tab 上连按两次才退出；播放器把操作栏与快进/暂停拆成独立键位。大屏按视口等比缩放，4K 电视也能一屏看到多行海报。
 - **开发体验与可验证交付**：`dev.bat` 一键起开发内核（7888，改服务端秒级自动重启）+ Flutter 5173 热重载；正式服务端固定 7788，两套互不干扰。错误码登记、i18n 缺键检查、权限域清单、迁移顺序对账、行为用例覆盖矩阵全部纳入本地门禁，数十个定向 smoke 覆盖各模块。
 
-## 最新变化（v1.15.0 正式版）
+## 最新变化（v2.0.0 正式版 · Rust 重构）
 
-当前公开安装包是 **v1.15.0**，完整更新记录见官网与 Release 页面。本版要点：
+当前公开安装包是 **v2.0.0**，完整更新记录见官网、Wiki 与 Release 页面。本版要点：
 
-- **多账号快速切换**：设置页「账号」置顶于「服务端」上方并对所有账号权限开放；保存登录成功过的服务器地址与账号，按最近登录时间倒序排列——刚刚登录的排第一、上一次登录的排第二；左下角头像可随时呼出账号浮层（纯白面板、不加灰色蒙版）。
-- **二次确认与全量刷新**：切换前先确认；确认后重建整棵界面树，并清理影视选中库与详情栈、图片库翻页缓存、音乐缓存与播放队列、文件收藏与最近访问、传输记录、发现页、相册备份库、同步调度权限与局域网测速等状态，旧账号迟到的请求不再回写新账号。
-- **账号隔离细节**：文件夹收藏 / 最近访问按「服务器 + 账号」分开存储；账号浮层重新设计为当前账号卡 + 轻量其他账号列表 + 底部操作；有记住密码时静默重登、失效时回落登录页并保留账号记录。
-- **升级说明**：服务端可从 **1.14.0** 增量升级（变化 35 个文件、增量约 3.75 MB）；首次安装或跨版本请用全量包。安卓手机 / TV / 相册独立端三包沿用正式签名，可直接覆盖安装；相册独立端与主客户端可并存。
+- **服务端 Rust 重写转正**：14 个 crate 的 Rust 服务端替代 Electron + TS/Fastify + Node sidecar；axum 路由、SQLite 单写者读池、持久化任务队列、同进程 ONNX / FFmpeg / 纯 Rust CLI，HTTP 契约、数据库与客户端保持兼容。
+- **性能与体积**：无 Electron / Node 运行时，安装包约 431 MB、常驻更轻；异步 I/O 与读池优化大目录同步、扫描、AI 与媒体任务并发。
+- **全端同步发布**：Windows 服务端、PC 客户端（安装版 / 便携包）、Android 手机 / 平板、Android TV、相册独立端安卓包全部更新到 2.0.0。
+- **体验修复**：歌手热度排行失效与 QQ 音乐兜底、歌单多选误删与加歌刷新、AI 播客 / 翻译沿用旧模型、大目录同步超时、PC 客户端本地更新与线上版本比较等一并进入本版。
+- **升级说明**：服务端 1.15.x → 2.0.0 为跨架构升级，**必须使用全量安装包**（本版不提供增量）；Android 三个包沿用正式签名可直接覆盖安装，相册独立端（`com.colanas.photo`）可与主客户端并存；PC 客户端可直接覆盖安装或使用便携包。
 
 ## 功能模块
 
@@ -94,57 +107,58 @@
 
 ## 架构与技术栈
 
-Electron 44.9.3（外壳）+ `utilityProcess` 内核（TypeScript / Fastify / Kysely / SQLite）+ Sidecar（AI / 媒体 / 索引 / 同步）+ Flutter 客户端（6 端）+ AppleTV 原生壳。
+**服务端：Rust 2024 单进程内核 + 纯 Rust 托盘壳**（`Rust/` Cargo workspace，14 个 crate）+ Flutter 客户端（6 端）+ Apple TV 原生壳。`kernel/`、`src/modules/`、`sidecars/`、`electron/` 仅保留为旧 TS 实现的本地对照与回退源码，不进入安装包与发布链路。
 
-- **内核**：模块注册器、迁移执行器、JWT 鉴权与权限域、任务队列（去重 / 重试 / 进度上报）、事件流、契约导出、静态 Web 托管。
-- **客户端**：`packages/nas_core`（API / 模型 / i18n）+ `packages/nas_ui`（主题 / 组件）+ `apps/colanas_os`（各功能模块），导航来自 `contracts/apps.json#nav`。
-- **Sidecar**：ONNX 推理、FFmpeg 抽帧与转码、索引与同步进程，由内核统一管理启动与心跳。
+- **Rust 服务端内核**：`axum` HTTP + `tokio` 异步运行时、`sqlx`/SQLite 单写者 + 读池、持久化任务队列、事件流、JWT 鉴权与权限域、静态 Web 托管；16 个域模块在 `colanas-domains` 内按职责拆分。
+- **进程内 AI 与媒体**：`colanas-ai` 通过 `ort` 动态加载与旧版一致的 ONNX Runtime 1.20 DLL，`colanas-media` 直接驱动 FFmpeg，`colanas-llm` 纯 Rust 下载与管理翻译 / TTS 模型，`colanas-indexer` 负责文件监控与增量索引。
+- **Rust 托盘壳**：`colanas-shell`（`tray-icon` + `winit`）+ 自定义 NSIS 安装器，负责安装 / 单实例 / 开机自启 / 托盘 / 内核守护与更新器；不再有 Electron / `app.asar`。
+- **客户端**：`packages/nas_core`（API / 模型 / i18n）+ `packages/nas_ui`（主题 / 组件）+ `apps/colanas_os`（各功能模块），导航来自 `contracts/apps.json#nav`；Android 手机、Android TV、相册独立端共用同一工程不同入口。
+- **契约与生成链**：冻结 OpenAPI（483 路径 / 517 操作 / 604 schema）为唯一规范源，`contracts/apps.json` / `i18n.json` 驱动客户端导航与多语言；`tool/parity/kernel-diff.js` 持续对照旧 TS oracle。
 
 ## 下载与安装
 
-当前版本 **v1.15.0**：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.15.0)，GitHub 备份 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v1.15.0)，官网下载页：<https://cola.gexuan.net/#download>。
+当前版本 **v2.0.0**：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v2.0.0)，GitHub 同步 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v2.0.0)，官网下载页：<https://cola.gexuan.net/#download>。
 
 | 平台 | 产物 | 说明 |
 | --- | --- | --- |
-| Windows 服务端 | `ColaNasOs-Server-1.15.0-Setup.exe` | 安装版：托盘 + 内核 + Web 界面 + 本地 AI 运行时 |
-| Windows 客户端 | `ColaNasOs-Client-1.15.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
-| Windows 客户端便携 | `ColaNasOs-Client-1.15.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
-| Android 客户端 | `ColaNasOs-Client-1.15.0-android-arm64.apk` | arm64 手机 / 平板 |
-| Android TV 客户端 | `ColaNasOs-Client-1.15.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
-| Android 相册独立端 | `ColaNasOs-Photo-1.15.0-android-arm64.apk` | 只做相册（`com.colanas.photo`），可与主客户端并存；更新通道与主包分开 |
+| Windows 服务端（Rust） | `ColaNasOs-Server-2.0.0-Setup.exe` | Rust 托盘壳 + Rust 内核 + Web 界面 + FFmpeg / 本地 AI 运行时；无 Electron / Node |
+| Windows 客户端 | `ColaNasOs-Client-2.0.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
+| Windows 客户端便携 | `ColaNasOs-Client-2.0.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
+| Android 客户端 | `ColaNasOs-Client-2.0.0-android-arm64.apk` | arm64 手机 / 平板 |
+| Android TV 客户端 | `ColaNasOs-Client-2.0.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
+| Android 相册独立端 | `ColaNasOs-Photo-2.0.0-android-arm64.apk` | 只做相册（`com.colanas.photo`），可与主客户端并存；更新通道与主包分开 |
 
 本版未构建鸿蒙安装包；1.7.0 的相册独立端鸿蒙包仍可继续使用。
 
-服务端与客户端分开打包：服务端负责内核与 Web 界面，客户端是 Flutter 桌面端，可以只装在另一台电脑上连局域网服务端。
+服务端与客户端分开打包：服务端负责内核与 Web 界面，客户端是 Flutter 桌面端，可以只装在另一台电脑上连局域网服务端。**2.0.0 服务端为跨架构升级，需下载全量安装包；1.15.x 不提供到 2.0.0 的增量包。**
 
 ### 从源码运行
 
-本地起服务端（**默认方式**，内核与 Flutter 都热更新）：
+服务端主实现是 `Rust/` Cargo workspace（Rust 1.101，edition 2024）。本地开发默认用 `dev.bat`（TS 开发内核 7888 + Flutter 5173 热重载）；Rust 正式内核构建与打包：
 
-```bat
-dev.bat
+```bash
+cd Rust && cargo build --release -p colanas-server -p colanas-shell -p colanas-cli
+npm run dist:signed    # Rust 托盘壳 + 内核 + NSIS 安装包（产物 dist_installer/ColaNasOs-Server-<ver>-Setup.exe）
+node tool/verify-rust.js  # Rust 门禁：parity / fmt / clippy / cargo test / kernel-diff
 ```
 
 - 开发内核 **7888**（改服务端 1s 内自动重启）+ Flutter 页面 5173（保存即热重载）；正式服务端固定 7788，两套互不干扰。
-- 只有需要验证「桌面形态 / 生产配置」时才用 `start.bat`（Electron 壳 + 无 dev-token / 无 CORS）。
+- 需要验证服务端 Rust 生产形态时使用 `npm run start` 或安装包；旧的 `COLANAS_KERNEL=ts` 仅作本地回退。
 - 交付或验收需要刷新 `apps/colanas_os/build/web` 时用 `build-web.bat`。
 
 首次准备与门禁：
 
 ```bash
-npm install            # 依赖精确锁定（见 package.json）
-npm run build          # tsc 编译（增量）
-npm test               # node:test 单元测试
-npm run smoke:db       # DB 完整性 / 迁移 / 任务队列验收
-npm run smoke:api      # 鉴权 / 越权 / 路径越界 / 队列验收
-npm run smoke:upload   # 分片上传：check / chunk / merge
-npm run smoke:download # 下载：Range / ETag / If-Range
-npm run gen            # 从运行实例导出 contracts/openapi.json
-npm run gen:client     # OpenAPI → Dart ApiClient + DTO（packages/nas_core）
-npm run verify         # 全量门禁
+npm install                # 依赖精确锁定（见 package.json）
+node tool/verify-rust.js   # Rust 主门禁：parity 冻结 / fmt / clippy / cargo test / kernel-diff
+npm run installer.check    # 安装器静态门禁 + 产物结构检查
+npm run version:check      # 全仓版本号一致（package.json / pubspec / Cargo / 鸿蒙 / 客户端）
+npm run sbom.check         # SBOM 与依赖一致
+npm run verify:fast        # 通用快速门禁（契约 / i18n / 生成物 / 定向 smoke）
+npm run gen:client         # OpenAPI → Dart ApiClient + DTO（packages/nas_core）
 ```
 
-> 冒烟与生成脚本会自动自举 Electron 运行时（`ELECTRON_RUN_AS_NODE=1`），因为 `better-sqlite3` 是 Electron ABI。
+> `npm run verify` 仍包含旧 TS 回退链路与 Electron ABI 检查，用于兼容期回归；Rust 服务端改动请以 `node tool/verify-rust.js` 为主门禁。旧 `kernel/`、`src/modules/`、`sidecars/`、`electron/` 源码仅作对照与 `COLANAS_KERNEL=ts` 本地回退，不再进入安装包或发布链路。
 
 ## AI 接入（colanas）
 
@@ -255,4 +269,4 @@ GPL-3.0。第三方组件见 `docs/06-产品与运维.md` 的「第三方上游�
 
 ---
 
-<sub><b>检索关键词</b>：Windows NAS · WindowsNas · NAS 系统 · NAS OS · 自托管 NAS · 家庭 NAS · personal NAS · Flutter NAS · Electron NAS · 本地 AI NAS · AI 相册 · 人脸识别 · 人脸聚类 · 场景识别 · OCR 图片文字识别 · CLIP 语义检索 · 以图搜图 · 语音合成 TTS · AI 播客 · ONNX Runtime · llama.cpp · 私有 AI NAS</sub>
+<sub><b>检索关键词</b>：Windows NAS · WindowsNas · NAS 系统 · NAS OS · 自托管 NAS · 家庭 NAS · personal NAS · Flutter NAS · Rust NAS · Rust 服务端 · 本地 AI NAS · AI 相册 · 人脸识别 · 人脸聚类 · 场景识别 · OCR 图片文字识别 · CLIP 语义检索 · 以图搜图 · 语音合成 TTS · AI 播客 · ONNX Runtime · llama.cpp · 私有 AI NAS</sub>

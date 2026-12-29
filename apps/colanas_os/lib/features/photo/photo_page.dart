@@ -836,7 +836,7 @@ class _PhotoPageState extends State<PhotoPage> {
               activity: filter.activity,
               faceClusterId: filter.faceClusterId,
               place: filter.place,
-              favorite: filter.favorite,
+              favorite: widget.favoriteOnly ? true : filter.favorite,
               from: _fromSec ?? filter.from,
               to: _toSec ?? filter.to,
             ),
@@ -1494,6 +1494,8 @@ class _PhotoPageState extends State<PhotoPage> {
 
   /// 右侧年份刻度：从新到旧，每年下方的小点数按该年照片数缩放
   Widget _yearRail() {
+    // 收藏视图只展示收藏的照片：全库年份统计 / 总数不能拿来当收藏的侧栏（W-004）
+    if (widget.favoriteOnly) return const SizedBox.shrink();
     final stats = _stats;
     if (stats == null || stats.byYear.isEmpty) return const SizedBox.shrink();
     // 过滤明显坏掉的年份（EXIF 损坏会产生 1899 / 2082 之类）
@@ -1910,7 +1912,7 @@ class _PhotoPageState extends State<PhotoPage> {
                         ),
                 ),
                 const SizedBox(width: NasTokens.spaceSm),
-                if (!isCompactWidth(context))
+                if (!isCompactWidth(context) && !widget.favoriteOnly)
                   Text(
                     stats == null
                         ? ''
@@ -1967,7 +1969,7 @@ class _PhotoPageState extends State<PhotoPage> {
                   ),
                   onPressed: _openFilterSheet,
                 ),
-                if (!isCompactWidth(context))
+                if (!isCompactWidth(context) && !widget.favoriteOnly)
                   IconButton(
                     tooltip: tr('photo.yearView.title'),
                     icon: const Icon(Icons.calendar_view_month),
@@ -2019,13 +2021,19 @@ class _PhotoPageState extends State<PhotoPage> {
                 ? NasErrorState(message: _error!, onRetry: _bootstrap)
                 : visible.isEmpty
                 ? NasEmptyState(
-                    title: _query.isEmpty
+                    title: widget.favoriteOnly
+                        ? tr('photo.favorites.emptyTitle')
+                        : _query.isEmpty
                         ? tr('ui.photo.058')
                         : tr('ui.photo.059'),
-                    message: _libraries.isEmpty
+                    message: widget.favoriteOnly
+                        ? tr('photo.favorites.emptyHint')
+                        : _libraries.isEmpty
                         ? tr('ui.photo.h7ed401')
                         : tr('ui.photo.h02e23f'),
-                    icon: Icons.photo_library_outlined,
+                    icon: widget.favoriteOnly
+                        ? Icons.favorite_border
+                        : Icons.photo_library_outlined,
                   )
                 : LayoutBuilder(
                     builder: (context, c) {

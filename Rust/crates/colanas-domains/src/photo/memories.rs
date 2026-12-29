@@ -830,6 +830,49 @@ fn pad2(v: i64) -> String {
     format!("{v:02}")
 }
 
+/// 校验年月日是否为真实存在的日历日期（月份 1–12、当月合法天数、闰年 2 月）。
+fn valid_ymd(y: i64, m: i64, d: i64) -> bool {
+    if !(2000..=2100).contains(&y) || !(1..=12).contains(&m) || d < 1 {
+        return false;
+    }
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let max_d = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if leap {
+                29
+            } else {
+                28
+            }
+        }
+        _ => return false,
+    };
+    d <= max_d
+}
+
+/// 从 OCR 文本里找第一个**合法**日期（`2026年1月5日` / `2026-06-18` / `2026.6.18` 等）。
+///
+/// 分隔符必须存在且逐位校验月份/日期，避免 `20260901` 这类连续数字被回溯成
+/// `2026 年 0 月 9 日`（W-005）—— 找不到合法日期时调用方回退拍摄时间。
+fn parse_ticket_ymd(text: &str, date_re: &Option<Regex>) -> Option<(i64, i64, i64)> {
+    let re = date_re.as_ref()?;
+    for caps in re.captures_iter(text) {
+        let (Some(gy), Some(gm), Some(gd)) =
+            (caps.get_group(1), caps.get_group(2), caps.get_group(3))
+        else {
+            continue;
+        };
+        let y: i64 = text[gy.start..gy.end].parse().unwrap_or(0);
+        let m: i64 = text[gm.start..gm.end].parse().unwrap_or(0);
+        let d: i64 = text[gd.start..gd.end].parse().unwrap_or(0);
+        if valid_ymd(y, m, d) {
+            return Some((y, m, d));
+        }
+    }
+    None
+}
+
 pub async fn tickets(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     let query = parse_query(req.uri().query());
     let limit = num_or(query.get("limit"), 200.0)
@@ -889,7 +932,7 @@ pub async fn tickets(State(state): State<Arc<KernelState>>, req: Request) -> Res
 
     let train_no = compile(r"(?:^|[^0-9A-Za-z])([GDCKTZ][1-9][0-9]{0,3})(?![0-9])");
     let flight_no = compile(r"((?:CZ|CA|MU|MF|HU|ZH|SC|FM|HO|3U)[1-9][0-9]{2,3})(?![0-9])");
-    let date_re = compile(r"(20[0-9]{2})[-年/.]?([0-9]{1,2})[-月/.]?([0-9]{1,2})");
+    let date_re = compile(r"(20[0-9]{2})[-年/.]([0-9]{1,2})[-月/.]([0-9]{1,2})");
     let time_re = compile(r"([0-9]{1,2})[:：]([0-9]{1,2})(?![0-9])");
     let station_re = compile(r"([一-龥]{2,4})(站|机场)");
     let seat_class_re = compile(
@@ -980,13 +1023,9 @@ pub async fn tickets(State(state): State<Arc<KernelState>>, req: Request) -> Res
                 }
             }
         }
-        let dy = cap1(&text, &date_re, 1);
-        let date_str = if !dy.is_empty() {
-            let m: i64 = cap1(&text, &date_re, 2).parse().unwrap_or(0);
-            let d: i64 = cap1(&text, &date_re, 3).parse().unwrap_or(0);
-            format!("{dy}-{}-{}", pad2(m), pad2(d))
-        } else {
-            day_of(*taken_at, offset)
+        let date_str = match parse_ticket_ymd(&text, &date_re) {
+            Some((y, m, d)) => format!("{y}-{}-{}", pad2(m), pad2(d)),
+            None => day_of(*taken_at, offset),
         };
         let mut hhmm = String::new();
         if !cap1(&text, &time_re, 1).is_empty() {
@@ -1816,4 +1855,29 @@ pub async fn memory_save_many(State(state): State<Arc<KernelState>>, req: Reques
         })
         .await;
     json_ok(json!({"ok": true, "count": count}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ticket_date_requires_separators_and_valid_month() {
+        let re = compile(r"(20[0-9]{2})[-年/.]([0-9]{1,2})[-月/.]([0-9]{1,2})");
+        // 连续数字 20260901 不能被拆成 2026-00-09
+        assert_eq!(parse_ticket_ymd("订单20260901完成", &re), None);
+        // 第一个匹配非法（0 月）时继续找后面的合法日期
+        assert_eq!(
+            parse_ticket_ymd("编码202609过期2026-06-18起飞", &re),
+            Some((2026, 6, 18))
+        );
+        assert_eq!(
+            parse_ticket_ymd("2026年1月5日 08:00", &re),
+            Some((2026, 1, 5))
+        );
+        assert_eq!(parse_ticket_ymd("2026.2.29", &re), None); // 平年无 2 月 29 日
+        assert_eq!(parse_ticket_ymd("2024.2.29", &re), Some((2024, 2, 29)));
+        assert_eq!(parse_ticket_ymd("2026-13-01", &re), None);
+        assert_eq!(parse_ticket_ymd("2026-04-31", &re), None);
+    }
 }

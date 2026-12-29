@@ -905,17 +905,35 @@ async fn compat_list(State(state): State<Arc<KernelState>>, req: Request) -> Res
             Err(e) => return super::routes::internal(&rid_of(&req), e),
         };
         let mut list = if dedupe { dedupe_by_title(rows) } else { rows };
+        let mut hot_source_label = "local".to_string();
         let top: Option<HashMap<String, LastfmTopTrack>> = if hot_mode {
             let res = artist_top_tracks(&state, &artist_name, 100).await;
-            Some(rank_map(&res.items))
+            let mut items = res.items;
+            if !items.is_empty() {
+                hot_source_label = "lastfm".to_string();
+            } else if res.configured {
+                // 已配置 Last.fm Key 但上游拒绝读数据（403 Pro Required）时走备用热度源，
+                // 避免「按热度」退化成没有意义的标题顺序；未配置 Key 时保持旧语义（本地播放量）。
+                let (alt, source_label) =
+                    super::lastfm::artist_top_tracks_fallback_ex(&state, &artist_name, 100).await;
+                if !alt.is_empty() {
+                    items = alt;
+                    if !source_label.is_empty() {
+                        hot_source_label = source_label;
+                    }
+                }
+            }
+            Some(rank_map(&items))
         } else {
             None
         };
         let hot_of = |r: &CompatTrackRow| -> Option<LastfmTopTrack> {
-            top.as_ref().and_then(|m| {
-                m.get(&norm_track_name(r.title.as_deref().unwrap_or("")))
-                    .cloned()
-            })
+            let m = top.as_ref()?;
+            if m.is_empty() {
+                return None;
+            }
+            m.get(&norm_track_name(r.title.as_deref().unwrap_or("")))
+                .cloned()
         };
         list.sort_by(|a, b| cmp_tracks(a, b, &sort_key, desc, &hot_of));
         let total = list.len() as i64;
@@ -940,11 +958,7 @@ async fn compat_list(State(state): State<Arc<KernelState>>, req: Request) -> Res
                 }
             })
             .collect();
-        let hot_source = if top.as_ref().map(|m| !m.is_empty()).unwrap_or(false) {
-            "lastfm"
-        } else {
-            "local"
-        };
+        let hot_source = hot_source_label;
         return json_ok(json!({
             "items": items,
             "pagination": pagination_of(total, page, page_size),

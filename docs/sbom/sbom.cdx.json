@@ -12,7 +12,7 @@
     "component": {
       "type": "application",
       "name": "colanas_os_server",
-      "version": "1.15.0"
+      "version": "2.0.0"
     }
   },
   "components": [
@@ -558,9 +558,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "cargo:colanas-ai@1.15.0",
+      "bom-ref": "cargo:colanas-ai@2.0.0",
       "name": "colanas-ai",
-      "version": "1.15.0",
+      "version": "2.0.0",
       "scope": "required",
       "licenses": [
         {
@@ -569,13 +569,13 @@
           }
         }
       ],
-      "purl": "pkg:cargo/colanas-ai@1.15.0"
+      "purl": "pkg:cargo/colanas-ai@2.0.0"
     },
     {
       "type": "library",
-      "bom-ref": "cargo:colanas-cli@1.15.0",
+      "bom-ref": "cargo:colanas-cli@2.0.0",
       "name": "colanas-cli",
-      "version": "1.15.0",
+      "version": "2.0.0",
       "scope": "required",
       "licenses": [
         {
@@ -584,13 +584,13 @@
           }
         }
       ],
-      "purl": "pkg:cargo/colanas-cli@1.15.0"
+      "purl": "pkg:cargo/colanas-cli@2.0.0"
     },
     {
       "type": "library",
-      "bom-ref": "cargo:colanas-contract@1.15.0",
+      "bom-ref": "cargo:colanas-contract@2.0.0",
       "name": "colanas-contract",
-      "version": "1.15.0",
+      "version": "2.0.0",
       "scope": "required",
       "licenses": [
         {
@@ -599,13 +599,13 @@
           }
         }
       ],
-      "purl": "pkg:cargo/colanas-contract@1.15.0"
+      "purl": "pkg:cargo/colanas-contract@2.0.0"
     },
     {
       "type": "library",
-      "bom-ref": "cargo:colanas-core@1.15.0",
+      "bom-ref": "cargo:colanas-core@2.0.0",
       "name": "colanas-core",
-      "version": "1.15.0",
+      "version": "2.0.0",
       "scope": "required",
       "licenses": [
         {
@@ -614,13 +614,13 @@
           }
         }
       ],
-      "purl": "pkg:cargo/colanas-core@1.15.0"
+      "purl": "pkg:cargo/colanas-core@2.0.0"
     },
     {
       "type": "library",
-      "bom-ref": "cargo:colanas-db@1.15.0",
+      "bom-ref": "cargo:colanas-db@2.0.0",
       "name": "colanas-db",
-      "version": "1.15.0",
+      "version": "2.0.0",
       "scope": "required",
       "licenses": [
         {
@@ -629,13 +629,13 @@
           }
         }
       ],
-      "purl": "pkg:cargo/colanas-db@1.15.0"
+      "purl": "pkg:cargo/colanas-db@2.0.0"
     },
     {
       "type": "library",
-      "bom-ref": "cargo:colanas-domains@1.15.0",
+      "bom-ref": "cargo:colanas-domains@2.0.0",
       "name": "colanas-domains",
-      "version": "1.15.0",
+      "version": "2.0.0",
       "scope": "required",
       "licenses": [
         {
@@ -644,13 +644,13 @@
           }
         }
       ],
-      "purl": "pkg:cargo/colanas-domains@1.15.0"
+      "purl": "pkg:cargo/colanas-domains@2.0.0"
     },
     {
       "type": "library",
-      "bom-ref": "cargo:colanas-http@1.15.0",
+      "bom-ref": "cargo:colanas-http@2.0.0",
       "name": "colanas-http",
-      "version": "1.15.0",
+      "version": "2.0.0",
       "scope": "required",
       "licenses": [
         {
@@ -659,13 +659,13 @@
           }
         }
       ],
-      "purl": "pkg:cargo/colanas-http@1.15.0"
+      "purl": "pkg:cargo/colanas-http@2.0.0"
     },
     {
       "type": "library",
-      "bom-ref": "cargo:colanas-indexer@1.15.0",
+      "bom-ref": "cargo:colanas-indexer@2.0.0",
       "name": "colanas-indexer",
-      "version": "1.15.0",
+      "version": "2.0.0",
       "scope": "required",
       "licenses": [
         {
@@ -674,13 +674,13 @@
           }
         }
       ],
-      "purl": "pkg:cargo/colanas-indexer@1.15.0"
+      "purl": "pkg:cargo/colanas-indexer@2.0.0"
     },
     {
       "type": "library",
-      "bom-ref": "cargo:colanas-llm@1.15.0",
+      "bom-ref": "cargo:colanas-llm@2.0.0",
       "name": "colanas-llm",
-      "version": "1.15.0",
+      "version": "2.0.0",
       "scope": "required",
       "licenses": [
         {
@@ -689,13 +689,13 @@
           }
         }
       ],
-      "purl": "pkg:cargo/colanas-llm@1.15.0"
+      "purl": "pkg:cargo/colanas-llm@2.0.0"
     },
     {
       "type": "library",
-      "bom-ref": "cargo:colanas-media@1.15.0",
+      "bom-ref": "cargo:colanas-media@2.0.0",
       "name": "colanas-media",
-      "version": "1.15.0",
+      "version": "2.0.0",
       "scope": "required",
       "licenses": [
         {
@@ -704,13 +704,13 @@
           }
         }
       ],
-      "purl": "pkg:cargo/colanas-media@1.15.0"
+      "purl": "pkg:cargo/colanas-media@2.0.0"
     },
     {
       "type": "library",
-      "bom-ref": "cargo:colanas-server@1.15.0",
+      "bom-ref": "cargo:colanas-server@2.0.0",
       "name": "colanas-server",
-      "version": "1.15.0",
+      "version": "2.0.0",
       "scope": "required",
       "licenses": [
         {
@@ -719,13 +719,13 @@
           }
         }
       ],
-      "purl": "pkg:cargo/colanas-server@1.15.0"
+      "purl": "pkg:cargo/colanas-server@2.0.0"
     },
     {
       "type": "library",
-      "bom-ref": "cargo:colanas-shell@1.15.0",
+      "bom-ref": "cargo:colanas-shell@2.0.0",
       "name": "colanas-shell",
-      "version": "1.15.0",
+      "version": "2.0.0",
       "scope": "required",
       "licenses": [
         {
@@ -734,7 +734,7 @@
           }
         }
       ],
-      "purl": "pkg:cargo/colanas-shell@1.15.0"
+      "purl": "pkg:cargo/colanas-shell@2.0.0"
     },
     {
       "type": "library",

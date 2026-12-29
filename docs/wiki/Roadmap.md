@@ -1,18 +1,19 @@
 # 路线图与状态
 
-> 当前公开版本 **v1.15.0**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.15.0)，Android buildCode 192）。施工进度见仓库 `docs/09-任务清单.md`（待办）与 `docs/10-DoD.md`（完成定义）。
+> 当前公开版本 **v2.0.0**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v2.0.0)，Android buildCode 201）。施工进度见仓库 `docs/09-任务清单.md`（待办）与 `docs/10-DoD.md`（完成定义）。
 
 ## 当前状态
 
 | 项 | 状态 |
 | --- | --- |
 | 客户端应用 | 契约注册 **14 个**，其中 **13 个开放**（相册 / 文件 / 影视 / 发现 / 音乐 / AI 播客 / 监控 / 同步 / 传输 / 下载器 / 用户 / 终端 / 设置）；`ai` 入口保留未开放 |
-| 服务端域 | **16 个**（`auth` `blog` `discover` `files` `integrations` `media` `music` `offline-download` `photo` `pt` `rss` `sync` `system` `transfer` `video` `videoPlayer`） |
-| 端 | 桌面 / 手机 / Web / Android TV 已发布安装包；v1.15.0 已发布相册独立端（鸿蒙包本版未构建，1.7.0 鸿蒙包仍可用）；Apple TV（原生壳）需自行构建 |
-| API | 458 条路径、489 个操作 |
+| 服务端内核 | **Rust 2.0.0 转正：14 个 crate（`colanas-server` / `colanas-shell` / `colanas-ai` / `colanas-media` / …）+ 自定义 NSIS 安装器**；旧 TS/Electron 源码仅保留本地回退 |
+| 服务端域 | **16 个**（Rust `colanas-domains`：`auth` `blog` `discover` `files` `integrations` `media` `music` `offline-download` `photo` `pt` `rss` `sync` `system` `transfer` `video` `videoPlayer`） |
+| 端 | 桌面 / 手机 / Web / Android TV 已发布安装包；v2.0.0 同步发布相册独立端安卓包（鸿蒙包本版未构建，1.7.0 鸿蒙包仍可用）；Apple TV（原生壳）需自行构建 |
+| API | 冻结契约 **483 条路径、517 个操作、604 个 schema**；`kernel-diff` 2265 条 TS↔Rust 差异对照 |
 | 语言 | 13 种登记，启用 `zh-CN` / `en-US` |
-| 冷启动 → `/health` | 约 1.2 s |
-| 质量门禁 | `flutter analyze lib` 0 error；`tsc` / ESLint / 生成物一致性 / 迁移清单 / i18n / 文件监控 / 影视等定向验收通过 |
+| 冷启动 → `/health` | Rust 单进程，无 Electron 启动开销 |
+| 质量门禁 | `flutter analyze lib` 0 error；`verify-rust`（parity 冻结 / fmt / clippy -D warnings / cargo test / kernel-diff / 更新端到端）；`installer.check`；i18n / 契约 / SBOM 生成物一致 |
 
 ## 阶段划分
 
@@ -25,6 +26,8 @@
 | **SP2 Sidecar 抽取** | `ai-infer` / `media` / `indexer` 独立进程 + 任务队列接管 | ✅ |
 | **SP3 域模块迁移** | 34 个旧 api 模块逐域并入 `src/modules/` | ✅（16 个域） |
 | **SP4 更新器与发布** | 版本目录式更新器、打包、签名校验、防降级 | ✅（防降级默认开启） |
+| **SP5 Rust 整体重写** | 14 个 Rust crate 重写服务端：axum / SQLite 单写者读池 / 任务队列 / 16 域 / 进程内 ONNX（ORT 1.20）/ FFmpeg / 纯 Rust CLI 与模型下载 | ✅（2.0.0 正式转正） |
+| **SP6 Rust 托盘壳与安装器** | `colanas-shell`（tray-icon + winit）+ 自定义 NSIS 安装器 + 签名 + Rust 发版链路 | ✅（2.0.0 起唯一发布实现） |
 
 ### 客户端（CL0–CL4）
 
@@ -36,22 +39,25 @@
 | **CL3 页面实现** | 14 个应用的页面 | ✅ |
 | **CL4 多端适配** | TV / 鸿蒙 / Apple TV 适配与验收 | 🔶 TV 已发布；鸿蒙骨架就位；Apple TV 待方案 |
 
-## v1.15.0 已落地
+## v2.0.0 已落地（Rust 重构正式版）
 
 | 方向 | 内容 |
 | --- | --- |
-| 多账号切换 | 设置页「账号」置顶于「服务端」上方并对所有账号权限开放；保存登录成功过的服务器与账号，按最近登录时间倒序（刚登录的排第一）；左下角头像呼出纯白账号浮层，切换前二次确认 |
-| 切换后全量刷新 | 确认后重建整棵界面树并重置各模块单例 / 静态缓存：影视选中库与详情栈、图片库翻页缓存、剧名映射、音乐列表与音频缓存、播放队列、文件收藏与最近访问（按账号隔离）、传输、同步调度权限、相册备份库、发现页、局域网测速；旧请求按代际丢弃 |
-| 界面与升级 | 1.14.0 的 5 布局 × 4 风格外观系统保留；服务端支持 1.14.0 增量升级；Android 手机 / TV / 相册独立端三个包沿用正式签名可覆盖安装 |
+| **Rust 服务端转正** | Electron + TS/Fastify + Node sidecar 整体替换为 **14 个 Rust crate 单进程服务端**（`colanas-server` + `colanas-domains` + `colanas-db` / `colanas-ai` / `colanas-media` / `colanas-indexer` / `colanas-llm` / `colanas-update` / `colanas-sys`）；冻结 OpenAPI 483 路径 / 517 操作、131 张表与客户端零改动 |
+| **Rust 托盘壳与安装器** | `colanas-shell`（`tray-icon` + `winit`）承担托盘 / 单实例 / 开机自启 / 内核守护；自定义 NSIS 安装器签壳、内核、安装包；卸载保留数据目录；安装包约 431 MB，无 Electron / Node |
+| **进程内 AI 与媒体** | `colanas-ai` 通过 `ort` 动态加载 ORT 1.20 DLL（同进程推理，默认 CPU，可选 DirectML）；`colanas-media` 直接驱动 FFmpeg；`colanas-llm` 纯 Rust 流式下载模型；`colanas-cli` 纯 Rust CLI |
+| **全端 2.0.0** | Windows 服务端、PC 客户端（安装版 / 便携包）、Android 手机 / 平板、Android TV、相册独立端安卓包；服务端跨架构升级需全量安装包 |
+| **体验修复** | 歌手热度排行失效与 QQ 音乐兜底；歌单多选误删与添加反馈；AI 播客 / 翻译复用旧模型；大目录同步超时；PC 本地更新与线上版本比较 |
 
-上一版 v1.14.0 的外观系统、相册与影视修复，以及更早的旅程回放、缩略图缓存、AI 接入等能力均保留。
+上一版 v1.15.0 的多账号快速切换、5 布局 × 4 风格外观系统，以及更早的旅程回放、缩略图缓存、AI 接入等能力均保留。
 
 ## 近期重点
 
-1. **播放器链路**（最影响体验）：转码首片速度、AV1 首片时长、拖动与连按的边界条件、停滞自愈的覆盖面。
-2. **服务端续转唤醒**：会话转完一段停手后，客户端能催转，但服务端侧的自动唤醒还应更稳。
-3. **Apple TV**：官方无 Flutter 支持，当前保留 Swift 壳 + 桥接方案，待验证。
-4. **多语言**：13 种语言已登记，翻译流水线就位（见 `docs/i18n/翻译工作流.md`），其余语言待人工翻译。
+1. **旧 TS/Electron 回退源码清理**：2.0.0 转正后旧实现仅保留作 oracle 对照与本地回退，待完整观察期结束再统一删除并处理内部 `_Rust` 安装目录 / 数据目录改名。
+2. **播放器链路**：转码首片速度、AV1 首片时长、拖动与连按边界、停滞自愈覆盖面。
+3. **服务端续转唤醒**：会话转完一段停手后自动唤醒更稳。
+4. **Apple TV**：Swift 壳 + 桥接方案待验证。
+5. **多语言**：13 种语言已登记，其余语言待人工翻译。
 
 ## 完成定义（DoD）
 

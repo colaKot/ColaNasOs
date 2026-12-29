@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../compat/getx.dart';
 import '../../compat/host.dart';
 import '../../compat/paged_list.dart';
+import '../../compat/playlist_add_feedback.dart';
 import '../../list/models/cola_list_models.dart';
 import '../../list/service/cola_list_api_service.dart';
 import '../../playlist/service/cola_playlist_api_service.dart';
@@ -187,11 +188,7 @@ class AlbumArtistListController extends GetxController {
         listId: target.id,
         indexIds: ids,
       );
-      ToastUtil.show(
-        res.success
-            ? 'operation_success'.tr
-            : (res.message ?? 'operation_failed'.tr),
-      );
+      ToastUtil.show(playListAddMessage(res));
     } catch (_) {
       ToastUtil.show('operation_failed'.tr);
     }

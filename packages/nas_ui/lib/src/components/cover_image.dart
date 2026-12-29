@@ -2,6 +2,39 @@ import 'package:material_ui/material_ui.dart';
 
 import '../tokens.dart';
 
+/// 按图片地址净化请求头：外链（与当前 API 服务不同源的绝对地址）去掉
+/// `Authorization` 等鉴权头，避免浏览器 CORS 预检直接拦截（TMDB / 豆瓣等
+/// 公共图片 CDN 不允许 `Authorization` 请求头）；相对地址与服务同源地址照常携带。
+Map<String, String> sanitizeImageHeaders(
+  String url,
+  Map<String, String> headers, {
+  String? apiBaseUrl,
+}) {
+  if (headers.isEmpty) return headers;
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null || !uri.hasScheme || uri.host.isEmpty) return headers;
+  if (uri.scheme != 'http' && uri.scheme != 'https') return headers;
+  final baseRaw = (apiBaseUrl ?? '').trim();
+  final base = baseRaw.isEmpty ? Uri.base : Uri.tryParse(baseRaw);
+  if (base != null &&
+      base.hasScheme &&
+      base.host.isNotEmpty &&
+      (base.scheme == 'http' || base.scheme == 'https') &&
+      uri.origin == base.origin) {
+    return headers;
+  }
+  var stripped = false;
+  final out = <String, String>{};
+  headers.forEach((k, v) {
+    if (k.toLowerCase() == 'authorization') {
+      stripped = true;
+    } else {
+      out[k] = v;
+    }
+  });
+  return stripped ? out : headers;
+}
+
 /// 封面图（网络图）：统一认证头、缓存宽度、圆角与占位/错误态。
 ///
 /// 相册、海报、专辑封面、书封都用它，避免每页各写一份 errorBuilder。
@@ -24,6 +57,16 @@ class NasCoverImage extends StatefulWidget {
   });
 
   final String? url;
+
+  /// 当前 API 服务地址（由 App 会话层注入）。外链图片自动不带鉴权头：
+  /// 判定同源需要知道服务 origin，见 [sanitizeImageHeaders]。
+  static String apiBaseUrl = '';
+
+  /// 按图片地址净化请求头；跨域外链去掉 `Authorization`。
+  static Map<String, String> headersForUrl(
+    String url,
+    Map<String, String> headers,
+  ) => sanitizeImageHeaders(url, headers, apiBaseUrl: apiBaseUrl);
 
   /// 首图失败后换这一张（只降级一次，不做无限重试）
   final String? fallbackUrl;
@@ -70,7 +113,7 @@ class _NasCoverImageState extends State<NasCoverImage> {
               fit: widget.fit,
               alignment: widget.alignment,
               cacheWidth: widget.cacheWidth,
-              headers: widget.headers,
+              headers: NasCoverImage.headersForUrl(src, widget.headers),
               errorBuilder: (context, error, stack) {
                 final fallback = widget.fallbackUrl;
                 if (!_fellBack && fallback != null && fallback.isNotEmpty) {

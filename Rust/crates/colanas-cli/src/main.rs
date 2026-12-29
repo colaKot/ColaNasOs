@@ -681,7 +681,7 @@ fn help_payload() -> Value {
         "usage": "colanas <命令> [参数...]；完整参数看 colanas schema",
         "groups": groups,
         "examples": [
-            "colanas connect --url http://127.0.0.1:7789 --token cnt_xxx",
+            "colanas connect --url http://127.0.0.1:7788 --token cnt_xxx",
             "colanas status",
             "colanas photo search \"生日\" --limit 20",
             "colanas schema"

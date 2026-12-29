@@ -70,7 +70,46 @@ fn base_roots(data_dir: Option<&str>) -> Vec<String> {
     for a in exe_ancestors() {
         push(a);
     }
+    // 旧版 TS 内核的数据目录里可能已有下载好的语音 / 翻译模型；
+    // 放在当前目录候选之后，作为只读兜底，避免升级后再下一遍 1.4GB / 1.1GB。
+    for legacy in legacy_roots() {
+        push(legacy);
+    }
     out
+}
+
+fn appdata_base() -> Option<PathBuf> {
+    if cfg!(target_os = "windows") {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join("Library").join("Application Support"))
+    } else {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share"))
+            })
+    }
+}
+
+fn legacy_roots_for(base: Option<PathBuf>) -> Vec<String> {
+    let Some(base) = base else {
+        return Vec::new();
+    };
+    let legacy = base.join("colanas_os_server");
+    vec![
+        legacy.to_string_lossy().to_string(),
+        legacy.join("tts").to_string_lossy().to_string(),
+    ]
+}
+
+fn legacy_roots() -> Vec<String> {
+    let env = env_trim("COLANAS_LEGACY_DATA_DIR");
+    if !env.is_empty() {
+        return legacy_roots_for(Some(PathBuf::from(env)));
+    }
+    legacy_roots_for(appdata_base())
 }
 
 fn first_file(cands: &[PathBuf]) -> Option<String> {
@@ -328,5 +367,24 @@ pub fn resolve_tts_paths() -> TtsPaths {
         mmproj,
         voices_dir: builtin_voices_dir(),
         ffmpeg: ffmpeg_path(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_roots_include_ts_data_dir_and_tts_home() {
+        let base = PathBuf::from("base_root");
+        let legacy = base.join("colanas_os_server");
+        assert_eq!(
+            legacy_roots_for(Some(base)),
+            vec![
+                legacy.to_string_lossy().to_string(),
+                legacy.join("tts").to_string_lossy().to_string(),
+            ]
+        );
+        assert!(legacy_roots_for(None).is_empty());
     }
 }

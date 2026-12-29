@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nas_ui/nas_ui.dart';
 
 import '../video/video_card.dart' show videoArtHeaders;
 
@@ -67,7 +68,11 @@ class _TvMediaCoverState extends State<TvMediaCover> {
         urls[_fails],
         key: ValueKey<String>(urls[_fails]),
         fit: widget.fit,
-        headers: widget.headers ?? videoArtHeaders,
+        // 剧集展示用的 TMDB 海报是外链，绝不能带 Authorization（CORS 预检会拦）
+        headers: NasCoverImage.headersForUrl(
+          urls[_fails],
+          widget.headers ?? videoArtHeaders,
+        ),
         cacheWidth: widget.cacheWidth,
         errorBuilder: (context, _, _) {
           WidgetsBinding.instance.addPostFrameCallback((_) {

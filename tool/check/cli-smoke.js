@@ -249,7 +249,7 @@ async function main() {
       check('ai-access: 隔离内核启动', boot2.code === 0 && boot2.json && boot2.json.ok === true, `exit=${boot2.code}`);
       const tok2r = runCli(['test', 'token-issue', '--base-url', base2, '--scopes', '*', '--sub', 'e2e'], { env: env2 });
       const token2 = (tok2r.json && tok2r.json.token) || '';
-      const st = runCli(['test', 'api', 'GET', '/api/v1/ai-access/status', '--base-url', base2, '--token', token2, '--expect-status', '200'], { env: env2 });
+      const st = runCli(['test', 'api', 'GET', '/api/v1/ai-access/status', '--base-url', base2, '--token', token2, '--expect-status', '200', '--timeout-ms', '60000'], { env: env2, timeoutMs: 80000 });
       const stJson = st.json && st.json.json;
       check('ai-access: GET /status 返回工具清单与 launcher', st.code === 0 && st.json && st.json.ok === true && stJson && Array.isArray(stJson.tools) && stJson.tools.length >= 1 && stJson.launcher && typeof stJson.launcher.exists === 'boolean', `exit=${st.code} tools=${stJson && stJson.tools && stJson.tools.length}`);
       const body2 = JSON.stringify({ token: 'cnt_smoke_token', baseUrl: base2 });

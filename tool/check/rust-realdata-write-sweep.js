@@ -240,7 +240,7 @@ function check(name, cond, detail) {
     check('webhook.remove.gone', !hooks.some((h) => h && h.id === hookId), 'webhooks=' + hooks.length);
   }
 
-  try { child.kill(); } catch {}
+  try { child.kill(); } catch { /* ignore */ }
   const failed = results.filter((x) => !x.ok);
   const summary = {
     at: new Date().toISOString(),
@@ -258,6 +258,6 @@ function check(name, cond, detail) {
   process.exit(failed.length ? 1 : 0);
 })().catch((e) => {
   console.error('[write-sweep] fatal:', e && e.stack ? e.stack : e);
-  try { fs.writeFileSync(OUT, JSON.stringify({ error: String(e && e.message || e) }, null, 2)); } catch {}
+  try { fs.writeFileSync(OUT, JSON.stringify({ error: String(e && e.message || e) }, null, 2)); } catch { /* ignore */ }
   process.exit(2);
 });

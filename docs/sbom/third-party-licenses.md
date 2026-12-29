@@ -93,18 +93,18 @@
 | cipher | 0.4.4 | MIT OR Apache-2.0 | cargo | runtime |
 | cipher | 0.5.3 | MIT OR Apache-2.0 | cargo | runtime |
 | cmov | 0.5.4 | Apache-2.0 OR MIT | cargo | runtime |
-| colanas-ai | 1.15.0 | GPL-3.0 | cargo | runtime |
-| colanas-cli | 1.15.0 | GPL-3.0 | cargo | runtime |
-| colanas-contract | 1.15.0 | GPL-3.0 | cargo | runtime |
-| colanas-core | 1.15.0 | GPL-3.0 | cargo | runtime |
-| colanas-db | 1.15.0 | GPL-3.0 | cargo | runtime |
-| colanas-domains | 1.15.0 | GPL-3.0 | cargo | runtime |
-| colanas-http | 1.15.0 | GPL-3.0 | cargo | runtime |
-| colanas-indexer | 1.15.0 | GPL-3.0 | cargo | runtime |
-| colanas-llm | 1.15.0 | GPL-3.0 | cargo | runtime |
-| colanas-media | 1.15.0 | GPL-3.0 | cargo | runtime |
-| colanas-server | 1.15.0 | GPL-3.0 | cargo | runtime |
-| colanas-shell | 1.15.0 | GPL-3.0 | cargo | runtime |
+| colanas-ai | 2.0.0 | GPL-3.0 | cargo | runtime |
+| colanas-cli | 2.0.0 | GPL-3.0 | cargo | runtime |
+| colanas-contract | 2.0.0 | GPL-3.0 | cargo | runtime |
+| colanas-core | 2.0.0 | GPL-3.0 | cargo | runtime |
+| colanas-db | 2.0.0 | GPL-3.0 | cargo | runtime |
+| colanas-domains | 2.0.0 | GPL-3.0 | cargo | runtime |
+| colanas-http | 2.0.0 | GPL-3.0 | cargo | runtime |
+| colanas-indexer | 2.0.0 | GPL-3.0 | cargo | runtime |
+| colanas-llm | 2.0.0 | GPL-3.0 | cargo | runtime |
+| colanas-media | 2.0.0 | GPL-3.0 | cargo | runtime |
+| colanas-server | 2.0.0 | GPL-3.0 | cargo | runtime |
+| colanas-shell | 2.0.0 | GPL-3.0 | cargo | runtime |
 | const-oid | 0.10.3 | Apache-2.0 OR MIT | cargo | runtime |
 | constant_time_eq | 0.6.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 | cargo | runtime |
 | cpubits | 0.1.1 | MIT OR Apache-2.0 | cargo | runtime |

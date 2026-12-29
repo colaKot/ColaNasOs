@@ -1,19 +1,21 @@
 # 运维手册
 
 > 面向装好 ColaNasOs 之后要维护它的人。细节见仓库 `docs/ops/运维手册.md`。
+>
+> **v2.0.0 起服务端为纯 Rust 单进程 + Rust 托盘壳**：不再有 Electron ABI / Node sidecar 进程；数据目录统一为 `%APPDATA%\colanas_os_server_rust`（旧 TS 回退目录仍为 `%APPDATA%\colanas_os_server`）。
 
 ## 运行形态
 
 | 形态 | 端口 | 用途 |
 | --- | --- | --- |
-| 正式服务端 | **7788** | 托盘常驻，内核 + Web 界面 + sidecar |
-| 开发内核 | **7888** | `dev.bat` 启动，改代码自动重启，开 CORS |
+| 正式服务端（Rust） | **7788** | Rust 托盘壳 `colanas-shell` 常驻 + Rust 内核 `colanas-server` 单进程（Web 界面、AI、媒体、索引、同步均在进程内） |
+| 开发内核（旧 TS 回退） | **7888** | `dev.bat` 启动，改代码自动重启，开 CORS |
 
 两者互不干扰。`dev.bat` 会探活 7788，发现正式版在跑就**只保留界面与接口、跳过全部后台任务**，避免两套实例抢同一个库。
 
 ## 数据目录
 
-根目录：Windows `%APPDATA%\colanas_os_server`（可用 `COLANAS_DATA_DIR` 覆盖）。
+根目录：Windows `%APPDATA%\colanas_os_server_rust`（可用 `COLANAS_DATA_DIR` 覆盖）；旧 TS 回退为 `%APPDATA%\colanas_os_server`。
 
 | 内容 | 位置 |
 | --- | --- |
@@ -21,8 +23,8 @@
 | 文件根 | 由 `files` 模块的根目录配置决定；所有「相对路径」都相对它，越界一律 400 |
 | 备份 | `<dataDir>/backup`（含逐文件 sha256 清单） |
 | 缩略图缓存 | `<dataDir>/thumbs`（可整目录删除，会自动重建） |
-| 版本目录 | `<dataDir>/versions/D<NNN>` + `current.json` 指针 |
-| 日志 | `<dataDir>/logs/kernel.log` |
+| 版本目录 | `<dataDir>/versions/D<NNN>` + `current.json` 指针（Rust 布局：`kernel/colanas-server_Rust.exe + web/ + contracts/locales.json`） |
+| 日志 | `<dataDir>/logs/kernel.log`、`<dataDir>/logs/shell.log` |
 | 进程号 | `<dataDir>/kernel.pid` |
 
 > **用户文件与元数据不可重建**；索引、缩略图、AI 结果可以重建。
@@ -78,15 +80,15 @@ rollback() → current.json 改回 D001
 - 子账号按 scope 授权，不要给无关账号 `*`。
 - IP 黑名单支持精确 IP 与 IPv4 CIDR，生效于鉴权**前**。
 - Webhook 投递带 `x-colanas-signature: sha256=<hex>`，接收方必须验签。
-- 出站代理（`kernel/https-proxy.ts`）开启时代理地址会打印到日志，便于归因。
+- 出站代理：系统设置统一管理；刮削、模型下载、外链请求走同一代理层并记录日志。
 
 ## 常见故障
 
 | 现象 | 原因 / 处理 |
 | --- | --- |
-| 启动即报 `ERR_DLOPEN_FAILED` / ABI 不匹配 | 原生模块未按 Electron ABI 重建：`npm run rebuild`；纯 `node` 加载 `dist/` 也会触发 |
+| 启动即报 `ERR_DLOPEN_FAILED` / 缺 `onnxruntime.dll` | Rust 内核动态加载 ORT **1.20**：确认安装目录 `resources\rust\onnxruntime.dll` 存在并保持 1.20，不要替换成 1.31；源码构建需带 `[features]` 对应依赖（`ort 2.0.0-rc.15`） |
 | 影视 / 音乐无封面、探测全失败 | 服务端没装 ffmpeg：`npm run ffmpeg:fetch` 后 `npm run ffmpeg:check`。**不要**依赖系统 PATH 上的 ffmpeg（可能是别的软件附带的，没有 ffprobe） |
-| 相册格子全是占位图（`/files/thumb` 503） | 同上缺 ffmpeg。缩略图由 media sidecar 生成，缓存目录 `<dataDir>/thumbs`，可整目录删除后自动重建 |
+| 相册格子全是占位图（`/files/thumb` 503） | 同上缺 ffmpeg。缩略图由 `colanas-media`（Rust + FFmpeg）生成，缓存目录 `<dataDir>/thumbs`，可整目录删除后自动重建 |
 | rclone 类挂载一律 501 | 没装 rclone：设置 `COLANAS_RCLONE` 或让 `rclone` 进 PATH |
 | 端口被占用 | 内核端口默认 7788，用 `PORT` 覆盖；客户端会提示 |
 | 播放器 401 | 直链令牌 5 分钟过期：回列表重新取一次播放地址 |
@@ -98,7 +100,7 @@ rollback() → current.json 改回 D001
 
 | 项 | 目标 |
 | --- | --- |
-| 冷启动 → `/health` | 约 1.2 s |
+| 冷启动 → `/health` | 约 1.2 s（Rust 单进程，无 Electron 启动开销） |
 | 内核重启 | 1 s 内（开发模式自动） |
 | 相册格子 | 走缩略图缓存，首访问按需生成 |
 | 大目录 | 记忆列表每页 10 条；日志真分页倒读 |

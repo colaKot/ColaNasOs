@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>07 旅程回放</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  .replay { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #05070C; }
+  .rphoto {
+    position: absolute; inset: 0;
+    background: url("assets/libo_waterfall.jpg") center 42% / cover no-repeat;
+    transform: scale(1.02);
+  }
+  .rshade {
+    position: absolute; inset: 0;
+    background:
+      linear-gradient(180deg, rgba(0,0,0,.66) 0%, rgba(0,0,0,.16) 26%, rgba(0,0,0,0) 46%),
+      linear-gradient(0deg, rgba(0,0,0,.86) 0%, rgba(0,0,0,.42) 24%, rgba(0,0,0,0) 46%),
+      linear-gradient(90deg, rgba(0,0,0,.35) 0%, rgba(0,0,0,0) 36%);
+  }
+  .rtop { position: absolute; left: 0; right: 0; top: 0; z-index: 3; padding: 34px 52px 0; display: flex; align-items: flex-start; }
+  .rtitle { font-size: 32px; font-weight: 800; letter-spacing: .5px; text-shadow: 0 2px 14px rgba(0,0,0,.5); }
+  .rsub { margin-top: 7px; font-size: 15px; color: rgba(255,255,255,.82); display: flex; align-items: center; gap: 6px; }
+  .rsub .ic { width: 13px; height: 13px; }
+  .rspeeds { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .rspeed { height: 36px; padding: 0 14px; border-radius: 99px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.16); font-size: 14px; font-weight: 700; color: rgba(255,255,255,.86); display: inline-flex; align-items: center; }
+  .rspeed.on { background: rgba(47,111,237,.55); border-color: rgba(140,175,255,.85); color: #fff; }
+  .rspeeds-label { font-size: 12px; color: rgba(255,255,255,.62); margin-right: 2px; }
+
+  .rbottom { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 0 52px 30px; display: flex; align-items: flex-end; gap: 40px; }
+  .rleft { flex: 1; min-width: 0; padding-bottom: 6px; }
+  .rstops { display: flex; font-size: 12px; color: rgba(255,255,255,.6); margin-bottom: 9px; }
+  .rstops span { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 3px; }
+  .rstops span.on { color: #fff; font-weight: 800; }
+  .rbar { display: flex; gap: 4px; height: 9px; }
+  .rseg { border-radius: 99px; background: rgba(255,255,255,.24); position: relative; overflow: hidden; flex: none; }
+  .rseg .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #4C86FF; border-radius: 99px; }
+  .rseg.done .fill { background: #5E93FF; }
+  .rseg.on { background: rgba(255,255,255,.34); }
+  .rseg.on .fill { background: #8FB4FF; }
+  .rmeta { margin-top: 14px; display: flex; align-items: baseline; gap: 16px; }
+  .rmeta-where { font-size: 17px; color: rgba(255,255,255,.92); font-weight: 600; }
+  .rmeta-idx { margin-left: auto; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .rmeta-idx span { font-size: 14px; font-weight: 500; color: rgba(255,255,255,.6); margin-left: 4px; }
+  .rline2 { margin-top: 12px; display: flex; align-items: center; gap: 14px; font-size: 13px; color: rgba(255,255,255,.72); }
+  .rstate { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 99px; background: rgba(47,111,237,.28); border: 1px solid rgba(47,111,237,.6); font-size: 13px; font-weight: 700; color: #fff; }
+  .rstate .ic { width: 13px; height: 13px; }
+  .rhint { margin-left: auto; color: rgba(255,255,255,.55); font-size: 12.5px; }
+
+  .rminimap { position: relative; width: 416px; height: 248px; flex: none; border-radius: 16px; overflow: hidden; background: rgba(8,16,30,.86); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), 0 18px 36px rgba(0,0,0,.45); }
+  .rminimap svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .mmlabel { position: absolute; left: 12px; top: 10px; font-size: 11.5px; color: rgba(255,255,255,.72); display: flex; align-items: center; gap: 5px; }
+  .mmlabel .ic { width: 12px; height: 12px; color: #8FB4FF; }
+</style></head>
+<body>
+<script src="icons.js"></script>
+<div class="replay">
+  <div class="rphoto"></div>
+  <div class="rshade"></div>
+
+  <div class="rtop">
+    <div>
+      <div class="rtitle">26年国庆荔波</div>
+      <div class="rsub"><svg class="ic"><use href="#ic-pin"/></svg>第 5 站 · 荔波县 · 10 月 3 日</div>
+    </div>
+  </div>
+
+  <div class="rbottom">
+    <div class="rleft">
+      <div class="rstops">
+        <span style="flex:12">肇庆</span><span style="flex:6">梧州</span><span style="flex:18">桂林</span><span style="flex:9">从江</span><span class="on" style="flex:30">荔波</span><span style="flex:22">小七孔</span><span style="flex:13">西江</span><span style="flex:8">贵阳</span>
+      </div>
+      <div class="rbar">
+        <div class="rseg done" style="flex:12"><div class="fill" style="width:100%"></div></div>
+        <div class="rseg done" style="flex:6"><div class="fill" style="width:100%"></div></div>
+        <div class="rseg done" style="flex:18"><div class="fill" style="width:100%"></div></div>
+        <div class="rseg done" style="flex:9"><div class="fill" style="width:100%"></div></div>
+        <div class="rseg on" style="flex:30"><div class="fill" style="width:56%"></div></div>
+        <div class="rseg" style="flex:22"></div>
+        <div class="rseg" style="flex:13"></div>
+        <div class="rseg" style="flex:8"></div>
+      </div>
+      <div class="rmeta">
+        <div class="rmeta-where">2026-10-03 14:22 · 荔波县 · 第 5 站</div>
+        <div class="rmeta-idx">42<span>/ 95 帧</span></div>
+      </div>
+      <div class="rline2">
+        <span class="rstate"><svg class="ic"><use href="#ic-pause"/></svg>回放中 · 每帧 1 秒</span>
+        <span class="rhint">OK 暂停 / 继续 · ← / → 逐帧 · 返回 退出</span>
+      </div>
+    </div>
+
+    <div class="rminimap">
+      <svg viewBox="0 0 416 248">
+        <defs>
+          <linearGradient id="mmbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12233C"/><stop offset="1" stop-color="#0A1422"/></linearGradient>
+        </defs>
+        <rect width="416" height="248" fill="url(#mmbg)"/>
+        <path d="M 410 150 C 350 142 320 165 270 158 C 215 150 190 172 140 162 C 95 153 70 170 10 160" fill="none" stroke="#2E6BA8" stroke-opacity=".35" stroke-width="9" stroke-linecap="round"/>
+        <g stroke="#FFFFFF" stroke-opacity=".08" stroke-width="1.5" fill="none">
+          <path d="M 352 206 L 300 180 L 246 151 L 198 124 L 147 96 L 111 77 L 162 55 L 243 36"/>
+          <path d="M 246 151 L 315 120 L 370 100"/>
+          <path d="M 147 96 L 100 120 L 60 150"/>
+        </g>
+        <path d="M 352 206 C 328 196 314 188 300 180 C 282 170 264 160 246 151 C 230 142 214 132 198 124 C 180 115 164 105 147 96 C 134 88 122 82 111 77 C 128 68 146 61 162 55 C 190 48 218 42 243 36"
+              fill="none" stroke="#5E93FF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="352" cy="206" r="4.5" fill="#0F2036" stroke="#7FA8FF" stroke-width="1.8"/>
+        <circle cx="300" cy="180" r="4.5" fill="#0F2036" stroke="#7FA8FF" stroke-width="1.8"/>
+        <circle cx="246" cy="151" r="4.5" fill="#0F2036" stroke="#7FA8FF" stroke-width="1.8"/>
+        <circle cx="198" cy="124" r="4.5" fill="#0F2036" stroke="#7FA8FF" stroke-width="1.8"/>
+        <circle cx="147" cy="96" r="14" fill="none" stroke="#2F6FED" stroke-opacity=".5" stroke-width="5"/>
+        <circle cx="147" cy="96" r="8" fill="#2F6FED" stroke="#fff" stroke-width="2"/>
+        <circle cx="111" cy="77" r="4.5" fill="#0F2036" stroke="#7FA8FF" stroke-width="1.8"/>
+        <circle cx="162" cy="55" r="4.5" fill="#0F2036" stroke="#7FA8FF" stroke-width="1.8"/>
+        <circle cx="243" cy="36" r="4.5" fill="#0F2036" stroke="#7FA8FF" stroke-width="1.8"/>
+        <g transform="translate(162,84)">
+          <rect width="122" height="30" rx="9" fill="#0B1628" fill-opacity=".92" stroke="#2F6FED" stroke-opacity=".7"/>
+          <text x="61" y="20" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF" font-family="Microsoft YaHei UI, Microsoft YaHei, sans-serif">当前 · 荔波县</text>
+        </g>
+      </svg>
+      <div class="mmlabel"><svg class="ic"><use href="#ic-pin"/></svg>路线跟随 · 第 5 / 8 站</div>
+    </div>
+  </div>
+</div>
+</body></html>

@@ -28,7 +28,7 @@ use crate::files::fs_root::{
     absolute_input, files_root, is_absolute_input, lexical_clean, resolve_abs, resolve_in_root,
 };
 use crate::integrations::{js_to_string, js_truthy};
-use crate::sync_plan::{PlanOptions, SyncEntry, build_plan, in_scope};
+use crate::sync_plan::{PlanOptions, SyncEntry, build_plan};
 use crate::sync_versions::{
     ListOpts, clear_versions, delete_versions, list_versions, prune_all, prune_versions,
     restore_version, snapshot, versions_root,
@@ -614,6 +614,7 @@ fn scan_remote(
         return Ok(Vec::new());
     }
     let mut out: Vec<SyncEntry> = Vec::new();
+    let scope = super::sync_plan::ScopeRules::new(include, exclude);
     let mut stack: Vec<String> = vec![String::new()];
     while let Some(rel) = stack.pop() {
         let base = if rel.is_empty() {
@@ -636,15 +637,15 @@ fn scan_remote(
             };
             if ft.is_dir() {
                 let child_abs = abs_buf.join(&child_rel);
-                if is_internal_dir(state, &child_abs) {
+                if is_internal_dir(state, &child_abs) || scope.can_prune_dir_norm(&child_rel) {
                     continue;
                 }
                 stack.push(child_rel);
             } else if ft.is_file() {
-                if !in_scope(&child_rel, include, exclude) {
+                if !scope.allows_norm(&child_rel) {
                     continue;
                 }
-                let Ok(st) = std::fs::metadata(abs_buf.join(&child_rel)) else {
+                let Ok(st) = ent.metadata() else {
                     continue;
                 };
                 if filter_excluded(&child_rel, st.len() as f64, filter) {
@@ -687,6 +688,7 @@ fn scan_remote_preview(
     let mut total_files: i64 = 0;
     let mut total_bytes: i64 = 0;
     let mut truncated = false;
+    let scope = super::sync_plan::ScopeRules::new(include, exclude);
     let mut stack: Vec<String> = vec![String::new()];
     while let Some(rel) = stack.pop() {
         let base = if rel.is_empty() {
@@ -718,15 +720,13 @@ fn scan_remote_preview(
             if !ft.is_file() {
                 continue;
             }
-            let Ok(st) = std::fs::metadata(abs_buf.join(&child_rel)) else {
+            let Ok(st) = ent.metadata() else {
                 continue;
             };
             let size = st.len() as i64;
             total_files += 1;
             total_bytes += size;
-            if !in_scope(&child_rel, include, exclude)
-                || filter_excluded(&child_rel, size as f64, filter)
-            {
+            if !scope.allows_norm(&child_rel) || filter_excluded(&child_rel, size as f64, filter) {
                 files += 1;
                 bytes += size;
             }
@@ -1538,14 +1538,16 @@ async fn sync_plan_route(State(state): State<Arc<KernelState>>, req: Request) ->
         conflict_strategy: &cfg.conflict_strategy,
         delete_extra: cfg.delete_extra,
     };
+    let local_scope = super::sync_plan::ScopeRules::new(&local_inc, &local_exc);
+    let remote_scope = super::sync_plan::ScopeRules::new(&remote_inc, &remote_exc);
     let plan = build_plan(
         &local_entries,
         &baseline,
         &remote,
         &task.mode,
         &opts,
-        &|p| in_scope(p, &local_inc, &local_exc),
-        &|p| in_scope(p, &remote_inc, &remote_exc),
+        &|p| local_scope.allows(p),
+        &|p| remote_scope.allows(p),
     );
     let now = now_secs();
     let tid = task.id.clone();
@@ -1729,13 +1731,15 @@ async fn sync_report(State(state): State<Arc<KernelState>>, req: Request) -> Res
         .db
         .write(move |tx| {
             tx.execute("delete from sync_baseline where task_id = ?1", params![tid])?;
-            for e in &remote {
-                let mtime = (e.mtime_ms + 0.5).floor() as i64;
-                tx.execute(
+            {
+                let mut stmt = tx.prepare(
                     "insert into sync_baseline (task_id, rel_path, size, mtime_ms, updated_at)
                      values (?1, ?2, ?3, ?4, ?5)",
-                    params![tid, e.path, e.size as i64, mtime, ts],
                 )?;
+                for e in &remote {
+                    let mtime = (e.mtime_ms + 0.5).floor() as i64;
+                    stmt.execute(params![&tid, e.path.as_str(), e.size as i64, mtime, ts])?;
+                }
             }
             tx.execute(
                 "insert into sync_runs

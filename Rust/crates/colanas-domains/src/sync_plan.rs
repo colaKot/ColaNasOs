@@ -571,6 +571,218 @@ pub fn in_scope(rel_path: &str, include: &[String], exclude: &[String]) -> bool 
     include_rule_hit(rel_path, include).is_some()
 }
 
+#[derive(Debug, Clone)]
+enum FastKind {
+    Literal,
+    Prefix(String),
+    Suffix(String),
+    Glob(Vec<Tok>),
+}
+
+#[derive(Debug, Clone)]
+struct CompiledRule {
+    negated: bool,
+    anchored: bool,
+    pat: String,
+    kind: FastKind,
+}
+
+impl CompiledRule {
+    fn compile(rule: &str) -> Option<Self> {
+        let raw = rule.trim();
+        if raw.is_empty() || raw.starts_with('#') {
+            return None;
+        }
+        let negated = raw.starts_with('!');
+        let mut rest = if negated {
+            raw[1..].trim().to_string()
+        } else {
+            raw.to_string()
+        };
+        if rest.starts_with("\\#") || rest.starts_with("\\!") {
+            rest = rest[1..].to_string();
+        }
+        if rest.is_empty() {
+            return None;
+        }
+        let anchored = rest.starts_with('/');
+        let pat = norm(&rest);
+        if pat.is_empty() {
+            return None;
+        }
+        let has_wild = pat.contains('*') || pat.contains('?');
+        let kind = if !has_wild {
+            FastKind::Literal
+        } else if let Some(tail) = pat.strip_prefix('*')
+            && !tail.contains('*')
+            && !tail.contains('?')
+            && !tail.contains('/')
+        {
+            FastKind::Suffix(tail.to_string())
+        } else if let Some(head) = pat.strip_suffix('*')
+            && !head.contains('*')
+            && !head.contains('?')
+            && !head.contains('/')
+        {
+            FastKind::Prefix(head.to_string())
+        } else {
+            let (toks, _) = compile_pattern(&rest)?;
+            FastKind::Glob(toks)
+        };
+        Some(Self {
+            negated,
+            anchored,
+            pat,
+            kind,
+        })
+    }
+
+    fn matches(&self, path: &str) -> bool {
+        match &self.kind {
+            FastKind::Literal => literal_segment_match(path, &self.pat, self.anchored),
+            FastKind::Prefix(head) => {
+                segment_match(path, self.anchored, |seg| seg.starts_with(head))
+            }
+            FastKind::Suffix(tail) => segment_match(path, self.anchored, |seg| seg.ends_with(tail)),
+            FastKind::Glob(toks) => glob_tokens_match(toks, self.anchored, path),
+        }
+    }
+}
+
+fn boundary_ok(path: &str, idx: usize) -> bool {
+    idx == path.len() || path.as_bytes().get(idx) == Some(&b'/')
+}
+
+fn literal_segment_match(path: &str, pat: &str, anchored: bool) -> bool {
+    if anchored {
+        return path.starts_with(pat) && boundary_ok(path, pat.len());
+    }
+    let mut start = 0usize;
+    loop {
+        if path[start..].starts_with(pat) && boundary_ok(path, start + pat.len()) {
+            return true;
+        }
+        match path[start..].find('/') {
+            Some(i) => start += i + 1,
+            None => return false,
+        }
+    }
+}
+
+fn segment_match(path: &str, anchored: bool, pred: impl Fn(&str) -> bool) -> bool {
+    let mut iter = path.split('/');
+    if anchored {
+        return iter.next().map(&pred).unwrap_or(false);
+    }
+    iter.any(pred)
+}
+
+fn glob_tokens_match(toks: &[Tok], anchored: bool, path: &str) -> bool {
+    let s: Vec<char> = path.chars().collect();
+    let mut starts: Vec<usize> = vec![0];
+    if !anchored {
+        for (i, ch) in s.iter().enumerate() {
+            if *ch == '/' {
+                starts.push(i + 1);
+            }
+        }
+    }
+    for st in starts {
+        let mut m = GlobMatcher {
+            toks: toks.to_vec(),
+            s: s.clone(),
+            memo: HashMap::new(),
+            _phantom: std::marker::PhantomData,
+        };
+        if m.rec(0, st) {
+            return true;
+        }
+    }
+    false
+}
+
+#[derive(Debug, Clone, Default)]
+struct CompiledRules {
+    rules: Vec<CompiledRule>,
+    has_negated: bool,
+}
+
+impl CompiledRules {
+    fn new(rules: &[String]) -> Self {
+        let mut out = Vec::new();
+        let mut has_negated = false;
+        for rule in rules {
+            if let Some(c) = CompiledRule::compile(rule) {
+                has_negated |= c.negated;
+                out.push(c);
+            }
+        }
+        Self {
+            rules: out,
+            has_negated,
+        }
+    }
+
+    /// 最后一条命中的规则是否是非否定（排除/包含生效）。
+    fn hit_active(&self, path: &str) -> bool {
+        let mut winner: Option<bool> = None;
+        for rule in &self.rules {
+            if rule.matches(path) {
+                winner = Some(rule.negated);
+            }
+        }
+        winner == Some(false)
+    }
+}
+
+/// 预先编译的 include / exclude 规则集合。
+///
+/// 旧实现每扫一个文件都重新 `compile_pattern` + 建 `HashMap`，10 万级文件
+/// 的目录（同步任务）会拖到 50 秒以上直接触发客户端 30 秒超时；这里规则只编译
+/// 一次，常见「纯名字 / 前后缀」规则走零分配的快路径，语义与 [in_scope] 一致。
+#[derive(Debug, Clone, Default)]
+pub struct ScopeRules {
+    include: CompiledRules,
+    exclude: CompiledRules,
+}
+
+impl ScopeRules {
+    pub fn new(include: &[String], exclude: &[String]) -> Self {
+        Self {
+            include: CompiledRules::new(include),
+            exclude: CompiledRules::new(exclude),
+        }
+    }
+
+    pub fn allows_norm(&self, path_norm: &str) -> bool {
+        if self.exclude.hit_active(path_norm) {
+            return false;
+        }
+        if self.include.rules.is_empty() {
+            return true;
+        }
+        self.include.hit_active(path_norm)
+    }
+
+    pub fn allows(&self, rel_path: &str) -> bool {
+        let p = norm(rel_path);
+        self.allows_norm(&p)
+    }
+
+    /// 目录能否整棵剪枝（仅当排除规则没有否定规则时启用，保证不会误伤重新包含的子路径）。
+    pub fn can_prune_dir_norm(&self, dir_norm: &str) -> bool {
+        if self.exclude.has_negated {
+            return false;
+        }
+        self.exclude.hit_active(dir_norm)
+    }
+
+    pub fn can_prune_dir(&self, rel_dir: &str) -> bool {
+        let p = norm(rel_dir);
+        self.can_prune_dir_norm(&p)
+    }
+}
+
 #[allow(dead_code)]
 pub fn _debug_entries(entries: &[SyncEntry]) -> Vec<Value> {
     entries.iter().map(|e| e.to_json()).collect()
@@ -578,3 +790,87 @@ pub fn _debug_entries(entries: &[SyncEntry]) -> Vec<Value> {
 
 #[allow(dead_code)]
 fn _keep_btreemap_used(_: &BTreeMap<String, SyncEntry>) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scope_rules_match_reference_in_scope() {
+        let excludes: Vec<String> = [
+            "# comment",
+            ".DS_Store",
+            "._*",
+            "*.log",
+            "node_modules/",
+            ".git/",
+            "/library/",
+            "/temp/",
+            "x/**/deep.txt",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let includes: Vec<String> = Vec::new();
+        let rules = ScopeRules::new(&includes, &excludes);
+        for p in [
+            "a.txt",
+            "docs/a.md",
+            ".DS_Store",
+            "x/.DS_Store",
+            "a.log",
+            "x/a.log",
+            "x/a.log/foo",
+            "node_modules/a.js",
+            "x/node_modules/a.js",
+            "node_modules",
+            "library/a",
+            "x/library/a",
+            "temp/x",
+            "x/temp/x",
+            "x/a/deep.txt",
+            "x/a/b/deep.txt",
+            "x/deep.txt",
+        ] {
+            assert_eq!(
+                rules.allows(p),
+                in_scope(p, &includes, &excludes),
+                "path {p}"
+            );
+        }
+        assert!(rules.can_prune_dir("node_modules"));
+        assert!(rules.can_prune_dir("x/node_modules"));
+        assert!(rules.can_prune_dir("library"));
+        assert!(!rules.can_prune_dir("x/library"));
+        assert!(rules.can_prune_dir("temp"));
+        assert!(rules.can_prune_dir("x/.git"));
+    }
+
+    #[test]
+    fn scope_rules_respect_negation_and_include() {
+        let excludes: Vec<String> = ["node_modules/", "!node_modules/keep.txt"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let includes: Vec<String> = ["src/", "*.md"].iter().map(|s| s.to_string()).collect();
+        let rules = ScopeRules::new(&includes, &excludes);
+        for p in [
+            "node_modules/a.js",
+            "node_modules/keep.txt",
+            "src/a.rs",
+            "src/a.txt",
+            "README.md",
+            "docs/a.md",
+            "a.rs",
+            "docs/a.txt",
+        ] {
+            assert_eq!(
+                rules.allows(p),
+                in_scope(p, &includes, &excludes),
+                "path {p}"
+            );
+        }
+        // 有否定规则时不启用整目录剪枝，避免误伤被重新包含的子路径
+        assert!(!rules.can_prune_dir("node_modules"));
+    }
+}

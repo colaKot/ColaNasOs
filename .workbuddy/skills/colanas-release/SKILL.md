@@ -34,8 +34,8 @@ agent_created: true
 11. **服务端一律全量 + 增量**：`release.js` 自动取上一版 `D<NNN>` 作基线，不传 `--from` 也不静默退化成只发全量；真要只发全量必须 `--no-delta` 并在提交信息写明原因。全量包是首次安装和跨版本兜底，不能撤。
 12. **清单最后上传**：资产全部就位后再传 `update.json` / `.sig` / `.sig.json`；传完必须回读 URL（或 GitCode contents API）确认能拿到真 JSON。
 13. **GitCode raw 不可用**：`raw.gitcode.com` 匿名访问返 403「暂不支持预览」；清单源走公开仓库 contents API，签名优先 `.sig.json`（`.sig` 只在取不到时回落）。`<API 根>@@<仓库内路径>` 两侧斜杠必须归一化，否则拼成 `contentsrelease/...` 直接 404。
-14. **外壳改动不进增量**：版本目录只有 `electron/kernel-host.js`，`electron/main.ts`（托盘、重启、自愈、日志落盘、更新器安装逻辑）住在 asar 里，**只能随全量包替换**。改了 `electron/**` 就必须发全量包，并在 Release 说明里写明「这条修复增量包不带」；需要强制所有人重装时给清单加 `--min-shell=<version>`，`checkServer` 会把 `mode` 直接压成 `full`。
-15. **`npm run dist` 之后重生成清单**：安装包字节一变，`full.sha256` 就变。顺序永远是「构建 → installer.check → release.js → 并客户端组件 → 重签 → 上传」，不要先出清单再补构建。
+14. **旧 Electron 外壳改动只进全量包（历史回退路径）**：旧 TS/Electron 服务端已退出发布链路；仅通过 `node tool/build-pack.js --legacy-ts` 本地回退构建时，版本目录只有 `electron/kernel-host.js`，`electron/main.ts` 住在 asar 里，只能随全量包替换。现在的 Rust 托盘壳随整包/全量包更新，增量只包含版本目录中的 `kernel/colanas-server_Rust.exe`、`web/`、`contracts/locales.json`；需要强制所有人重装时给清单加 `--min-shell=<version>`，`checkServer` 会把 `mode` 直接压成 `full`。
+15. **`npm run dist` / `dist:signed` 之后重生成清单**：安装包字节一变，`full.sha256` 就变。顺序永远是「构建（Rust，`npm run dist:signed`）→ installer.check → release.js → 并客户端组件 → 重签 → 上传」，不要先出清单再补构建。
 16. **从 asar 里抽二进制必须用 `original-fs`**：Electron 给 `fs` 打了 asar 补丁，路径以 `.asar` 结尾时按「asar 内部条目」解析，`fs.openSync('<resources>/app.asar')` 直接抛 `ENOENT, not found in ...\resources\app.asar`。纯 Node 下能读、打包后必失败（摊平 `node_modules` 就踩过这条，异常还被 catch 吞掉，表现成「修复完全没生效」）。写法：`require('original-fs')`，纯 Node 环境 catch 回落普通 `fs`；失败信息必须落到 `<dataDir>/logs/shell.log`，GUI 外壳没有控制台，`console.error` 等于没写。
 17. **默认发预发布，除非用户说「发正式版」**（用户 2026-11-21 定）：开发期的版本一律 `--pre` —— 清单写 `release/update-pre.json`（`channel: "pre"`），Release 标 `release_status=pre`。只有用户明确要求正式版时才发 `release/update.json` + `latest`。正式版清单决定了所有没勾「接收预发布」的设备看到什么，别拿它当日常测试通道。
 18. **转正用同一个 tag 原地改，不要新建 Release**：GitCode 的 `DELETE /repos/{repo}/releases/{tag}` 返 **405 METHOD_NOT_ALLOWED**（平台不支持删除 Release），所以「发正式版时自动删掉旧预发布」做不到脚本化。正确流程：同一个 tag 重跑 `release.js`（不带 `--pre`）→ 补 `update.json` 三件套 + 全量包 → `scripts/patch_release.py --tag=... --latest` 把状态转正、正文改掉。历史遗留的预发布 Release 只能网页手工删，脚本里不要写自动删逻辑。
@@ -52,6 +52,7 @@ agent_created: true
     （用户原话：「把上一个 Release 的 1.4.1、1.4.2 到后面这些都删掉」）。
     判断依据是版本号小于当前正式版且 patch > 0，不要靠状态字段猜；当前正式清单 / 预发布清单
     指着的那个版本要留下（删了正在用的设备会 404）。具体命令见 `colanas-promote` Phase 5。
+22. **服务端只发 Rust（2026-12-29 转正）**：`npm run dist` / `npm run dist:signed` / `tool/release/release.js` 默认且只打 Rust 服务端；安装包统一叫 `ColaNasOs-Server-<version>-Setup.exe`（精简版 `...-x64-lite-setup.exe`），版本目录是 `kernel/colanas-server_Rust.exe + web/ + contracts/locales.json`。旧 TS/Electron 服务端代码保留供本地 `--legacy-ts` 回退，不再发布其 exe。发服务端一律用 `npm run dist:signed`（自签壳/内核/安装包并用 Authenticode 校验）。
 
 ## Workflow decision tree
 
@@ -124,10 +125,11 @@ npm run changelog:check
 # 1) 正式 Web（dev.bat 在跑时不要执行）
 build-web.bat
 
-# 2) 服务端 tsc + 安装包（electron-builder 需要代理）
-export HTTP_PROXY=http://127.0.0.1:21578 HTTPS_PROXY=http://127.0.0.1:21578
-export NO_PROXY=127.0.0.1,localhost
-npm run dist
+# 2) Rust 服务端安装包（2026-12-29 转正：默认且唯一发布链路，不再走 electron-builder）
+#    产物：dist_installer/ColaNasOs-Server-<version>-Setup.exe（含托盘壳/内核/Web/模型）
+#    正式发版必须签名：npm run dist:signed（签壳/内核/NSIS 安装包并校验 Authenticode）
+#    只要未签名本地包时用：npm run dist
+npm run dist:signed
 
 # 3) PC 客户端安装版 + 便携包
 node tool/build-client-installer.js

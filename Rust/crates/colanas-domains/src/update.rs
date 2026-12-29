@@ -564,6 +564,107 @@ fn apk_candidate(data_dir: &Path, kind: u8) -> Option<PathBuf> {
     apk_candidate_full(data_dir, kind).map(|c| c.file)
 }
 
+/// PC 客户端本地安装包目录：`<dataDir>/update/local-pc/`（可用 `COLANAS_LOCAL_PC_DIR` 覆盖）。
+///
+/// 与安卓 `local-apk*` 同口径：把 `ColaNasOs-Client-x.y.z-Setup.exe` 放进去即可，
+/// 检查更新时会优先从局域网分发；同时仍会拉线上清单并取版本更高的那个。
+fn local_pc_dir(data_dir: &Path) -> PathBuf {
+    if let Ok(v) = std::env::var("COLANAS_LOCAL_PC_DIR")
+        && !v.is_empty()
+    {
+        let p = PathBuf::from(v);
+        if p.is_absolute() {
+            return p;
+        }
+        if let Ok(cwd) = std::env::current_dir() {
+            return cwd.join(p);
+        }
+        return p;
+    }
+    update_dir(data_dir).join("local-pc")
+}
+
+/// 指定目录里最新的 PC 客户端安装包（`.exe`，按 mtime，必须为普通文件）。
+/// 忽略 `Uninstall*.exe` 卸载器和 `_old` 等子目录；meta 读 `<exe>.json` 或目录 `local-update.json`。
+fn pc_candidate_in(dir: &Path) -> Option<ApkCand> {
+    let rd = std::fs::read_dir(dir).ok()?;
+    let mut best: Option<(PathBuf, String, i64, std::time::SystemTime)> = None;
+    for ent in rd.flatten() {
+        let name = ent.file_name().to_string_lossy().to_string();
+        let low = name.to_ascii_lowercase();
+        if !low.ends_with(".exe") || low.starts_with("unins") || low.starts_with("uninstall") {
+            continue;
+        }
+        let file = dir.join(&name);
+        let Ok(md) = std::fs::metadata(&file) else {
+            continue;
+        };
+        if !md.is_file() {
+            continue;
+        }
+        let mtime = md.modified().unwrap_or(std::time::UNIX_EPOCH);
+        if best.as_ref().map(|(_, _, _, t)| mtime > *t).unwrap_or(true) {
+            best = Some((file, name, md.len() as i64, mtime));
+        }
+    }
+    let (file, name, size, _) = best?;
+    let sha256 = sha256_file(&file);
+    let meta = read_json_file(&PathBuf::from(format!("{}.json", file.to_string_lossy())))
+        .or_else(|| read_json_file(&dir.join("local-update.json")))
+        .unwrap_or_else(|| json!({}));
+    Some(ApkCand {
+        file,
+        name,
+        size,
+        sha256,
+        meta,
+    })
+}
+
+fn pc_candidate_full(data_dir: &Path) -> Option<ApkCand> {
+    pc_candidate_in(&local_pc_dir(data_dir))
+}
+
+fn local_pc_semver(cand: &ApkCand) -> String {
+    let meta_sem: String = match cand.meta.get("semver") {
+        Some(v) if js_truthy(Some(v)) => js_to_string(Some(v)),
+        _ => String::new(),
+    };
+    let raw = if !meta_sem.trim().is_empty() {
+        meta_sem
+    } else {
+        find_semver_in_name(&cand.name)
+    };
+    let t = raw.trim().to_string();
+    if t.is_empty() { "local".to_string() } else { t }
+}
+
+fn local_pc_version_code(cand: &ApkCand) -> i64 {
+    view_num(cand.meta.get("versionCode")) as i64
+}
+
+fn local_pc_is_newer(cand: &ApkCand, current_semver: &str, current_version_code: i64) -> bool {
+    let vc = local_pc_version_code(cand);
+    if vc > 0 && current_version_code > 0 {
+        return vc > current_version_code;
+    }
+    let sv = local_pc_semver(cand);
+    if regex_three_part(&sv) && regex_three_part(current_semver.trim()) {
+        return cmp_semver(&sv, current_semver.trim()) > 0;
+    }
+    true
+}
+
+fn local_pc_asset_path(data_dir: &Path, sha: &str) -> Option<PathBuf> {
+    let want = sha.to_ascii_lowercase();
+    let file = pc_candidate_full(data_dir)?.file;
+    if sha256_file(&file) == want {
+        Some(file)
+    } else {
+        None
+    }
+}
+
 fn read_json_file(file: &Path) -> Option<Value> {
     let text = std::fs::read_to_string(file).ok()?;
     serde_json::from_str(&text).ok()
@@ -770,6 +871,46 @@ pub async fn update_local_apk(
         &file,
         md.len(),
         "application/vnd.android.package-archive",
+        None,
+    )
+    .await
+}
+
+pub async fn update_local_pc(
+    State(state): State<Arc<KernelState>>,
+    AxumPath((sha, _name)): AxumPath<(String, String)>,
+    req: Request,
+) -> Response {
+    let rid = request_id_of(&req);
+    if sha.len() != 64 || !is_hex(&sha) {
+        return error_response(
+            &ApiError::code(ErrorCode::BadRequest, "bad sha".to_string()),
+            &rid,
+        );
+    }
+    let dir = state.data_dir.clone();
+    let sha_c = sha.clone();
+    let found = tokio::task::spawn_blocking(move || local_pc_asset_path(&dir, &sha_c))
+        .await
+        .unwrap_or(None);
+    let Some(file) = found else {
+        return error_response(
+            &ApiError::code(ErrorCode::NotFound, "local pc installer not found".to_string()),
+            &rid,
+        );
+    };
+    let Ok(md) = tokio::fs::metadata(&file).await else {
+        return error_response(
+            &ApiError::code(ErrorCode::NotFound, "local pc installer not found".to_string()),
+            &rid,
+        );
+    };
+    let range_hdr = req_range(&req);
+    serve_update_file(
+        &range_hdr,
+        &file,
+        md.len(),
+        "application/vnd.microsoft.portable-executable",
         None,
     )
     .await
@@ -2082,6 +2223,10 @@ struct ClientCheckOut {
     latest_semver: String,
     latest_version_code: i64,
     assets: Vec<AssetOut>,
+    /// 是否来自本地更新目录（本地包用局域网直出，不需要再预热到缓存）。
+    local: bool,
+    /// 本地包自带的说明（仅 PC 本地更新使用；为空表示沿用清单顶层 notes）。
+    notes: Value,
 }
 
 const URI_COMPONENT: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
@@ -2208,6 +2353,8 @@ fn build_local_client_check(
             latest_semver: String::new(),
             latest_version_code: 0,
             assets: Vec::new(),
+            local: false,
+            notes: json!({}),
         });
     }
     let fresh: Vec<(ApkCand, &'static str)> = picked
@@ -2266,7 +2413,71 @@ fn build_local_client_check(
         latest_semver: semver,
         latest_version_code: version_code,
         assets,
+        local: true,
+        notes: json!({}),
     })
+}
+
+/// PC 客户端本地更新包候选：`<dataDir>/update/local-pc/` 下最新的 .exe。
+/// 只有在比当前客户端更新时才返回候选；是否最终采用还会与线上清单比较版本。
+fn build_local_pc_client_check(
+    data_dir: &Path,
+    lan_base: &str,
+    current_semver: &str,
+    current_version_code: i64,
+) -> Option<ClientCheckOut> {
+    let cand = pc_candidate_full(data_dir)?;
+    let base = lan_base.trim_end_matches('/').to_string();
+    if base.is_empty() {
+        return None;
+    }
+    if !local_pc_is_newer(&cand, current_semver, current_version_code) {
+        return None;
+    }
+    let semver = local_pc_semver(&cand);
+    let version_code = local_pc_version_code(&cand);
+    let notes_text = match cand.meta.get("notes") {
+        Some(v) if js_truthy(Some(v)) => js_to_string(Some(v)).trim().to_string(),
+        _ => String::new(),
+    };
+    let notes_text = if notes_text.is_empty() {
+        format!("本地调试包：{}", cand.name)
+    } else {
+        notes_text
+    };
+    let notes = match cand.meta.get("notes") {
+        Some(Value::Object(m)) if !m.is_empty() => Value::Object(m.clone()),
+        _ => json!({"zh": notes_text, "en": notes_text}),
+    };
+    let url = format!(
+        "{base}/api/v1/system/update/local-pc/{}/{}",
+        cand.sha256,
+        encode_uri_component(&cand.name)
+    );
+    Some(ClientCheckOut {
+        component: "client_pc".to_string(),
+        has_update: true,
+        latest_semver: semver,
+        latest_version_code: version_code,
+        assets: vec![AssetOut {
+            kind: "setup".to_string(),
+            size: cand.size,
+            sha256: cand.sha256,
+            urls: vec![url],
+        }],
+        local: true,
+        notes,
+    })
+}
+
+fn pc_remote_higher(remote: &ClientCheckOut, local: &ClientCheckOut) -> bool {
+    let c = cmp_semver(&remote.latest_semver, &local.latest_semver);
+    if c != 0 {
+        return c > 0;
+    }
+    remote.latest_version_code > 0
+        && local.latest_version_code > 0
+        && remote.latest_version_code > local.latest_version_code
 }
 
 fn has_local_apk(data_dir: &Path, build: Option<&str>) -> bool {
@@ -2320,26 +2531,15 @@ fn with_lan_urls(
     urls
 }
 
-fn check_client(
+fn remote_client_check(
     data_dir: &Path,
+    manifest: &Value,
     component: &str,
     current_semver: Option<&str>,
     current_version_code: Option<i64>,
     lan_base: &str,
-    force: bool,
     build: Option<&str>,
-) -> Result<ClientCheckOut, String> {
-    if let Some(local) = build_local_client_check(
-        component,
-        data_dir,
-        lan_base,
-        current_semver.unwrap_or(""),
-        current_version_code.unwrap_or(0),
-        build,
-    ) {
-        return Ok(local);
-    }
-    let manifest = load_manifest(data_dir, force)?;
+) -> ClientCheckOut {
     let c = match manifest
         .get("components")
         .and_then(|x| x.get(component))
@@ -2348,13 +2548,15 @@ fn check_client(
     {
         Some(c) => c,
         None => {
-            return Ok(ClientCheckOut {
+            return ClientCheckOut {
                 component: component.to_string(),
                 has_update: false,
                 latest_semver: String::new(),
                 latest_version_code: 0,
                 assets: Vec::new(),
-            });
+                local: false,
+                notes: json!({}),
+            };
         }
     };
     let c_semver = match c.get("semver") {
@@ -2416,13 +2618,79 @@ fn check_client(
         newer_semver
     };
     let latest_version_code = view_num(c.get("versionCode")) as i64;
-    Ok(ClientCheckOut {
+    ClientCheckOut {
         component: component.to_string(),
         has_update,
         latest_semver: c_semver,
         latest_version_code,
         assets: if has_own_apk { assets } else { Vec::new() },
-    })
+        local: false,
+        notes: json!({}),
+    }
+}
+
+fn check_client(
+    data_dir: &Path,
+    component: &str,
+    current_semver: Option<&str>,
+    current_version_code: Option<i64>,
+    lan_base: &str,
+    force: bool,
+    build: Option<&str>,
+) -> Result<ClientCheckOut, String> {
+    // 安卓本地 APK 保持原有优先级（本地放包即走本地）；PC 本地包则与线上清单比版本。
+    if component == "client_android"
+        && let Some(local) = build_local_client_check(
+            component,
+            data_dir,
+            lan_base,
+            current_semver.unwrap_or(""),
+            current_version_code.unwrap_or(0),
+            build,
+        )
+    {
+        return Ok(local);
+    }
+    let local_pc = if component == "client_pc" {
+        build_local_pc_client_check(
+            data_dir,
+            lan_base,
+            current_semver.unwrap_or(""),
+            current_version_code.unwrap_or(0),
+        )
+    } else {
+        None
+    };
+    let manifest = match load_manifest(data_dir, force) {
+        Ok(m) => m,
+        Err(e) => {
+            // 线上清单暂时不可达时，本地更新包仍可兜底；否则把错误交给前端提示。
+            if let Some(local) = local_pc {
+                return Ok(local);
+            }
+            return Err(e);
+        }
+    };
+    let remote = remote_client_check(
+        data_dir,
+        &manifest,
+        component,
+        current_semver,
+        current_version_code,
+        lan_base,
+        build,
+    );
+    if component == "client_pc"
+        && let Some(local) = local_pc
+    {
+        let remote_has_setup =
+            remote.has_update && remote.assets.iter().any(|a| a.kind == "setup");
+        if remote_has_setup && pc_remote_higher(&remote, &local) {
+            return Ok(remote);
+        }
+        return Ok(local);
+    }
+    Ok(remote)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2543,7 +2811,7 @@ fn build_check_payload(
         ) {
             Ok(cl) => {
                 if cl.has_update {
-                    if !use_local_apk {
+                    if !use_local_apk && !cl.local {
                         let dd = data_dir.to_path_buf();
                         let comp = cl.component.clone();
                         let assets = cl.assets.clone();
@@ -2551,6 +2819,9 @@ fn build_check_payload(
                     }
                     if let Some(o) = payload.as_object_mut() {
                         o.insert("error".to_string(), json!(""));
+                        if cl.local && !cl.notes.is_null() {
+                            o.insert("notes".to_string(), cl.notes.clone());
+                        }
                     }
                 }
                 let assets: Vec<Value> = cl
@@ -3690,7 +3961,7 @@ fn spawn_rescue(data_dir: &Path) {
                 .map(|n| n as u16)
         })
         .filter(|n| *n > 0)
-        .unwrap_or(7789);
+        .unwrap_or(7788);
     let script = format!(
         concat!(
             "$port = {port}\n",
@@ -4027,5 +4298,86 @@ pub async fn update_install(State(state): State<Arc<KernelState>>, req: Request)
             INSTALL_BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
         });
         json_ok(json!({"job": initial}))
+    }
+}
+
+#[cfg(test)]
+mod local_pc_update_tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let p = std::env::temp_dir().join(format!(
+            "colanas-update-pc-{tag}-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        let _ = std::fs::remove_dir_all(&p);
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    fn candidate(semver: &str, code: i64) -> ClientCheckOut {
+        ClientCheckOut {
+            component: "client_pc".to_string(),
+            has_update: true,
+            latest_semver: semver.to_string(),
+            latest_version_code: code,
+            assets: Vec::new(),
+            local: true,
+            notes: json!({}),
+        }
+    }
+
+    #[test]
+    fn pc_local_candidate_reads_newest_exe_and_sidecar_meta() {
+        let dir = temp_dir("cand");
+        let old = dir.join("ColaNasOs-Client-1.15.5-Setup.exe");
+        let cur = dir.join("ColaNasOs-Client-1.15.7-Setup.exe");
+        std::fs::write(&old, b"old").unwrap();
+        std::fs::write(&cur, b"new-installer").unwrap();
+        std::fs::write(
+            format!("{}.json", cur.to_string_lossy()),
+            r#"{"semver":"1.15.8","versionCode":200,"notes":"本地 1.15.8"}"#,
+        )
+        .unwrap();
+        // 子目录和卸载器都不能被选中
+        let old_dir = dir.join("_old");
+        std::fs::create_dir_all(&old_dir).unwrap();
+        std::fs::write(old_dir.join("ColaNasOs-Client-9.9.9-Setup.exe"), b"x").unwrap();
+        std::fs::write(dir.join("Uninstall ColaNasOs.exe"), b"x").unwrap();
+
+        let cand = pc_candidate_in(&dir).expect("candidate");
+        assert_eq!(cand.name, "ColaNasOs-Client-1.15.7-Setup.exe");
+        assert_eq!(local_pc_semver(&cand), "1.15.8");
+        assert_eq!(local_pc_version_code(&cand), 200);
+        assert_eq!(cand.size, 13);
+        assert_eq!(cand.sha256.len(), 64);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pc_local_candidate_parses_semver_from_filename() {
+        let dir = temp_dir("name");
+        let exe = dir.join("ColaNasOs-Client-1.16.0-Setup.exe");
+        std::fs::write(&exe, b"x").unwrap();
+        let cand = pc_candidate_in(&dir).expect("candidate");
+        assert_eq!(local_pc_semver(&cand), "1.16.0");
+        assert!(local_pc_is_newer(&cand, "1.15.6", 198));
+        assert!(!local_pc_is_newer(&cand, "1.16.0", 0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pc_remote_only_wins_when_version_is_higher() {
+        let local = candidate("1.15.7", 198);
+        let higher = candidate("1.15.8", 199);
+        let lower = candidate("1.15.6", 198);
+        let same = candidate("1.15.7", 198);
+        assert!(pc_remote_higher(&higher, &local));
+        assert!(!pc_remote_higher(&lower, &local));
+        assert!(!pc_remote_higher(&same, &local));
+        // 本地包没有合法 semver（local）时，线上数字版本更高应优先线上
+        let local_raw = candidate("local", 0);
+        assert!(pc_remote_higher(&higher, &local_raw));
     }
 }

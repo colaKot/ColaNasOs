@@ -456,7 +456,7 @@ checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 
 [[package]]
 name = "colanas-ai"
-version = "1.15.0"
+version = "2.0.0"
 dependencies = [
  "ort",
  "serde_json",
@@ -466,7 +466,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-cli"
-version = "1.15.0"
+version = "2.0.0"
 dependencies = [
  "serde_json",
  "ureq",
@@ -475,14 +475,14 @@ dependencies = [
 
 [[package]]
 name = "colanas-contract"
-version = "1.15.0"
+version = "2.0.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "colanas-core"
-version = "1.15.0"
+version = "2.0.0"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
@@ -504,7 +504,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-db"
-version = "1.15.0"
+version = "2.0.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -515,7 +515,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-domains"
-version = "1.15.0"
+version = "2.0.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -562,7 +562,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-http"
-version = "1.15.0"
+version = "2.0.0"
 dependencies = [
  "axum",
  "colanas-contract",
@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-indexer"
-version = "1.15.0"
+version = "2.0.0"
 dependencies = [
  "colanas-db",
  "rayon",
@@ -594,7 +594,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-llm"
-version = "1.15.0"
+version = "2.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -606,7 +606,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-media"
-version = "1.15.0"
+version = "2.0.0"
 dependencies = [
  "futures-util",
  "regex-automata",
@@ -617,7 +617,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-server"
-version = "1.15.0"
+version = "2.0.0"
 dependencies = [
  "axum",
  "colanas-contract",
@@ -638,7 +638,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-shell"
-version = "1.15.0"
+version = "2.0.0"
 dependencies = [
  "getrandom 0.3.4",
  "image",

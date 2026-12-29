@@ -15,7 +15,7 @@ dev.bat
   仍是旧 TS 内核（`COLANAS_KERNEL=ts` 回退链路）；Electron 过渡外壳与 `electron/kernel-host.ts`
   默认 `KERNEL_MODE=rust`（数据目录 `%APPDATA%\colanas_os_server_rust`、端口 **7789**），
   只有显式 `COLANAS_KERNEL=ts` 才回退 TS 内核（旧数据目录 `colanas_os_server`、端口 7788）。
-  Rust 主实现默认安装包是 `dist_installer\ColaNasOs-Server-<版本>_Rust-Setup.exe`（无 Electron）。
+  Rust 主实现的服务端安装包统一为 `dist_installer\ColaNasOs-Server-<版本>-Setup.exe`（无 Electron；2026-12-29 起发版转正，文件名不再带 `_Rust`）。旧 TS/Electron 服务端源码暂留仓库，但不再发布其 exe，仅可用 `node tool/build-pack.js --legacy-ts` 本地回退构建。内部托盘壳/内核/安装目录/数据目录/端口的 `_Rust` 名字暂不切换，待 72h soak + 一周使用门禁后再按计划书 §12 统一改名。
 
 ### 1.2 Rust 服务端常用命令（主实现）
 
@@ -23,14 +23,15 @@ dev.bat
 cd Rust && cargo build                    # debug 内核：Rust/target/debug/colanas-server_Rust.exe
 node tool/verify-rust.js                  # Rust 门禁：parity 冻结 / fmt / clippy -D warnings / cargo test / kernel-diff
 node tool/parity/kernel-diff.js --verbose # TS oracle ↔ Rust 逐接口对照（2237 条，mock 端口 45917）
-npm run dist:rust:signed                  # 自签 Rust 托盘壳 + 自定义 NSIS 安装包
-npm run smoke:install:rust                # 安装 / 覆盖升级 / 回滚 / 卸载冒烟
-COLANAS_KERNEL=ts npm run dev             # soak 期紧急回退到旧 TS 内核
+npm run dist                           # Rust 服务端安装包（默认，产物 ColaNasOs-Server-<版本>-Setup.exe）
+npm run dist:signed                    # 正式发版：自签 Rust 托盘壳 + 内核 + 自定义 NSIS 安装包并校验 Authenticode
+npm run smoke:install:rust             # Rust 安装包静默安装 / 覆盖升级 / 回滚 / 卸载冒烟
+COLANAS_KERNEL=ts npm run dev           # soak 期紧急回退到旧 TS 内核
 ```
 
 - Rust workspace 在 `Rust/`（14 个 crate：`colanas-server`/`colanas-shell`/`colanas-cli`/`colanas-core`/`colanas-db`/`colanas-http`/`colanas-contract`/`colanas-domains`/`colanas-ai`/`colanas-media`/`colanas-indexer`/`colanas-llm`/`colanas-update`/`colanas-sys`）。
 - `colanas-ai` 动态加载与旧侧车相同的 `onnxruntime.dll`（ORT 1.20，`ort 2.0.0-rc.15` `load-dynamic + api-20`），**不要**换成默认下载的 ORT 1.31，否则量化算子精度会漂移。
-- 默认切换后需完成 **72h soak + 一周日常使用** 才能执行计划书 §12 的 TS 删除/去 `_Rust` 改名；完成前不要删 `kernel/`、`src/modules/`、`sidecars/`、`electron/` 或改 Rust 二进制名。
+- 默认切换后需完成 **72h soak + 一周日常使用** 才能执行计划书 §12 的 TS 删除/内部去 `_Rust` 改名；2026-12-29 已先把**发版链路转正为 Rust**（`npm run dist` / `dist:signed` / `release.js` 只产出 Rust 服务端，安装包对外文件名去 `_Rust`），但内部二进制名/安装目录/数据目录/端口仍保留 `_Rust` 隔离名，完成门禁前不要删 `kernel/`、`src/modules/`、`sidecars/`、`electron/` 或改 Rust 二进制名。
 - 迁移/架构现状文档：`docs/01-架构总览.md` §4.2、`docs/02-服务端内核.md` §5.0、`docs/03-契约与接口.md` §9.0、`docs/adr/0010-rust-server-cutover.md`。
 
 ### 1.1 「按 R」不用人敲（`tool/dev/flutter-dev.js`）
@@ -68,8 +69,8 @@ curl -s -X POST "http://127.0.0.1:5174/hot-reload?token=colanas-dev-ctl"    # �
 | `start.bat`     | `npm start` → Electron 外壳 + 内核（默认 Rust，端口 7789；`COLANAS_KERNEL=ts` 回退 TS 7788）；窗口直接加载 `http://127.0.0.1:<port>/`（不再是 `/health`）；TS 回退缺 `dist/kernel/index.js` 会先自动 `npm run build`；Rust 需先有 `Rust/target/{release,debug}` 内核 | 只在需要验证「桌面形态 / 生产配置（无 dev-token、无 CORS）」时用 |
 | `build-web.bat` | `flutter build web --release --no-wasm-dry-run` → `apps/colanas_os/build/web`                                                                     | **只在交付 / 打包 / 验收**需要刷新 7788 的正式产物时用；`dev.bat` 在跑时**不要**跑它（全量 30s，开发循环靠 5173 热重载） |
 | `pack.bat`      | `npm run pack` → `dist_installer/win-unpacked`，随后跑 `installer.check`                                                                          | 只需验证打包形态、做安装前自检时用                                                     |
-| `dist.bat`      | `npm run dist` → `dist_installer/ColaNasOs-Server-<版本>-Setup.exe`（**服务端**：托盘 + 内核 + Web，含本地模型），随后跑 `installer.check` | 交付服务端安装器时用；出包前先跑 `build-web.bat`                                        |
-| （精简包）      | `npm run dist:lite` → `dist_installer/ColaNasOs-Server-<版本>-<arch>-lite-setup.exe`（不含 `vendor/models`，约 206 MB）                            | 不需要本地 AI / 体积敏感时用                                                           |
+| `dist.bat`      | `npm run dist` → `dist_installer/ColaNasOs-Server-<版本>-Setup.exe`（**Rust 服务端**：托盘 + 内核 + Web，含本地模型；2026-12-29 起默认且唯一发布链路），随后跑 `installer.check` | 交付服务端安装器时用；出包前先跑 `build-web.bat`，正式发版用 `npm run dist:signed` |
+| （精简包）      | `npm run dist:lite` → `dist_installer/ColaNasOs-Server-<版本>-x64-lite-setup.exe`（Rust，不含 `vendor/models`）                            | 不需要本地 AI / 体积敏感时用                                                           |
 | （PC 客户端）   | `build-pc.bat`（= `npm run dist:client`）→ `dist_installer/ColaNasOs-Client-<版本>-Setup.exe` + 同名便携 zip（Flutter Windows 桌面端）          | 客户端与服务端分开安装；客户端也能连局域网里的服务端                                   |
 | （安卓客户端）  | `build-android.bat` → `dist_installer/ColaNasOs-Client-<版本>-android-arm64.apk`（Flutter Android 客户端）                                        | 出手机包时用；**安卓包是客户端**，连服务端                                              |
 | （相册独立端）  | `build-photo.bat` → `dist_installer/ColaNasOs-Photo-<版本>-android-arm64.apk`（相册 App，applicationId `com.colanas.photo`，可与主客户端并存）        | 出相册包时用；与主客户端**同一工程同一版本**，只换 applicationId / 桌面名称 / 入口 `lib/main_photo.dart` |
@@ -222,14 +223,15 @@ npm run gen:template     # 重建内核迁移模板（迁移改了会自动失�
 ## 7. 本地代码签名（自签，只为自己人装包时 UAC 显示名字）
 
 ```bash
-npm run cert:dev       # 一次性：生成 .devcert/colanas-codesign.pfx + 导入当前用户信任区（不需要管理员）
-npm run dist:rust:signed  # 【P6 主实现】Rust 托盘壳 + 自定义 NSIS 安装器（先签壳/内核→NSIS→签安装器）
+npm run cert:dev          # 一次性：生成 .devcert/colanas-codesign.pfx + 导入当前用户信任区（不需要管理员）
+npm run dist:signed       # 【默认/唯一服务端发布】Rust 托盘壳 + 内核 + 自定义 NSIS 安装器（先签壳/内核→NSIS→签安装器）
 npm run smoke:install:rust # Rust 安装包静默安装 / 覆盖升级 / 回滚 / 卸载冒烟
-npm run dist:signed    # 旧 Electron 过渡包（默认内核 rust；electron-builder 内部签名）
-node tool/dist-signed.js --verify-only   # 只校验已有 Electron 安装包，不重打（578MB 一趟 6 分钟，别白跑）
+node tool/dist-signed.js --verify-only   # 只校验已有 Rust 服务端安装包签名（可选 --installer=<setup.exe>）
+# 旧 TS/Electron 过渡包仅本地回退：node tool/build-pack.js --legacy-ts（不再发布）
 ```
 
-- **必须在 electron-builder 内部签**（`CSC_LINK`/`CSC_KEY_PASSWORD` 由 `tool/dist-signed.js` 注入）：打完再补 `Set-AuthenticodeSignature` 会让 `latest.yml`/`.blockmap` 的哈希与文件对不上，增量更新直接坏。
+- **Rust 签名顺序**：`signFile` 在 NSIS 打包前先签 `ColaNasOs_Rust.exe` 和 `colanas-server_Rust.exe`，NSIS 产出安装器后再签安装器；`tool/dist-signed.js` 用 `pwsh` 读取 Authenticode 状态与指纹，要求全部 `Valid` 且与 `.devcert/sign.json` 的 thumbprint 一致。
+- 旧 Electron 过渡包（仅在显式 `--legacy-ts` 时）仍由 electron-builder 内部签名并核对 `latest.yml`，不再用于发布；不要为了转正去改 `electron-builder.js` 的旧配置。
 - `.devcert/` 已 gitignore，**私钥绝不入库**；给别人的包要一并发 `colanas-codesign.cer`，对方导入「受信任的根证书颁发机构」后才认这个发布者。
 - 想「谁装都认」只能靠公共 CA：开源项目可申请 SignPath Foundation（免费，需审核，签名只能在他们服务里做，本地 `npm run dist` 仍是未签名）。
 - 校验签名时用 **`pwsh`**，不要用 `powershell`：这台机器上 5.1 加载 `Microsoft.PowerShell.Security` 会失败，`Get-AuthenticodeSignature` 会返回空状态（看着像没签名）。`tool/dist-signed.js` 已经做了 pwsh → powershell 回退。

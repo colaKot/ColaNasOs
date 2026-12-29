@@ -273,6 +273,10 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
             get(super::update::update_local_apk),
         )
         .route(
+            "/api/v1/system/update/local-pc/{sha}/{name}",
+            get(super::update::update_local_pc),
+        )
+        .route(
             "/api/v1/system/update/local/{*rel}",
             get(super::update::update_local_file),
         );

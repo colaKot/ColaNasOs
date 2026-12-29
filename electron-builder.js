@@ -15,9 +15,6 @@
  * 版本真源：`package.json.version`（见 `tool/version.js`）。
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
-
 const LITE = process.env.COLANAS_LITE === '1';
 
 const extraResources = [

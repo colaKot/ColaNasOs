@@ -1437,6 +1437,10 @@
     "music_next_track": {},
     "music_no_lyric": {},
     "music_no_more": {},
+    "music_playlist_added_count": {
+      "count": {}
+    },
+    "music_playlist_added_none": {},
     "music_playlist_load_more": {},
     "music_playlist_no_more": {},
     "music_playlist_search_hint": {},
@@ -3098,6 +3102,8 @@
     "photo.timeContrast.yearCount": {
       "count": {}
     },
+    "photo.favorites.emptyHint": {},
+    "photo.favorites.emptyTitle": {},
     "photo.timeline.all": {},
     "photo.timeline.batchFavorite": {},
     "photo.timeline.dateFmt": {

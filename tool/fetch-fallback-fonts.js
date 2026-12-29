@@ -50,7 +50,9 @@ function findSdkData() {
 
 function parseList(file) {
   const text = fs.readFileSync(file, 'utf-8');
-  const re = /NotoFont\(\s*'([^']+)'\s*,\s*'([^']+)'\s*,?\s*\)/g;
+  // 新版 SDK 的条目带第三段 `index: N,`（单字体多子集），不能要求第二个字符串后
+  // 立刻是 `)`，否则整张清单解析成 0 条（W-003 重建时只镜像了 Roboto 一条）。
+  const re = /NotoFont\(\s*'([^']+)'\s*,\s*'([^']+)'/g;
   const out = [];
   let m;
   while ((m = re.exec(text)) !== null) out.push({ name: m[1], rel: m[2] });
@@ -79,6 +81,12 @@ async function download(url, dest) {
 // 缺了会在控制台一直刷 "Failed to load font Roboto"（英文界面回退到系统字体）。
 const ENGINE_FONTS = [{ name: 'Roboto', rel: 'roboto/v32/KFOmCnqEu92Fr1Me4GZLCzYlKw.woff2' }];
 
+// 中文界面会回退到的字体族：简/繁/港/日/韩 + 符号/数学/Emoji + 基础 Noto Sans。
+// 以前只镜像 notosanssc，遇到繁中字、假名、谚文、符号（圈码/箭头等）仍去请求没镜像的
+// 分片 → 404 刷屏，终端输入框的中文占位也因此缺字（W-003）。
+const FAMILY_RE =
+  /^(notosanssc|notosanstc|notosanshk|notosansjp|notosanskr|notosanssymbols2?|notosansmath|notosans|notocoloremoji|roboto)\//i;
+
 (async () => {
   const sdkFile = findSdkData();
   if (!sdkFile) {
@@ -86,9 +94,7 @@ const ENGINE_FONTS = [{ name: 'Roboto', rel: 'roboto/v32/KFOmCnqEu92Fr1Me4GZLCzY
     process.exit(2);
   }
   // 引擎默认字体 Roboto 也会从 `fontFallbackBaseUrl` 拉取，缺了会刷 "Failed to load font" 警告
-  const items = parseList(sdkFile).filter((x) =>
-    /notosanssc|notosans\/|notocoloremoji|roboto/i.test(x.rel),
-  );
+  const items = parseList(sdkFile).filter((x) => FAMILY_RE.test(x.rel));
   for (const extra of ENGINE_FONTS) {
     if (!items.some((x) => x.rel === extra.rel)) items.push(extra);
   }
@@ -114,20 +120,35 @@ const ENGINE_FONTS = [{ name: 'Roboto', rel: 'roboto/v32/KFOmCnqEu92Fr1Me4GZLCzY
 
   let ok = 0;
   let failed = 0;
-  for (const item of list) {
-    const dest = path.join(OUT, 's', item.rel);
-    if (fs.existsSync(dest) && fs.statSync(dest).size > 256) {
-      ok += 1;
-      continue;
+  let done = 0;
+  // 分片总数约 580，串行下载要几分钟；用 8 路并发把首次/升级重建压到几十秒。
+  const concurrency = Math.max(1, Math.min(8, Number(process.env.FONTS_CONCURRENCY) || 8));
+  let cursor = 0;
+  const worker = async () => {
+    while (true) {
+      const i = cursor;
+      cursor += 1;
+      if (i >= list.length) return;
+      const item = list[i];
+      const dest = path.join(OUT, 's', item.rel);
+      if (fs.existsSync(dest) && fs.statSync(dest).size > 256) {
+        ok += 1;
+      } else {
+        const url = `https://fonts.gstatic.com/s/${item.rel}`;
+        const doneOne = await download(url, dest);
+        if (doneOne) ok += 1;
+        else {
+          failed += 1;
+          if (failed <= 5) console.error(`[fonts] FAIL ${url}`);
+        }
+      }
+      done += 1;
+      if (done % 50 === 0 || done === list.length) {
+        console.log(`[fonts] 进度 ${done}/${list.length}（成功 ${ok}，失败 ${failed}）`);
+      }
     }
-    const url = `https://fonts.gstatic.com/s/${item.rel}`;
-    const done = await download(url, dest);
-    if (done) ok += 1;
-    else {
-      failed += 1;
-      if (failed <= 5) console.error(`[fonts] FAIL ${url}`);
-    }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, () => worker()));
 
   const manifest = {
     generatedAt: new Date().toISOString(),

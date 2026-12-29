@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:nas_core/nas_core.dart';
+import 'package:nas_ui/nas_ui.dart';
 
 import 'account_data_reset.dart';
 import 'http_transport.dart';
@@ -236,6 +237,8 @@ class ApiSession {
   bool _eventsReady = false;
 
   ApiClient _build() {
+    // 外链图片（TMDB / 豆瓣等）不能带 Authorization：浏览器会因 CORS 预检被拦
+    NasCoverImage.apiBaseUrl = baseUrl;
     // 换服务器 / 重新登录会重建 client：旧轮询器必须先停，否则它会继续用旧 baseUrl 打请求
     if (_eventsReady) events.stop();
     // 统一的 401 处理放在 Transport 层：生成文件（client.dart）不能手改，
@@ -414,6 +417,7 @@ class ApiSession {
 
   void configure(String url) {
     baseUrl = url.endsWith('/') ? url.substring(0, url.length - 1) : url;
+    NasCoverImage.apiBaseUrl = baseUrl;
     client = _build();
   }
 

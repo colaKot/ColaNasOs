@@ -241,28 +241,31 @@ async fn call_api(
             error: Some(e),
         },
         Ok(resp) => {
-            if !resp.ok() {
-                return ApiResult {
-                    ok: false,
-                    data: Value::Null,
-                    _status: resp.status,
-                    error: None,
-                };
-            }
-            let Ok(data) = serde_json::from_str::<Value>(&resp.body) else {
-                return ApiResult {
-                    ok: false,
-                    data: Value::Null,
-                    _status: 0,
-                    error: Some("network".to_string()),
-                };
-            };
+            // Last.fm 出错时也会回 JSON（例如 403 `{"error":33,"message":"Pro Required ..."}`），
+            // 先解析错误体再判 HTTP 状态，否则非 2xx 只会落成 error=None 的静默失败。
+            let data = serde_json::from_str::<Value>(&resp.body).unwrap_or(Value::Null);
             if let Some(err) = api_error_of(&data) {
                 return ApiResult {
                     ok: false,
                     data: Value::Null,
                     _status: resp.status,
                     error: Some(err),
+                };
+            }
+            if !resp.ok() {
+                return ApiResult {
+                    ok: false,
+                    data: Value::Null,
+                    _status: resp.status,
+                    error: Some(format!("HTTP {}", resp.status)),
+                };
+            }
+            if data.is_null() {
+                return ApiResult {
+                    ok: false,
+                    data: Value::Null,
+                    _status: resp.status,
+                    error: Some("network".to_string()),
                 };
             }
             ApiResult {
@@ -314,15 +317,21 @@ const DASH_KEYWORDS: &[&str] = &[
 ];
 
 fn ends_with_dash_keyword(rest: &str) -> bool {
+    let bytes = rest.as_bytes();
     for kw in DASH_KEYWORDS {
-        if rest.len() < kw.len() {
+        if bytes.len() < kw.len() {
             continue;
         }
-        let head = &rest[..kw.len()];
-        if !head.eq_ignore_ascii_case(kw) {
+        // 先按 ASCII 字节比较关键字，再在字符边界上取后续判断词边界。
+        // 不能直接 `&rest[..kw.len()]`：日文/中文标题的多字节字符可能跨过这个字节位置，
+        // 切片会 panic（歌手页按热度排序时 norm_track_name 走到这里导致内核崩溃）。
+        if !bytes[..kw.len()].eq_ignore_ascii_case(kw.as_bytes()) {
             continue;
         }
-        let next = rest[kw.len()..].chars().next();
+        let Some(tail) = rest.get(kw.len()..) else {
+            continue;
+        };
+        let next = tail.chars().next();
         let boundary = match next {
             None => true,
             Some(c) => !(c.is_ascii_alphanumeric() || c == '_'),
@@ -512,6 +521,324 @@ pub async fn artist_top_tracks(state: &KernelState, artist: &str, limit: i64) ->
         error: None,
         items: parse_top_tracks(&res.data),
     }
+}
+
+// ---------------------------------------------------------------- 备用热度源（QQ 音乐优先，网易云兜底）
+
+/// Last.fm 自 2026-12 起对公开数据方法要求 Pro 订阅（免费 Key 返回 403 / error 33），
+/// 主数据源取不到时用 QQ 音乐「歌手热门歌曲」兜底（周杰伦等歌手的网易云榜单因版权
+/// 只剩合唱/综艺曲目，语义不对）；QQ 不可用时再用网易云兜底。
+const QQMUSIC_SEARCH_DEFAULT_ROOT: &str = "https://c.y.qq.com";
+const QQMUSIC_MUSICU_DEFAULT_ROOT: &str = "https://u.y.qq.com";
+const QQMUSIC_REFERER: &str = "https://y.qq.com/";
+
+fn qqmusic_search_root() -> String {
+    net::env_base("COLANAS_MUSIC_QQ_ROOT", QQMUSIC_SEARCH_DEFAULT_ROOT)
+}
+
+fn qqmusic_musicu_root() -> String {
+    net::env_base("COLANAS_MUSIC_QQMUSICU_ROOT", QQMUSIC_MUSICU_DEFAULT_ROOT)
+}
+
+fn qqmusic_headers() -> Vec<(String, String)> {
+    vec![
+        ("user-agent".to_string(), NETEASE_UA.to_string()),
+        ("referer".to_string(), QQMUSIC_REFERER.to_string()),
+        ("accept".to_string(), "application/json".to_string()),
+    ]
+}
+
+/// QQ 音乐 smartbox 歌手搜索里选名字完全一致的那一项，避免拿到同名翻唱歌手。
+fn pick_qqmusic_artist(data: &Value, target: &str) -> Option<String> {
+    let want = norm_artist_key(target);
+    if want.is_empty() {
+        return None;
+    }
+    let items = data
+        .get("data")?
+        .get("singer")?
+        .get("itemlist")?
+        .as_array()?;
+    for it in items {
+        let name = js_str_trim(it.get("name"));
+        if norm_artist_key(&name) != want {
+            continue;
+        }
+        let mid = js_string(it.get("mid")).trim().to_string();
+        if !mid.is_empty() && mid != "null" {
+            return Some(mid);
+        }
+    }
+    None
+}
+
+/// 解析 QQ 音乐 GetSingerSongList 响应（`singer.data.songList[]`，列表已按热度排序）。
+fn parse_qqmusic_top_songs(data: &Value, target: &str, limit: i64) -> Vec<LastfmTopTrack> {
+    let Some(list) = data
+        .get("singer")
+        .and_then(|v| v.get("data"))
+        .and_then(|v| v.get("songList"))
+        .and_then(|v| v.as_array())
+    else {
+        return Vec::new();
+    };
+    let want = norm_artist_key(target);
+    let mut out: Vec<LastfmTopTrack> = Vec::new();
+    for item in list {
+        if out.len() as i64 >= limit {
+            break;
+        }
+        let song = item.get("songInfo").unwrap_or(item);
+        let mut name = js_str_trim(song.get("name"));
+        if name.is_empty() {
+            name = js_str_trim(song.get("title"));
+        }
+        if name.is_empty() {
+            continue;
+        }
+        // 只保留演唱者包含目标歌手的曲目，避免 QQ 搜索返回的翻唱/伴奏混进榜单。
+        if !want.is_empty()
+            && let Some(singers) = song.get("singer").and_then(|v| v.as_array())
+            && !singers.is_empty()
+            && !singers
+                .iter()
+                .any(|s| norm_artist_key(&js_str_trim(s.get("name"))) == want)
+        {
+            continue;
+        }
+        out.push(LastfmTopTrack {
+            name,
+            playcount: 0.0,
+            listeners: 0.0,
+            rank: (out.len() + 1) as f64,
+        });
+    }
+    out
+}
+
+async fn qqmusic_top_tracks(name: &str, limit: i64) -> Vec<LastfmTopTrack> {
+    let search_url = format!(
+        "{}/splcloud/fcgi-bin/smartbox_new.fcg?{}",
+        qqmusic_search_root(),
+        net::query_encode(&[
+            ("key".to_string(), name.to_string()),
+            ("format".to_string(), "json".to_string()),
+            ("inCharset".to_string(), "utf-8".to_string()),
+            ("outCharset".to_string(), "utf-8".to_string()),
+        ])
+    );
+    let search = match net::get_text(search_url, qqmusic_headers(), TIMEOUT_MS).await {
+        Ok(r) if r.ok() => serde_json::from_str::<Value>(&r.body).unwrap_or(Value::Null),
+        _ => return Vec::new(),
+    };
+    let Some(mid) = pick_qqmusic_artist(&search, name) else {
+        return Vec::new();
+    };
+    let payload = json!({
+        "comm": {"ct": 24, "cv": 0},
+        "singer": {
+            "method": "GetSingerSongList",
+            "param": {
+                "singerMid": mid,
+                "order": 1,
+                "begin": 0,
+                "num": limit.clamp(1, 100)
+            },
+            "module": "musichall.song_list_server"
+        }
+    });
+    let top_url = format!(
+        "{}/cgi-bin/musicu.fcg?format=json&data={}",
+        qqmusic_musicu_root(),
+        net::encode_uri_component(&payload.to_string())
+    );
+    let top = match net::get_text(top_url, qqmusic_headers(), TIMEOUT_MS).await {
+        Ok(r) if r.ok() => serde_json::from_str::<Value>(&r.body).unwrap_or(Value::Null),
+        _ => return Vec::new(),
+    };
+    parse_qqmusic_top_songs(&top, name, limit)
+}
+
+// ---------------------------------------------------------------- 备用热度源（网易云音乐）
+
+const NETEASE_DEFAULT_ROOT: &str = "https://music.163.com";
+const NETEASE_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+fn netease_root() -> String {
+    net::env_base("COLANAS_MUSIC_NETEASE_ROOT", NETEASE_DEFAULT_ROOT)
+}
+
+fn netease_headers() -> Vec<(String, String)> {
+    vec![
+        ("user-agent".to_string(), NETEASE_UA.to_string()),
+        ("referer".to_string(), format!("{}/", netease_root())),
+        ("accept".to_string(), "application/json".to_string()),
+    ]
+}
+
+fn norm_artist_key(raw: &str) -> String {
+    let s = strip_bracket_groups(raw);
+    fold_han(&s.to_lowercase())
+        .chars()
+        .filter(|c| c.is_alphanumeric() || ('\u{4e00}'..='\u{9fff}').contains(c))
+        .collect()
+}
+
+/// 在网易云歌手搜索结果里找与本地歌手名完全一致（或命中别名）的那一项，
+/// 找不到精确匹配就放弃兜底，避免拿同名翻唱歌手的榜单乱排。
+fn pick_netease_artist(data: &Value, target: &str) -> Option<(String, String)> {
+    let want = norm_artist_key(target);
+    if want.is_empty() {
+        return None;
+    }
+    let artists = data.get("result")?.get("artists")?.as_array()?;
+    for a in artists {
+        let name = js_str_trim(a.get("name"));
+        let mut names: Vec<String> = vec![name.clone()];
+        if let Some(arr) = a.get("alias").and_then(|v| v.as_array()) {
+            for x in arr {
+                let s = js_str_trim(Some(x));
+                if !s.is_empty() {
+                    names.push(s);
+                }
+            }
+        }
+        if names.iter().any(|n| norm_artist_key(n) == want) {
+            let id = js_string(a.get("id")).trim().to_string();
+            if id.is_empty() || id == "null" {
+                continue;
+            }
+            return Some((id, name));
+        }
+    }
+    None
+}
+
+/// 从网易云 `/api/artist/top/song` 响应里取热门歌曲；列表本身按热度排序，
+/// 映射成 Last.fm 同构的 `LastfmTopTrack`（rank 从 1 递增，`pop` 存进 playcount）。
+fn parse_netease_top_songs(data: &Value, limit: i64) -> Vec<LastfmTopTrack> {
+    let list = data
+        .get("hotSongs")
+        .and_then(|v| v.as_array())
+        .or_else(|| data.get("songs").and_then(|v| v.as_array()));
+    let Some(list) = list else {
+        return Vec::new();
+    };
+    let mut out: Vec<LastfmTopTrack> = Vec::new();
+    for s in list {
+        if out.len() as i64 >= limit {
+            break;
+        }
+        let name = js_str_trim(s.get("name"));
+        if name.is_empty() {
+            continue;
+        }
+        out.push(LastfmTopTrack {
+            name,
+            playcount: num_or_zero(s.get("pop")),
+            listeners: 0.0,
+            rank: (out.len() + 1) as f64,
+        });
+    }
+    out
+}
+
+fn top_tracks_payload(items: &[LastfmTopTrack]) -> Value {
+    json!({
+        "toptracks": {
+            "track": items.iter().map(|t| json!({
+                "name": t.name,
+                "playcount": jsnum(t.playcount),
+                "listeners": jsnum(t.listeners),
+                "@attr": {"rank": jsnum(t.rank)},
+            })).collect::<Vec<_>>()
+        }
+    })
+}
+
+fn top_tracks_payload_with_source(items: &[LastfmTopTrack], source: &str) -> Value {
+    let mut payload = top_tracks_payload(items);
+    if let Some(obj) = payload.as_object_mut() {
+        obj.insert("__source".to_string(), json!(source));
+    }
+    payload
+}
+
+/// 备用歌手热门歌曲：先查本地缓存（与 Last.fm 结果隔离在 `*.v2:*` 键），
+/// 再依次尝试 QQ 音乐歌手热门歌曲、网易云歌手热门歌曲；任何一步失败都返回空列表
+/// （上层退化本地播放量）。返回结果同时带上实际来源标签供接口调试。
+pub async fn artist_top_tracks_fallback_ex(
+    state: &KernelState,
+    artist: &str,
+    limit: i64,
+) -> (Vec<LastfmTopTrack>, String) {
+    let name = artist.trim().to_string();
+    if name.is_empty() {
+        return (Vec::new(), String::new());
+    }
+    let limit = limit.clamp(1, 100);
+    let cache_key = format!("artist.toptracks.v2:{}:{}", name.to_lowercase(), limit);
+    if let Some(hit) = read_cache(state, &cache_key, TTL_ARTIST_TOP).await {
+        let items = parse_top_tracks(&hit);
+        if !items.is_empty() {
+            let source = hit
+                .get("__source")
+                .and_then(|v| v.as_str())
+                .unwrap_or("cache")
+                .to_string();
+            return (items, source);
+        }
+    }
+    let qq_items = qqmusic_top_tracks(&name, limit).await;
+    if !qq_items.is_empty() {
+        let payload = top_tracks_payload_with_source(&qq_items, "qqmusic");
+        write_cache(state, &cache_key, &payload).await;
+        return (qq_items, "qqmusic".to_string());
+    }
+    let root = netease_root();
+    let search_url = format!(
+        "{}/api/search/get?{}",
+        root,
+        net::query_encode(&[
+            ("s".to_string(), name.clone()),
+            ("type".to_string(), "100".to_string()),
+            ("limit".to_string(), "5".to_string()),
+            ("offset".to_string(), "0".to_string()),
+        ])
+    );
+    let search = match net::get_text(search_url, netease_headers(), TIMEOUT_MS).await {
+        Ok(r) if r.ok() => serde_json::from_str::<Value>(&r.body).unwrap_or(Value::Null),
+        _ => return (Vec::new(), String::new()),
+    };
+    let Some((artist_id, _)) = pick_netease_artist(&search, &name) else {
+        return (Vec::new(), String::new());
+    };
+    let top_url = format!(
+        "{}/api/artist/top/song?id={}",
+        root,
+        net::encode_uri_component(&artist_id)
+    );
+    let top = match net::get_text(top_url, netease_headers(), TIMEOUT_MS).await {
+        Ok(r) if r.ok() => serde_json::from_str::<Value>(&r.body).unwrap_or(Value::Null),
+        _ => return (Vec::new(), String::new()),
+    };
+    let items = parse_netease_top_songs(&top, limit);
+    if items.is_empty() {
+        return (Vec::new(), String::new());
+    }
+    // 用 Last.fm 同构载荷落缓存（TTL 与歌手热门缓存一致），后续请求不再访问外网。
+    let payload = top_tracks_payload_with_source(&items, "netease");
+    write_cache(state, &cache_key, &payload).await;
+    (items, "netease".to_string())
+}
+
+/// 兼容旧调用点：只关心榜单曲目时用这个包装。
+pub async fn artist_top_tracks_fallback(
+    state: &KernelState,
+    artist: &str,
+    limit: i64,
+) -> Vec<LastfmTopTrack> {
+    artist_top_tracks_fallback_ex(state, artist, limit).await.0
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1235,5 +1562,107 @@ mod tests {
         ];
         let m = rank_map(&top);
         assert_eq!(m.get("song").unwrap().rank, 2.0);
+    }
+
+    #[test]
+    fn dash_suffix_multibyte_title_does_not_panic() {
+        // 回归：标题里多字节字符跨过关键字字节长度（例如第 10 字节落在「ノ」中间）时，
+        // 以前 `&rest[..kw.len()]` 会 panic 导致按热度排序时内核崩溃。
+        let title = "Song - 123456789ノナ";
+        let _ = norm_track_name(title);
+        let _ = strip_dash_suffix(title);
+        assert_eq!(norm_track_name("Song - Live 2011"), "song");
+        assert_eq!(norm_track_name("Song - Remastered"), "song");
+        // 非 ASCII 前缀不能被误判成关键字
+        assert_eq!(strip_dash_suffix("A - ノーライブ"), "A - ノーライブ");
+        let _ = rank_map(&[LastfmTopTrack {
+            name: "Song - 123456789ノナ".into(),
+            playcount: 1.0,
+            listeners: 1.0,
+            rank: 1.0,
+        }]);
+    }
+
+    #[test]
+    fn netease_pick_artist_matches_name_or_alias() {
+        let data = json!({"result": {"artists": [
+            {"id": 1, "name": "翻唱歌手", "alias": []},
+            {"id": 6460, "name": "张学友", "alias": ["Jacky Cheung"]},
+            {"id": 2, "name": "张学友", "alias": []}
+        ]}});
+        assert_eq!(
+            pick_netease_artist(&data, "张学友"),
+            Some(("6460".to_string(), "张学友".to_string()))
+        );
+        let alias =
+            json!({"result": {"artists": [{"id": 9, "name": "MC HotDog", "alias": ["热狗"]}]}});
+        assert_eq!(
+            pick_netease_artist(&alias, "热狗"),
+            Some(("9".to_string(), "MC HotDog".to_string()))
+        );
+        assert_eq!(pick_netease_artist(&data, "完全不存在的歌手"), None);
+        assert_eq!(pick_netease_artist(&json!({}), "张学友"), None);
+    }
+
+    #[test]
+    fn netease_top_songs_parse_and_payload_roundtrip() {
+        let data = json!({"songs": [
+            {"name": "吻别", "pop": 100},
+            {"name": " 偷心 ", "pop": 95},
+            {"name": "", "pop": 80}
+        ]});
+        let items = parse_netease_top_songs(&data, 10);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].name, "吻别");
+        assert_eq!(items[0].rank, 1.0);
+        assert_eq!(items[1].name, "偷心");
+        assert_eq!(items[1].rank, 2.0);
+        assert_eq!(items[1].playcount, 95.0);
+        // 缓存载荷与 Last.fm 原始响应同构，能直接走 parse_top_tracks 读回
+        let back = parse_top_tracks(&top_tracks_payload(&items));
+        assert_eq!(back.len(), 2);
+        assert_eq!(back[0].name, "吻别");
+        assert_eq!(back[1].rank, 2.0);
+        assert_eq!(parse_netease_top_songs(&data, 1).len(), 1);
+        assert!(parse_netease_top_songs(&json!({}), 10).is_empty());
+    }
+
+    #[test]
+    fn qqmusic_pick_artist_matches_exact_name_only() {
+        let data = json!({"data": {"singer": {"itemlist": [
+            {"mid": "00203xA13apUJN", "name": "周杰伦战队"},
+            {"mid": "0025NhlN2yWrP4", "name": "周杰伦"}
+        ]}}});
+        assert_eq!(
+            pick_qqmusic_artist(&data, "周杰伦"),
+            Some("0025NhlN2yWrP4".to_string())
+        );
+        assert_eq!(pick_qqmusic_artist(&data, "林俊杰"), None);
+        assert_eq!(pick_qqmusic_artist(&json!({}), "周杰伦"), None);
+    }
+
+    #[test]
+    fn qqmusic_top_songs_parse_and_filter_other_artists() {
+        let data = json!({"singer": {"data": {"songList": [
+            {"songInfo": {"name": "晴天", "singer": [{"name": "周杰伦"}]}},
+            {"songInfo": {"name": "翻唱", "singer": [{"name": "某翻唱歌手"}]}},
+            {"songInfo": {"title": " 稻香 ", "singer": [{"name": "周杰伦"}, {"name": "其他"}]}},
+            {"songInfo": {"name": "", "singer": [{"name": "周杰伦"}]}}
+        ]}}});
+        let items = parse_qqmusic_top_songs(&data, "周杰伦", 10);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].name, "晴天");
+        assert_eq!(items[0].rank, 1.0);
+        assert_eq!(items[1].name, "稻香");
+        assert_eq!(items[1].rank, 2.0);
+        assert_eq!(parse_qqmusic_top_songs(&data, "周杰伦", 1).len(), 1);
+        assert!(parse_qqmusic_top_songs(&json!({}), "周杰伦", 10).is_empty());
+        // 带来源标记的缓存载荷仍能被通用解析器读回
+        let payload = top_tracks_payload_with_source(&items, "qqmusic");
+        assert_eq!(
+            payload.get("__source").and_then(|v| v.as_str()),
+            Some("qqmusic")
+        );
+        assert_eq!(parse_top_tracks(&payload).len(), 2);
     }
 }

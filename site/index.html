@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ColaNasOs — 把一台 Windows 电脑变成你的私有云 NAS | AI 相册 · 影视库 · 音乐 · 多端同步</title>
-<meta name="description" content="ColaNasOs 是一款在 Windows 电脑上自托管的私有云 NAS 系统（GPL-3.0）：AI 相册、影视库、音乐、播客、文件与下载、多端同步和本地 AI 跑在同一个服务端里；桌面、手机/平板、Android TV、Apple TV、网页与鸿蒙共用一套界面，数据只留在自己的硬盘。">
-<meta name="keywords" content="WindowsNas,Windows NAS,Windows NAS 系统,ColaNasOs,Windows 自托管 NAS,自托管 NAS,家庭 NAS,私有云,私有云盘,NAS 系统,NAS 软件,AI 相册,AI NAS,本地 AI,本地 AI NAS,人脸识别,人脸聚类,场景识别,OCR,CLIP 语义检索,以图搜图,语音合成,TTS,AI 播客,私有 AI NAS,影视库,目录同步,Flutter NAS,Electron NAS">
+<title>ColaNasOs 2.0.0 — 服务端全面 Rust 重构 | Windows 私有云 NAS · AI 相册 · 影视库 · 音乐 · 多端同步</title>
+<meta name="description" content="ColaNasOs 2.0.0 是一款在 Windows 电脑上自托管的私有云 NAS 系统（GPL-3.0）：服务端整体重写为纯 Rust（14 个 crate，零 Electron / Node），更轻更快更稳；AI 相册、影视库、音乐、播客、文件与下载、多端同步和本地 AI 跑在同一个服务端里，桌面、手机/平板、Android TV、Apple TV、网页与鸿蒙共用一套界面，数据只留在自己的硬盘。">
+<meta name="keywords" content="WindowsNas,Windows NAS,Windows NAS 系统,ColaNasOs,Windows 自托管 NAS,自托管 NAS,家庭 NAS,私有云,私有云盘,NAS 系统,NAS 软件,AI 相册,AI NAS,本地 AI,本地 AI NAS,人脸识别,人脸聚类,场景识别,OCR,CLIP 语义检索,以图搜图,语音合成,TTS,AI 播客,私有 AI NAS,影视库,目录同步,Flutter NAS,Rust NAS,Rust 服务端,服务端 Rust 重构,Rust 重写,axum,零 Electron,零 Node,无 Electron">
 <meta name="author" content="colaKot">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="https://cola.gexuan.net/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="ColaNasOs — 把一台 Windows 电脑变成你的私有云 NAS">
-<meta property="og:description" content="在 Windows 主机上自托管：AI 相册、影视库、音乐、播客、文件与下载、多端同步、本地 AI，一套服务端六端共用，数据留在本机。">
+<meta property="og:title" content="ColaNasOs 2.0.0 — 服务端全面 Rust 重构 · Windows 私有云 NAS">
+<meta property="og:description" content="ColaNasOs 2.0.0 正式版：服务端从 Electron + TypeScript 整体重写为 14 个 Rust crate，零 Electron / Node、单进程内核、同进程 ONNX 与 FFmpeg，更轻更快；AI 相册、影视、音乐、文件与多端同步一套服务端六端共用。">
 <meta property="og:url" content="https://cola.gexuan.net/">
 <meta property="og:site_name" content="ColaNasOs">
 <meta property="og:locale" content="zh_CN">
@@ -20,15 +20,15 @@
 <meta property="og:image:height" content="900">
 <meta property="og:image:alt" content="ColaNasOs 当前客户端工作台首页：系统状态、硬盘容量与内置应用入口">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="ColaNasOs — 把一台 Windows 电脑变成你的私有云 NAS">
-<meta name="twitter:description" content="Windows 自托管的私有云 NAS：AI 相册、影视库、音乐、文件与多端同步，六端共用一套服务端。">
+<meta name="twitter:title" content="ColaNasOs 2.0.0 — 服务端全面 Rust 重构 · Windows 私有云 NAS">
+<meta name="twitter:description" content="服务端全面 Rust 重构：14 个 crate、零 Electron / Node，更轻更快；AI 相册、影视库、音乐、文件与多端同步，Windows 自托管私有云 NAS。">
 <meta name="twitter:image" content="https://cola.gexuan.net/assets/shots/home.webp">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/favicon-180.png">
 <link rel="manifest" href="assets/manifest.json">
-<link rel="stylesheet" href="assets/site.css?v=20261223">
+<link rel="stylesheet" href="assets/site.css?v=20261229">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -38,11 +38,11 @@
   "applicationSubCategory": "WindowsNas / Windows NAS",
   "operatingSystem": "Windows 10, Windows 11 (x64)",
   "inLanguage": "zh-CN",
-  "description": "ColaNasOs 是一款在 Windows 主机上自托管的 WindowsNas 系统：AI 相册、影视库、音乐、播客、文件与下载、多端同步与本地 AI，一套服务端六端共用。",
-  "softwareVersion": "1.15.0",
+  "description": "ColaNasOs 2.0.0 是一款在 Windows 主机上自托管的 WindowsNas 系统：服务端整体重写为 14 个 Rust crate，零 Electron / Node；覆盖 AI 相册、影视库、音乐、播客、文件与下载、多端同步与本地 AI。",
+  "softwareVersion": "2.0.0",
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "url": "https://cola.gexuan.net/",
-  "downloadUrl": "https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v1.15.0",
+  "downloadUrl": "https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v2.0.0",
   "image": "https://cola.gexuan.net/assets/shots/home.webp",
   "screenshot": "https://cola.gexuan.net/assets/shots/home.webp",
   "featureList": [
@@ -54,6 +54,7 @@
     "多端同步与传输：双向 / 仅上传 / 仅下载",
     "系统与外观：5 种布局 × 4 套视觉风格、监控、终端、用户权限",
     "多账号切换：常用服务器与账号按最近登录排序，左下角头像快速切换并刷新全部账号内容",
+    "Rust 服务端重构：14 个 crate、单进程内核、零 Electron / Node、同进程 ONNX 与 FFmpeg",
     "本地 AI：人脸、场景、CLIP、OCR、翻译与语音合成"
   ],
   "sameAs": ["https://github.com/colaKot/ColaNasOs", "https://gitcode.com/cocacola23/ColaNasOs"],
@@ -96,6 +97,7 @@
       </span>
     </a>
     <nav class="site-nav" id="site-nav" aria-label="站点导航">
+      <a href="#rust">Rust 重构</a>
       <a href="#features">功能</a>
       <a href="#apps">内置应用</a>
       <a href="#clients">多端</a>
@@ -105,7 +107,7 @@
       <a href="#community">交流群</a>
       <a href="#opensource">开源</a>
     </nav>
-    <a class="btn btn--primary btn--sm header__cta" href="#download">下载 v1.15.0</a>
+    <a class="btn btn--primary btn--sm header__cta" href="#download">下载 v2.0.0</a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="打开导航菜单">
       <span></span><span></span><span></span>
     </button>
@@ -118,24 +120,25 @@
   <section class="hero">
     <div class="wrap">
       <div class="hero__copy">
-        <span class="eyebrow"><b></b>v1.15.0 · Windows 10/11 x64 · 开源 GPL-3.0</span>
+        <span class="eyebrow"><b></b>v2.0.0 · 服务端 Rust 重构正式版 · Windows 10/11 x64 · 开源 GPL-3.0</span>
         <h1>把一台 Windows 电脑，<br>变成你的私有云 NAS</h1>
         <p class="hero__lead">
-          ColaNasOs 是一款在 Windows 上自托管的 <strong>NAS 系统</strong>。装好服务端，这台电脑就能在局域网里提供
+          ColaNasOs 2.0.0 是一款在 Windows 上自托管的 <strong>NAS 系统</strong>。<strong>服务端已整体重写为纯 Rust</strong>：
+          14 个 crate、单进程内核、零 Electron / Node，更轻、更快、更稳；装好服务端，这台电脑就能在局域网里提供
           <strong>相册、影视、音乐、播客、文件、下载、同步和本地 AI</strong>；
           电脑客户端、手机 / 平板、Android TV、Apple TV、网页与鸿蒙共用一套界面，照片、影片和文件都留在自己的硬盘里。
         </p>
         <div class="hero__actions">
-          <a class="btn btn--primary" href="#download">下载 v1.15.0</a>
+          <a class="btn btn--primary" href="#download">下载 v2.0.0</a>
           <a class="btn btn--ghost" href="#features">看看能做什么</a>
           <a class="btn btn--ghost" href="https://github.com/colaKot/ColaNasOs" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
           <a class="btn btn--ghost" href="https://gitcode.com/cocacola23/ColaNasOs" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
           <a class="btn btn--ghost" href="#community">QQ 群 668590846</a>
         </div>
         <ul class="hero__facts">
-          <li><b>13</b><span>个内置应用</span></li>
+          <li><b>14</b><span>个 Rust crate</span></li>
+          <li><b>0</b><span>Electron / Node 运行时</span></li>
           <li><b>6 端</b><span>同一套界面与账号</span></li>
-          <li><b>5 种布局</b><span>× 4 套视觉风格</span></li>
           <li><b>本地</b><span>照片与 AI 不出门</span></li>
         </ul>
       </div>
@@ -157,6 +160,52 @@
     </div>
   </section>
 
+  <!-- ============================================================ Rust 重构 -->
+  <section class="section section--alt" id="rust">
+    <div class="wrap">
+      <div class="section__head">
+        <span class="eyebrow">v2.0.0 重大更新 · 服务端 Rust 重构</span>
+        <h2>服务端，整体重写为 Rust</h2>
+        <p>这是 ColaNasOs 迄今最大的一次底层重构：服务端从 Electron + TypeScript/Fastify + 多个 Node sidecar，<strong>整体重写为 14 个 Rust crate 的单进程内核 + 纯 Rust 托盘壳</strong>，安装包不再包含 Chromium、Node、<code>app.asar</code> 或 JS sidecar。</p>
+      </div>
+      <div class="pillars">
+        <div class="pillar">
+          <span class="pillar__ico">14</span>
+          <h3>14 个 Rust crate</h3>
+          <p><code>colanas-server</code>（axum HTTP）、<code>colanas-db</code>（SQLite 单写者 + 读池）、<code>colanas-http</code>、<code>colanas-domains</code>（16 个域模块）、<code>colanas-ai</code>、<code>colanas-media</code>、<code>colanas-indexer</code>、<code>colanas-llm</code>、<code>colanas-update</code>、<code>colanas-sys</code>、<code>colanas-shell</code>、<code>colanas-cli</code> 等。</p>
+        </div>
+        <div class="pillar">
+          <span class="pillar__ico">0</span>
+          <h3>零 Electron / Node 运行时</h3>
+          <p>托盘、单实例、开机自启、内核守护与更新器由纯 Rust 托盘壳承担；安装包不再打包 <code>node.exe</code>、Chromium 或 <code>app.asar</code>，服务端安装包约 <b>431 MB</b>（旧 Electron 版约 591 MB）。</p>
+        </div>
+        <div class="pillar">
+          <span class="pillar__ico">2265</span>
+          <h3>逐接口对照，客户端零改动</h3>
+          <p>冻结 OpenAPI（483 条路径 / 517 个操作 / 604 个 schema）、131 张 SQLite 表、数据目录与客户端协议保持兼容；2265 条 TS ↔ Rust 差异对照用例通过，AI / 媒体 / 模型下载与 CLI 全部进程内或纯 Rust 化。</p>
+        </div>
+        <div class="pillar">
+          <span class="pillar__ico">⇅</span>
+          <h3>更轻更快更稳</h3>
+          <p>axum + tokio 异步 HTTP、SQLite 单写者读池、持久化任务队列与异步文件 I/O；大目录同步、扫描、AI 推理与 FFmpeg 转码不再被单线程事件循环拖慢。ONNX Runtime 1.20 动态加载，量化精度不漂移。</p>
+        </div>
+      </div>
+      <div class="table-wrap" style="margin-top:22px">
+        <table class="table">
+          <thead><tr><th>维度</th><th>1.15.x 旧服务端</th><th>2.0.0 Rust 服务端</th></tr></thead>
+          <tbody>
+            <tr><td>内核 / 外壳</td><td>Electron 44 + TypeScript/Fastify + utilityProcess</td><td><b>Rust 托盘壳 + Rust 单进程内核（axum / tokio）</b></td></tr>
+            <tr><td>重活进程</td><td>多个 Node sidecar（AI / 媒体 / 索引）</td><td><b>Rust 进程内引擎（colanas-ai / colanas-media / colanas-indexer）</b></td></tr>
+            <tr><td>AI 推理</td><td>onnxruntime-node sidecar</td><td><b>ort 动态加载 ONNX Runtime 1.20，同进程推理</b></td></tr>
+            <tr><td>模型 / CLI</td><td>Node / Python 下载脚本 + JS CLI</td><td><b>colanas-llm 纯 Rust 流式下载 + colanas.exe 纯 Rust CLI</b></td></tr>
+            <tr><td>安装包</td><td>约 590.7 MB，含 Chromium / Node</td><td><b>约 431 MB，无 Electron / Node；Rust 托盘壳 + 自定义 NSIS</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note"><b>2.0.0 升级提示</b>：服务端从 1.15.x 升级到 2.0.0 属于跨架构升级（Electron/TS → Rust），<b>必须使用全量安装包</b>，本版不提供增量包；HTTP 契约、数据库与客户端保持兼容。旧 TS/Electron 源码仅保留作本地对照回退，不再随 Release 发布。</p>
+    </div>
+  </section>
+
   <!-- ============================================================ 一句话说清 -->
   <section class="section section--tight" id="what">
     <div class="wrap">
@@ -164,7 +213,7 @@
         <div class="pillar">
           <span class="pillar__ico" aria-hidden="true">01</span>
           <h3>一台常开的 Windows 电脑就够</h3>
-          <p>Windows 10 1809+ / Windows 11 x64，不买专用 NAS，不装 Linux 或 Docker。装完常驻托盘，勾选开机自启即可。</p>
+          <p>Windows 10 1809+ / Windows 11 x64，不买专用 NAS，不装 Linux 或 Docker。<b>Rust 服务端单进程运行</b>，装完常驻托盘，勾选开机自启即可。</p>
         </div>
         <div class="pillar">
           <span class="pillar__ico" aria-hidden="true">02</span>
@@ -471,13 +520,13 @@
         <table class="table">
           <thead><tr><th>端</th><th>形态 / 产物</th><th>状态</th><th>说明</th></tr></thead>
           <tbody>
-            <tr><td>Windows 服务端</td><td><code>ColaNasOs-Server-1.15.0-Setup.exe</code></td><td><span class="badge badge--ok">已发布</span></td><td>Windows 10 / 11 x64，托盘常驻；内置内核、FFmpeg 与视觉模型。</td></tr>
-            <tr><td>Windows 桌面端</td><td><code>ColaNasOs-Client-1.15.0-Setup.exe</code><br><code>ColaNasOs-Client-1.15.0-windows-x64.zip</code></td><td><span class="badge badge--ok">已发布</span></td><td>安装版或解压即用。功能最全，也是目录同步的执行端。</td></tr>
-            <tr><td>Android 手机 / 平板</td><td><code>ColaNasOs-Client-1.15.0-android-arm64.apk</code></td><td><span class="badge badge--ok">已发布</span></td><td>手机与平板共用一个包；另有相册独立端 <code>ColaNasOs-Photo-1.15.0-android-arm64.apk</code>（<code>com.colanas.photo</code>），可与主客户端并存安装。</td></tr>
+            <tr><td>Windows 服务端（Rust）</td><td><code>ColaNasOs-Server-2.0.0-Setup.exe</code></td><td><span class="badge badge--ok">已发布</span></td><td>Windows 10 / 11 x64；<b>Rust 托盘壳 + Rust 单进程内核</b>，无 Electron / Node；内置 FFmpeg 与视觉模型。</td></tr>
+            <tr><td>Windows 桌面端</td><td><code>ColaNasOs-Client-2.0.0-Setup.exe</code><br><code>ColaNasOs-Client-2.0.0-windows-x64.zip</code></td><td><span class="badge badge--ok">已发布</span></td><td>安装版或解压即用。功能最全，也是目录同步的执行端。</td></tr>
+            <tr><td>Android 手机 / 平板</td><td><code>ColaNasOs-Client-2.0.0-android-arm64.apk</code></td><td><span class="badge badge--ok">已发布</span></td><td>手机与平板共用一个包；另有相册独立端 <code>ColaNasOs-Photo-2.0.0-android-arm64.apk</code>（<code>com.colanas.photo</code>），可与主客户端并存安装。</td></tr>
             <tr><td>网页端</td><td>浏览器打开 <code>http://主机:7788</code></td><td><span class="badge badge--ok">内置</span></td><td>零安装，适合管理和临时浏览；不能读写本地目录，因此不执行同步。</td></tr>
-            <tr><td>Android TV</td><td><code>ColaNasOs-Client-1.15.0-android-arm64-tv.apk</code></td><td><span class="badge badge--ok">已发布</span></td><td>独立安装包（走 <code>main_tv.dart</code> 入口）：遥控器焦点、大屏布局与播放页单独适配。</td></tr>
+            <tr><td>Android TV</td><td><code>ColaNasOs-Client-2.0.0-android-arm64-tv.apk</code></td><td><span class="badge badge--ok">已发布</span></td><td>独立安装包（走 <code>main_tv.dart</code> 入口）：遥控器焦点、大屏布局与播放页单独适配。</td></tr>
             <tr><td>Apple TV</td><td>AppleTV 原生壳 + Flutter 界面</td><td><span class="badge">需自行构建</span></td><td>原生壳承载同一套界面与导航；Release 暂未分发安装包。</td></tr>
-            <tr><td>鸿蒙</td><td>1.7.0 相册独立端鸿蒙包</td><td><span class="badge">本版未出包</span></td><td>v1.15.0 未构建鸿蒙包，1.7.0 的鸿蒙包仍可继续使用；更新通道不会串到主客户端。</td></tr>
+            <tr><td>鸿蒙</td><td>1.7.0 相册独立端鸿蒙包</td><td><span class="badge">本版未出包</span></td><td>v2.0.0 未构建鸿蒙包，1.7.0 的鸿蒙包仍可继续使用；更新通道不会串到主客户端。</td></tr>
           </tbody>
         </table>
       </div>
@@ -497,7 +546,7 @@
         <li class="step">
           <span class="step__no">1</span>
           <h3>装服务端</h3>
-          <p>运行 <code>ColaNasOs-Server-1.15.0-Setup.exe</code>（590.7 MB），装完只在右下角留一个托盘图标。建议右键托盘勾选「开机自动启动」。</p>
+          <p>运行 <code>ColaNasOs-Server-2.0.0-Setup.exe</code>（约 431 MB，<b>纯 Rust 服务端，无 Electron / Node</b>），装完只在右下角留一个托盘图标。建议右键托盘勾选「开机自动启动」。</p>
         </li>
         <li class="step">
           <span class="step__no">2</span>
@@ -541,7 +590,7 @@
           </tbody>
         </table>
       </div>
-      <p class="note"><b>v1.15.0 已知限制</b>：Windows 安装包目前仍是项目自签（免费 CA 签名由 SignPath Foundation 审核中），SmartScreen 可能提示「未知发布者」，核对下面的 SHA256 后选「仍要运行」即可；Android 手机包、Android TV 包与相册独立端包沿用正式 release keystore 签名，可直接覆盖安装，系统提示的「未知来源」属侧载正常提示；翻译与语音合成两个模型（约 1.4 GB）不随安装包分发，在应用内按需下载。</p>
+      <p class="note"><b>v2.0.0 已知限制</b>：Windows 安装包目前仍是项目自签（免费 CA 签名由 SignPath Foundation 审核中），SmartScreen 可能提示「未知发布者」，核对下面的 SHA256 后选「仍要运行」即可；Android 手机包、Android TV 包与相册独立端包沿用正式 release keystore 签名，可直接覆盖安装，系统提示的「未知来源」属侧载正常提示；翻译与语音合成两个模型（约 1.4 GB）不随安装包分发，在应用内按需下载。</p>
     </div>
   </section>
 
@@ -550,31 +599,30 @@
     <div class="wrap">
       <div class="section__head">
         <span class="eyebrow">下载</span>
-        <h2>下载 ColaNasOs v1.15.0</h2>
+        <h2>下载 ColaNasOs v2.0.0</h2>
         <p>六个产物对应五种用法：<b>服务端</b>装在那台常开的电脑上、<b>桌面客户端</b>装在你自己电脑上（安装版或便携包二选一）、<b>安卓客户端</b>装手机 / 平板、<b>Android TV 客户端</b>装电视盒子、<b>相册独立端</b>只装相册（可与主客户端并存）——三个安卓包身份不同、互不覆盖。Web 端随服务端内置，不需要单独下载。</p>
       </div>
 
-      <details class="fold">
-        <summary>v1.15.0 更新说明</summary>
+      <details class="fold" open>
+        <summary>v2.0.0 更新说明 · 服务端 Rust 重构</summary>
         <div class="fold__body">
-          <p><b>多账号快速切换，切换后彻底刷新</b>：设置页「账号」置顶于「服务端」上方并对所有账号权限开放；保存登录成功过的服务器地址与账号，按最近登录时间倒序排列，刚刚登录的排第一、上一次的排第二；左下角头像可随时呼出账号面板切换，纯白浮层、不加灰色蒙版。</p>
-          <p>服务端可从 1.14.0 增量升级（变化 35 个文件、约 3.75 MB）；首次安装或跨版本请用全量包。安卓三个包沿用正式签名，可直接覆盖安装。</p>
-          <h4>多账号切换</h4>
+          <p><b>服务端 Rust 重构正式转正</b>：服务端从 Electron + TypeScript/Fastify + 多个 Node sidecar，整体重写为 <b>14 个 Rust crate 的单进程内核 + 纯 Rust 托盘壳</b>；安装包不再包含 Chromium、Node、<code>app.asar</code> 或 JS sidecar。</p>
+          <h4>Rust 重构</h4>
           <ul>
-            <li>设置 → 账号位于「服务端」上方，受限账号同样可用；最近登录列表按时间倒序排列，刚刚登录的排第一、上一次登录的排第二。</li>
-            <li>左下角头像打开账号切换浮层：当前账号卡 + 其他账号列表，可直接切换、登录其他账号、管理账号或退出登录。</li>
-            <li>点击切换先弹二次确认；确认后重建整个界面，按新账号重新加载数据。</li>
+            <li><b>14 个 crate</b>：<code>colanas-server</code>（axum HTTP）、<code>colanas-db</code>（SQLite 单写者 + 读池）、<code>colanas-domains</code>（16 个域模块）、<code>colanas-ai</code>、<code>colanas-media</code>、<code>colanas-indexer</code>、<code>colanas-llm</code>、<code>colanas-update</code>、<code>colanas-sys</code>、<code>colanas-shell</code>、<code>colanas-cli</code> 等。</li>
+            <li><b>彻底移除 Electron / Node</b>：托盘、单实例、开机自启、内核守护与更新器由 Rust 托盘壳承担；ONNX Runtime 1.20 动态加载同进程推理，FFmpeg 由 Rust 直接驱动，模型下载与 CLI 全部纯 Rust。</li>
+            <li><b>契约与数据零破坏</b>：冻结 OpenAPI（483 路径 / 517 操作 / 604 schema）、131 张 SQLite 表与客户端协议保持兼容；2265 条 TS↔Rust 差异对照用例通过，客户端零改动。</li>
+            <li><b>更轻更快更稳</b>：服务端安装包约 431 MB（旧 Electron 版约 591 MB），解包体积与常驻内存显著下降；axum / tokio 异步 HTTP + SQLite 单写者读池 + 异步文件 I/O，大目录同步、扫描、AI 与转码并发更稳。</li>
           </ul>
-          <h4>切换后的全量刷新</h4>
+          <h4>全端同步与体验修复</h4>
           <ul>
-            <li>清除影视选中库与详情栈、图片库翻页缓存、音乐缓存与播放队列、文件收藏与最近访问、传输记录、发现页、相册备份库、同步调度与局域网测速等跨账号状态。</li>
-            <li>文件夹收藏 / 最近访问按「服务器 + 账号」隔离存储；旧账号迟到的请求不再回写新账号的缓存。</li>
-            <li>旧账号的登录失效时自动回到登录页并保留账号记录；有记住密码时可静默重新登录。</li>
+            <li>Windows 服务端、PC 客户端（安装版 / 便携包）、Android 手机 / 平板、Android TV、相册独立端安卓包全部更新到 2.0.0。</li>
+            <li>修复歌手热度排行失效并接入 QQ 音乐兜底；歌单多选只保留移出操作、加歌反馈与刷新修复；AI 播客 / 翻译复用旧版已下载模型；大目录同步超时与 PC 客户端本地 / 线上更新比较修复。</li>
           </ul>
-          <h4>其它与升级</h4>
+          <h4>升级说明</h4>
           <ul>
-            <li>服务端 1.14.0 → 1.15.0 可增量升级，跨版本或首次安装请用全量包。</li>
-            <li>安卓手机包、Android TV 包、相册独立端包沿用正式 release keystore，可直接覆盖安装；Windows 安装包为项目自签，首次运行 SmartScreen 会提示，核对 SHA256 后选「仍要运行」。</li>
+            <li><b>服务端 1.15.x → 2.0.0 为跨架构升级，必须使用全量安装包（本版不提供增量包）</b>；已有数据目录保留，建议先停止旧服务端再安装 2.0.0。</li>
+            <li>Android 手机 / TV / 相册独立端三包沿用正式 release keystore，可直接覆盖安装；相册独立端（<code>com.colanas.photo</code>）可与主客户端并存；Windows 安装包为项目自签，首次运行 SmartScreen 会提示，核对 SHA256 后选「仍要运行」。</li>
           </ul>
         </div>
       </details>
@@ -583,73 +631,73 @@
         <div class="dl-row">
           <div class="dl-row__main">
             <div class="dl-row__name">Windows 服务端 x64</div>
-            <div class="dl-row__meta">托盘 + 内核 + Web，装在常开的电脑上</div>
-            <code class="dl-row__file">ColaNasOs-Server-1.15.0-Setup.exe</code>
+            <div class="dl-row__meta">Rust 托盘壳 + Rust 内核 + Web，无 Electron / Node；装在常开的电脑上</div>
+            <code class="dl-row__file">ColaNasOs-Server-2.0.0-Setup.exe</code>
           </div>
-          <span class="dl-row__size">590.7 MB</span>
+          <span class="dl-row__size">431.0 MB</span>
           <div class="dl-row__links">
-            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Server-1.15.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Server-1.15.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Server-2.0.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Server-2.0.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <div class="dl-row__main">
             <div class="dl-row__name">Windows 客户端 x64 · 安装版</div>
             <div class="dl-row__meta">连服务端使用，功能最全</div>
-            <code class="dl-row__file">ColaNasOs-Client-1.15.0-Setup.exe</code>
+            <code class="dl-row__file">ColaNasOs-Client-2.0.0-Setup.exe</code>
           </div>
           <span class="dl-row__size">33.0 MB</span>
           <div class="dl-row__links">
-            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Client-1.15.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Client-1.15.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-Setup.exe" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <div class="dl-row__main">
             <div class="dl-row__name">Windows 客户端 x64 · 便携包</div>
             <div class="dl-row__meta">免安装，解压即用，连服务端使用</div>
-            <code class="dl-row__file">ColaNasOs-Client-1.15.0-windows-x64.zip</code>
+            <code class="dl-row__file">ColaNasOs-Client-2.0.0-windows-x64.zip</code>
           </div>
           <span class="dl-row__size">43.9 MB</span>
           <div class="dl-row__links">
-            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Client-1.15.0-windows-x64.zip" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Client-1.15.0-windows-x64.zip" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-windows-x64.zip" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-windows-x64.zip" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <div class="dl-row__main">
             <div class="dl-row__name">Android 客户端 arm64</div>
             <div class="dl-row__meta">手机 / 平板，连服务端使用</div>
-            <code class="dl-row__file">ColaNasOs-Client-1.15.0-android-arm64.apk</code>
+            <code class="dl-row__file">ColaNasOs-Client-2.0.0-android-arm64.apk</code>
           </div>
           <span class="dl-row__size">49.5 MB</span>
           <div class="dl-row__links">
-            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Client-1.15.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Client-1.15.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <div class="dl-row__main">
             <div class="dl-row__name">Android TV 客户端 arm64</div>
             <div class="dl-row__meta">电视 / 盒子，遥控器操作</div>
-            <code class="dl-row__file">ColaNasOs-Client-1.15.0-android-arm64-tv.apk</code>
+            <code class="dl-row__file">ColaNasOs-Client-2.0.0-android-arm64-tv.apk</code>
           </div>
           <span class="dl-row__size">49.5 MB</span>
           <div class="dl-row__links">
-            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Client-1.15.0-android-arm64-tv.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Client-1.15.0-android-arm64-tv.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-android-arm64-tv.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-android-arm64-tv.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
         <div class="dl-row">
           <div class="dl-row__main">
             <div class="dl-row__name">相册独立端 arm64</div>
             <div class="dl-row__meta">只装相册，可与主客户端并存</div>
-            <code class="dl-row__file">ColaNasOs-Photo-1.15.0-android-arm64.apk</code>
+            <code class="dl-row__file">ColaNasOs-Photo-2.0.0-android-arm64.apk</code>
           </div>
           <span class="dl-row__size">49.5 MB</span>
           <div class="dl-row__links">
-            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Photo-1.15.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
-            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v1.15.0/ColaNasOs-Photo-1.15.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="btn btn--primary btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Photo-2.0.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
+            <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Photo-2.0.0-android-arm64.apk" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
         </div>
       </div>
@@ -658,12 +706,12 @@
         <summary>查看 SHA256 校验值</summary>
         <div class="fold__body">
           <ul class="sha-list">
-            <li><span>ColaNasOs-Server-1.15.0-Setup.exe</span><code>93eb79ce198aea175076e354a875bf84b03be61d6222770b50b282f7d160c200</code></li>
-            <li><span>ColaNasOs-Client-1.15.0-Setup.exe</span><code>98c171596a2b9b4c568bad92cd51fbbf883ef9ce248b21e397d61eb8df2c826e</code></li>
-            <li><span>ColaNasOs-Client-1.15.0-windows-x64.zip</span><code>afcb024e12f118f4c302e8399f38c7f72d33785c13d884b5417b9bfb1d58f170</code></li>
-            <li><span>ColaNasOs-Client-1.15.0-android-arm64.apk</span><code>0c17f395adb71ffffd1d591bdc049dd6959b6c1d26e9d1b07d7ef8035b3e1a1f</code></li>
-            <li><span>ColaNasOs-Client-1.15.0-android-arm64-tv.apk</span><code>71334be11ea6d4b9b4e7c3b11cfff54c112782803dd8a93b213f48bb77eecb56</code></li>
-            <li><span>ColaNasOs-Photo-1.15.0-android-arm64.apk</span><code>4bdcb8b0a3743ca900dbbe78640bb8d484f9f9e4bb247ecfe50d5989dcfdf77e</code></li>
+            <li><span>ColaNasOs-Server-2.0.0-Setup.exe</span><code>59684943b79a968bd87c274b980af79fe586d5c23436b26e58217d75d7e3c5b7</code></li>
+            <li><span>ColaNasOs-Client-2.0.0-Setup.exe</span><code>aac080ecd25c8921d580540538193b975d18964f1c1d0e6cf8e9fb5ba0fd9c14</code></li>
+            <li><span>ColaNasOs-Client-2.0.0-windows-x64.zip</span><code>0658e37e5e10b7a98041938f20903727f10e0f814017576532dde54898fff758</code></li>
+            <li><span>ColaNasOs-Client-2.0.0-android-arm64.apk</span><code>c7afad786382e4119dc900f547ee69d754ef3879ce3f048e8af9348184abbc07</code></li>
+            <li><span>ColaNasOs-Client-2.0.0-android-arm64-tv.apk</span><code>28f36388e511f92fb2df48b927f2f7489170fde9137318a3600eb83ff7b00cc5</code></li>
+            <li><span>ColaNasOs-Photo-2.0.0-android-arm64.apk</span><code>25c039902529c194b5ce4a61a1d94941e53433741ab459bb5dfad82e8d9a0b64</code></li>
           </ul>
         </div>
       </details>
@@ -739,6 +787,14 @@
         <p>如果下面没有你的问题，可以去 GitHub Issues 提；提问时带上系统版本与服务端日志，定位会快很多。</p>
       </div>
       <div class="faq-grid">
+        <details class="faq-item" open>
+          <summary>2.0.0 的「服务端 Rust 重构」是什么？</summary>
+          <p>2.0.0 把服务端从 Electron + TypeScript/Fastify + 多个 Node sidecar 整体重写为 <b>14 个 Rust crate 的单进程内核 + 纯 Rust 托盘壳</b>：axum HTTP、SQLite 单写者读池、进程内 ONNX Runtime 1.20、FFmpeg 与纯 Rust CLI / 模型下载。安装包不再包含 Chromium、Node 或 app.asar，安装包约 431 MB，常驻更轻、并发更稳；HTTP 契约、数据库与客户端保持兼容。</p>
+        </details>
+        <details class="faq-item">
+          <summary>从 1.15.x 升级到 2.0.0 需要注意什么？</summary>
+          <p>2.0.0 是跨架构升级（Electron/TS → Rust），<b>服务端必须下载全量安装包</b>，本版不提供增量包；已有数据目录保留，建议先停止旧服务端再安装。PC 客户端可直接覆盖安装或使用便携包；Android 手机 / TV / 相册三个包沿用正式签名可直接覆盖安装。</p>
+        </details>
         <details class="faq-item">
           <summary>ColaNasOs 和 WindowsNas 是什么关系？</summary>
           <p>ColaNasOs 是 WindowsNas 的一种。WindowsNas 指在 Windows 主机上自建 NAS 的这一类系统，ColaNasOs 是其中的完整实现：自带 AI 相册、影视库、音乐、播客、文件与下载、多端同步和本地 AI。</p>
@@ -769,7 +825,7 @@
         </details>
         <details class="faq-item">
           <summary>为什么 Windows 提示「未知发布者」？</summary>
-          <p>v1.15.0 安装包仍为项目自签，SmartScreen 会提示未知发布者。确认文件来自本页或 GitHub Releases、并核对 SHA256 后，选择「更多信息 → 仍要运行」即可。</p>
+          <p>v2.0.0 安装包仍为项目自签，SmartScreen 会提示未知发布者。确认文件来自本页或 GitHub Releases、并核对 SHA256 后，选择「更多信息 → 仍要运行」即可。</p>
         </details>
         <details class="faq-item">
           <summary>可以给家人开账号吗？权限能分开吗？</summary>
@@ -819,7 +875,7 @@
       <div class="repos">
         <div class="repo">
           <h3>GitHub · colaKot/ColaNasOs</h3>
-          <p>WindowsNas 系统：AI 相册、影视库、音乐、文件与多端同步，外加下载、博客与 AI 播客、监控、终端与账号。服务端 Electron + Fastify + SQLite，客户端一套 Flutter 代码六端共用。</p>
+          <p>WindowsNas 系统：AI 相册、影视库、音乐、文件与多端同步，外加下载、博客与 AI 播客、监控、终端与账号。<b>2.0.0 服务端已整体重写为 14 个 Rust crate（无 Electron / Node）</b>，客户端一套 Flutter 代码六端共用。</p>
           <div class="repo__links">
             <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs" target="_blank" rel="noopener noreferrer">仓库主页</a>
             <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/wiki" target="_blank" rel="noopener noreferrer">Wiki</a>
@@ -830,7 +886,7 @@
         </div>
         <div class="repo repo--cn">
           <h3>GitCode · cocacola23/ColaNasOs <span class="badge badge--ok">国内下载快</span></h3>
-          <p>与 GitHub 同步的国内仓库：源码、Issue 与 Release 安装包一应俱全。服务端 / PC 安装版 / PC 便携包 / 安卓 / 安卓 TV 都在 Release 页，国内直连下载，无需代理。</p>
+          <p>与 GitHub 同步的国内仓库：源码、Issue 与 Release 安装包一应俱全。<b>2.0.0 起服务端为纯 Rust 重构版</b>；服务端 / PC 安装版 / PC 便携包 / Android 手机 / Android TV / 相册独立端 6 个产物都在 Release 页，国内直连下载，无需代理。</p>
           <div class="repo__links">
             <a class="btn btn--line btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs" target="_blank" rel="noopener noreferrer">仓库主页</a>
             <a class="btn btn--line btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases" target="_blank" rel="noopener noreferrer">Releases</a>
@@ -870,11 +926,12 @@
     <div class="footer__cols">
       <div>
         <div class="footer__brand"><img class="brand__mark" src="assets/app-icon-36.png" srcset="assets/app-icon-36.png 1x, assets/app-icon-72.png 2x" width="36" height="36" alt=""><b>ColaNasOs</b></div>
-        <p>WindowsNas 系统：AI 相册、影视库、音乐、播客、文件与多端同步，一套服务端六端共用。由广州番禺粤饮越泳软件开发工作室维护，以 GPL-3.0 发布。</p>
+        <p>WindowsNas 系统：AI 相册、影视库、音乐、播客、文件与多端同步，一套服务端六端共用。<b>v2.0.0 服务端已整体重写为纯 Rust（零 Electron / Node）</b>。由广州番禺粤饮越泳软件开发工作室维护，以 GPL-3.0 发布。</p>
       </div>
       <div>
         <h4>本站导航</h4>
         <ul>
+          <li><a href="#rust">Rust 重构</a></li>
           <li><a href="#features">功能</a></li>
           <li><a href="#apps">内置应用</a></li>
           <li><a href="#clients">六端支持</a></li>

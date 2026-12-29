@@ -6,6 +6,7 @@ import 'package:flutter_context_menu/flutter_context_menu.dart';
 import '../../../compat/spinkit.dart';
 import '../../../compat/getx.dart';
 import '../../../compat/host.dart';
+import '../../../compat/playlist_add_feedback.dart';
 import '../../../compat/cola_device_utils.dart';
 import '../../../compat/base_components.dart';
 import '../../../compat/cola_api_controller.dart';
@@ -290,11 +291,7 @@ class _MusicItemCardState extends State<MusicItemCard> {
         listId: picked.id,
         indexIds: <int>[indexId],
       );
-      ToastUtil.show(
-        reply.success
-            ? 'operation_success'.tr
-            : (reply.message ?? 'operation_failed'.tr),
-      );
+      ToastUtil.show(playListAddMessage(reply));
     } catch (_) {
       ToastUtil.show('operation_failed'.tr);
     }

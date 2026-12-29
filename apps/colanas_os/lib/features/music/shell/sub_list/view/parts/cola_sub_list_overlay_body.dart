@@ -61,7 +61,11 @@ class _MusicSubListOverlayBodyState extends State<MusicSubListOverlayBody> {
   Widget _multiSelectBottomBar(double extraSpace) => Positioned(
     right: NasTokens.spaceLg,
     bottom: extraSpace + NasTokens.spaceLg,
-    child: MusicListMultiSelectBottomBar(controller: _ctrl),
+    child: MusicListMultiSelectBottomBar(
+      controller: _ctrl,
+      // 歌单里只给「移出歌单」，不暴露删磁盘文件的入口
+      allowDeleteFile: !_ctrl.insidePlaylist,
+    ),
   );
 
   /// 表格 + 可选多选底栏；所有 Rx 读取都在 MusicAsyncListState 的 Obx 内进行。

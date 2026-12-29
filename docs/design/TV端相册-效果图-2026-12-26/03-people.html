@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>03 人物</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  .people-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; padding: 0 6px; }
+  .pcard {
+    position: relative; height: 356px; border-radius: 18px;
+    background: rgba(255,255,255,.045);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.065);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  }
+  .pcard .avatar { width: 178px; height: 178px; border-radius: 50%; background-size: cover; background-position: center top; box-shadow: 0 0 0 3px rgba(255,255,255,.14), 0 14px 28px rgba(0,0,0,.42); }
+  .pcard .pname { font-size: 24px; font-weight: 800; line-height: 1; }
+  .pcard .pcount { font-size: 14px; color: #9BA6B2; }
+  .pcard.focused {
+    box-shadow: 0 0 0 3px #2F6FED, 0 0 24px 3px rgba(47,111,237,.45) !important;
+    transform: scale(1.06); z-index: 4; background: rgba(47,111,237,.10);
+  }
+  .foot { flex: none; margin-top: 14px; display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 13px; color: #7F8A98; }
+</style></head>
+<body>
+<script src="icons.js"></script>
+<div class="screen">
+  <div class="bg"></div>
+
+  <div class="brand">
+    <div class="brand-logo"><svg class="ic"><use href="#ic-photo"/></svg></div>
+    <span class="brand-name">ColaNasOs</span><span class="tvchip">TV</span>
+    <span class="brand-host">192.168.1.8:7788</span>
+    <span class="brand-keys">方向键移动 · 回车 / 空格确认 · Backspace 返回</span>
+  </div>
+
+  <div class="tabbar">
+    <div class="tab"><svg class="ic"><use href="#ic-search"/></svg>搜索</div>
+    <div class="tab"><svg class="ic"><use href="#ic-movie"/></svg>电影</div>
+    <div class="tab"><svg class="ic"><use href="#ic-tv"/></svg>电视剧</div>
+    <div class="tab"><svg class="ic"><use href="#ic-bookmark"/></svg>合集</div>
+    <div class="tab"><svg class="ic"><use href="#ic-music"/></svg>音乐</div>
+    <div class="tab selected"><svg class="ic"><use href="#ic-photo"/></svg>相册</div>
+    <div class="tab"><svg class="ic"><use href="#ic-movie"/></svg>电影2</div>
+    <div class="tab"><svg class="ic"><use href="#ic-photo"/></svg>down</div>
+    <div class="tab"><svg class="ic"><use href="#ic-photo"/></svg>other</div>
+    <div class="tab-spacer"></div>
+    <div class="tab"><svg class="ic"><use href="#ic-person"/></svg>我的</div>
+  </div>
+
+  <div class="content">
+    <div class="pagehead">
+      <div class="pagehead-title">人物</div>
+      <div class="pagehead-info">已命名 10 人 · 未命名人脸簇 2,301 个（不在电视上展示）</div>
+      <div class="pagehead-right">
+        <div class="pagehead-info">按返回键回到相册首页</div>
+      </div>
+    </div>
+
+    <div class="people-grid">
+      <div class="pcard focused"><div class="avatar" style="background-image:url('assets/wife.jpg')"></div><div class="pname">老婆</div><div class="pcount">7,060 张</div></div>
+      <div class="pcard"><div class="avatar" style="background-image:url('assets/son.jpg')"></div><div class="pname">儿子</div><div class="pcount">6,106 张</div></div>
+      <div class="pcard"><div class="avatar" style="background-image:url('assets/me.jpg')"></div><div class="pname">我</div><div class="pcount">4,369 张</div></div>
+      <div class="pcard"><div class="avatar" style="background-image:url('assets/sister2.jpg')"></div><div class="pname">二姐</div><div class="pcount">836 张</div></div>
+      <div class="pcard"><div class="avatar" style="background-image:url('assets/sister.jpg')"></div><div class="pname">妹妹</div><div class="pcount">756 张</div></div>
+      <div class="pcard"><div class="avatar" style="background-image:url('assets/mom.jpg')"></div><div class="pname">妈妈</div><div class="pcount">615 张</div></div>
+      <div class="pcard"><div class="avatar" style="background-image:url('assets/ouxk.jpg')"></div><div class="pname">欧香坤</div><div class="pcount">516 张</div></div>
+      <div class="pcard"><div class="avatar" style="background-image:url('assets/taotao.jpg')"></div><div class="pname">涛涛</div><div class="pcount">383 张</div></div>
+      <div class="pcard"><div class="avatar" style="background-image:url('assets/zhongjy.jpg')"></div><div class="pname">钟杰耀</div><div class="pcount">383 张</div></div>
+      <div class="pcard"><div class="avatar" style="background-image:url('assets/yiyi.jpg')"></div><div class="pname">一一</div><div class="pcount">153 张</div></div>
+    </div>
+
+    <div class="foot"><svg class="ic" style="width:14px;height:14px"><use href="#ic-info"/></svg>照片按账号可见范围统计；未命名簇留在手机 / 电脑端整理</div>
+  </div>
+
+  <div class="nowbar">
+    <div class="nowcover"><svg class="ic"><use href="#ic-music"/></svg></div>
+    <div>
+      <div class="nowtitle">还没有播放</div>
+      <div class="nowsub">长按或按菜单键打开操作</div>
+    </div>
+  </div>
+</div>
+</body></html>

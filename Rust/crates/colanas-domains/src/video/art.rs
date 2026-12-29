@@ -2,7 +2,7 @@
 //! （迁移自 `routes/scrape.ts` 的 videoArt 与 `nfo.ts#findLocalPoster/findLocalFanart/findNamedImage`）。
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -199,6 +199,59 @@ fn js_num_str(f: f64) -> String {
     }
 }
 
+/// 从 `<任意数据目录>/video-art/<size>/<hash>.img` 形式的绝对路径里取出
+/// `video-art` 之后的相对子路径（`w500/xxx.img`）；不是这种缓存路径时返回 `None`。
+fn video_art_cache_rel(target: &str) -> Option<PathBuf> {
+    let p = Path::new(target);
+    if !p.is_absolute() {
+        return None;
+    }
+    let comps: Vec<Component<'_>> = p.components().collect();
+    let idx = comps.iter().position(
+        |c| matches!(c, Component::Normal(seg) if seg.to_string_lossy().eq_ignore_ascii_case("video-art")),
+    )?;
+    let rest = &comps[idx + 1..];
+    if rest.is_empty() || rest.iter().any(|c| !matches!(c, Component::Normal(_))) {
+        return None;
+    }
+    let mut out = PathBuf::new();
+    for c in rest {
+        out.push(c.as_os_str());
+    }
+    Some(out)
+}
+
+async fn is_nonempty_file(p: &Path) -> bool {
+    matches!(tokio::fs::metadata(p).await, Ok(st) if st.is_file() && st.len() > 0)
+}
+
+/// 旧内核数据目录留在 `video_items` 里的缓存绝对路径兼容：
+/// `%APPDATA%\colanas_os_server\video-art\w500\xxx.img` 指向的旧缓存仍在，
+/// 但当前数据目录是 `colanas_os_server_rust`，原样交给缩略图管线会被根校验判成
+/// 越界（403 `path outside allowed root`）。这里把这类缓存路径映射到当前数据目录，
+/// 旧文件还在就顺手迁入当前缓存（之后直接命中），都拿不到时返回 `None` 让调用方回退首帧。
+async fn compat_art_cache_path(state: &Arc<KernelState>, target: &str) -> Option<String> {
+    let Some(rel) = video_art_cache_rel(target) else {
+        return Some(target.to_string());
+    };
+    let cur = state.data_dir.join("video-art").join(&rel);
+    if is_nonempty_file(&cur).await {
+        return Some(cur.to_string_lossy().to_string());
+    }
+    let old = Path::new(target);
+    if !is_nonempty_file(old).await {
+        return None;
+    }
+    if let Some(parent) = cur.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
+    if tokio::fs::copy(old, &cur).await.is_ok() && is_nonempty_file(&cur).await {
+        Some(cur.to_string_lossy().to_string())
+    } else {
+        None
+    }
+}
+
 struct VideoArtRow {
     nfo_poster: Option<String>,
     nfo_fanart: Option<String>,
@@ -335,6 +388,15 @@ async fn art(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     if lower.starts_with("http://") || lower.starts_with("https://") {
         return redirect(&target);
     }
+    let target = match compat_art_cache_path(&state, &target).await {
+        Some(t) => t,
+        None => {
+            return redirect(&format!(
+                "/api/v1/video/poster?id={}",
+                encode_uri_component(&id)
+            ));
+        }
+    };
     let meta = match tokio::fs::metadata(&target).await {
         Ok(st) if st.is_file() && st.len() > 0 => st,
         _ => {
@@ -419,5 +481,21 @@ mod tests {
         assert!(!is_still("a/b/movie.jpg"));
         assert!(!is_still("a/b/my-thumb.jpg.bak"));
         assert!(!is_still("a/b/moviesthumb.jpg"));
+    }
+
+    #[test]
+    fn legacy_video_art_cache_paths() {
+        let rel = video_art_cache_rel(
+            r"C:\Users\cola\AppData\Roaming\colanas_os_server\video-art\w500\abc.img",
+        );
+        assert_eq!(rel, Some(PathBuf::from("w500").join("abc.img")));
+        // 非缓存路径（影片原图 / 相对路径）不受影响
+        assert_eq!(video_art_cache_rel(r"D:\movie\tv\Show\poster.jpg"), None);
+        assert_eq!(video_art_cache_rel("video-art/w500/abc.img"), None);
+        // 目录穿越不映射
+        assert_eq!(
+            video_art_cache_rel(r"C:\data\video-art\w500\..\..\secret.txt"),
+            None
+        );
     }
 }

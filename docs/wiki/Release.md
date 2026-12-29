@@ -4,7 +4,7 @@
 
 ## 版本号
 
-语义化 `MAJOR.MINOR.PATCH`。**patch = 0 是正式版，patch > 0 是预览版**（例如正式 `1.12.0` 之后的预览为 `1.12.1`、`1.12.2`）；GitHub 只接 `X.Y.0`。当前公开版 **v1.15.0**（Android buildCode 192）。
+语义化 `MAJOR.MINOR.PATCH`。**patch = 0 是正式版，patch > 0 是预览版**（例如正式 `1.12.0` 之后的预览为 `1.12.1`、`1.12.2`）；GitHub 只接 `X.Y.0`。当前公开版 **v2.0.0**（Android buildCode 201）。
 
 ```bash
 node tool/version.js --set=1.12.0   # 新增包一律先 --bump；升正式版用 --set
@@ -24,28 +24,32 @@ npm run changelog:check
 
 产物目录 `D<NNN>` 单调递增；更新器按版本号选目录，回滚 = 指针切回上一目录。
 
-## 打包
+## 打包（v2.0.0 起：服务端只发 Rust）
 
 | 产物 | 命令 |
 | --- | --- |
-| Web（服务端内置界面） | `build-web.bat`（底层 `flutter build web --release --no-wasm-dry-run`） |
-| 服务端安装器 | `npm run dist`（electron-builder → NSIS） |
+| Web（服务端内置界面） | `build-web.bat`（底层 `flutter build web --release --no-wasm-dry-run` + `tool/stamp-web.js`） |
+| 服务端安装器（Rust） | `npm run dist:signed`（正式发版，Rust 托盘壳 + 内核 + 自定义 NSIS，签名并校验 Authenticode）；`npm run dist` 为未签名包 |
 | PC 客户端 | `node tool/build-client-installer.js`（→ 安装版 + 便携 zip） |
-| 安卓（手机 / 平板） | `flutter build apk --release --target-platform android-arm64` |
-| Android TV | `flutter build apk --release --target-platform android-arm64 --target lib/main_tv.dart --dart-define=COLANAS_TV=true`（`bool.fromEnvironment` 只认 `true`） |
-| 相册独立端 | `build-photo.bat`（底层 `flutter build apk --release --target lib/main_photo.dart --android-project-arg=nasApp=photo`，applicationId `com.colanas.photo`，与主客户端并存） |
+| 安卓（手机 / 平板） | `flutter build apk --release --target-platform android-arm64`（构建后立即复制为 `ColaNasOs-Client-<ver>-android-arm64.apk`） |
+| Android TV | `flutter build apk --release --target-platform android-arm64 --target lib/main_tv.dart --dart-define=COLANAS_TV=true`（复制为 `...-android-arm64-tv.apk`；`bool.fromEnvironment` 只认 `true`） |
+| 相册独立端 | `flutter build apk --release --target-platform android-arm64 --target lib/main_photo.dart --android-project-arg=nasApp=photo`（复制为 `ColaNasOs-Photo-<ver>-android-arm64.apk`；applicationId `com.colanas.photo`） |
+
+> 服务端发布链路约定（2026-12-29 转正）：`npm run dist` / `npm run dist:signed` / `tool/release/release.js` 只产出 Rust 服务端；旧 TS/Electron 源码保留作本地回退（`node tool/build-pack.js --legacy-ts`），**不再发布旧服务端 exe**。版本目录布局为 `kernel/colanas-server_Rust.exe + web/ + contracts/locales.json`。
 
 产物统一落在 `dist_installer/`：
 
 ```
-ColaNasOs-Server-<ver>-Setup.exe           服务端安装器（含 FFmpeg / llama / transmission / 模型）
+ColaNasOs-Server-<ver>-Setup.exe           服务端安装器（Rust 托盘壳 + 内核 + Web + FFmpeg / llama / transmission / 模型）
 ColaNasOs-Client-<ver>-Setup.exe           桌面客户端安装版
 ColaNasOs-Client-<ver>-windows-x64.zip     桌面客户端便携包
 ColaNasOs-Client-<ver>-android-arm64.apk   手机 / 平板
 ColaNasOs-Client-<ver>-android-arm64-tv.apk 电视 / 盒子
 ColaNasOs-Photo-<ver>-android-arm64.apk    相册独立端（安卓）
-ColaNasOs-Photo-<ver>-harmony-arm64.hap    相册独立端（鸿蒙，按需出包；v1.15.0 未构建）
+ColaNasOs-Photo-<ver>-harmony-arm64.hap    相册独立端（鸿蒙，按需出包；v2.0.0 未构建）
 ```
+
+**2.0.0 是跨大版本 / 跨架构版本**：服务端从 1.15.x 升级必须走全量安装包（`release.js --no-delta --min-shell=2.0.0` 生成清单），旧 Electron 外壳无法增量切到 Rust 托盘壳。
 
 ⚠️ 三份安卓包 `apk` / `apk_tv` / `apk_photo` 身份不同、**绝不互通**：客户端检查更新分别带 `build=phone|tv|photo`，服务端只回对应身份的包（本地调试可用 `COLANAS_LOCAL_PHOTO_APK_DIR` 指向相册包）。它们**体积可能一样**但 AOT 快照/applicationId 不同 —— 校验要用 `libapp.so` 的哈希与 manifest，不是看大小。
 
@@ -54,16 +58,18 @@ ColaNasOs-Photo-<ver>-harmony-arm64.hap    相册独立端（鸿蒙，按需出�
 ### 结构校验
 
 ```bash
-node tool/check/installer.js    # 产物结构：asar / web / contracts / 文件名
+node tool/check/installer.js         # 安装器静态门禁 + 产物结构检查（Rust 包检查 kernel/ort/cli/无 Electron）
+node tool/dist-signed.js --verify-only  # 校验 Rust 安装包 / 托盘壳 / 内核 Authenticode 签名与指纹
+node tool/verify-rust.js             # Rust 门禁：parity / fmt / clippy / cargo test / kernel-diff
 ```
 
 ### 内容级验收（不能只看大小/哈希）
 
 | 产物 | 看哪里 | 指纹 |
 | --- | --- | --- |
-| 服务端 | asar 内 `dist/electron/main.js`、`dist/kernel/index.js` | `app.getVersion()` 版本、`trayTip` |
+| 服务端（Rust） | 安装包 / `dist_installer/win-unpacked/resources/rust/colanas-server_Rust.exe` + `resources/web/index.html` + `resources/contracts/locales.json`；无 `app.asar` / Node | Authenticode `Valid` 且指纹 `CN=ColaNasOs`；`resources/cli/colanas.exe` 存在 |
 | PC 客户端 | `data/app.so`（exe 只有 ~196 KB 启动壳，Dart AOT 在这） | `github.com/colaKot/ColaNasOs`、`player.stall/` |
-| APK | `lib/arm64-v8a/libapp.so` | 版本串（如 `1.12.0`）、页面地址；相册包再核对 applicationId `com.colanas.photo` |
+| APK | `lib/arm64-v8a/libapp.so` | 版本串（如 `2.0.0`）、页面地址；相册包再核对 applicationId `com.colanas.photo` |
 | Web | `build/web/main.dart.js` | ASCII 指纹 |
 
 ⚠️ **中文串在 dart2js / AOT 产物里会被转义**，用中文 grep 验证恒为 0 —— 必须用 ASCII 指纹。
@@ -83,16 +89,17 @@ cd dist_installer && sha256sum *<ver>*
 
 校验值要写进 release 说明与官网。
 
-## GitHub Release
+## 双平台 Release（v2.0.0 起 GitHub + GitCode）
 
 ```bash
-git tag -a v1.15.0 -m "ColaNasOs 1.15.0"
-git push gitcode main v1.15.0  # 双平台发布再补 git push origin main v1.15.0
+git tag -a v2.0.0 -m "ColaNasOs 2.0.0"
+git push gitcode main v2.0.0
+git push origin main v2.0.0
 ```
 
-**先推 tag 再建 Release**：顺序反了 GitCode 会把 Release 弄丢、GitHub 会降成 draft。双平台发布时再补 `git push origin main v1.15.0`。
+**先推 tag 再建 Release**：顺序反了 GitCode 会把 Release 弄丢、GitHub 会降成 draft。
 
-release 说明按主题分组（新增 / 修复 / 升级说明 / 校验），资产挂当前产物（v1.15.0 共 6 个：服务端 + PC 安装版 / 便携包 + 手机 / TV / 相册独立端三份 APK；鸿蒙本版未构建）。更新发布：`client_android.assets` 含 `apk` / `apk_tv`，相册端 `apk_photo` 只在该包真正出版本时挂。正式版清单 `release/update.json` 最后上传（增量资产要先用 `dist_release/upload.json` 传完）。
+release 说明按主题分组（Rust 重构 / 新增 / 修复 / 升级说明 / 校验），资产挂当前产物（v2.0.0 共 6 个：Rust 服务端 + PC 安装版 / 便携包 + Android 手机 / Android TV / 相册独立端三份 APK；鸿蒙本版未构建）。双平台都要上传全部 6 个附件；服务端更新清单 `release/update.json`（`channel=stable`、`minShell=2.0.0`）最后上传并提交到仓库。
 
 > 上传大文件（服务端 551 MB）：GitHub 用 `curl --http1.1` 直连 `uploads.github.com` 可达 3~5 MB/s；本机 21578 代理对大 POST 慢且会 SSL 中断，python urllib 走代理只有约 0.2 MB/s。GitCode 直连传 551 MB 约 9 分钟。上传后必须用 `GET /releases/{id}/assets` 核对 `state=uploaded` 与 size —— `starter` 状态的假附件下载会 404，要先 `DELETE /releases/assets/{id}` 再重传；上传脚本只按「名字 + size」判重、不看 `state`，容易误报「已存在」。release 对象里的 assets 数组有缓存，也不可信。
 

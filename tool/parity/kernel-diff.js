@@ -81,7 +81,7 @@ const TMDB_IMG = 'http://127.0.0.1:45917/tmdbimg';
 const TMDB_BAD = 'http://127.0.0.1:45917/tmdb500';
 function busyWait(ms) {
   const end = Date.now() + ms;
-  while (Date.now() < end) {}
+  while (Date.now() < end) { /* busy wait */ }
 }
 
 const PNG_1X1 = Buffer.from(
@@ -90,8 +90,6 @@ const PNG_1X1 = Buffer.from(
 );
 const SHA_HELLOWORLD = crypto.createHash('sha256').update('helloworld').digest('hex');
 const ETAG_A_TXT = `"b-${Math.floor(FIXED_MTIME.getTime()).toString(16)}"`;
-const ETAG_PNG = `"${PNG_1X1.length.toString(16)}-${Math.floor(FIXED_MTIME.getTime()).toString(16)}"`;
-const ETAG_MD = `"${Buffer.byteLength('# 标题').toString(16)}-${Math.floor(FIXED_MTIME.getTime()).toString(16)}"`;
 
 let tsFilesDir = '';
 let rsFilesDir = '';
@@ -114,12 +112,10 @@ const tokTasksRead = makeToken(['tasks:read']);
 const tokTasksWrite = makeToken(['tasks:write']);
 const tokEventsRead = makeToken(['events:read']);
 const tokFilesRead = makeToken(['files:read']);
-const tokFilesWrite = makeToken(['files:write']);
 const tokAdmin = makeToken(['*'], 'admin');
 const A = 'Bearer ' + tokAdmin;
 const FR = 'Bearer ' + tokFilesRead;
 const SW = 'Bearer ' + makeToken(['system:write']);
-const FW = 'Bearer ' + tokFilesWrite;
 const PHOTO_R = 'Bearer ' + makeToken(['photo:read']);
 const PHOTO_W = 'Bearer ' + makeToken(['photo:write']);
 const GROW_R = 'Bearer ' + makeToken(['photo:read'], 'ug');
@@ -410,7 +406,6 @@ function mockManifest2() {
   });
 }
 let installManifestText = '';
-const installFiles = new Map();
 function installHash(buf) {
   return require('crypto').createHash('sha256').update(buf).digest('hex');
 }
@@ -591,7 +586,7 @@ function ensureMockServer() {
         if (p === '/update.json') return send(200, mockManifestText, 'text/plain; charset=utf-8');
         if (p === '/update.json.sig.json') return send(200, JSON.stringify({ keyId: 'k2026a', sig: mockSignature() }), 'application/json');
         return send(404, 'nope');
-      } catch (e) {
+      } catch {
         res.writeHead(500);
         res.end('err');
       }
@@ -3302,14 +3297,14 @@ function grabCaptures(spec, res, caps) {
       for (const seg of String(path).split('.')) v = v == null ? undefined : v[seg];
       if (v !== undefined) caps[name] = v;
     }
-  } catch {}
+  } catch { /* ignore */ }
 }
 async function waitJobTerminal(side, spec) {
   const deadline = Date.now() + 20000;
   for (;;) {
     const r = await side.request({ method: 'GET', url: '/api/v1/system/update/status', headers: spec.headers || {} });
     let phase = '';
-    try { phase = JSON.parse(r.body).job.phase; } catch {}
+    try { phase = JSON.parse(r.body).job.phase; } catch { /* ignore */ }
     if (['idle', 'ready', 'failed', 'cancelled'].includes(phase)) return r;
     if (Date.now() > deadline) throw new Error('waitJob timeout, phase=' + phase + ' body=' + String(r.body).slice(0, 200));
     await new Promise((res) => setTimeout(res, 50));
@@ -3322,7 +3317,7 @@ async function waitTaskTerminal(side, spec, resp) {
   try {
     const j = JSON.parse(resp.body);
     id = j.jobId || j.taskId || '';
-  } catch {}
+  } catch { /* ignore */ }
   if (!id) throw new Error('waitTask: no jobId in ' + String(resp.body).slice(0, 200));
   const deadline = Date.now() + 30000;
   for (;;) {
@@ -3334,7 +3329,7 @@ async function waitTaskTerminal(side, spec, resp) {
     let state = '';
     try {
       state = JSON.parse(r.body).state;
-    } catch {}
+    } catch { /* ignore */ }
     if (['done', 'failed', 'canceled'].includes(state)) {
       if (state !== 'done') {
         throw new Error('waitTask ended ' + state + ' ' + String(r.body).slice(0, 300));
@@ -3346,7 +3341,7 @@ async function waitTaskTerminal(side, spec, resp) {
       try {
         const lr = await side.request({ method: 'GET', url: '/api/v1/tasks?limit=30', headers: spec.headers || {} });
         extra = ' tasks=' + String(lr.body).slice(0, 1500);
-      } catch {}
+      } catch { /* ignore */ }
       throw new Error('waitTask timeout state=' + state + ' body=' + String(r.body).slice(0, 300) + extra);
     }
     await new Promise((res) => setTimeout(res, 50));
@@ -3359,7 +3354,7 @@ async function waitIndexTerminal(side, spec) {
   for (;;) {
     const r = await side.request({ method: 'GET', url: '/api/v1/files/index/status', headers: spec.headers || {} });
     let j = null;
-    try { j = JSON.parse(r.body); } catch {}
+    try { j = JSON.parse(r.body); } catch { /* ignore */ }
     if (j && j.indexed > 0 && j.batches > 0 && j.running === true) {
       const core = JSON.stringify([j.root, j.indexed, j.lastSeq, j.running, j.batches]);
       if (core === lastCore) stable += 1;
@@ -4868,10 +4863,10 @@ function blogOfflineFixtures() {
     const db = new Database(path.join(dd, 'colanas.sqlite'));
     db.pragma('busy_timeout = 5000');
     for (const t of ['blog_episodes', 'blog_translations', 'blog_llm_usage', 'blog_local_sources', 'blog_collections', 'blog_collection_items', 'blog_local_progress', 'offline_jobs', 'offline_artifacts', 'video_items', 'video_libraries', 'video_library_sources']) {
-      try { db.prepare(`delete from ${t}`).run(); } catch {}
+      try { db.prepare(`delete from ${t}`).run(); } catch { /* ignore */ }
     }
-    try { db.prepare("delete from config where key like 'system.settings%'").run(); } catch {}
-    try { db.prepare("delete from tasks where id in ('task-failed-1')").run(); } catch {}
+    try { db.prepare("delete from config where key like 'system.settings%'").run(); } catch { /* ignore */ }
+    try { db.prepare("delete from tasks where id in ('task-failed-1')").run(); } catch { /* ignore */ }
     const counts = JSON.stringify({ domesticGeneral: 0, worldGeneral: 0, domesticTech: 0, worldTech: 0, domesticAi: 0, worldAi: 0, domesticFinance: 0, worldFinance: 0 });
     db.prepare(`insert or replace into blog_settings
       (id, voice, speed, counts_json, plan_hour, plan_minute, plan_enabled, api_provider, api_key, api_base, api_model, last_plan_date, updated_at, tts_engine)
@@ -4955,7 +4950,7 @@ function photoFixtures() {
       'photo_embeddings', 'photo_ocr', 'photo_scenes', 'photo_activities', 'photo_faces', 'photo_face_clusters',
       'photo_libraries', 'photo_library_shares', 'photo_items',
     ]) {
-      try { db.prepare(`delete from ${t}`).run(); } catch {}
+      try { db.prepare(`delete from ${t}`).run(); } catch { /* ignore */ }
     }
     const insLib = db.prepare(`insert into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`);
     insLib.run('plib1', '照片库', 'photos', 1700000000, null, 6, 'admin');
@@ -5498,7 +5493,7 @@ function jrnFixtures() {
     const db = new Database(path.join(dd, 'colanas.sqlite'));
     db.pragma('busy_timeout = 5000');
     for (const t of ['photo_journey_trips', 'photo_journey_stops', 'photo_journey_frames', 'photo_journey_trip_ops', 'photo_journey_trip_alias', 'photo_journey_state', 'photo_journey_home', 'photo_journey_place_names']) {
-      try { db.prepare(`delete from ${t}`).run(); } catch {}
+      try { db.prepare(`delete from ${t}`).run(); } catch { /* ignore */ }
     }
     db.prepare(`insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`)
       .run('plib_jr', '旅程库', 'jrsrc', now - 400, null, 0, 'uj');
@@ -5541,7 +5536,7 @@ function faceMgmtFixtures() {
     const db = new Database(path.join(dd, 'colanas.sqlite'));
     db.pragma('busy_timeout = 5000');
     for (const t of ['photo_faces', 'photo_face_clusters', 'photo_face_merge_log']) {
-      try { db.prepare(`delete from ${t}`).run(); } catch {}
+      try { db.prepare(`delete from ${t}`).run(); } catch { /* ignore */ }
     }
     db.prepare(`insert or replace into photo_libraries (id,name,root_path,created_at,last_scan_at,items,owner_id) values (?,?,?,?,?,?,?)`)
       .run('plib_fm', '人脸库', 'fmsrc', now - 300, null, 0, 'uf');
@@ -5704,7 +5699,7 @@ async function waitFreshSecond() {
   for (const d of [tsDir, rsDir, mockModelDir]) {
     try {
       fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    } catch {}
+    } catch { /* ignore */ }
   }
   console.log(`[summary] ${requests.length - failed}/${requests.length} matched`);
   process.exit(failed ? 1 : 0);

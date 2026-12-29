@@ -44,6 +44,7 @@ pub const QUERY_TOKEN_PATHS: &[&str] = &[
 pub const UPDATE_ASSET_PREFIXES: &[&str] = &[
     "/api/v1/system/update/asset/",
     "/api/v1/system/update/local-apk/",
+    "/api/v1/system/update/local-pc/",
     "/api/v1/system/update/local/",
 ];
 
@@ -166,6 +167,6 @@ mod tests {
     fn auth_tables_match_plan() {
         assert_eq!(PUBLIC_PATHS.len(), 13);
         assert_eq!(QUERY_TOKEN_PATHS.len(), 13);
-        assert_eq!(UPDATE_ASSET_PREFIXES.len(), 3);
+        assert_eq!(UPDATE_ASSET_PREFIXES.len(), 4);
     }
 }

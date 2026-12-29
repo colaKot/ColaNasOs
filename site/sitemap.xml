@@ -3,13 +3,13 @@
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://cola.gexuan.net/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <image:image>
       <image:loc>https://cola.gexuan.net/assets/shots/home.webp</image:loc>
       <image:title>ColaNasOs 首页（WindowsNas 系统）</image:title>
-      <image:caption>ColaNasOs 首页：一套 WindowsNas 系统的系统状态、硬盘容量与应用入口</image:caption>
+      <image:caption>ColaNasOs 2.0.0 首页：Rust 重构的 WindowsNas 系统，系统状态、硬盘容量与应用入口</image:caption>
     </image:image>
     <image:image>
       <image:loc>https://cola.gexuan.net/assets/shots/video-library.webp</image:loc>

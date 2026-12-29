@@ -9,7 +9,7 @@
 - 生成物带 `_Rust` 后缀，与旧版并存隔离：
   - 二进制：`colanas-server_Rust.exe`（稳定后改回 `colanas-server.exe`）
   - 产物输出目录：`../dist_installer/`（原生成目录，未变）
-  - 安装目录 `ColaNasOsServer_Rust`、数据目录 `%APPDATA%\colanas_os_server_rust`、端口 7789
+  - 安装目录 `ColaNasOsServer_Rust`、数据目录 `%APPDATA%\colanas_os_server_rust`、端口 7788
 - 功能必须完全一致：HTTP 契约 483 路径 / 517 操作 / 604 schema、131 张表、20 类任务、133 个环境变量，客户端零改动。
 
 ## 工具链

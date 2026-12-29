@@ -8,6 +8,7 @@ import '../../compat/cola_api_controller.dart';
 import '../../compat/cola_device_utils.dart';
 import '../../compat/getx.dart';
 import '../../compat/host.dart';
+import '../../compat/playlist_add_feedback.dart';
 import '../../favorite/service/cola_favorite_api_service.dart';
 import '../../list/models/cola_list_models.dart';
 import '../../playlist/service/cola_playlist_api_service.dart';
@@ -81,11 +82,7 @@ class _ColaMusicStageState extends State<ColaMusicStageSheet> {
         listId: target.id,
         indexIds: <int>[indexId],
       );
-      if (reply.success) {
-        ToastUtil.show('operation_success'.tr);
-      } else {
-        ToastUtil.show(reply.message ?? 'operation_failed'.tr);
-      }
+      ToastUtil.show(playListAddMessage(reply));
     } catch (_) {
       ToastUtil.show('operation_failed'.tr);
     }

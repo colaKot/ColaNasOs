@@ -20,6 +20,7 @@ import '../playlist/view/cola_playlist_view.dart';
 import 'cola_api_controller.dart';
 import 'getx.dart';
 import 'host.dart';
+import 'playlist_add_feedback.dart';
 
 /// 一条曲目在磁盘上的完整路径：优先用服务端给的 fullPath，否则拼目录 + 文件名。
 String musicFilePathOf(MusicListItem item) {
@@ -233,11 +234,7 @@ Future<bool> addIndexesToPlayList({
     listId: listId,
     indexIds: ids,
   );
-  ToastUtil.show(
-    reply.success
-        ? 'operation_success'.tr
-        : (reply.message ?? 'operation_failed'.tr),
-  );
+  ToastUtil.show(playListAddMessage(reply));
   return reply.success;
 }
 

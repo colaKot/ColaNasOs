@@ -1,7 +1,7 @@
 //! ColaNasOs 服务端（Rust 重构版）入口 `colanas-server_Rust`。
 //!
-//! 过渡期二进制名带 `_Rust` 后缀；默认数据目录 `%APPDATA%\colanas_os_server_rust`、默认端口 7789
-//! （与旧版 7788 隔离，见计划书 §1）。
+//! 过渡期二进制名带 `_Rust` 后缀；默认数据目录 `%APPDATA%\colanas_os_server_rust`、默认端口 7788
+//! （默认端口与旧版一致；历史过渡期的 7789 默认值会在启动时一次性迁移回 7788）。
 //!
 //! 子命令：
 //!   colanas-server_Rust [serve]                     启动内核（默认）
@@ -29,7 +29,10 @@ use colanas_http::build_router;
 use colanas_http::state::{KernelState, ReadyState};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const DEFAULT_PORT: u16 = 7789;
+const DEFAULT_PORT: u16 = 7788;
+/// 旧版 Rust 过渡期内核写进 config.json 的默认端口；读到 version<2 且 port=7789 时迁移回 7788。
+const LEGACY_DEFAULT_PORT: u64 = 7789;
+const CONFIG_VERSION: u64 = 2;
 
 fn print_help() {
     println!(
@@ -64,7 +67,7 @@ fn default_data_dir() -> PathBuf {
 }
 
 /// `initDataDir(dataDir)` 等价：幂等建 `logs/`、`tmp/`、`backup/`；无 `config.json` 时写默认；
-/// 删遗留 `kernel.pid`。**过渡期默认端口写 7789**（计划书 §1.2：照抄 7788 会与旧版撞端口）。
+/// 旧过渡期（version 1）写的默认 7789 会一次性迁移回 7788；删遗留 `kernel.pid`。
 fn init_data_dir(data_dir: &Path) -> std::io::Result<()> {
     for sub in ["logs", "tmp", "backup"] {
         std::fs::create_dir_all(data_dir.join(sub))?;
@@ -72,11 +75,23 @@ fn init_data_dir(data_dir: &Path) -> std::io::Result<()> {
     let cfg = data_dir.join("config.json");
     if !cfg.exists() {
         let v = serde_json::json!({
-            "version": 1,
+            "version": CONFIG_VERSION,
             "port": DEFAULT_PORT,
             "updatedAt": now_ms(),
         });
         std::fs::write(&cfg, serde_json::to_string_pretty(&v).unwrap_or_default())?;
+    } else if let Ok(raw) = std::fs::read_to_string(&cfg)
+        && let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&raw)
+        && let Some(obj) = v.as_object_mut()
+    {
+        let ver = obj.get("version").and_then(|x| x.as_u64()).unwrap_or(1);
+        let port = obj.get("port").and_then(|x| x.as_u64());
+        if ver < CONFIG_VERSION && port == Some(LEGACY_DEFAULT_PORT) {
+            obj.insert("version".to_string(), serde_json::json!(CONFIG_VERSION));
+            obj.insert("port".to_string(), serde_json::json!(DEFAULT_PORT));
+            obj.insert("updatedAt".to_string(), serde_json::json!(now_ms()));
+            let _ = std::fs::write(&cfg, serde_json::to_string_pretty(&v).unwrap_or_default());
+        }
     }
     let pid = data_dir.join("kernel.pid");
     if pid.exists() {
@@ -137,7 +152,7 @@ fn parent_alive(pid: u32) -> bool {
     Path::new(&format!("/proc/{pid}")).exists()
 }
 
-/// 过渡外壳（Electron kernel-host）被强杀时自动退出，避免孤儿 Rust 进程占住 7789。
+/// 过渡外壳（Electron kernel-host）被强杀时自动退出，避免孤儿 Rust 进程占住端口。
 async fn wait_parent_exit() {
     let Ok(raw) = std::env::var("COLANAS_PARENT_PID") else {
         std::future::pending::<()>().await;
@@ -266,7 +281,7 @@ fn resolve_bind_port(args: &[String], data_dir: &Path) -> u16 {
     {
         return n;
     }
-    // config.json 里的 port（initDataDir 写 7789）
+    // config.json 里的 port（initDataDir 写默认 7788，旧版 7789 已迁移）
     if let Ok(raw) = std::fs::read_to_string(data_dir.join("config.json"))
         && let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw)
         && let Some(n) = v.get("port").and_then(|p| p.as_u64())
@@ -579,5 +594,33 @@ fn main() {
     if let Err(e) = result {
         eprintln!("[colanas-server_Rust] FATAL: {e}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn init_data_dir_migrates_legacy_default_port_once() {
+        let dir =
+            std::env::temp_dir().join(format!("colanas-server-init-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = dir.join("config.json");
+        std::fs::write(&cfg, r#"{"version":1,"port":7789,"autostart":true}"#).unwrap();
+        init_data_dir(&dir).unwrap();
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&cfg).unwrap()).unwrap();
+        assert_eq!(v["port"], 7788);
+        assert_eq!(v["version"], 2);
+        assert_eq!(v["autostart"], true);
+        // 迁移后用户主动设置回 7789（version 2）不再被覆盖
+        std::fs::write(&cfg, r#"{"version":2,"port":7789}"#).unwrap();
+        init_data_dir(&dir).unwrap();
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&cfg).unwrap()).unwrap();
+        assert_eq!(v["port"], 7789);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

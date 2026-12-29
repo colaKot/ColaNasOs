@@ -2,6 +2,8 @@ import '../../compat/api_base.dart';
 import '../../compat/getx.dart';
 import '../../compat/json_read.dart';
 import '../../list/models/cola_list_models.dart';
+import '../../list/service/music_list_cache.dart';
+import 'music_playlist_change_bus.dart';
 
 /// 歌单相关接口。
 ///
@@ -74,36 +76,82 @@ class PlayListApiService extends BaseApiService {
     (_) => true,
   );
 
-  Future<ApiResponse<bool>> addIndexes({
+  Future<ApiResponse<PlayListAddResult>> addIndexes({
     required int listId,
     required List<int> indexIds,
-  }) {
+  }) async {
     final ids = _cleanIds(indexIds);
-    if (ids.isEmpty) return _reject();
-    return _run(
-      apiPost<Map<String, dynamic>>(
-        _addItemsPath,
-        body: <String, dynamic>{'list_id': listId, 'index_ids': ids},
-        showLoading: true,
-      ),
-      (_) => true,
+    if (ids.isEmpty) return _rejectOf<PlayListAddResult>();
+    final res = await apiPost<Map<String, dynamic>>(
+      _addItemsPath,
+      body: <String, dynamic>{'list_id': listId, 'index_ids': ids},
+      showLoading: true,
+    );
+    if (!res.success) {
+      return ApiResponse<PlayListAddResult>.failure(
+        res.message ?? 'network_failure',
+        code: res.code,
+        rawResponse: res.rawResponse,
+      );
+    }
+    final data = res.data ?? const <String, dynamic>{};
+    if (data['ok'] == false) {
+      return ApiResponse<PlayListAddResult>.failure(
+        'operation_failed',
+        code: res.code,
+        rawResponse: res.rawResponse,
+      );
+    }
+    final rawAdded = data['added'];
+    final added = rawAdded is num ? rawAdded.toInt() : ids.length;
+    _afterPlaylistMutation(listId);
+    return ApiResponse<PlayListAddResult>.success(
+      PlayListAddResult(requested: ids.length, added: added),
+      message: res.message,
+      code: res.code,
+      rawResponse: res.rawResponse,
     );
   }
 
   Future<ApiResponse<bool>> removeIndexes({
     required int listId,
     required List<int> indexIds,
-  }) {
+  }) async {
     final ids = _cleanIds(indexIds);
     if (ids.isEmpty) return _reject();
-    return _run(
-      apiPost<Map<String, dynamic>>(
-        _removeItemsPath,
-        body: <String, dynamic>{'list_id': listId, 'index_ids': ids},
-        showLoading: true,
-      ),
-      (_) => true,
+    final res = await apiPost<Map<String, dynamic>>(
+      _removeItemsPath,
+      body: <String, dynamic>{'list_id': listId, 'index_ids': ids},
+      showLoading: true,
     );
+    if (!res.success) {
+      return ApiResponse<bool>.failure(
+        res.message ?? 'network_failure',
+        code: res.code,
+        rawResponse: res.rawResponse,
+      );
+    }
+    final data = res.data ?? const <String, dynamic>{};
+    if (data['ok'] == false) {
+      return ApiResponse<bool>.failure(
+        'operation_failed',
+        code: res.code,
+        rawResponse: res.rawResponse,
+      );
+    }
+    _afterPlaylistMutation(listId);
+    return ApiResponse<bool>.success(
+      true,
+      message: res.message,
+      code: res.code,
+      rawResponse: res.rawResponse,
+    );
+  }
+
+  /// 歌单增删成功后统一清缓存并广播，让列表卡片预览与已打开的歌单详情同步刷新。
+  void _afterPlaylistMutation(int listId) {
+    MusicListCache.instance.invalidateList(listId);
+    MusicPlaylistChangeBus.instance.notifyChanged(listId);
   }
 
   /// 丢掉非法 id（<= 0 是本地临时条目）、去重、排序 —— 排序让同一次操作
@@ -111,8 +159,10 @@ class PlayListApiService extends BaseApiService {
   List<int> _cleanIds(List<int> raw) =>
       raw.where((id) => id > 0).toSet().toList()..sort();
 
-  Future<ApiResponse<bool>> _reject() => Future<ApiResponse<bool>>.value(
-    ApiResponse<bool>.failure('network_failure'),
+  Future<ApiResponse<bool>> _reject() => _rejectOf<bool>();
+
+  Future<ApiResponse<T>> _rejectOf<T>() => Future<ApiResponse<T>>.value(
+    ApiResponse<T>.failure('network_failure'),
   );
 
   Future<ApiResponse<T>> _run<T>(
@@ -181,6 +231,16 @@ class PlayListPagedResult {
           : PlayListPagination.fromJson(pagination),
     );
   }
+}
+
+/// 批量加入歌单结果：区分「请求成功但全部已在歌单中」与真正新增。
+class PlayListAddResult {
+  const PlayListAddResult({required this.requested, required this.added});
+
+  final int requested;
+  final int added;
+
+  bool get alreadyAllInPlaylist => added <= 0;
 }
 
 /// 歌单分页信息

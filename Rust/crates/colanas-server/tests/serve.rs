@@ -384,12 +384,12 @@ fn kernel_routes_and_auth_flow() {
     assert_eq!(v["code"], "FST_ERR_CTP_INVALID_JSON_BODY");
     assert_eq!(v["statusCode"], 400);
 
-    // 数据目录初始化：logs/tmp/backup + config.json port=7789
+    // 数据目录初始化：logs/tmp/backup + config.json port=7788
     assert!(srv.dir.join("logs").is_dir());
     assert!(srv.dir.join("tmp").is_dir());
     assert!(srv.dir.join("backup").is_dir());
     let cfg = json(&std::fs::read_to_string(srv.dir.join("config.json")).expect("config.json"));
-    assert_eq!(cfg["port"], 7789);
+    assert_eq!(cfg["port"], 7788);
     // 环境变量给了 COLANAS_JWT_SECRET(≥16) 时 resolveSecret 直接用 env、不落盘 jwt.secret
     assert!(!srv.dir.join("jwt.secret").exists());
     assert!(srv.dir.join("colanas.sqlite").is_file());

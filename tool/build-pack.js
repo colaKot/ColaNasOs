@@ -1,21 +1,17 @@
 #!/usr/bin/env node
 /**
- * 打包统一入口（`npm run pack` / `dist` / `dist:lite`）。
+ * 打包统一入口（`npm run pack` / `dist` / `dist:lite` / `dist:signed`）。
  *
- * 为什么不用 electron-builder 的自动 rebuild：
- *   - `better-sqlite3` 必须按 Electron ABI 重建，但开发中的内核会占用
- *     `better_sqlite3.node`（Windows 上 unlink 报 EPERM），每次打包都重建既慢又容易失败；
- *   - `node-pty` 1.1 是 N-API（node-addon-api），**不需要**重建；它的源码编译还要求
- *     VS 的 Spectre 缓解库（缺失即 MSB8040，整包失败）。
- *
- * 这里先做一次 ABI 探测：Electron 能 `require('better-sqlite3')` 就直接打包，
- * 否则才跑 `npm run rebuild`。electron-builder 侧已 `npmRebuild: false`。
+ * 2026-12-29 起服务端发布转正为 Rust：默认直接转交 `tool/build-pack-rust.js`，
+ * 产物是 Rust 托盘壳 + 自定义 NSIS 安装器。旧 TS/Electron 打包只在显式
+ * `--legacy-ts` 时用于本地回退构建，不再进入发布链路（旧代码仍保留在仓库）。
  *
  * 用法：
- *   node tool/build-pack.js --dir      # 免安装目录（npm run pack）
- *   node tool/build-pack.js            # 安装器（npm run dist）
- *   node tool/build-pack.js --lite     # 不含本地模型（npm run dist:lite）
- *   node tool/build-pack.js --rust     # 过渡期 Rust 内核壳（npm run dist:rust / pack:rust）
+ *   node tool/build-pack.js --dir        # 免安装目录（npm run pack）
+ *   node tool/build-pack.js              # Rust 服务端安装器（npm run dist）
+ *   node tool/build-pack.js --lite       # 不含本地模型（npm run dist:lite）
+ *   node tool/build-pack.js --sign       # 签名打包（npm run dist:signed）
+ *   node tool/build-pack.js --legacy-ts  # 仅本地回退：旧 TS + Electron 过渡包
  */
 'use strict';
 
@@ -27,15 +23,17 @@ const root = path.join(__dirname, '..');
 const args = process.argv.slice(2);
 const lite = args.includes('--lite');
 const dir = args.includes('--dir');
-const rust = args.includes('--rust');
+const legacyTs = args.includes('--legacy-ts');
 
-// P5-T2/T3：`--rust` 走自定义 Rust 托盘壳 + NSIS 安装器，不再经过 Electron / electron-builder。
-if (rust) {
+// 服务端默认且唯一发布实现：Rust 托盘壳 + 自定义 NSIS 安装器。
+// `--rust` 保留为兼容旧脚本的空参数；旧 TS/Electron 仅在显式 --legacy-ts 时本机回退构建。
+if (!legacyTs) {
   const { main } = require('./build-pack-rust.js');
-  const passthrough = args.filter((a) => a !== '--rust');
+  const passthrough = args.filter((a) => a !== '--rust' && a !== '--legacy-ts');
   process.argv = [process.argv[0], process.argv[1], ...passthrough];
   process.exit(main());
 }
+console.warn('[build-pack] --legacy-ts：仅本地回退构建旧 TS/Electron 服务端，不再用于发布');
 
 const electron = path.join(
   root,

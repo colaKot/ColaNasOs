@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../compat/getx.dart';
 import '../../compat/paged_list.dart';
 import '../service/cola_playlist_api_service.dart';
+import '../service/music_playlist_change_bus.dart';
 
 /// 打开歌单浮层时携带的最小信息：只存 id 与展示名，不持有列表内容。
 class PlayListOverlayPayload {
@@ -75,11 +76,18 @@ class PlayListController extends GetxController {
   void onInit() {
     super.onInit();
     _restoreSort();
+    MusicPlaylistChangeBus.instance.revision.addListener(_onPlaylistChanged);
+    unawaited(refreshLists());
+  }
+
+  /// 任何入口增删歌单曲目后刷新卡片封面宫格，避免还展示旧曲目预览。
+  void _onPlaylistChanged() {
     unawaited(refreshLists());
   }
 
   @override
   void onClose() {
+    MusicPlaylistChangeBus.instance.revision.removeListener(_onPlaylistChanged);
     _search.cancel();
     searchController.dispose();
     super.onClose();

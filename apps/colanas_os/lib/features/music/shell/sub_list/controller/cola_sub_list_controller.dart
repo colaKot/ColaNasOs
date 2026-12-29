@@ -14,6 +14,7 @@ import '../../list/models/cola_list_models.dart';
 import '../../list/service/cola_list_api_service.dart';
 import '../../list/service/music_list_cache.dart';
 import '../../list/service/music_playlist_prefetch.dart';
+import '../../playlist/service/music_playlist_change_bus.dart';
 import '../../play_service/controller/cola_player_controller.dart';
 
 enum MusicSubListSortBy {
@@ -239,7 +240,19 @@ class MusicSubListController extends GetxController
     _restoreSort();
     // 后台扫描完成后重取，历史 / 收藏等聚合数也会跟着变
     _scanDoneOff = listenMusicScanDone(_onScanDone);
+    if ((listId ?? 0) > 0) {
+      MusicPlaylistChangeBus.instance.revision.addListener(_onPlaylistChanged);
+    }
     unawaited(_openList());
+  }
+
+  /// 任意入口（详情页多选、单曲菜单、播放条）往当前歌单增删曲目后，
+  /// 正在打开的歌单详情立刻静默重取，避免继续显示旧曲目与旧总数。
+  void _onPlaylistChanged() {
+    final id = listId ?? 0;
+    if (id <= 0 || !_opened) return;
+    if (MusicPlaylistChangeBus.instance.lastChangedListId != id) return;
+    unawaited(refreshList(showLoading: false));
   }
 
   /// 打开列表：先用本地缓存把画面铺出来，再静默拉最新的。
@@ -336,6 +349,9 @@ class MusicSubListController extends GetxController
   void onClose() {
     _scanDoneOff?.call();
     _scanDoneOff = null;
+    if ((listId ?? 0) > 0) {
+      MusicPlaylistChangeBus.instance.revision.removeListener(_onPlaylistChanged);
+    }
     _scrollEndDebounce?.cancel();
     _search.cancel();
     super.onClose();

@@ -177,7 +177,10 @@ fn find_year(s: &str) -> Option<i64> {
         if i + 4 < b.len() && b[i + 4].is_ascii_digit() {
             continue;
         }
-        let seg = &s[i..i + 4];
+        // 字符串含中文等非 ASCII 字符时，字节下标可能不在字符边界上；用 get 安全切片。
+        let Some(seg) = s.get(i..i + 4) else {
+            continue;
+        };
         if (seg.starts_with("19") || seg.starts_with("20"))
             && seg.bytes().all(|c| c.is_ascii_digit())
         {
@@ -305,7 +308,8 @@ pub(crate) fn parse_media_name(meta: &NormalMeta) -> Option<ParsedName> {
     let mut head: String = chars[..cut].iter().collect::<String>().trim().to_string();
     // 去掉结尾的 -GROUP
     if let Some(pos) = head.rfind(['-', '–', '—']) {
-        let suffix = head[pos + 1..].trim();
+        let dash_len = head[pos..].chars().next().map_or(1, char::len_utf8);
+        let suffix = head[pos + dash_len..].trim();
         if (2..=24).contains(&suffix.chars().count())
             && suffix
                 .chars()
@@ -1043,6 +1047,26 @@ mod tests {
             })
             .is_none()
         );
+    }
+
+    #[test]
+    fn chinese_name_year_parsing_does_not_panic() {
+        assert_eq!(find_year("某剧.2024.汁源"), Some(2024));
+        assert_eq!(find_year("测试汁1234"), None);
+        let cn = parse_media_name(&NormalMeta {
+            filename: "测试汁.2023.1080p.mkv".into(),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(cn.title, "测试汁");
+        assert_eq!(cn.year, 2023);
+        // 长破折号也是多字节字符，截 -GROUP 时不能按 pos+1 切
+        let dash = parse_media_name(&NormalMeta {
+            filename: "测试汁–GROUP.mkv".into(),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(dash.title, "测试汁");
     }
 
     #[test]
