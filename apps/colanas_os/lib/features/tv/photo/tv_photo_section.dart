@@ -1,0 +1,404 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:nas_core/nas_core.dart';
+import 'package:nas_ui/nas_ui.dart';
+
+import '../../../core/session.dart';
+import '../tv_focus.dart';
+import 'tv_photo_feed.dart';
+import 'tv_photo_home.dart';
+import 'tv_photo_journeys_page.dart';
+import 'tv_photo_people_page.dart';
+import 'tv_photo_timeline_page.dart';
+import 'tv_photo_viewer_page.dart';
+
+/// TV 相册分区（设计稿 §5.2）：持有分区内页面栈与首页数据缓存。
+///
+/// - 页面栈：home → timeline / peopleWall → person / journeys → journey；
+///   `back.handler` 逐级弹栈；栈空返回 false 交回外壳（回顶栏）。
+/// - 时间轴页在栈顶且焦点在右侧索引栏内时，Back 先让焦点回网格（不弹栈）。
+/// - 首页三请求并发、各自 setState 分块到达；summary 缓存给时间轴页用。
+class TvPhotoSection extends StatefulWidget {
+  const TvPhotoSection({super.key, required this.back, this.firstFocusNode});
+
+  final TvBackController back;
+
+  /// 顶部 tab 下键进入内容时，外壳会 request 这个节点。
+  final FocusNode? firstFocusNode;
+
+  @override
+  State<TvPhotoSection> createState() => _TvPhotoSectionState();
+}
+
+enum _PhotoRouteKind { timeline, peopleWall, person, journeys, journey }
+
+class _PhotoRoute {
+  const _PhotoRoute({
+    required this.kind,
+    this.personId,
+    this.personName,
+    this.personCount,
+    this.faceId,
+    this.coverPath,
+    this.tripId,
+    this.trip,
+  });
+
+  final _PhotoRouteKind kind;
+  final String? personId;
+  final String? personName;
+  final int? personCount;
+  final String? faceId;
+  final String? coverPath;
+  final String? tripId;
+  final PhotoJourneyTripSummary? trip;
+}
+
+class _TvPhotoSectionState extends State<TvPhotoSection> {
+  final List<_PhotoRoute> _stack = <_PhotoRoute>[];
+  final GlobalKey<TvPhotoTimelinePageState> _timelineKey =
+      GlobalKey<TvPhotoTimelinePageState>();
+  final FocusNode _ownedFirstFocus = FocusNode(debugLabel: 'tv-photo-first');
+
+  // 首页数据（分块到达）。
+  PhotoHomeSummary? _summary;
+  bool _summaryFailed = false;
+  List<PhotoJourneyTripSummary>? _trips;
+  int _tripsTotal = 0;
+  bool _tripsFailed = false;
+  PhotoTimelineResponse? _recent;
+  TvPhotoFeed? _recentFeed;
+  bool _recentFailed = false;
+
+  // 跨页面持有的焦点节点池（返回时能聚焦回原卡）。
+  final Map<String, FocusNode> _homeJourneyNodes = <String, FocusNode>{};
+  final Map<String, FocusNode> _homePersonNodes = <String, FocusNode>{};
+  final Map<String, FocusNode> _homeOnThisDayNodes = <String, FocusNode>{};
+  final Map<String, FocusNode> _peopleWallNodes = <String, FocusNode>{};
+  final Map<String, FocusNode> _journeyListNodes = <String, FocusNode>{};
+  final FocusNode _homeTimelineEntry = FocusNode(
+    debugLabel: 'tv-photo-home-timeline',
+  );
+  final FocusNode _homeJourneysEntry = FocusNode(
+    debugLabel: 'tv-photo-home-journeys',
+  );
+  final FocusNode _homePeopleEntry = FocusNode(
+    debugLabel: 'tv-photo-home-people',
+  );
+
+  FocusNode get _firstFocus => widget.firstFocusNode ?? _ownedFirstFocus;
+
+  ApiClient get _client => ApiSession.instance.client;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.back.handler = _handleBack;
+    widget.back.overlay = _hasOverlay;
+    _loadHome();
+  }
+
+  @override
+  void dispose() {
+    if (widget.back.handler == _handleBack) {
+      widget.back.handler = null;
+      widget.back.overlay = null;
+    }
+    for (final map in [
+      _homeJourneyNodes,
+      _homePersonNodes,
+      _homeOnThisDayNodes,
+      _peopleWallNodes,
+      _journeyListNodes,
+    ]) {
+      for (final node in map.values) {
+        node.dispose();
+      }
+    }
+    _homeTimelineEntry.dispose();
+    _homeJourneysEntry.dispose();
+    _homePeopleEntry.dispose();
+    _ownedFirstFocus.dispose();
+    super.dispose();
+  }
+
+  bool _hasOverlay() => _stack.isNotEmpty;
+
+  void _loadHome() {
+    unawaited(_loadSummary());
+    unawaited(_loadTrips());
+    unawaited(_loadRecent());
+  }
+
+  Future<void> _loadSummary() async {
+    try {
+      final res = await _client.photoHomeSummary();
+      if (!mounted) return;
+      setState(() {
+        _summary = res;
+        _summaryFailed = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _summaryFailed = true);
+    }
+  }
+
+  Future<void> _loadTrips() async {
+    try {
+      final res = await _client.photoJourneyTrips(limit: 10, sort: 'time');
+      if (!mounted) return;
+      setState(() {
+        _trips = res.items;
+        _tripsTotal = res.total;
+        _tripsFailed = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _tripsFailed = true);
+    }
+  }
+
+  Future<void> _loadRecent() async {
+    try {
+      final res = await _client.photoTimeline(limit: 16);
+      if (!mounted) return;
+      setState(() {
+        _recent = res;
+        _recentFeed = TvPhotoFeed(
+          title: tr('tv.photo.timeline.title'),
+          loader: (cursor) async {
+            final page = await _client.photoTimeline(
+              cursor: cursor,
+              limit: 120,
+            );
+            return TvPhotoFeedPage(
+              items: page.items,
+              nextCursor: page.nextCursor,
+            );
+          },
+          initialItems: res.items,
+          initialNextCursor: res.nextCursor,
+        );
+        _recentFailed = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _recentFailed = true);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 导航
+  // ---------------------------------------------------------------------------
+
+  void _push(_PhotoRoute route) {
+    setState(() => _stack.add(route));
+  }
+
+  void _openTimeline() => _push(const _PhotoRoute(kind: _PhotoRouteKind.timeline));
+
+  void _openPeopleWall() =>
+      _push(const _PhotoRoute(kind: _PhotoRouteKind.peopleWall));
+
+  void _openPersonFromHome(PhotoHomePerson person) {
+    _push(
+      _PhotoRoute(
+        kind: _PhotoRouteKind.person,
+        personId: person.id,
+        personName: (person.name ?? '').trim(),
+        personCount: person.size,
+        coverPath: person.coverPath,
+      ),
+    );
+  }
+
+  void _openPersonFromWall(PhotoFaceClusterItem cluster) {
+    _push(
+      _PhotoRoute(
+        kind: _PhotoRouteKind.person,
+        personId: cluster.id,
+        personName: (cluster.name ?? '').trim(),
+        personCount: cluster.size,
+        faceId: cluster.coverFaceId,
+      ),
+    );
+  }
+
+  void _openJourneys() =>
+      _push(const _PhotoRoute(kind: _PhotoRouteKind.journeys));
+
+  void _openJourney(PhotoJourneyTripSummary trip) {
+    _push(
+      _PhotoRoute(
+        kind: _PhotoRouteKind.journey,
+        tripId: trip.id,
+        trip: trip,
+      ),
+    );
+  }
+
+  Future<void> _openViewer(TvViewerSource source, int index) async {
+    await TvPhotoViewerPage.open(context, source, index);
+  }
+
+  Future<void> _openOnThisDay(PhotoHomeOnThisDay day) async {
+    final now = DateTime.now();
+    List<PhotoItem> items = day.items;
+    int count = day.photoCount;
+    try {
+      final res = await _client.photoOnThisDay(
+        month: now.month,
+        day: now.day,
+        perYear: 60,
+      );
+      for (final y in res.years) {
+        if (y.year == day.year && y.items.isNotEmpty) {
+          items = y.items;
+          count = y.photoCount;
+          break;
+        }
+      }
+    } catch (_) {
+      // 用首页拼贴里的那几张兜底。
+    }
+    if (!mounted || items.isEmpty) return;
+    final title = tr('tv.photo.onThisDay.yearCount', {
+      'year': day.year,
+      'date': day.date,
+      'count': count,
+    });
+    await TvPhotoViewerPage.open(
+      context,
+      TvViewerSource(items: items, title: title),
+      0,
+    );
+    if (!mounted) return;
+    _homeOnThisDayNodes['${day.year}']?.requestFocus();
+  }
+
+  Future<void> _openRecent(PhotoItem item, int index) async {
+    final feed = _recentFeed;
+    final items = feed?.items ?? _recent?.items ?? const <PhotoItem>[];
+    if (items.isEmpty) return;
+    final safeIndex = index.clamp(0, items.length - 1);
+    await TvPhotoViewerPage.open(
+      context,
+      TvViewerSource(
+        items: items,
+        loadMore: feed?.loadMore,
+        title: tr('tv.photo.timeline.title'),
+      ),
+      safeIndex,
+    );
+  }
+
+  bool _handleBack() {
+    if (_stack.isEmpty) return false;
+    final top = _stack.last;
+    if (top.kind == _PhotoRouteKind.timeline) {
+      if (_timelineKey.currentState?.exitRailIfFocused() ?? false) return true;
+    }
+    setState(() => _stack.removeLast());
+    _restoreFocusAfterPop(top);
+    return true;
+  }
+
+  void _restoreFocusAfterPop(_PhotoRoute popped) {
+    FocusNode? target;
+    if (_stack.isEmpty) {
+      target = switch (popped.kind) {
+        _PhotoRouteKind.timeline => _homeTimelineEntry,
+        _PhotoRouteKind.peopleWall => _homePeopleEntry,
+        _PhotoRouteKind.person =>
+          _homePersonNodes[popped.personId] ?? _homePeopleEntry,
+        _PhotoRouteKind.journeys => _homeJourneysEntry,
+        _PhotoRouteKind.journey =>
+          _homeJourneyNodes[popped.tripId] ?? _homeJourneysEntry,
+      };
+    } else {
+      final nowTop = _stack.last;
+      if (nowTop.kind == _PhotoRouteKind.peopleWall &&
+          popped.kind == _PhotoRouteKind.person &&
+          popped.personId != null) {
+        target = _peopleWallNodes[popped.personId];
+      } else if (nowTop.kind == _PhotoRouteKind.journeys &&
+          popped.kind == _PhotoRouteKind.journey &&
+          popped.tripId != null) {
+        target = _journeyListNodes[popped.tripId];
+      }
+    }
+    if (target == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (target!.context != null) target.requestFocus();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_stack.isEmpty) {
+      return TvPhotoHome(
+        firstFocusNode: _firstFocus,
+        summary: _summary,
+        trips: _trips,
+        tripsTotal: _tripsTotal,
+        recent: _recent,
+        summaryFailed: _summaryFailed,
+        tripsFailed: _tripsFailed,
+        recentFailed: _recentFailed,
+        heroNode: _firstFocus,
+        journeyNodes: _homeJourneyNodes,
+        personNodes: _homePersonNodes,
+        onThisDayNodes: _homeOnThisDayNodes,
+        timelineEntryNode: _homeTimelineEntry,
+        journeysEntryNode: _homeJourneysEntry,
+        peopleEntryNode: _homePeopleEntry,
+        onOpenTimeline: _openTimeline,
+        onOpenPeopleWall: _openPeopleWall,
+        onOpenPerson: _openPersonFromHome,
+        onOpenJourneys: _openJourneys,
+        onOpenJourney: _openJourney,
+        onOpenRecent: _openRecent,
+        onOpenOnThisDay: _openOnThisDay,
+      );
+    }
+    final top = _stack.last;
+    switch (top.kind) {
+      case _PhotoRouteKind.timeline:
+        return TvPhotoTimelinePage(
+          key: _timelineKey,
+          summary: _summary,
+          onOpenViewer: _openViewer,
+        );
+      case _PhotoRouteKind.peopleWall:
+        return TvPhotoPeoplePage(
+          nodes: _peopleWallNodes,
+          onOpenPerson: _openPersonFromWall,
+        );
+      case _PhotoRouteKind.person:
+        return TvPersonDetailPage(
+          key: ValueKey<String>('person-${top.personId}'),
+          personId: top.personId ?? '',
+          name: top.personName ?? '',
+          initialCount: top.personCount ?? 0,
+          faceId: top.faceId,
+          coverPath: top.coverPath,
+          onOpenViewer: _openViewer,
+        );
+      case _PhotoRouteKind.journeys:
+        return TvPhotoJourneyListPage(
+          nodes: _journeyListNodes,
+          onOpenTrip: _openJourney,
+        );
+      case _PhotoRouteKind.journey:
+        return TvPhotoJourneyDetailPage(
+          key: ValueKey<String>('trip-${top.tripId}'),
+          tripId: top.tripId ?? '',
+          fallbackTrip: top.trip!,
+          onOpenViewer: _openViewer,
+        );
+    }
+  }
+}

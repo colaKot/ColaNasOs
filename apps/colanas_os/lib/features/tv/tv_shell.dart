@@ -18,6 +18,7 @@ import 'tv_profile_section.dart';
 import 'tv_search_section.dart';
 import 'tv_video_library_section.dart';
 import 'tv_video_section.dart';
+import 'photo/tv_photo_section.dart';
 
 /// TV / 大屏版面（10-foot UI）。
 ///
@@ -42,6 +43,7 @@ enum _TvTabKind {
   videoHome,
   collections,
   music,
+  photo,
   placeholder,
   profile,
 }
@@ -74,9 +76,10 @@ class _TvShellState extends State<TvShell> {
     'settings',
   ];
 
-  /// TV 版面暂不提供的分区：相册 / 文件 / 设置在遥控器上没有像样的入口，
+  /// TV 版面暂不提供的分区：文件 / 设置在遥控器上没有像样的入口，
   /// 挂上去只会把顶部 tab 挤满（实测 8 个 tab 就要横向滚）。
-  static const Set<String> _hiddenApps = <String>{'photo', 'files', 'settings'};
+  /// 相册已接入（排在音乐之后），不再隐藏。
+  static const Set<String> _hiddenApps = <String>{'files', 'settings'};
 
   final TvBackController _back = TvBackController();
 
@@ -143,6 +146,8 @@ class _TvShellState extends State<TvShell> {
     ];
 
     final videoApp = _appById(apps, 'video');
+    final musicApp = _appById(apps, 'music');
+    final photoApp = _appById(apps, 'photo');
     if (videoApp != null) {
       var libraries = const <VideoLibraryItem>[];
       try {
@@ -162,14 +167,16 @@ class _TvShellState extends State<TvShell> {
       } catch (_) {
         hasCollections = false;
       }
-      final musicApp = _appById(apps, 'music');
       var inserted = false;
       void addMidTabs() {
         if (hasCollections) tabs.add(_collectionsTab());
         if (musicApp != null) tabs.add(_musicTab(musicApp));
+        if (photoApp != null) tabs.add(_photoTab(photoApp));
       }
 
       for (final lib in libraries) {
+        // 0 条的「图片」视频库 tab 在 TV 隐藏（相册另有入口）；有内容照常显示。
+        if (lib.libType == 'image' && lib.items == 0) continue;
         if (!inserted && _libraryRank(lib.libType) >= 3) {
           addMidTabs();
           inserted = true;
@@ -195,11 +202,15 @@ class _TvShellState extends State<TvShell> {
           ),
         );
       }
+    } else {
+      // 没有影视库的账号：合集 / 音乐 / 相册仍在中间位置，别把相册挤到最后。
+      if (musicApp != null) tabs.add(_musicTab(musicApp));
+      if (photoApp != null) tabs.add(_photoTab(photoApp));
     }
 
     for (final app in apps) {
-      // video 已经按库展开成多个 tab；music 已经提前到合集后面
-      if (app.id == 'video' || app.id == 'music') continue;
+      // video 已经按库展开成多个 tab；music / photo 已经提前到合集后面
+      if (app.id == 'video' || app.id == 'music' || app.id == 'photo') continue;
       tabs.add(
         _TvTab(
           id: app.id,
@@ -320,6 +331,14 @@ class _TvShellState extends State<TvShell> {
     label: tr(app.nameKey),
     icon: AppVisuals.iconFor(app.icon),
     kind: _TvTabKind.music,
+    app: app,
+  );
+
+  static _TvTab _photoTab(AppDescriptor app) => _TvTab(
+    id: app.id,
+    label: tr(app.nameKey),
+    icon: Icons.photo_library_outlined,
+    kind: _TvTabKind.photo,
     app: app,
   );
 
@@ -994,6 +1013,11 @@ class _TvShellState extends State<TvShell> {
         firstFocusNode: firstFocus,
       ),
       _TvTabKind.music => TvMusicSection(
+        key: key,
+        back: _back,
+        firstFocusNode: firstFocus,
+      ),
+      _TvTabKind.photo => TvPhotoSection(
         key: key,
         back: _back,
         firstFocusNode: firstFocus,

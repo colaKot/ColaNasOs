@@ -238,7 +238,14 @@ class _PhotoVideoPageState extends State<PhotoVideoPage> {
       body: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop(),
+          const SingleActivator(LogicalKeyboardKey.backspace): () => Navigator.of(context).maybePop(),
+          const SingleActivator(LogicalKeyboardKey.goBack): () => Navigator.of(context).maybePop(),
           const SingleActivator(LogicalKeyboardKey.space): _toggle,
+          // TV 遥控器 OK（回车 / select / 手柄 A）= 播放 / 暂停
+          const SingleActivator(LogicalKeyboardKey.enter): _toggle,
+          const SingleActivator(LogicalKeyboardKey.numpadEnter): _toggle,
+          const SingleActivator(LogicalKeyboardKey.select): _toggle,
+          const SingleActivator(LogicalKeyboardKey.gameButtonA): _toggle,
           const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
               _player.seek(_position + const Duration(seconds: 5)),
           const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
