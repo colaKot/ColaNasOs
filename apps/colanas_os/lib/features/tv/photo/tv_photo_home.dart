@@ -42,6 +42,8 @@ class TvPhotoHome extends StatefulWidget {
     this.albums = const <PhotoAlbum>[],
     this.albumNodes = const <String, FocusNode>{},
     this.onOpenAlbum,
+    this.saverEntryNode,
+    this.onOpenSaver,
   });
 
   final FocusNode? firstFocusNode;
@@ -79,6 +81,10 @@ class TvPhotoHome extends StatefulWidget {
   final List<PhotoAlbum> albums;
   final Map<String, FocusNode> albumNodes;
   final void Function(PhotoAlbum album)? onOpenAlbum;
+
+  /// P2 屏保入口（「最近照片」行尾，时间轴卡之后）：
+  final FocusNode? saverEntryNode;
+  final VoidCallback? onOpenSaver;
 
   @override
   State<TvPhotoHome> createState() => _TvPhotoHomeState();
@@ -545,6 +551,15 @@ class _TvPhotoHomeState extends State<TvPhotoHome> {
           focusNode: widget.timelineEntryNode,
           onTap: widget.onOpenTimeline,
         ),
+        if (widget.saverEntryNode != null && widget.onOpenSaver != null)
+          TvEntryCard(
+            width: m.px(158),
+            height: m.px(118),
+            icon: Icons.slideshow_outlined,
+            title: tr('tv.photo.home.saver'),
+            focusNode: widget.saverEntryNode!,
+            onTap: widget.onOpenSaver!,
+          ),
       ];
       children.add(TvSectionHeader(title: tr('tv.photo.home.recent')));
       children.add(_horizontalRow(m, recentRow));

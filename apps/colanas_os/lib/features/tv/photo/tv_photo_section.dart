@@ -11,6 +11,7 @@ import 'tv_photo_feed.dart';
 import 'tv_photo_home.dart';
 import 'tv_photo_journeys_page.dart';
 import 'tv_photo_people_page.dart';
+import 'tv_photo_screensaver_page.dart';
 import 'tv_photo_timeline_page.dart';
 import 'tv_photo_viewer_page.dart';
 
@@ -104,6 +105,9 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
   final FocusNode _homeTimelineEntry = FocusNode(
     debugLabel: 'tv-photo-home-timeline',
   );
+  final FocusNode _homeSaverEntry = FocusNode(
+    debugLabel: 'tv-photo-home-saver',
+  );
   final FocusNode _homeTimelineTopEntry = FocusNode(
     debugLabel: 'tv-photo-home-timeline-top',
   );
@@ -146,6 +150,7 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
     }
     _homeTimelineEntry.dispose();
     _homeTimelineTopEntry.dispose();
+    _homeSaverEntry.dispose();
     _homeJourneysEntry.dispose();
     _homePeopleEntry.dispose();
     _ownedFirstFocus.dispose();
@@ -307,6 +312,17 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
     );
   }
 
+  Future<void> _openSaver() async {
+    await TvPhotoScreensaverPage.open(context);
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_homeSaverEntry.context?.mounted ?? false) {
+        _homeSaverEntry.requestFocus();
+      }
+    });
+  }
+
   Future<void> _openViewer(TvViewerSource source, int index) async {
     await TvPhotoViewerPage.open(context, source, index);
   }
@@ -443,6 +459,8 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
         albums: _albums,
         albumNodes: _albumNodes,
         onOpenAlbum: _openAlbum,
+        saverEntryNode: _homeSaverEntry,
+        onOpenSaver: _openSaver,
       );
     }
     final top = _stack.last;
