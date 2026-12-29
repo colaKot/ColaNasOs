@@ -44,6 +44,7 @@ enum _TvTabKind {
   collections,
   music,
   photo,
+  timeline,
   placeholder,
   profile,
 }
@@ -171,7 +172,10 @@ class _TvShellState extends State<TvShell> {
       void addMidTabs() {
         if (hasCollections) tabs.add(_collectionsTab());
         if (musicApp != null) tabs.add(_musicTab(musicApp));
-        if (photoApp != null) tabs.add(_photoTab(photoApp));
+        if (photoApp != null) {
+          tabs.add(_photoTab(photoApp));
+          tabs.add(_timelineTab());
+        }
       }
 
       for (final lib in libraries) {
@@ -203,9 +207,12 @@ class _TvShellState extends State<TvShell> {
         );
       }
     } else {
-      // 没有影视库的账号：合集 / 音乐 / 相册仍在中间位置，别把相册挤到最后。
+      // 没有影视库的账号：合集 / 音乐 / 相册 / 时间轴仍在中间位置，别把相册挤到最后。
       if (musicApp != null) tabs.add(_musicTab(musicApp));
-      if (photoApp != null) tabs.add(_photoTab(photoApp));
+      if (photoApp != null) {
+        tabs.add(_photoTab(photoApp));
+        tabs.add(_timelineTab());
+      }
     }
 
     for (final app in apps) {
@@ -340,6 +347,14 @@ class _TvShellState extends State<TvShell> {
     icon: Icons.photo_library_outlined,
     kind: _TvTabKind.photo,
     app: app,
+  );
+
+  /// 顶部「时间轴」tab：与「相册」tab 同权限门槛（有 photoApp 才出现）。
+  static _TvTab _timelineTab() => _TvTab(
+    id: 'photo-timeline',
+    label: tr('tv.tab.timeline'),
+    icon: Icons.view_timeline_outlined,
+    kind: _TvTabKind.timeline,
   );
 
   FocusNode _tabNodeFor(String id) =>
@@ -1018,6 +1033,11 @@ class _TvShellState extends State<TvShell> {
         firstFocusNode: firstFocus,
       ),
       _TvTabKind.photo => TvPhotoSection(
+        key: key,
+        back: _back,
+        firstFocusNode: firstFocus,
+      ),
+      _TvTabKind.timeline => TvPhotoTimelineSection(
         key: key,
         back: _back,
         firstFocusNode: firstFocus,

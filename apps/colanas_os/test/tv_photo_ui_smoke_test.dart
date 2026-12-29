@@ -113,6 +113,7 @@ void main() {
     final personNodes = <String, FocusNode>{};
     final onThisDayNodes = <String, FocusNode>{};
     final timelineEntry = FocusNode();
+    final timelineTopEntry = FocusNode();
     final journeysEntry = FocusNode();
     final peopleEntry = FocusNode();
     addTearDown(() {
@@ -120,9 +121,11 @@ void main() {
         n.dispose();
       }
       timelineEntry.dispose();
+      timelineTopEntry.dispose();
       journeysEntry.dispose();
       peopleEntry.dispose();
     });
+    var timelineTopTapped = false;
 
     await tester.pumpWidget(
       wrap(
@@ -145,9 +148,11 @@ void main() {
           personNodes: personNodes,
           onThisDayNodes: onThisDayNodes,
           timelineEntryNode: timelineEntry,
+          timelineTopEntryNode: timelineTopEntry,
           journeysEntryNode: journeysEntry,
           peopleEntryNode: peopleEntry,
           onOpenTimeline: () {},
+          onOpenTimelineFromTop: () => timelineTopTapped = true,
           onOpenPeopleWall: () {},
           onOpenPerson: (_) {},
           onOpenJourneys: () {},
@@ -161,7 +166,15 @@ void main() {
     expect(find.byType(TvJourneyHeroCard), findsOneWidget);
     expect(find.byType(TvOnThisDayCard), findsOneWidget);
     expect(find.byType(TvEntryCard), findsNWidgets(3));
-    
+    final topEntry = find.byKey(
+      const ValueKey<String>('tv-photo-home-timeline-top'),
+    );
+    expect(topEntry, findsOneWidget);
+    await tester.ensureVisible(topEntry);
+    await tester.pump();
+    await tester.tap(topEntry);
+    await tester.pump();
+    expect(timelineTopTapped, isTrue);
   });
 
   testWidgets('按天分组虚拟化网格渲染 130 张（6 列）不报错', (tester) async {

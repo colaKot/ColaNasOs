@@ -43,6 +43,7 @@ class _PhotoRoute {
     this.coverPath,
     this.tripId,
     this.trip,
+    this.returnFocus,
   });
 
   final _PhotoRouteKind kind;
@@ -53,6 +54,9 @@ class _PhotoRoute {
   final String? coverPath;
   final String? tripId;
   final PhotoJourneyTripSummary? trip;
+
+  /// 从哪个入口打开的时间轴页（返回时聚焦回该入口）。
+  final FocusNode? returnFocus;
 }
 
 class _TvPhotoSectionState extends State<TvPhotoSection> {
@@ -79,6 +83,9 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
   final Map<String, FocusNode> _journeyListNodes = <String, FocusNode>{};
   final FocusNode _homeTimelineEntry = FocusNode(
     debugLabel: 'tv-photo-home-timeline',
+  );
+  final FocusNode _homeTimelineTopEntry = FocusNode(
+    debugLabel: 'tv-photo-home-timeline-top',
   );
   final FocusNode _homeJourneysEntry = FocusNode(
     debugLabel: 'tv-photo-home-journeys',
@@ -117,6 +124,7 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
       }
     }
     _homeTimelineEntry.dispose();
+    _homeTimelineTopEntry.dispose();
     _homeJourneysEntry.dispose();
     _homePeopleEntry.dispose();
     _ownedFirstFocus.dispose();
@@ -198,6 +206,13 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
   }
 
   void _openTimeline() => _push(const _PhotoRoute(kind: _PhotoRouteKind.timeline));
+
+  void _openTimelineFromTop() => _push(
+    _PhotoRoute(
+      kind: _PhotoRouteKind.timeline,
+      returnFocus: _homeTimelineTopEntry,
+    ),
+  );
 
   void _openPeopleWall() =>
       _push(const _PhotoRoute(kind: _PhotoRouteKind.peopleWall));
@@ -309,7 +324,8 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
     FocusNode? target;
     if (_stack.isEmpty) {
       target = switch (popped.kind) {
-        _PhotoRouteKind.timeline => _homeTimelineEntry,
+        _PhotoRouteKind.timeline =>
+          popped.returnFocus ?? _homeTimelineEntry,
         _PhotoRouteKind.peopleWall => _homePeopleEntry,
         _PhotoRouteKind.person =>
           _homePersonNodes[popped.personId] ?? _homePeopleEntry,
@@ -353,9 +369,11 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
         personNodes: _homePersonNodes,
         onThisDayNodes: _homeOnThisDayNodes,
         timelineEntryNode: _homeTimelineEntry,
+        timelineTopEntryNode: _homeTimelineTopEntry,
         journeysEntryNode: _homeJourneysEntry,
         peopleEntryNode: _homePeopleEntry,
         onOpenTimeline: _openTimeline,
+        onOpenTimelineFromTop: _openTimelineFromTop,
         onOpenPeopleWall: _openPeopleWall,
         onOpenPerson: _openPersonFromHome,
         onOpenJourneys: _openJourneys,
@@ -400,5 +418,77 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
           onOpenViewer: _openViewer,
         );
     }
+  }
+}
+
+/// 顶部「时间轴」tab 的根分区：直接打开时间轴页，不经过相册首页。
+///
+/// - 账号有相册权限才会被外壳挂出（外壳直接用此分区）；
+/// - 索引栏内按返回先退栏；否则返回 false 交回外壳把焦点送回顶部 tab；
+/// - summary 只用于统计串与年份集合，失败时时间轴页自己用 photoYearCovers 兜底。
+class TvPhotoTimelineSection extends StatefulWidget {
+  const TvPhotoTimelineSection({
+    super.key,
+    required this.back,
+    this.firstFocusNode,
+  });
+
+  final TvBackController back;
+  final FocusNode? firstFocusNode;
+
+  @override
+  State<TvPhotoTimelineSection> createState() => _TvPhotoTimelineSectionState();
+}
+
+class _TvPhotoTimelineSectionState extends State<TvPhotoTimelineSection> {
+  final GlobalKey<TvPhotoTimelinePageState> _timelineKey =
+      GlobalKey<TvPhotoTimelinePageState>();
+  PhotoHomeSummary? _summary;
+
+  ApiClient get _client => ApiSession.instance.client;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.back.handler = _handleBack;
+    widget.back.overlay = () => false;
+    _loadSummary();
+  }
+
+  @override
+  void dispose() {
+    if (widget.back.handler == _handleBack) {
+      widget.back.handler = null;
+      widget.back.overlay = null;
+    }
+    super.dispose();
+  }
+
+  Future<void> _loadSummary() async {
+    try {
+      final res = await _client.photoHomeSummary();
+      if (!mounted) return;
+      setState(() => _summary = res);
+    } catch (_) {
+      // 统计串退回「全部照片」，年份由时间轴页自己兜底。
+    }
+  }
+
+  bool _handleBack() {
+    if (_timelineKey.currentState?.exitRailIfFocused() ?? false) return true;
+    return false;
+  }
+
+  Future<void> _openViewer(TvViewerSource source, int index) async {
+    await TvPhotoViewerPage.open(context, source, index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TvPhotoTimelinePage(
+      key: _timelineKey,
+      summary: _summary,
+      onOpenViewer: _openViewer,
+    );
   }
 }

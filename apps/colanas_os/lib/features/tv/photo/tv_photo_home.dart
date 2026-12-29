@@ -7,6 +7,7 @@ import 'tv_photo_widgets.dart';
 
 /// 相册首页（设计稿 §5.3）：Hero「最近旅程」+ 四排货架（最近旅程 / 人物 /
 /// 那年今日 / 最近照片），每排（除那年今日）行尾一张可聚焦入口卡。
+/// 「人物」上方另有全宽的「时间轴」入口（2026-12-29 新增，与顶部「时间轴」tab 并行）。
 ///
 /// 数据加载在 `TvPhotoSection`（分块到达：哪个块先回来先 setState 填哪块），
 /// 这里只负责按可用数据渲染；`summary == null` 表示还在加载。
@@ -26,9 +27,11 @@ class TvPhotoHome extends StatefulWidget {
     required this.personNodes,
     required this.onThisDayNodes,
     required this.timelineEntryNode,
+    required this.timelineTopEntryNode,
     required this.journeysEntryNode,
     required this.peopleEntryNode,
     required this.onOpenTimeline,
+    required this.onOpenTimelineFromTop,
     required this.onOpenPeopleWall,
     required this.onOpenPerson,
     required this.onOpenJourneys,
@@ -53,10 +56,14 @@ class TvPhotoHome extends StatefulWidget {
   final Map<String, FocusNode> personNodes;
   final Map<String, FocusNode> onThisDayNodes;
   final FocusNode timelineEntryNode;
+
+  /// 「人物」上方全宽时间轴入口的焦点节点。
+  final FocusNode timelineTopEntryNode;
   final FocusNode journeysEntryNode;
   final FocusNode peopleEntryNode;
 
   final VoidCallback onOpenTimeline;
+  final VoidCallback onOpenTimelineFromTop;
   final VoidCallback onOpenPeopleWall;
   final void Function(PhotoHomePerson person) onOpenPerson;
   final VoidCallback onOpenJourneys;
@@ -220,6 +227,96 @@ class _TvPhotoHomeState extends State<TvPhotoHome> {
       children.add(_horizontalRow(m, journeyRow));
       gap(18);
     }
+
+    // ---------------- 时间轴入口（人物上方） ----------------
+    children.add(
+      TvFocusCard(
+        key: const ValueKey<String>('tv-photo-home-timeline-top'),
+        focusNode: widget.timelineTopEntryNode,
+        radius: m.px(14),
+        onTap: widget.onOpenTimelineFromTop,
+        child: Container(
+          height: m.px(66),
+          padding: EdgeInsets.symmetric(horizontal: m.px(18)),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(m.px(14)),
+            gradient: LinearGradient(
+              colors: [
+                scheme.primary.withValues(alpha: 0.22),
+                scheme.primary.withValues(alpha: 0.08),
+                Colors.white.withValues(alpha: 0.045),
+              ],
+              stops: const [0.0, 0.62, 1.0],
+            ),
+            border: Border.all(
+              color: scheme.primary.withValues(alpha: 0.32),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: m.px(40),
+                height: m.px(40),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(m.px(12)),
+                  color: scheme.primary.withValues(alpha: 0.24),
+                ),
+                child: Icon(
+                  Icons.view_timeline_outlined,
+                  size: m.px(22),
+                  color: scheme.primary,
+                ),
+              ),
+              SizedBox(width: m.px(14)),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr('tv.photo.home.timeline'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: m.px(19),
+                        fontWeight: FontWeight.w800,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    SizedBox(height: m.px(4)),
+                    Text(
+                      tr('tv.photo.home.timelineHint'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: m.px(13),
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: m.px(14)),
+              Text(
+                tr('tv.photo.home.timelineGo'),
+                style: TextStyle(
+                  fontSize: m.px(13),
+                  fontWeight: FontWeight.w700,
+                  color: scheme.primary,
+                ),
+              ),
+              SizedBox(width: m.px(5)),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: m.px(18),
+                color: scheme.primary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    gap(8);
 
     // ---------------- 人物 ----------------
     if (summary == null) {
