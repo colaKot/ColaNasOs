@@ -11,8 +11,9 @@ import 'tv_photo_widgets.dart';
 
 /// 人物墙（设计稿 §5.5）：只列已命名人物；未命名簇不上电视。
 ///
-/// 数据：`photoFaceClusters(limit: 500)` 按 size 倒序；具名簇豁免 minCount
-/// 必在。客户端过滤 `name` 非空；具名不足且还有 nextCursor 再翻一页（上限 2 页）。
+/// 数据：`photoFaceClusters(limit: 500, namedOnly: true)` 按 size 倒序；具名簇豁免 minCount
+/// 必在。服务端 `namedOnly` 直接过滤未命名碎簇（P1）；客户端仍保留一次
+/// `name` 非空兜底过滤（兼容未升级的旧内核），具名不足且还有 nextCursor 再翻一页（上限 2 页）。
 class TvPhotoPeoplePage extends StatefulWidget {
   const TvPhotoPeoplePage({
     super.key,
@@ -54,6 +55,7 @@ class _TvPhotoPeoplePageState extends State<TvPhotoPeoplePage> {
         final res = await _client.photoFaceClusters(
           limit: 500,
           cursor: cursor == null ? null : int.tryParse(cursor),
+          namedOnly: true,
         );
         for (final item in res.items) {
           final name = (item.name ?? '').trim();

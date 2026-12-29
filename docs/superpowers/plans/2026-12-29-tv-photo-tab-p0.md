@@ -110,3 +110,10 @@
 - 裁决：人物 `namedOnly` 服务端优化、查看器视频统一两个可选项本轮不做（服务端 Rust/TS 双实现改动且无用户可见阻塞，留作后续）。
 - 验证：`flutter analyze` 无问题；`flutter test test/tv_photo_feed_test.dart test/tv_photo_ui_smoke_test.dart test/journey_player_test.dart` 24/24 通过；`node tool/gen-i18n.js --check` 通过（keys=4460）；`node tool/check/dart-pkgs.js` 全通过。
 - 说明：新增 i18n 键（`tv.photo.journey.replay.{hint,place,onTheWay,frameCounter}` 等）与用户未提交 i18n 改动同 hunk，仍只改不提交，留给用户一并提交。
+
+## P1 可选项执行记录（2026-12-29）
+
+- [x] 人物 `namedOnly` 服务端优化：TS `src/modules/photo/ai/{schemas,face}.ts` 与 Rust `Rust/crates/colanas-domains/src/photo/routes_faces.rs` 的 `GET /api/v1/photo/faces/clusters` 增加 `namedOnly`（`name is not null and name <> ''`）；契约 `contracts/openapi.json` 已重新导出（含 `namedOnly`），Dart 客户端 `photoFaceClusters(namedOnly:)` 已重新生成；TV 人物墙 `TvPhotoPeoplePage` 带 `namedOnly: true` 调用，客户端仍保留 `name` 非空兜底过滤兼容旧内核。
+- [x] 查看器视频统一：已评估，**不切换**到影视 `PlayerPage`（强耦合 `VideoItem`/`/video/stream-url` 令牌、转码会话、字幕、续播；photo 短视频现状 `PhotoVideoPage` 已带鉴权头与 OK 播放暂停键；另开令牌流只扩大鉴权面不减少遥控器操作）。结论已写入设计稿 §10.2。
+- 裁决：`contracts/openapi.json`、`sdk/*/client.*`、`packages/nas_core/lib/api/client.dart` 的重新生成同时带出了用户未提交的 AI 记忆接口（10 个操作）→ 按既有约定不提交这些生成文件，只提交手写源码与 `sdk/typescript/types.ts`（仅 `namedOnly` 一行），生成物留给用户一并提交。
+- 验证：`flutter analyze` 无问题；`flutter test test/tv_photo_feed_test.dart test/tv_photo_ui_smoke_test.dart` 12/12 通过；`node tool/check/dart-contract-smoke.js` 6/6 通过；`cargo check -p colanas-domains` 通过；`npx tsc -p tsconfig.json` 通过。

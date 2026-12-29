@@ -2284,6 +2284,7 @@ export type PhotoFaceClusterFilter = {
   "limit"?: number;
   "cursor"?: number;
   "includeHidden"?: boolean;
+  "namedOnly"?: boolean;
 };
 
 export type PhotoFaceNameBody = {

@@ -360,6 +360,8 @@ export const FaceClusterFilterQuery = Type.Object(
     cursor: Type.Optional(Type.Integer({ minimum: 0 })),
     /** 连「已隐藏」的人物一起返回（默认不带，隐藏就是为了不看见） */
     includeHidden: Type.Optional(Type.Boolean({ default: false })),
+    /** 只返回已命名的人物（TV 人物墙用；省掉未命名碎簇的聚合与传输） */
+    namedOnly: Type.Optional(Type.Boolean({ default: false })),
   },
   { $id: 'PhotoFaceClusterFilter' },
 );

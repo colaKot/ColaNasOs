@@ -1100,8 +1100,10 @@ export async function registerPhotoFaces(app: any, k: KernelApi): Promise<void> 
         limit?: number;
         cursor?: number;
         includeHidden?: boolean;
+        namedOnly?: boolean;
       };
       const includeHidden = q.includeHidden === true;
+      const namedOnly = q.namedOnly === true;
       const minCount = Math.max(
         1,
         Math.min(Number(q.minCount) || aiConfig(k).faceMinShowCount, 1000),
@@ -1158,6 +1160,7 @@ export async function registerPhotoFaces(app: any, k: KernelApi): Promise<void> 
       // 「已隐藏」的人物默认不出现在列表里（隐藏是给「这不是个人 / 不想看」用的），
       // 需要在设置里翻出来时带 includeHidden。
       const where = sql`where (size >= ${minCount} or (name is not null and name <> ''))
+        ${namedOnly ? sql`and name is not null and name <> ''` : sql``}
         ${includeHidden ? sql`` : sql`and hidden = 0`}`;
 
       // total 用窗口计数跟分页同一次查出来，省掉重复跑一遍同样的聚合

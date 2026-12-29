@@ -1321,12 +1321,13 @@ class ApiClient {
   }
 
   /// 人脸聚类列表（按人数倒序，分页；少于 minCount 的碎片组不显示，具名组豁免）
-  Future<PhotoFaceClusterList> photoFaceClusters({int? minCount, int? limit, int? cursor, bool? includeHidden}) async {
+  Future<PhotoFaceClusterList> photoFaceClusters({int? minCount, int? limit, int? cursor, bool? includeHidden, bool? namedOnly}) async {
     final query = <String, String>{
       if (minCount != null) 'minCount': '$minCount',
       if (limit != null) 'limit': '$limit',
       if (cursor != null) 'cursor': '$cursor',
       if (includeHidden != null) 'includeHidden': includeHidden.toString(),
+      if (namedOnly != null) 'namedOnly': namedOnly.toString(),
     };
     final res = await transport.send('GET', _uri('/api/v1/photo/faces/clusters', query), headers: await _headers());
     return PhotoFaceClusterList.fromJson(_asMap(_decode(res)));

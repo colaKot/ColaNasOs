@@ -118,6 +118,7 @@ fn uniq_nonempty(ids: Vec<String>, cap: usize) -> Vec<String> {
 pub async fn face_clusters(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     let query = parse_query(req.uri().query());
     let include_hidden = qbool(&query, "includeHidden");
+    let named_only = qbool(&query, "namedOnly");
     let cfg = ai_config(&state);
     let min_count = js_num(query.get("minCount"))
         .filter(|n| n.is_finite() && *n != 0.0)
@@ -178,8 +179,14 @@ pub async fn face_clusters(State(state): State<Arc<KernelState>>, req: Request) 
            left join agg a on a.cluster_id = c.id",
         not_trashed("i", &uid_c)
     );
-    let where_sql =
-        format!("where (size >= {min_count} or (name is not null and name <> '')){hidden_clause}");
+    let named_clause = if named_only {
+        " and name is not null and name <> ''"
+    } else {
+        ""
+    };
+    let where_sql = format!(
+        "where (size >= {min_count} or (name is not null and name <> '')){named_clause}{hidden_clause}"
+    );
     let uid_c2 = uid.clone();
     let inner_c = inner.clone();
     let where_c = where_sql.clone();
