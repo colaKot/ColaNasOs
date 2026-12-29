@@ -730,6 +730,12 @@ class _TvShellState extends State<TvShell> {
     });
   }
 
+  /// 相册首页的「时间轴」长按钮：切到顶部「时间轴」tab 并聚焦其内容。
+  void _switchToTimelineTab() {
+    _disarmExit();
+    _focusContent('photo-timeline');
+  }
+
   void _mediaToggle() {
     final service = MusicPlaybackService.instance;
     if (service.hasTrack) service.toggle();
@@ -1036,6 +1042,10 @@ class _TvShellState extends State<TvShell> {
         key: key,
         back: _back,
         firstFocusNode: firstFocus,
+        onSwitchToTimelineTab:
+            _tabs.any((t) => t.kind == _TvTabKind.timeline)
+            ? _switchToTimelineTab
+            : null,
       ),
       _TvTabKind.timeline => TvPhotoTimelineSection(
         key: key,

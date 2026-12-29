@@ -20,12 +20,21 @@ import 'tv_photo_viewer_page.dart';
 /// - 时间轴页在栈顶且焦点在右侧索引栏内时，Back 先让焦点回网格（不弹栈）。
 /// - 首页三请求并发、各自 setState 分块到达；summary 缓存给时间轴页用。
 class TvPhotoSection extends StatefulWidget {
-  const TvPhotoSection({super.key, required this.back, this.firstFocusNode});
+  const TvPhotoSection({
+    super.key,
+    required this.back,
+    this.firstFocusNode,
+    this.onSwitchToTimelineTab,
+  });
 
   final TvBackController back;
 
   /// 顶部 tab 下键进入内容时，外壳会 request 这个节点。
   final FocusNode? firstFocusNode;
+
+  /// 点击相册首页「人物」上方的全宽时间轴入口时，由外壳切到顶部「时间轴」tab；
+  /// 为空（例如无顶部时间轴 tab）时退回分区内推入时间轴页。
+  final VoidCallback? onSwitchToTimelineTab;
 
   @override
   State<TvPhotoSection> createState() => _TvPhotoSectionState();
@@ -207,12 +216,19 @@ class _TvPhotoSectionState extends State<TvPhotoSection> {
 
   void _openTimeline() => _push(const _PhotoRoute(kind: _PhotoRouteKind.timeline));
 
-  void _openTimelineFromTop() => _push(
-    _PhotoRoute(
-      kind: _PhotoRouteKind.timeline,
-      returnFocus: _homeTimelineTopEntry,
-    ),
-  );
+  void _openTimelineFromTop() {
+    final switchTab = widget.onSwitchToTimelineTab;
+    if (switchTab != null) {
+      switchTab();
+      return;
+    }
+    _push(
+      _PhotoRoute(
+        kind: _PhotoRouteKind.timeline,
+        returnFocus: _homeTimelineTopEntry,
+      ),
+    );
+  }
 
   void _openPeopleWall() =>
       _push(const _PhotoRoute(kind: _PhotoRouteKind.peopleWall));

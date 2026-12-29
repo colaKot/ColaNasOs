@@ -158,7 +158,7 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
             firstId,
             () => FocusNode(debugLabel: 'tv-photo-$firstId'),
           );
-          if (node.context != null) node.requestFocus();
+          if (_attached(node)) node.requestFocus();
         });
       }
     } catch (_) {
@@ -213,16 +213,26 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
   /// 为什么自己不交给外壳的 `_moveContentRow` / `_moveContentColumn`：外壳扫全部
   /// `traversalDescendants`，右侧 32px 高的索引栏条目几何上也在「下一行 / 右侧」，
   /// 会被当成候选导致焦点斜跳进索引栏 —— 进栏必须只由最右列按 → 触发。
+  /// FocusNode 还挂在活动 Element 上才可安全取 rect / requestFocus。
+  ///
+  /// 切月替换 `_feed.items` 或 ListView 回收旧行后，`_tileNodes` 里会残留
+  /// 已 defunct 的节点：`node.context` 此时不为 null，但取 `node.rect` 会抛
+  /// 「Cannot get renderObject of inactive element」，打断 `_onKey` 导致方向键失效。
+  static bool _attached(FocusNode? node) {
+    final ctx = node?.context;
+    return ctx != null && ctx.mounted;
+  }
+
   FocusNode? _findTileInDirection({required int dx, required int dy}) {
     final current = FocusManager.instance.primaryFocus;
-    if (current == null || current.context == null) return null;
-    final cur = current.rect;
+    if (!_attached(current)) return null;
+    final cur = current!.rect;
     if (cur.isEmpty || cur.width <= 0 || cur.height <= 0) return null;
     FocusNode? best;
     var bestPrimary = double.infinity;
     var bestSecondary = double.infinity;
     for (final node in _tileNodes.values) {
-      if (node == current || !node.canRequestFocus || node.context == null) {
+      if (node == current || !node.canRequestFocus || !_attached(node)) {
         continue;
       }
       final r = node.rect;
@@ -360,7 +370,7 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
     final down = _findTileInDirection(dx: 0, dy: 1);
     if (down != null) {
       down.requestFocus();
-    } else if (_olderFailed && _retryNode.context != null) {
+    } else if (_olderFailed && _attached(_retryNode)) {
       _retryNode.requestFocus();
     }
     return KeyEventResult.handled;
@@ -435,7 +445,7 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final node = _tileNodes[id];
-      if (node != null && node.context != null) {
+      if (node != null && _attached(node)) {
         node.requestFocus();
       }
     });
@@ -531,7 +541,7 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
       final key = _railFocusedKey;
       if (key == null) return;
       final node = _railNodes[key];
-      if (node != null && node.context != null) node.requestFocus();
+      if (node != null && _attached(node)) node.requestFocus();
     });
   }
 
@@ -582,7 +592,7 @@ class TvPhotoTimelinePageState extends State<TvPhotoTimelinePage> {
       }
       if (focusId != null && !_focusInRail) {
         final node = _tileNodes[focusId];
-        if (node != null && node.context != null) node.requestFocus();
+        if (node != null && _attached(node)) node.requestFocus();
       }
     });
   }
