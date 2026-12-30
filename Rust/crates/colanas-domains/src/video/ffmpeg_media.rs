@@ -92,9 +92,13 @@ async fn run_once(
     want_stdout: bool,
     want_stderr: bool,
 ) -> Result<ProcOutput, ()> {
-    let child = build_command(bin, args, want_stdout, want_stderr)
-        .spawn()
-        .map_err(|_| ())?;
+    let child = match build_command(bin, args, want_stdout, want_stderr).spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!(bin, error = %e, "media tool spawn failed");
+            return Err(());
+        }
+    };
     let fut = child.wait_with_output();
     match tokio::time::timeout(Duration::from_millis(timeout_ms), fut).await {
         Ok(Ok(out)) => Ok(ProcOutput {
@@ -102,11 +106,22 @@ async fn run_once(
             stdout: String::from_utf8_lossy(&out.stdout).to_string(),
             stderr: String::from_utf8_lossy(&out.stderr).to_string(),
         }),
-        _ => Ok(ProcOutput {
-            code: None,
-            stdout: String::new(),
-            stderr: String::new(),
-        }),
+        Ok(Err(e)) => {
+            tracing::warn!(bin, error = %e, "media tool wait failed");
+            Ok(ProcOutput {
+                code: None,
+                stdout: String::new(),
+                stderr: String::new(),
+            })
+        }
+        Err(_) => {
+            tracing::warn!(bin, timeout_ms, "media tool timed out");
+            Ok(ProcOutput {
+                code: None,
+                stdout: String::new(),
+                stderr: String::new(),
+            })
+        }
     }
 }
 
@@ -217,6 +232,15 @@ pub(crate) async fn probe_video_meta(abs: &str) -> VideoProbeMeta {
         abs.to_string(),
     ];
     let out = run_ffprobe(&args, 10_000).await;
+    if out.trim().is_empty() {
+        tracing::warn!(path = %abs, "video probe failed: ffprobe returned no output");
+        return VideoProbeMeta::default();
+    }
+    if serde_json::from_str::<Value>(&out).is_err() {
+        let preview: String = out.chars().take(200).collect();
+        tracing::warn!(path = %abs, response = %preview, "video probe failed: invalid ffprobe JSON");
+        return VideoProbeMeta::default();
+    }
     parse_video_meta(&out)
 }
 

@@ -1,8 +1,11 @@
 //! photo AI 视觉分析：runAnalyzeBatch / OCR / 活动 / 场景视图 / 以图搜图 + `photo.ai.scan` 任务。
 use std::collections::{HashMap, HashSet};
+use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
+
+use futures_util::FutureExt;
 
 use axum::extract::{Request, State};
 use axum::response::Response;
@@ -669,12 +672,13 @@ pub async fn run_analyze_batch(
                             Ok(())
                         })
                         .await;
+                    tracing::warn!(photo_id = %row.id, path = %row.rel_path, "photo.ai skipped: video frame extract failed");
                     out.skipped += 1;
                     continue;
                 }
             }
         }
-        let res = process_analyze_row(
+        let res = match AssertUnwindSafe(process_analyze_row(
             state,
             &cfg,
             &s,
@@ -684,8 +688,24 @@ pub async fn run_analyze_batch(
             want_activity,
             &abs,
             &analyze_src,
-        )
-        .await;
+        ))
+        .catch_unwind()
+        .await
+        {
+            Ok(r) => r,
+            Err(payload) => {
+                let detail = if let Some(s) = payload.downcast_ref::<&str>() {
+                    (*s).to_string()
+                } else if let Some(s) = payload.downcast_ref::<String>() {
+                    s.clone()
+                } else {
+                    "unknown panic".to_string()
+                };
+                let msg = format!("photo-ai panic: {detail}");
+                tracing::error!(photo_id = %row.id, path = %row.rel_path, error = %msg, "photo.ai row panicked");
+                Err(msg)
+            }
+        };
         if let Some(p) = frame_cleanup {
             let _ = tokio::fs::remove_file(p).await;
         }
@@ -702,6 +722,7 @@ pub async fn run_analyze_batch(
                 out.scene_gates.unknown += c.gates.unknown;
             }
             Err(msg) => {
+                tracing::warn!(photo_id = %row.id, path = %row.rel_path, error = %msg, "photo.ai analyze failed; skipped");
                 let _ = apply_failure(state, row, need_base, do_ocr, do_activity, &msg).await;
                 out.skipped += 1;
             }

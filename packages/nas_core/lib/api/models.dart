@@ -5843,8 +5843,9 @@ class PhotoAiTuning {
 
   factory PhotoAiTuning.fromJson(Map<String, dynamic> json) => PhotoAiTuning(
         matchSim: (json['matchSim'] as num).toDouble(),
-        minVotes: json['minVotes'] as int,
-        threads: json['threads'] as int,
+        // 兼容旧服务端把整数序列化成 2.0/3.0 的情况（Rust f64），避免整页类型转换报错。
+        minVotes: (json['minVotes'] as num).round(),
+        threads: (json['threads'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -5886,7 +5887,7 @@ class PhotoAiConfig {
         ocrEnabled: json['ocrEnabled'] as bool,
         similarEnabled: json['similarEnabled'] as bool,
         petEnabled: json['petEnabled'] as bool,
-        faceMinShowCount: json['faceMinShowCount'] as int,
+        faceMinShowCount: (json['faceMinShowCount'] as num).round(),
         gpuPrefer: json['gpuPrefer'] as bool,
         paused: json['paused'] as bool,
         tuning: PhotoAiTuning.fromJson(json['tuning'] as Map<String, dynamic>),
@@ -7675,12 +7676,14 @@ class PhotoFaceClusterFilter {
   final int? limit;
   final int? cursor;
   final bool? includeHidden;
+  final bool? namedOnly;
 
   const PhotoFaceClusterFilter({
     this.minCount,
     this.limit,
     this.cursor,
     this.includeHidden,
+    this.namedOnly,
   });
 
   factory PhotoFaceClusterFilter.fromJson(Map<String, dynamic> json) => PhotoFaceClusterFilter(
@@ -7688,6 +7691,7 @@ class PhotoFaceClusterFilter {
         limit: json['limit'] == null ? null : json['limit'] as int,
         cursor: json['cursor'] == null ? null : json['cursor'] as int,
         includeHidden: json['includeHidden'] == null ? null : json['includeHidden'] as bool,
+        namedOnly: json['namedOnly'] == null ? null : json['namedOnly'] as bool,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -7695,6 +7699,7 @@ class PhotoFaceClusterFilter {
         if (limit != null) 'limit': limit!,
         if (cursor != null) 'cursor': cursor!,
         if (includeHidden != null) 'includeHidden': includeHidden!,
+        if (namedOnly != null) 'namedOnly': namedOnly!,
       };
 }
 

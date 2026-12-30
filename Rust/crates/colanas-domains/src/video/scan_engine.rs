@@ -7,10 +7,12 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
+use futures_util::FutureExt;
 use serde_json::{Value, json};
 
 use crate::files::fs_root::{
@@ -20,7 +22,7 @@ use crate::files::walk::{
     IgnorePattern, MAX_WALK_DEPTH, ignored_by, is_ignored_dir_name, is_ignored_file_name,
     load_ignore_patterns,
 };
-use crate::video::ffmpeg_media::probe_video_meta;
+use crate::video::ffmpeg_media::{VideoProbeMeta, probe_video_meta};
 use crate::video::jp::{JpMeta, jp_meta_of};
 use crate::video::library_crud::open_smb_password;
 use crate::video::naming::parse_episode;
@@ -1821,9 +1823,21 @@ async fn scan_library_one(
             let abs = p.abs.clone();
             async move {
                 let abs_s = abs.to_string_lossy().to_string();
-                let probe = probe_video_meta(&abs_s).await;
-                let nfo = ingest_nfo_file(&abs_s);
-                (probe, nfo)
+                let abs_log = abs_s.clone();
+                match AssertUnwindSafe(async {
+                    let probe = probe_video_meta(&abs_s).await;
+                    let nfo = ingest_nfo_file(&abs_s);
+                    (probe, nfo)
+                })
+                .catch_unwind()
+                .await
+                {
+                    Ok(v) => v,
+                    Err(_) => {
+                        tracing::warn!(path = %abs_log, "video probe panicked; item skipped");
+                        (VideoProbeMeta::default(), None)
+                    }
+                }
             }
         });
         let results = futures_util::future::join_all(futs).await;

@@ -341,7 +341,22 @@ impl TaskQueue {
                             self.inner.running.fetch_add(1, Ordering::SeqCst);
                             let q = self.clone();
                             tokio::spawn(async move {
-                                q.execute(task).await;
+                                // 用嵌套 tokio::spawn 接住 handler 的 panic（release 已改 unwind）：
+                                // 单个坏任务只按失败重试/记错，不把整个内核进程带走。
+                                let task_id = task.id.clone();
+                                let task_type = task.task_type.clone();
+                                let q_task = q.clone();
+                                let joined =
+                                    tokio::spawn(async move { q_task.execute(task).await }).await;
+                                if let Err(e) = joined {
+                                    if e.is_panic() {
+                                        let msg = format!("task panicked: {e}");
+                                        tracing::error!(id = %task_id, ty = %task_type, error = %msg, "task panicked");
+                                        let _ = q.fail(&task_id, &msg, true).await;
+                                    } else {
+                                        tracing::warn!(id = %task_id, ty = %task_type, error = %e, "task join failed");
+                                    }
+                                }
                                 q.inner.running.fetch_sub(1, Ordering::SeqCst);
                                 q.inner.notify.notify_one();
                             });

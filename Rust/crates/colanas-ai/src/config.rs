@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 /// 与侧车一致的 EP 白名单（顺序即优先级）。webgpu 永久排除。
 pub const EP_ALLOW: &[&str] = &["dml", "cuda", "cpu"];
@@ -42,9 +42,23 @@ fn env_string(name: &str) -> Option<String> {
 /// 进程内内核调用方（photo AI 配置 `gpuPrefer`）的显式覆盖：
 /// 0 = 跟随环境变量，1 = 强制 CPU，2 = 优先 GPU（仍只放行编译进来的 EP 白名单）。
 static GPU_OVERRIDE: AtomicU8 = AtomicU8::new(0);
+/// 一旦检测到上次 GPU 推理期间进程异常退出（例如 AMD 显卡 DirectML 驱动崩溃），
+/// 本进程强制 CPU；下次启动由 logs/photo-ai-gpu.safe 继续保持，避免反复崩溃。
+static GPU_SAFE_CPU: AtomicBool = AtomicBool::new(false);
+
+pub fn enable_cpu_safe_mode() {
+    GPU_SAFE_CPU.store(true, Ordering::SeqCst);
+}
+
+pub fn cpu_safe_mode() -> bool {
+    GPU_SAFE_CPU.load(Ordering::SeqCst)
+}
 
 /// 对齐侧车 `bestEps()`：默认 `["cpu"]`；只有显式 `COLANAS_PHOTO_AI_GPU=1` 且未 `FORCE_CPU` 时才放行白名单内可用 EP。
 pub fn best_eps() -> Vec<&'static str> {
+    if GPU_SAFE_CPU.load(Ordering::SeqCst) {
+        return vec!["cpu"];
+    }
     let ov = GPU_OVERRIDE.load(Ordering::Relaxed);
     if ov == 1 {
         return vec!["cpu"];

@@ -127,8 +127,10 @@ pub fn config_json(cfg: &PhotoAiConfig) -> Value {
         "paused": cfg.paused,
         "tuning": {
             "matchSim": cfg.tuning.match_sim,
-            "minVotes": cfg.tuning.min_votes,
-            "threads": cfg.tuning.threads,
+            // TS 原实现里这两个字段是整数（JSON.stringify(2) => 2）；Rust 用 f64 直接序列化会变成 2.0，
+            // 客户端按 int 解析会抛 "type 'double' is not a subtype of type 'int'"。
+            "minVotes": cfg.tuning.min_votes.round() as i64,
+            "threads": cfg.tuning.threads.round() as i64,
         },
     })
 }
@@ -153,13 +155,18 @@ pub async fn save_ai_config(state: &KernelState, patch: &Value) -> PhotoAiConfig
             }
         }
         if let Some(n) = p.get("faceMinShowCount").and_then(|v| v.as_f64()) {
-            obj.insert("faceMinShowCount".into(), json!(n));
+            obj.insert("faceMinShowCount".into(), json!(n.round() as i64));
         }
         if let Some(t) = p.get("tuning").and_then(|v| v.as_object()) {
             if let Some(Value::Object(cur_t)) = obj.get_mut("tuning") {
                 for key in ["matchSim", "minVotes", "threads"] {
                     if let Some(n) = t.get(key).and_then(|v| v.as_f64()) {
-                        cur_t.insert(key.to_string(), json!(n));
+                        let v = if key == "matchSim" {
+                            json!(n)
+                        } else {
+                            json!(n.round() as i64)
+                        };
+                        cur_t.insert(key.to_string(), v);
                     }
                 }
             }

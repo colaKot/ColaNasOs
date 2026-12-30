@@ -81,6 +81,31 @@ pub async fn ensure_sidecar(state: &KernelState) -> Result<Arc<Sidecar>, String>
     Ok(ENGINE.get_or_init(|| Arc::new(Sidecar)).clone())
 }
 
+struct GpuInflightGuard(PathBuf);
+
+impl Drop for GpuInflightGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// GPU 推理期间落一个 inflight 标记；若 DirectML 驱动把进程带走，标记会留在磁盘上，
+/// 下次内核启动检测到后自动永久切回 CPU（logs/photo-ai-gpu.safe），避免反复崩溃。
+fn gpu_inflight_guard(method: &str) -> Option<GpuInflightGuard> {
+    if !config::best_eps().iter().any(|e| *e != "cpu") {
+        return None;
+    }
+    let data_dir = std::env::var("COLANAS_DATA_DIR").ok()?;
+    if data_dir.trim().is_empty() {
+        return None;
+    }
+    let dir = PathBuf::from(data_dir).join("logs");
+    let _ = std::fs::create_dir_all(&dir);
+    let p = dir.join("photo-ai-gpu.inflight");
+    let _ = std::fs::write(&p, format!("{}\n{}", std::process::id(), method));
+    Some(GpuInflightGuard(p))
+}
+
 impl Sidecar {
     pub async fn request(
         &self,
@@ -91,6 +116,7 @@ impl Sidecar {
         if mock_enabled() {
             return mock_request(method, &params);
         }
+        let _gpu_guard = gpu_inflight_guard(method);
         let method_s = method.to_string();
         let fut = tokio::task::spawn_blocking(move || dispatch(&method_s, &params));
         match tokio::time::timeout(Duration::from_millis(timeout_ms), fut).await {
