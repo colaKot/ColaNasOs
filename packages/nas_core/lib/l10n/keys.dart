@@ -4988,7 +4988,25 @@ class I18nKeys {
   static const tvPhotoSaverLoadFailed = 'tv.photo.saver.loadFailed';
   static const tvPhotoHomeSaver = 'tv.photo.home.saver';
   static const tvPhotoSaverPaused = 'tv.photo.saver.paused';
+  static const tvPhotoViewerSlideshowHint = 'tv.photo.viewer.slideshowHint';
+  static const tvProfileScreensaver = 'tv.profile.screensaver';
+  static const tvProfileScreensaverHint = 'tv.profile.screensaverHint';
+  static const tvPhotoSaverSubtitle = 'tv.photo.saver.subtitle';
+  static const tvPhotoSaverSources = 'tv.photo.saver.sources';
+  static const tvPhotoSaverSettings = 'tv.photo.saver.settings';
+  static const tvPhotoSaverInterval = 'tv.photo.saver.interval';
+  static const tvPhotoSaverIntervalSec = 'tv.photo.saver.intervalSec';
+  static const tvPhotoSaverKenBurns = 'tv.photo.saver.kenBurns';
+  static const tvPhotoSaverFade = 'tv.photo.saver.fade';
+  static const tvPhotoSaverOn = 'tv.photo.saver.on';
+  static const tvPhotoSaverOff = 'tv.photo.saver.off';
+  static const tvPhotoSaverStart = 'tv.photo.saver.start';
+  static const tvPhotoSaverHubHint = 'tv.photo.saver.hubHint';
+  static const tvPhotoSaverSummary = 'tv.photo.saver.summary';
+  static const tvPhotoSaverSelected = 'tv.photo.saver.selected';
+  static const tvPhotoSaverKenBurnsHint = 'tv.photo.saver.kenBurnsHint';
+  static const tvPhotoSaverFadeHint = 'tv.photo.saver.fadeHint';
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 4484;
+const int i18nKeyCount = 4513;

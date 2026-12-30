@@ -4496,6 +4496,24 @@
     "tv.photo.saver.empty": "没有可用于屏保的照片",
     "tv.photo.saver.loadFailed": "屏保照片加载失败",
     "tv.photo.home.saver": "屏保",
-    "tv.photo.saver.paused": "已暂停"
+    "tv.photo.saver.paused": "已暂停",
+    "tv.photo.viewer.slideshowHint": "幻灯片播放中 · OK 停止 · ←/→ 换一张 · ↑ 信息 · 返回 退出",
+    "tv.profile.screensaver": "屏保",
+    "tv.profile.screensaverHint": "选择来源、间隔与动效，全屏轮播照片",
+    "tv.photo.saver.subtitle": "选择来源与动效，全屏轮播照片",
+    "tv.photo.saver.sources": "选择来源",
+    "tv.photo.saver.settings": "播放设置",
+    "tv.photo.saver.interval": "播放间隔",
+    "tv.photo.saver.intervalSec": "每 {sec} 秒",
+    "tv.photo.saver.kenBurns": "Ken Burns 动效",
+    "tv.photo.saver.fade": "换图淡入淡出",
+    "tv.photo.saver.on": "开",
+    "tv.photo.saver.off": "关",
+    "tv.photo.saver.start": "开始播放",
+    "tv.photo.saver.hubHint": "方向键选择 · OK 切换/开始 · 返回 退出",
+    "tv.photo.saver.summary": "{source} · 每 {sec} 秒",
+    "tv.photo.saver.selected": "已选",
+    "tv.photo.saver.kenBurnsHint": "缓慢推近 / 轻移",
+    "tv.photo.saver.fadeHint": "0.4 秒交叉淡化"
   }
 }

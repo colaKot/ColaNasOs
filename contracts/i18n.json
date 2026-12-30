@@ -5957,6 +5957,29 @@
     "tv.photo.saver.empty": {},
     "tv.photo.saver.loadFailed": {},
     "tv.photo.home.saver": {},
-    "tv.photo.saver.paused": {}
+    "tv.photo.saver.paused": {},
+    "tv.photo.viewer.slideshowHint": {},
+    "tv.profile.screensaver": {},
+    "tv.profile.screensaverHint": {},
+    "tv.photo.saver.subtitle": {},
+    "tv.photo.saver.sources": {},
+    "tv.photo.saver.settings": {},
+    "tv.photo.saver.interval": {},
+    "tv.photo.saver.intervalSec": {
+      "sec": {}
+    },
+    "tv.photo.saver.kenBurns": {},
+    "tv.photo.saver.fade": {},
+    "tv.photo.saver.on": {},
+    "tv.photo.saver.off": {},
+    "tv.photo.saver.start": {},
+    "tv.photo.saver.hubHint": {},
+    "tv.photo.saver.summary": {
+      "source": {},
+      "sec": {}
+    },
+    "tv.photo.saver.selected": {},
+    "tv.photo.saver.kenBurnsHint": {},
+    "tv.photo.saver.fadeHint": {}
   }
 }

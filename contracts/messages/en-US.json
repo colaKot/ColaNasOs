@@ -4872,6 +4872,24 @@
     "tv.photo.saver.empty": "No photos for screensaver",
     "tv.photo.saver.loadFailed": "Failed to load screensaver photos",
     "tv.photo.home.saver": "Screensaver",
-    "tv.photo.saver.paused": "Paused"
+    "tv.photo.saver.paused": "Paused",
+    "tv.photo.viewer.slideshowHint": "Slideshow · OK Stop · ←/→ Prev/Next · ↑ Info · Back Exit",
+    "tv.profile.screensaver": "Screensaver",
+    "tv.profile.screensaverHint": "Choose source, interval and motion for fullscreen slideshow",
+    "tv.photo.saver.subtitle": "Choose a source and motion for fullscreen slideshow",
+    "tv.photo.saver.sources": "Source",
+    "tv.photo.saver.settings": "Playback",
+    "tv.photo.saver.interval": "Interval",
+    "tv.photo.saver.intervalSec": "Every {sec}s",
+    "tv.photo.saver.kenBurns": "Ken Burns motion",
+    "tv.photo.saver.fade": "Crossfade",
+    "tv.photo.saver.on": "On",
+    "tv.photo.saver.off": "Off",
+    "tv.photo.saver.start": "Start",
+    "tv.photo.saver.hubHint": "Arrows Select · OK Toggle/Start · Back Exit",
+    "tv.photo.saver.summary": "{source} · {sec}s",
+    "tv.photo.saver.selected": "Selected",
+    "tv.photo.saver.kenBurnsHint": "Slow zoom / pan",
+    "tv.photo.saver.fadeHint": "0.4s crossfade"
   }
 }
