@@ -423,6 +423,7 @@ class SyncEngine {
     var downloaded = 0;
     var deleted = 0;
     var skipped = 0;
+    var planSkipped = 0;
     var conflicts = 0;
     var failed = 0;
     var bytes = 0;
@@ -447,8 +448,16 @@ class SyncEngine {
         body: <String, dynamic>{
           'taskId': task.id,
           'local': [for (final e in local) e.toJson()],
+          // 只要「需要执行的动作」：skip 仅由 stats.skip 计数。95k 文件的任务
+          // 响应从 13.78MB 降到 <1KB，服务端也不用为 95k 条 skip 造 JSON。
+          'omitSkips': true,
         },
       );
+      planSkipped = ((plan['stats'] is Map
+              ? (plan['stats'] as Map)['skip'] as num?
+              : null) ??
+              0)
+          .toInt();
       final actions = ((plan['actions'] as List?) ?? const [])
           .whereType<Map>()
           .map((e) => SyncPlanAction.fromJson(Map<String, dynamic>.from(e)))
@@ -557,9 +566,11 @@ class SyncEngine {
             conflicts += 1;
             applied.add({'path': action.path, 'kind': 'conflict', 'ok': false});
             break;
+          case 'skip':
+            // skip 数量走 stats.skip → 上报的 skipped 字段，不再逐条塞 applied
+            break;
           default:
-            skipped += 1;
-            applied.add({'path': action.path, 'kind': 'skip', 'ok': true});
+            break;
         }
         doneActions += 1;
       }
@@ -622,6 +633,7 @@ class SyncEngine {
           body: <String, dynamic>{
             'taskId': task.id,
             'applied': applied,
+            'skipped': skipped + planSkipped,
             'bytes': bytes,
             'status': status,
             if (errors.isNotEmpty) 'error': _errorText(errors),
@@ -648,7 +660,7 @@ class SyncEngine {
         uploaded: uploaded,
         downloaded: downloaded,
         deleted: deleted,
-        skipped: skipped,
+        skipped: skipped + planSkipped,
         conflicts: conflicts,
         failed: failed,
         bytes: bytes,
@@ -663,6 +675,7 @@ class SyncEngine {
           body: <String, dynamic>{
             'taskId': task.id,
             'applied': applied,
+            'skipped': skipped + planSkipped,
             'bytes': bytes,
             'status': 'failed',
             'error': _errorText([message]),
@@ -680,7 +693,7 @@ class SyncEngine {
         uploaded: uploaded,
         downloaded: downloaded,
         deleted: deleted,
-        skipped: skipped,
+        skipped: skipped + planSkipped,
         conflicts: conflicts,
         failed: failed + 1,
         bytes: bytes,
@@ -769,20 +782,52 @@ class SyncEngine {
     final uri = Uri.parse(
       '${ApiSession.instance.baseUrl}/api/v1/files/download',
     ).replace(queryParameters: {'path': remoteRel});
-    await fs.download(
-      uri: uri,
-      // 标成后台搬运：同步一次上千个文件，不能把「传输记录」里用户自己的下载淹掉
-      // （2026-12-18 实测这里缺 header，72k 条同步下载失败记录全落到 user 桶里）
-      headers: {
-        'authorization': 'Bearer $token',
-        'accept': '*/*',
-        'x-colanas-transfer-scope': 'background',
-      },
-      localPath: _localPath(task, action.path),
-      mtimeMs: action.remoteMtimeMs,
-      onProgress: onProgress,
-      cancelled: () => _cancel.contains(task.id),
-    );
+    // 公网反代/隧道在大量小文件连续下载时偶发 502 或 TLS 握手中断；
+    // 每个文件重试 3 次，避免整轮同步因为个别瞬时错误收尾成 failed。
+    const maxAttempts = 3;
+    for (var attempt = 1; ; attempt += 1) {
+      try {
+        await fs.download(
+          uri: uri,
+          // 标成后台搬运：同步一次上千个文件，不能把「传输记录」里用户自己的下载淹掉
+          // （2026-12-18 实测这里缺 header，72k 条同步下载失败记录全落到 user 桶里）
+          headers: {
+            'authorization': 'Bearer $token',
+            'accept': '*/*',
+            'x-colanas-transfer-scope': 'background',
+          },
+          localPath: _localPath(task, action.path),
+          mtimeMs: action.remoteMtimeMs,
+          onProgress: onProgress,
+          cancelled: () => _cancel.contains(task.id),
+        );
+        return;
+      } catch (e) {
+        if (_isCancel(e) ||
+            attempt >= maxAttempts ||
+            !_isTransientDownloadError(e)) {
+          rethrow;
+        }
+        await Future<void>.delayed(Duration(milliseconds: 300 * attempt));
+      }
+    }
+  }
+
+  bool _isTransientDownloadError(Object e) {
+    final s = '$e';
+    if (s.contains('HTTP 4')) {
+      return s.contains('HTTP 408') || s.contains('HTTP 429');
+    }
+    return s.contains('HandshakeException') ||
+        s.contains('Connection terminated') ||
+        s.contains('Connection closed') ||
+        s.contains('Connection reset') ||
+        s.contains('HTTP 502') ||
+        s.contains('HTTP 503') ||
+        s.contains('HTTP 504') ||
+        s.contains('SocketException') ||
+        s.contains('TimeoutException') ||
+        s.contains('Failed host lookup');
   }
 
   String _localPath(SyncTask task, String rel) =>

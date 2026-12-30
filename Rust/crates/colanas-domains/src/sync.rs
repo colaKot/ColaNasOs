@@ -20,7 +20,7 @@ use colanas_http::meta::{BodyMode, RouteMeta};
 use colanas_http::query::parse_query;
 use colanas_http::response::{error_response, json_ok};
 use colanas_http::state::{AuthUser, KernelState};
-use colanas_http::{body_json, request_id_of};
+use colanas_http::{body_json, request_id_of, take_body_json};
 use rusqlite::params;
 use serde_json::{Value, json};
 
@@ -613,51 +613,101 @@ fn scan_remote(
     if !root_stat.is_dir() {
         return Ok(Vec::new());
     }
-    let mut out: Vec<SyncEntry> = Vec::new();
     let scope = super::sync_plan::ScopeRules::new(include, exclude);
-    let mut stack: Vec<String> = vec![String::new()];
-    while let Some(rel) = stack.pop() {
-        let base = if rel.is_empty() {
-            abs_buf.clone()
+    let internal = lexical_clean(&versions_root(&state.data_dir))
+        .to_string_lossy()
+        .to_string();
+    let internal_prefix = if cfg!(windows) {
+        format!("{}\\", internal.to_lowercase())
+    } else {
+        format!("{internal}/")
+    };
+    let is_internal = |abs: &Path| -> bool {
+        let t = lexical_clean(abs).to_string_lossy().to_string();
+        if cfg!(windows) {
+            let t = t.to_lowercase();
+            t == internal_prefix.trim_end_matches('\\') || t.starts_with(&internal_prefix)
         } else {
-            abs_buf.join(&rel)
-        };
-        let Ok(rd) = std::fs::read_dir(&base) else {
-            continue;
-        };
-        for ent in rd.flatten() {
-            let name = ent.file_name().to_string_lossy().to_string();
-            let child_rel = if rel.is_empty() {
-                name
-            } else {
-                format!("{rel}/{name}")
-            };
-            let Ok(ft) = ent.file_type() else {
-                continue;
-            };
-            if ft.is_dir() {
-                let child_abs = abs_buf.join(&child_rel);
-                if is_internal_dir(state, &child_abs) || scope.can_prune_dir_norm(&child_rel) {
-                    continue;
-                }
-                stack.push(child_rel);
-            } else if ft.is_file() {
-                if !scope.allows_norm(&child_rel) {
-                    continue;
-                }
-                let Ok(st) = ent.metadata() else {
-                    continue;
-                };
-                if filter_excluded(&child_rel, st.len() as f64, filter) {
-                    continue;
-                }
-                out.push(SyncEntry {
-                    path: child_rel,
-                    size: st.len() as f64,
-                    mtime_ms: file_mtime_ms(&st),
-                });
-            }
+            t == internal || t.starts_with(&internal_prefix)
         }
+    };
+    // 单线程逐目录 read_dir 在 64k 目录 / 200k 文件的大树上要 1s+（zwvsgg-cocos 实测）；
+    // 按层分块多线程枚举（NVMe 上目录枚举是延迟瓶颈），结果最后统一排序，输出与串行一致。
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .clamp(2, 8);
+    let mut out: Vec<SyncEntry> = Vec::new();
+    let mut current: Vec<String> = vec![String::new()];
+    while !current.is_empty() {
+        let chunk_size = current.len().div_ceil(workers);
+        let mut level_out: Vec<SyncEntry> = Vec::new();
+        let mut next_dirs: Vec<String> = Vec::new();
+        std::thread::scope(|s| {
+            let mut handles = Vec::new();
+            for chunk in current.chunks(chunk_size) {
+                let chunk: Vec<String> = chunk.to_vec();
+                let abs_buf = &abs_buf;
+                let scope = &scope;
+                let is_internal = &is_internal;
+                handles.push(s.spawn(move || {
+                    let mut entries: Vec<SyncEntry> = Vec::new();
+                    let mut dirs: Vec<String> = Vec::new();
+                    for rel in chunk {
+                        let base = if rel.is_empty() {
+                            abs_buf.clone()
+                        } else {
+                            abs_buf.join(&rel)
+                        };
+                        let Ok(rd) = std::fs::read_dir(&base) else {
+                            continue;
+                        };
+                        for ent in rd.flatten() {
+                            let name = ent.file_name().to_string_lossy().to_string();
+                            let child_rel = if rel.is_empty() {
+                                name
+                            } else {
+                                format!("{rel}/{name}")
+                            };
+                            let Ok(ft) = ent.file_type() else {
+                                continue;
+                            };
+                            if ft.is_dir() {
+                                let child_abs = abs_buf.join(&child_rel);
+                                if is_internal(&child_abs) || scope.can_prune_dir_norm(&child_rel) {
+                                    continue;
+                                }
+                                dirs.push(child_rel);
+                            } else if ft.is_file() {
+                                if !scope.allows_norm(&child_rel) {
+                                    continue;
+                                }
+                                let Ok(st) = ent.metadata() else {
+                                    continue;
+                                };
+                                if filter_excluded(&child_rel, st.len() as f64, filter) {
+                                    continue;
+                                }
+                                entries.push(SyncEntry {
+                                    path: child_rel,
+                                    size: st.len() as f64,
+                                    mtime_ms: file_mtime_ms(&st),
+                                });
+                            }
+                        }
+                    }
+                    (entries, dirs)
+                }));
+            }
+            for h in handles {
+                if let Ok((entries, dirs)) = h.join() {
+                    level_out.extend(entries);
+                    next_dirs.extend(dirs);
+                }
+            }
+        });
+        out.extend(level_out);
+        current = next_dirs;
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(out)
@@ -1455,9 +1505,9 @@ async fn task_delete(State(state): State<Arc<KernelState>>, req: Request) -> Res
     json_ok(json!({"ok": true}))
 }
 
-async fn sync_plan_route(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+async fn sync_plan_route(State(state): State<Arc<KernelState>>, mut req: Request) -> Response {
     let rid = request_id_of(&req);
-    let body = body_json(&req);
+    let body = take_body_json(&mut req);
     let task_id = field_str(&body, "taskId");
     let task = if task_id.is_empty() {
         None
@@ -1479,51 +1529,70 @@ async fn sync_plan_route(State(state): State<Arc<KernelState>>, req: Request) ->
         );
     }
     let root = files_root();
-    let remote = match scan_remote(
-        &state,
-        &root,
-        &task.remote_dir,
-        &remote_inc,
-        &remote_exc,
-        &filter,
-    ) {
-        Ok(v) => v,
-        Err(_) => {
+    // 先提交远端扫描，再在 runtime 线程解析 local / 异步读基线，三件事并行：
+    // 95k 文件的任务里目录枚举、11.7MB local 解析、基线 95k 行读取互不等待。
+    let scan_handle = {
+        let state2 = state.clone();
+        let root2 = root.clone();
+        let remote_dir = task.remote_dir.clone();
+        let remote_inc = remote_inc.clone();
+        let remote_exc = remote_exc.clone();
+        let filter = filter.clone();
+        tokio::task::spawn_blocking(move || {
+            scan_remote(
+                &state2,
+                &root2,
+                &remote_dir,
+                &remote_inc,
+                &remote_exc,
+                &filter,
+            )
+        })
+    };
+    let local_entries = parse_entries(body.get("local"));
+    let baseline_body = body.get("baseline").filter(|v| !v.is_null()).cloned();
+    let baseline_db = state.db.clone();
+    let baseline_tid = task.id.clone();
+    let baseline_task = async move {
+        match baseline_body {
+            Some(v) => parse_entries(Some(&v)),
+            None => {
+                let tid = baseline_tid;
+                baseline_db
+                    .read(move |conn| {
+                        let mut stmt = conn.prepare(
+                            "select rel_path, size, mtime_ms from sync_baseline where task_id = ?1",
+                        )?;
+                        let mut rows = stmt.query_map(params![tid], |r| {
+                            Ok(SyncEntry {
+                                path: r.get::<_, String>(0)?,
+                                size: r.get::<_, f64>(1)?,
+                                mtime_ms: r.get::<_, f64>(2)?,
+                            })
+                        })?;
+                        let mut out = Vec::new();
+                        for r in rows.by_ref() {
+                            out.push(r?);
+                        }
+                        Ok(out)
+                    })
+                    .await
+                    .unwrap_or_default()
+            }
+        }
+    };
+    let (scan_res, baseline) = tokio::join!(scan_handle, baseline_task);
+    let remote = match scan_res {
+        Ok(Ok(v)) => v,
+        Ok(Err(_)) => {
             return error_response(
                 &ApiError::code(ErrorCode::BadRequest, "remoteDir escapes root"),
                 &rid,
             );
         }
-    };
-    let baseline: Vec<SyncEntry> = match body.get("baseline") {
-        Some(v) if !v.is_null() => parse_entries(Some(v)),
-        _ => {
-            let tid = task.id.clone();
-            state
-                .db
-                .read(move |conn| {
-                    let mut stmt = conn.prepare(
-                        "select rel_path, size, mtime_ms from sync_baseline where task_id = ?1",
-                    )?;
-                    let mut rows = stmt.query_map(params![tid], |r| {
-                        Ok(SyncEntry {
-                            path: r.get::<_, String>(0)?,
-                            size: r.get::<_, f64>(1)?,
-                            mtime_ms: r.get::<_, f64>(2)?,
-                        })
-                    })?;
-                    let mut out = Vec::new();
-                    for r in rows.by_ref() {
-                        out.push(r?);
-                    }
-                    Ok(out)
-                })
-                .await
-                .unwrap_or_default()
-        }
+        Err(e) => return error_response(&ApiError::internal(e.to_string()), &rid),
     };
     let cfg = parse_task_config(&task.sync_json);
-    let local_entries = parse_entries(body.get("local"));
     let (local_inc, local_exc) = (
         match parse_json_array(&task.include_json) {
             Value::Array(a) => a.iter().map(|v| js_to_string(Some(v))).collect::<Vec<_>>(),
@@ -1537,6 +1606,10 @@ async fn sync_plan_route(State(state): State<Arc<KernelState>>, req: Request) ->
     let opts = PlanOptions {
         conflict_strategy: &cfg.conflict_strategy,
         delete_extra: cfg.delete_extra,
+        omit_skips: body
+            .get("omitSkips")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
     };
     let local_scope = super::sync_plan::ScopeRules::new(&local_inc, &local_exc);
     let remote_scope = super::sync_plan::ScopeRules::new(&remote_inc, &remote_exc);
@@ -1608,25 +1681,41 @@ async fn sync_preview(State(state): State<Arc<KernelState>>, req: Request) -> Re
     )
     .unwrap_or_else(|_| "{}".into());
     let filter = parse_filter_raw(&filter_raw);
-    match scan_remote_preview(
-        &state,
-        &files_root(),
-        &remote_dir,
-        &include,
-        &exclude,
-        &filter,
-    ) {
-        Ok(v) => json_ok(v),
-        Err(_) => error_response(
+    let state2 = state.clone();
+    let root = files_root();
+    let res = tokio::task::spawn_blocking(move || {
+        scan_remote_preview(&state2, &root, &remote_dir, &include, &exclude, &filter)
+    })
+    .await;
+    match res {
+        Ok(Ok(v)) => json_ok(v),
+        Ok(Err(_)) => error_response(
             &ApiError::code(ErrorCode::BadRequest, "remoteDir escapes root"),
             &rid,
         ),
+        Err(e) => error_response(&ApiError::internal(e.to_string()), &rid),
     }
 }
 
-async fn sync_report(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+/// 从 report 的 applied 中挑出本轮失败/冲突、不能写进同步基线的路径。
+fn failed_baseline_paths(applied: &[Value]) -> std::collections::HashSet<String> {
+    applied
+        .iter()
+        .filter(|a| a.get("ok") != Some(&Value::Bool(true)))
+        .filter(|a| {
+            matches!(
+                field_str(a, "kind").as_str(),
+                "download" | "upload" | "conflict"
+            )
+        })
+        .map(|a| field_str(a, "path"))
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+async fn sync_report(State(state): State<Arc<KernelState>>, mut req: Request) -> Response {
     let rid = request_id_of(&req);
-    let body = body_json(&req);
+    let body = take_body_json(&mut req);
     let task_id = field_str(&body, "taskId");
     let task = if task_id.is_empty() {
         None
@@ -1647,20 +1736,33 @@ async fn sync_report(State(state): State<Arc<KernelState>>, req: Request) -> Res
             &rid,
         );
     }
-    let remote = match scan_remote(
-        &state,
-        &files_root(),
-        &task.remote_dir,
-        &remote_inc,
-        &remote_exc,
-        &filter,
-    ) {
-        Ok(v) => v,
-        Err(_) => {
-            return error_response(
-                &ApiError::code(ErrorCode::BadRequest, "remoteDir escapes root"),
-                &rid,
-            );
+    let remote = {
+        let state2 = state.clone();
+        let root = files_root();
+        let remote_dir = task.remote_dir.clone();
+        let remote_inc = remote_inc.clone();
+        let remote_exc = remote_exc.clone();
+        let filter = filter.clone();
+        match tokio::task::spawn_blocking(move || {
+            scan_remote(
+                &state2,
+                &root,
+                &remote_dir,
+                &remote_inc,
+                &remote_exc,
+                &filter,
+            )
+        })
+        .await
+        {
+            Ok(Ok(v)) => v,
+            Ok(Err(_)) => {
+                return error_response(
+                    &ApiError::code(ErrorCode::BadRequest, "remoteDir escapes root"),
+                    &rid,
+                );
+            }
+            Err(e) => return error_response(&ApiError::internal(e.to_string()), &rid),
         }
     };
     let applied: Vec<Value> = match body.get("applied") {
@@ -1698,6 +1800,10 @@ async fn sync_report(State(state): State<Arc<KernelState>>, req: Request) -> Res
             }
         }
     };
+    // 本轮失败/冲突的路径不能进入同步基线：否则下一轮 plan 会把「上次下载失败、本地还没落盘」
+    // 误判成「用户把本地文件删了」→ deleteRemote 把远端也删掉（2026-12-30 swim3d 实测事故）。
+    let failed_paths = failed_baseline_paths(&applied);
+    let failed_run = status == "failed";
     let run_error: String = error_raw.chars().take(2000).collect();
     let last_error: Option<String> = if err_present {
         Some(error_raw.chars().take(500).collect())
@@ -1724,21 +1830,107 @@ async fn sync_report(State(state): State<Arc<KernelState>>, req: Request) -> Res
     let downloaded = count("download");
     let deleted_local = count("deleteLocal");
     let deleted_remote = count("deleteRemote");
-    let skipped = count("skip");
+    // 新客户端 plan 带 omitSkips，不再把 95k 条 skip 塞进 applied；数量通过 `skipped` 字段上报。
+    // 旧客户端仍走 applied 计数（默认口径，保持与 TS 一致）。
+    let skipped_applied = count("skip");
+    let skipped_body = js_number(body.get("skipped"));
+    let skipped = if skipped_applied > 0 {
+        skipped_applied
+    } else if skipped_body.is_finite() && skipped_body > 0.0 {
+        skipped_body as i64
+    } else {
+        0
+    };
     let status_for_task = if status == "failed" { "error" } else { "idle" };
     let remote_n = remote.len() as i64;
     let res = state
         .db
         .write(move |tx| {
-            tx.execute("delete from sync_baseline where task_id = ?1", params![tid])?;
+            // 读旧基线（主键序）与新扫描结果归并，只写差异：
+            // 95k 文件无变化时不再每 10 分钟 DELETE+INSERT 全量基线（原写事务可占 1~3s）。
+            let mut existing_all: Vec<(String, i64, i64)> = Vec::new();
             {
                 let mut stmt = tx.prepare(
-                    "insert into sync_baseline (task_id, rel_path, size, mtime_ms, updated_at)
-                     values (?1, ?2, ?3, ?4, ?5)",
+                    "select rel_path, size, mtime_ms from sync_baseline where task_id = ?1 order by rel_path",
                 )?;
-                for e in &remote {
-                    let mtime = (e.mtime_ms + 0.5).floor() as i64;
-                    stmt.execute(params![&tid, e.path.as_str(), e.size as i64, mtime, ts])?;
+                let mut rows = stmt.query(params![tid])?;
+                while let Some(r) = rows.next()? {
+                    existing_all.push((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, Option<i64>>(1)?.unwrap_or(0),
+                        r.get::<_, Option<i64>>(2)?.unwrap_or(0),
+                    ));
+                }
+            }
+            let mut deletes: Vec<String> = Vec::new();
+            let mut existing: Vec<(String, i64, i64)> = Vec::with_capacity(existing_all.len());
+            for e in existing_all {
+                if failed_paths.contains(&e.0) {
+                    deletes.push(e.0);
+                } else {
+                    existing.push(e);
+                }
+            }
+            // 整轮 failed：不重建基线，保留上次基线并剔除本轮失败路径；
+            // 其余情况：按远端扫描重建，但跳过失败/冲突路径。
+            let filtered_remote: Vec<&SyncEntry> = if failed_run {
+                Vec::new()
+            } else {
+                remote
+                    .iter()
+                    .filter(|r| !failed_paths.contains(&r.path))
+                    .collect()
+            };
+            let mut ei = 0usize;
+            let mut ri = 0usize;
+            let mut upserts: Vec<(&str, i64, i64)> = Vec::new();
+            while ri < filtered_remote.len() || ei < existing.len() {
+                let same = match (filtered_remote.get(ri), existing.get(ei)) {
+                    (Some(r), Some(e)) => r.path.as_str() == e.0.as_str(),
+                    _ => false,
+                };
+                let take_remote = match (filtered_remote.get(ri), existing.get(ei)) {
+                    (Some(r), Some(e)) => r.path.as_str() < e.0.as_str(),
+                    (Some(_), None) => true,
+                    _ => false,
+                };
+                if same || take_remote {
+                    let r = filtered_remote[ri];
+                    let size = r.size as i64;
+                    let mtime = (r.mtime_ms + 0.5).floor() as i64;
+                    if same {
+                        let e = &existing[ei];
+                        if e.1 != size || e.2 != mtime {
+                            upserts.push((r.path.as_str(), size, mtime));
+                        }
+                        ri += 1;
+                        ei += 1;
+                    } else {
+                        upserts.push((r.path.as_str(), size, mtime));
+                        ri += 1;
+                    }
+                } else {
+                    deletes.push(existing[ei].0.clone());
+                    ei += 1;
+                }
+            }
+            if !deletes.is_empty() {
+                let mut del = tx.prepare(
+                    "delete from sync_baseline where task_id = ?1 and rel_path = ?2",
+                )?;
+                for p in &deletes {
+                    del.execute(params![tid, p.as_str()])?;
+                }
+            }
+            if !upserts.is_empty() {
+                let mut up = tx.prepare(
+                    "insert into sync_baseline (task_id, rel_path, size, mtime_ms, updated_at)
+                     values (?1, ?2, ?3, ?4, ?5)
+                     on conflict(task_id, rel_path) do update set
+                       size = excluded.size, mtime_ms = excluded.mtime_ms, updated_at = excluded.updated_at",
+                )?;
+                for (path, size, mtime) in &upserts {
+                    up.execute(params![tid, path, size, mtime, ts])?;
                 }
             }
             tx.execute(
@@ -2512,4 +2704,30 @@ pub fn router(state: &Arc<KernelState>) -> Router<Arc<KernelState>> {
             "/api/v1/sync/tasks/{taskId}/versions/prune",
             post(version_prune),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn failed_baseline_paths_excludes_failed_download_upload_and_conflict() {
+        let applied = vec![
+            json!({"path": "ok.png", "kind": "download", "ok": true}),
+            json!({"path": "bad-download.py", "kind": "download", "ok": false}),
+            json!({"path": "bad-upload.txt", "kind": "upload", "ok": false}),
+            json!({"path": "conflict.txt", "kind": "conflict", "ok": false}),
+            json!({"path": "done-delete.txt", "kind": "deleteRemote", "ok": true}),
+            json!({"path": "bad-delete.txt", "kind": "deleteRemote", "ok": false}),
+        ];
+        let failed = failed_baseline_paths(&applied);
+        assert!(failed.contains("bad-download.py"));
+        assert!(failed.contains("bad-upload.txt"));
+        assert!(failed.contains("conflict.txt"));
+        assert!(!failed.contains("ok.png"));
+        assert!(!failed.contains("done-delete.txt"));
+        assert!(!failed.contains("bad-delete.txt"));
+        assert_eq!(failed.len(), 3);
+    }
 }

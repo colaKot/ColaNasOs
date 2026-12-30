@@ -55,6 +55,10 @@ impl PlanStats {
 pub struct PlanOptions<'a> {
     pub conflict_strategy: &'a str,
     pub delete_extra: bool,
+    /// 只返回需要执行的动作：`skip` 仍计入 `stats.skip`，但不进 `actions`。
+    /// 旧客户端不传 `omitSkips`（默认 false），响应与 TS 逐字段一致；新客户端 95k 文件的
+    /// 大任务可把 13.78 MB 的 actions 压到几乎为零。
+    pub omit_skips: bool,
 }
 
 impl Default for PlanOptions<'_> {
@@ -62,6 +66,7 @@ impl Default for PlanOptions<'_> {
         Self {
             conflict_strategy: "manual",
             delete_extra: true,
+            omit_skips: false,
         }
     }
 }
@@ -73,8 +78,17 @@ pub struct PlanResult {
 }
 
 fn norm(p: &str) -> String {
-    let s = p.replace('\\', "/");
-    s.trim_start_matches('/').trim_end_matches('/').to_string()
+    // 单次分配：95k 文件 × 3 张索引表都要 norm，原实现 replace()+to_string() 每条路径分配两次
+    let mut out = String::with_capacity(p.len());
+    for c in p.chars() {
+        out.push(if c == '\\' { '/' } else { c });
+    }
+    let trimmed = out.trim_matches('/');
+    if trimmed.len() == out.len() {
+        out
+    } else {
+        trimmed.to_string()
+    }
 }
 
 fn round_js(x: f64) -> f64 {
@@ -90,10 +104,10 @@ fn same_file(a: &SyncEntry, b: &SyncEntry) -> bool {
     a.size == b.size && same_time(a.mtime_ms, b.mtime_ms)
 }
 
-fn index_of(list: &[SyncEntry]) -> HashMap<String, SyncEntry> {
-    let mut m = HashMap::new();
+fn index_of(list: &[SyncEntry]) -> HashMap<String, &SyncEntry> {
+    let mut m = HashMap::with_capacity(list.len());
     for e in list {
-        m.insert(norm(&e.path), e.clone());
+        m.insert(norm(&e.path), e);
     }
     m
 }
@@ -189,10 +203,10 @@ pub fn build_plan(
     let bmap = index_of(baseline);
     let rmap = index_of(remote);
 
-    let mut paths: BTreeSet<String> = BTreeSet::new();
-    paths.extend(lmap.keys().cloned());
-    paths.extend(bmap.keys().cloned());
-    paths.extend(rmap.keys().cloned());
+    let mut paths: BTreeSet<&str> = BTreeSet::new();
+    paths.extend(lmap.keys().map(String::as_str));
+    paths.extend(bmap.keys().map(String::as_str));
+    paths.extend(rmap.keys().map(String::as_str));
 
     let mut actions: Vec<Value> = Vec::new();
     let mut stats = PlanStats::default();
@@ -212,6 +226,10 @@ pub fn build_plan(
             .to_string();
         let need_remote = kind == "upload" || kind == "deleteRemote";
         let need_local = kind == "download" || kind == "deleteLocal";
+        if kind == "skip" && options.omit_skips {
+            stats.skip += 1;
+            return;
+        }
         if need_remote && !in_remote_scope(&path) {
             let s = action_base("skip", &path, "outOfRemoteScope");
             stats.skip += 1;
@@ -231,12 +249,18 @@ pub fn build_plan(
     };
 
     for p in &paths {
+        let p = *p;
         let l = lmap.get(p);
         let b = bmap.get(p);
         let r = rmap.get(p);
 
         if let (Some(l), Some(r)) = (l, r) {
             if same_file(l, r) {
+                if options.omit_skips {
+                    // 最常见分支（95k 文件里 99%+）：不为 skip 造 Map/Value
+                    stats.skip += 1;
+                    continue;
+                }
                 let mut a = action_base("skip", p, "identical");
                 a.insert("size".into(), num_json(l.size));
                 a.insert("mtimeMs".into(), num_json(l.mtime_ms));
@@ -872,5 +896,68 @@ mod tests {
         }
         // 有否定规则时不启用整目录剪枝，避免误伤被重新包含的子路径
         assert!(!rules.can_prune_dir("node_modules"));
+    }
+
+    #[test]
+    fn omit_skips_keeps_stats_and_only_returns_real_actions() {
+        let entry = |p: &str, size: f64, mtime: f64| SyncEntry {
+            path: p.to_string(),
+            size,
+            mtime_ms: mtime,
+        };
+        let local = vec![
+            entry("same.txt", 10.0, 1000.0),
+            entry("changed.txt", 20.0, 2000.0),
+        ];
+        let baseline = vec![
+            entry("same.txt", 10.0, 1000.0),
+            entry("changed.txt", 10.0, 1000.0),
+        ];
+        let remote = vec![
+            entry("same.txt", 10.0, 1000.0),
+            entry("changed.txt", 10.0, 1000.0),
+            entry("remote_new.txt", 30.0, 3000.0),
+        ];
+        let allow = |_: &str| true;
+        let full = build_plan(
+            &local,
+            &baseline,
+            &remote,
+            "bidirectional",
+            &PlanOptions::default(),
+            &allow,
+            &allow,
+        );
+        let compact = build_plan(
+            &local,
+            &baseline,
+            &remote,
+            "bidirectional",
+            &PlanOptions {
+                conflict_strategy: "manual",
+                delete_extra: true,
+                omit_skips: true,
+            },
+            &allow,
+            &allow,
+        );
+        assert_eq!(full.actions.len(), 3);
+        assert_eq!(
+            full.actions.iter().filter(|a| a["kind"] == "skip").count(),
+            1
+        );
+        assert_eq!(compact.actions.len(), 2);
+        assert!(compact.actions.iter().all(|a| a["kind"] != "skip"));
+        assert_eq!(compact.stats.skip, full.stats.skip);
+        assert_eq!(compact.stats.upload, full.stats.upload);
+        assert_eq!(compact.stats.download, full.stats.download);
+        assert_eq!(compact.compared, full.compared);
+        let kinds: Vec<&str> = compact
+            .actions
+            .iter()
+            .map(|a| a["kind"].as_str().unwrap())
+            .collect();
+        assert!(kinds.contains(&"upload"));
+        assert!(kinds.contains(&"download"));
     }
 }
