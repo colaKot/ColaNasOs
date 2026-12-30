@@ -35,7 +35,7 @@ use crate::video::sources::{
     path_where, source_root_cond, sql_i64, sql_text,
 };
 use crate::video::stale_cleanup::{
-    local_dir_available, local_file_available, prune_video_folders, prune_video_rel_paths,
+    local_dir_available, local_file_available_batch, prune_video_folders, prune_video_rel_paths,
 };
 use crate::video::util::{
     MediaRow, SortCursor, SortValue, decode_sort_cursor, decode_time_cursor, decode_title_cursor,
@@ -510,14 +510,51 @@ async fn filter_missing_rows(
     if rows.is_empty() {
         return Ok((rows, 0));
     }
+    let total = rows.len();
+    let paths: Vec<String> = rows.iter().map(|r| r.media.rel_path.clone()).collect();
+    // 逐行 stat 是阻塞 IO（D/E/F 是机械盘，视频海报批量生成时 60 个文件能卡 2.6s，
+    // 还会占住 tokio worker 连带拖慢别的接口）；放到 blocking 线程池分片并行检查。
+    let flags: Vec<bool> = if paths.iter().all(|p| p.is_empty()) {
+        vec![true; total]
+    } else {
+        tokio::task::spawn_blocking(move || {
+            let n = paths.len();
+            let workers = std::thread::available_parallelism()
+                .map(|v| v.get())
+                .unwrap_or(4)
+                .clamp(2, 8)
+                .min(n.max(1));
+            if n < 8 || workers <= 1 {
+                return local_file_available_batch(&paths);
+            }
+            let chunk_size = n.div_ceil(workers);
+            let mut out = vec![true; n];
+            std::thread::scope(|s| {
+                let mut handles = Vec::new();
+                for (ci, chunk) in paths.chunks(chunk_size).enumerate() {
+                    let base = ci * chunk_size;
+                    let chunk = chunk.to_vec();
+                    handles.push(s.spawn(move || (base, local_file_available_batch(&chunk))));
+                }
+                for h in handles {
+                    if let Ok((base, res)) = h.join() {
+                        for (i, v) in res.into_iter().enumerate() {
+                            if let Some(slot) = out.get_mut(base + i) {
+                                *slot = v;
+                            }
+                        }
+                    }
+                }
+            });
+            out
+        })
+        .await
+        .unwrap_or_else(|_| vec![true; total])
+    };
     let mut alive: Vec<ListRow> = Vec::new();
     let mut gone: Vec<ListRow> = Vec::new();
-    for r in rows {
-        let ok = if r.media.rel_path.is_empty() {
-            true
-        } else {
-            local_file_available(&r.media.rel_path)
-        };
+    for (r, ok) in rows.into_iter().zip(flags) {
+        let ok = r.media.rel_path.is_empty() || ok;
         if ok {
             alive.push(r);
         } else {

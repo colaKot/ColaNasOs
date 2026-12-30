@@ -42,12 +42,16 @@ struct DiskInfo {
 struct Snap {
     usage: Usage,
     disks: Vec<DiskInfo>,
+    mem_total: u64,
+    mem_free: u64,
+    data_disk: DiskInfo,
     #[allow(dead_code)]
     at: Instant,
 }
 
 static SNAP: OnceLock<Mutex<Option<Snap>>> = OnceLock::new();
 static SAMPLER_STARTED: OnceLock<()> = OnceLock::new();
+static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 fn snap_cell() -> &'static Mutex<Option<Snap>> {
     SNAP.get_or_init(|| Mutex::new(None))
@@ -124,16 +128,33 @@ fn disk_list() -> Vec<DiskInfo> {
     out
 }
 
-fn ensure_sampler() {
+fn ensure_sampler(data_dir: &std::path::Path) {
+    let _ = DATA_DIR.set(data_dir.to_path_buf());
     SAMPLER_STARTED.get_or_init(|| {
         std::thread::spawn(|| {
             loop {
                 let usage = sample_usage();
                 let disks = disk_list();
+                // 内存与 dataDir 所在卷也放后台采样线程：Windows 的
+                // `Disks::new_with_refreshed_list()` 会枚举所有卷（含断开的网络盘），
+                // 以前放在请求线程里每秒跑一次，能把 monitor 拖到 4~8s 并触发
+                // event loop blocked。
+                let mut sys = sysinfo::System::new();
+                sys.refresh_memory();
+                let mem_total = sys.total_memory();
+                let mem_free = sys.available_memory();
+                drop(sys);
+                let data_disk = DATA_DIR
+                    .get()
+                    .map(|d| data_dir_disk(d))
+                    .unwrap_or_else(empty_disk);
                 if let Ok(mut guard) = snap_cell().lock() {
                     *guard = Some(Snap {
                         usage,
                         disks,
+                        mem_total,
+                        mem_free,
+                        data_disk,
                         at: Instant::now(),
                     });
                 }
@@ -143,14 +164,18 @@ fn ensure_sampler() {
     });
 }
 
-/// `disk` 字段：dataDir 所在卷的容量（对齐 TS `fs.statfsSync(k.paths.dataDir)`）。
-fn data_dir_disk(data_dir: &std::path::Path) -> DiskInfo {
-    let empty = DiskInfo {
+fn empty_disk() -> DiskInfo {
+    DiskInfo {
         mount: String::new(),
         total: 0,
         free: 0,
         used: 0,
-    };
+    }
+}
+
+/// `disk` 字段：dataDir 所在卷的容量（对齐 TS `fs.statfsSync(k.paths.dataDir)`）。
+fn data_dir_disk(data_dir: &std::path::Path) -> DiskInfo {
+    let empty = empty_disk();
     let disks = sysinfo::Disks::new_with_refreshed_list();
     let dir_str = data_dir.to_string_lossy().to_string();
     let mut best: Option<&sysinfo::Disk> = None;
@@ -509,18 +534,26 @@ fn gpu_info() -> Value {
 // GET /api/v1/system/monitor
 // ---------------------------------------------------------------------------
 
-async fn current_snap() -> Snap {
-    ensure_sampler();
+async fn current_snap(data_dir: &std::path::Path) -> Snap {
+    ensure_sampler(data_dir);
     if let Ok(g) = snap_cell().lock()
         && let Some(s) = g.as_ref()
     {
         return s.clone();
     }
     // 进程刚起来、后台采样还没完成：就地算一份（对齐 TS monitorSnapshot 极短窗口逻辑）
-    let snap = tokio::task::spawn_blocking(|| Snap {
-        usage: sample_usage(),
-        disks: disk_list(),
-        at: Instant::now(),
+    let dir = data_dir.to_path_buf();
+    let snap = tokio::task::spawn_blocking(move || {
+        let mut sys = sysinfo::System::new();
+        sys.refresh_memory();
+        Snap {
+            usage: sample_usage(),
+            disks: disk_list(),
+            mem_total: sys.total_memory(),
+            mem_free: sys.available_memory(),
+            data_disk: data_dir_disk(&dir),
+            at: Instant::now(),
+        }
     })
     .await
     .unwrap_or_else(|_| Snap {
@@ -529,6 +562,9 @@ async fn current_snap() -> Snap {
             per_core: Vec::new(),
         },
         disks: Vec::new(),
+        mem_total: 0,
+        mem_free: 0,
+        data_disk: empty_disk(),
         at: Instant::now(),
     });
     if let Ok(mut g) = snap_cell().lock()
@@ -540,15 +576,15 @@ async fn current_snap() -> Snap {
 }
 
 pub async fn system_monitor(State(state): State<Arc<KernelState>>) -> Response {
-    let snap = current_snap().await;
-    let gpu = gpu_info();
+    let snap = current_snap(&state.data_dir).await;
+    // GPU 探针首次调用可能拉起 powershell，放 blocking 线程池，别卡 tokio worker
+    let gpu = tokio::task::spawn_blocking(gpu_info)
+        .await
+        .unwrap_or(Value::Null);
 
-    let mut sys = sysinfo::System::new();
-    sys.refresh_memory();
-    let mem_total = sys.total_memory();
-    let mem_free = sys.available_memory();
-
-    let dd = data_dir_disk(&state.data_dir);
+    let mem_total = snap.mem_total;
+    let mem_free = snap.mem_free;
+    let dd = &snap.data_disk;
     let disks: Vec<Value> = snap
         .disks
         .iter()

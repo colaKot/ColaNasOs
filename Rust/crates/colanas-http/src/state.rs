@@ -41,6 +41,44 @@ impl Default for ReadyState {
     }
 }
 
+/// 启动完整性检查（`PRAGMA quick_check`）的结果闸门。
+///
+/// 实库 3 GB 上 quick_check 实测 30–73s：内核改为**先监听、后台跑检查**，`/health` 与业务接口
+/// 立即可用；`/ready` 会等检查出结果再返回 `integrity` / `ok`（检查通过前不谎报 true）。
+/// 通道值：0 = 检查中，1 = 通过，2 = 失败。
+#[derive(Clone)]
+pub struct IntegrityGate {
+    rx: tokio::sync::watch::Receiver<u8>,
+}
+
+impl IntegrityGate {
+    pub fn new(rx: tokio::sync::watch::Receiver<u8>) -> Self {
+        Self { rx }
+    }
+
+    /// 同步构造「已通过」的闸门（测试/工具用）。
+    pub fn passed() -> Self {
+        let (_tx, rx) = tokio::sync::watch::channel(1);
+        Self { rx }
+    }
+
+    pub fn is_ok(&self) -> bool {
+        *self.rx.borrow() == 1
+    }
+
+    /// 等检查出结果；通过返回 true，失败或发送端丢失返回 false。
+    pub async fn wait(&self) -> bool {
+        let mut rx = self.rx.clone();
+        if *rx.borrow() != 0 {
+            return *rx.borrow() == 1;
+        }
+        rx.wait_for(|v| *v != 0)
+            .await
+            .map(|v| *v == 1)
+            .unwrap_or(false)
+    }
+}
+
 pub struct KernelState {
     pub db: std::sync::Arc<Db>,
     pub config: std::sync::Arc<ConfigStore>,
@@ -52,7 +90,7 @@ pub struct KernelState {
     pub secret: String,
     pub data_dir: PathBuf,
     pub dev_token_enabled: bool,
-    pub integrity_ok: bool,
+    pub integrity: IntegrityGate,
     pub tasks_recovered: usize,
     pub background: BackgroundMode,
     pub watch: std::sync::Arc<WatchService>,
@@ -81,7 +119,7 @@ impl KernelState {
         secret: String,
         data_dir: PathBuf,
         dev_token_enabled: bool,
-        integrity_ok: bool,
+        integrity: IntegrityGate,
         tasks_recovered: usize,
     ) -> Self {
         KernelState {
@@ -96,7 +134,7 @@ impl KernelState {
             web_dir: crate::static_web::resolve_web_dir(),
             data_dir,
             dev_token_enabled,
-            integrity_ok,
+            integrity,
             tasks_recovered,
             background: BackgroundMode::normal(),
             watch: std::sync::Arc::new({
@@ -218,3 +256,40 @@ pub struct ParsedBody(pub BodyValue);
 /// 客户端地址（操作日志 ip 用）：取自 TCP peer（`ConnectInfo`），注入式测试回退 `127.0.0.1`
 #[derive(Debug, Clone)]
 pub struct ClientIp(pub String);
+
+#[cfg(test)]
+mod integrity_gate_tests {
+    use super::IntegrityGate;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn wait_blocks_until_check_finishes_then_reports_result() {
+        let (tx, rx) = tokio::sync::watch::channel(0u8);
+        let gate = IntegrityGate::new(rx);
+        assert!(!gate.is_ok());
+        let waiter = tokio::spawn({
+            let gate = gate.clone();
+            async move { gate.wait().await }
+        });
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert!(!waiter.is_finished(), "checked 状态不应提前返回");
+        tx.send(1).unwrap();
+        assert!(waiter.await.unwrap());
+        assert!(gate.is_ok());
+    }
+
+    #[tokio::test]
+    async fn wait_reports_false_on_failed_or_dropped_check() {
+        let (tx, rx) = tokio::sync::watch::channel(0u8);
+        let gate = IntegrityGate::new(rx);
+        tx.send(2).unwrap();
+        assert!(!gate.wait().await);
+        assert!(!gate.is_ok());
+
+        let (tx2, rx2) = tokio::sync::watch::channel(0u8);
+        let gate2 = IntegrityGate::new(rx2);
+        drop(tx2);
+        assert!(!gate2.wait().await, "发送端消失按失败处理，不能谎报通过");
+        assert!(IntegrityGate::passed().wait().await);
+    }
+}

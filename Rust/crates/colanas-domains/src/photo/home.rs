@@ -15,6 +15,19 @@ use super::state::{favorite_expr, not_trashed};
 use super::util::{item_from_row, js_num, now_sec, q};
 use colanas_core::json_util::js_string;
 
+/// 相册首页看板缓存（对齐 TS `routes/home.ts`：60 秒 TTL、按用户隔离）。
+/// 进首页 → 退出 → 再进不必重跑 6 条聚合（实库 6.6 万张实测单次 ~115ms，冷页 ~1s）。
+const SUMMARY_TTL_MS: i64 = 60_000;
+static SUMMARY_CACHE: std::sync::Mutex<Vec<(String, i64, Value)>> =
+    std::sync::Mutex::new(Vec::new());
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
 fn qs(query: &Map<String, Value>, key: &str) -> String {
     match query.get(key) {
         Some(Value::String(s)) => s.clone(),
@@ -201,6 +214,14 @@ async fn cover_ranker(state: &KernelState, ids: &[String]) -> HashMap<String, i6
 
 pub async fn home_summary(State(state): State<Arc<KernelState>>, req: Request) -> Response {
     let uid = crate::video::uid_of(&req);
+    if let Ok(cache) = SUMMARY_CACHE.lock() {
+        let at_now = now_ms();
+        if let Some((_, at, val)) = cache.iter().find(|(k, _, _)| k == &uid)
+            && at_now - at < SUMMARY_TTL_MS
+        {
+            return json_ok(val.clone());
+        }
+    }
     let lib_ids = library_ids_of(&state, &uid).await;
     let owner = owner_filter(&uid, &lib_ids);
     let now = now_sec();
@@ -476,7 +497,7 @@ pub async fn home_summary(State(state): State<Arc<KernelState>>, req: Request) -
         })
         .collect();
     let (n, bytes, videos, today_new, active_days) = agg;
-    json_ok(json!({
+    let value = json!({
         "library": {"photos": n, "videos": videos, "todayNew": today_new, "bytes": bytes},
         "heat": {
             "total": n,
@@ -488,7 +509,15 @@ pub async fn home_summary(State(state): State<Arc<KernelState>>, req: Request) -
         "footprint": {"cities": footprint.0, "places": footprint.1, "days": footprint.2},
         "people": {"items": people_items, "pending": pending},
         "onThisDay": on_this_day,
-    }))
+    });
+    if let Ok(mut cache) = SUMMARY_CACHE.lock() {
+        cache.retain(|(k, _, _)| k != &uid);
+        if cache.len() >= 16 {
+            cache.clear();
+        }
+        cache.push((uid, now_ms(), value.clone()));
+    }
+    json_ok(value)
 }
 
 fn row_to_item(r: &rusqlite::Row) -> rusqlite::Result<Value> {

@@ -344,7 +344,22 @@ fn results_count(v: &Value) -> i64 {
         .unwrap_or(0)
 }
 
-/// 三层取数：L1 → 数据库快照（6 小时内新鲜）→ 上游；上游失败回退旧快照
+/// ureq 是阻塞 IO（最长 10s 超时）：放进 blocking 线程池，别占 tokio worker。
+async fn tmdb_get_async(
+    cfg: TmdbConfig,
+    api_path: String,
+    params: Vec<(&'static str, String)>,
+) -> Result<Value, String> {
+    tokio::task::spawn_blocking(move || tmdb_get(&cfg, &api_path, &params))
+        .await
+        .map_err(|e| format!("TMDB 请求失败：{e}"))?
+}
+
+/// 正在后台刷新的 key 集合（同一 key 同时只跑一个刷新）。
+static REFRESHING: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
+/// 三层取数：L1 → 数据库快照（6 小时内新鲜）→ 上游；上游失败回退旧快照。
+/// 快照过期时先返回旧快照、后台单飞刷新（stale-while-revalidate），避免打开发现页等 1s 网络。
 async fn cached_value<F, Fut>(
     state: &Arc<KernelState>,
     key: &str,
@@ -352,8 +367,8 @@ async fn cached_value<F, Fut>(
     item_count_of: Option<fn(&Value) -> i64>,
 ) -> Result<(Value, bool, i64), String>
 where
-    F: FnOnce() -> Fut,
-    Fut: Future<Output = Result<Value, String>>,
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: Future<Output = Result<Value, String>> + Send + 'static,
 {
     let now = now_ms();
     if let Ok(g) = L1_CACHE.lock()
@@ -363,14 +378,44 @@ where
         return Ok((val.clone(), false, *at / 1000));
     }
     let snap = read_snapshot(state, "tmdb", key).await;
-    if let Some(s) = &snap
-        && is_fresh(s.snapshot_at, FRESH_SEC)
-    {
+    if let Some(s) = snap {
+        if is_fresh(s.snapshot_at, FRESH_SEC) {
+            let at = now_ms();
+            if let Ok(mut g) = L1_CACHE.lock() {
+                g.insert(key.to_string(), (at, s.payload.clone()));
+            }
+            return Ok((s.payload, false, s.snapshot_at));
+        }
+        // 过期快照：先返回旧数据（stale 置 false，不触发前端「离线缓存」提示），后台刷新
+        let should_spawn = {
+            let mut g = REFRESHING.lock().unwrap_or_else(|e| e.into_inner());
+            g.insert(key.to_string())
+        };
+        let payload = s.payload.clone();
+        let snapshot_at = s.snapshot_at;
         let at = now_ms();
         if let Ok(mut g) = L1_CACHE.lock() {
-            g.insert(key.to_string(), (at, s.payload.clone()));
+            g.insert(key.to_string(), (at, payload.clone()));
         }
-        return Ok((s.payload.clone(), false, s.snapshot_at));
+        if should_spawn {
+            let st = state.clone();
+            let key_s = key.to_string();
+            let count_of = item_count_of;
+            tokio::spawn(async move {
+                if let Ok(value) = fetch().await {
+                    let at = now_ms();
+                    if let Ok(mut g) = L1_CACHE.lock() {
+                        g.insert(key_s.clone(), (at, value.clone()));
+                    }
+                    let count = count_of.map(|f| f(&value)).unwrap_or(0);
+                    write_snapshot(&st, "tmdb", &key_s, &value, count).await;
+                }
+                if let Ok(mut g) = REFRESHING.lock() {
+                    g.remove(&key_s);
+                }
+            });
+        }
+        return Ok((payload, false, snapshot_at));
     }
     match fetch().await {
         Ok(value) => {
@@ -382,10 +427,7 @@ where
             write_snapshot(state, "tmdb", key, &value, count).await;
             Ok((value, false, now_secs()))
         }
-        Err(err) => match snap {
-            Some(s) => Ok((s.payload, true, s.snapshot_at)),
-            None => Err(err),
-        },
+        Err(err) => Err(err),
     }
 }
 
@@ -451,7 +493,7 @@ async fn discover_settings_test(State(state): State<Arc<KernelState>>) -> Respon
     let cfg = tmdb_config(&state);
     let proxy_url = active_proxy();
     let started = Instant::now();
-    match tmdb_get(&cfg, "/configuration", &[]) {
+    match tmdb_get_async(cfg.clone(), "/configuration".to_string(), Vec::new()).await {
         Ok(_) => json_ok(json!({
             "ok": true,
             "elapsedMs": started.elapsed().as_millis() as i64,
@@ -846,7 +888,7 @@ async fn discover_catalog(State(state): State<Arc<KernelState>>, req: Request) -
                         }
                     }
                     p.push(("with_original_language", lang.clone()));
-                    let page_data = tmdb_get(&cfg2, &api_path2, &p)?;
+                    let page_data = tmdb_get_async(cfg2.clone(), api_path2.clone(), p).await?;
                     pages.push(page_data);
                 }
                 let mut seen: HashSet<i64> = HashSet::new();
@@ -914,7 +956,7 @@ async fn discover_catalog(State(state): State<Arc<KernelState>>, req: Request) -
         let hit = cached_value(
             &state,
             &cache_key,
-            move || async move { tmdb_get(&cfg2, &api_path2, &params2) },
+            move || async move { tmdb_get_async(cfg2, api_path2, params2).await },
             Some(results_count),
         )
         .await;
@@ -987,7 +1029,7 @@ async fn discover_search(State(state): State<Arc<KernelState>>, req: Request) ->
     }
     let params = vec![("query", keyword.clone()), ("page", page.to_string())];
     let uid = uid_of(&req);
-    match tmdb_get(&cfg, &format!("/search/{media}"), &params) {
+    match tmdb_get_async(cfg.clone(), format!("/search/{media}"), params).await {
         Ok(data) => {
             let cards: Vec<Value> = data
                 .get("results")
@@ -1103,7 +1145,7 @@ async fn discover_detail(State(state): State<Arc<KernelState>>, req: Request) ->
     let hit = cached_value(
         &state,
         &key,
-        move || async move { tmdb_get(&cfg2, &path, &params) },
+        move || async move { tmdb_get_async(cfg2, path, params).await },
         None,
     )
     .await;

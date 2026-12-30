@@ -169,9 +169,7 @@ pub fn snapshot(root: &str, max_entries: usize, max_depth: usize) -> Result<Snap
             }
         }
     }
-    if out.len() >= max_entries {
-        tracing::warn!(root = %root, max_entries, "poll: entry limit reached");
-    }
+    // 上限告警由 run_poll_task 按状态变化节流输出（快照本身是纯函数，不刷日志）
     Ok(out)
 }
 
@@ -222,6 +220,7 @@ async fn run_poll_task(entry: Arc<PollEntry>) {
     let mut prev: Option<Snapshot> = None;
     let mut failures: u32 = 0;
     let mut delay_ms: u64 = 0;
+    let mut limit_warned = false;
     loop {
         if delay_ms > 0 {
             tokio::time::sleep(Duration::from_millis(delay_ms)).await;
@@ -237,6 +236,11 @@ async fn run_poll_task(entry: Arc<PollEntry>) {
             Ok(next) => {
                 failures = 0;
                 let snapshot_len = next.len();
+                let hit_limit = snapshot_len >= max_entries;
+                if hit_limit && !limit_warned {
+                    tracing::warn!(root = %entry.root, max_entries, "poll: entry limit reached");
+                }
+                limit_warned = hit_limit;
                 {
                     let mut st = entry.stats.lock().unwrap_or_else(|e| e.into_inner());
                     st.polls += 1;
@@ -295,7 +299,13 @@ async fn run_poll_task(entry: Arc<PollEntry>) {
                     let mut st = entry.stats.lock().unwrap_or_else(|e| e.into_inner());
                     st.failures += 1;
                 }
-                tracing::warn!(root = %entry.root, error = %e, failures, "poll failed");
+                // 连续失败按 2 倍退避（上限 30 分钟）；告警只在前几次和每 4 次时打，
+                // 断网的 SMB 根不会每 30 分钟刷一条 warn 把日志页淹没。
+                if failures <= 2 || failures % 4 == 0 {
+                    tracing::warn!(root = %entry.root, error = %e, failures, "poll failed");
+                } else {
+                    tracing::debug!(root = %entry.root, error = %e, failures, "poll failed");
+                }
             }
         }
         if handlers_snapshot(&entry).is_empty() {

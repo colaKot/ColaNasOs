@@ -84,6 +84,25 @@ try {
 const { startKernel, backendName } = require(path.join(repoRoot, 'tool', 'check', '_backend.js'));
 const IS_RUST = backendName() === 'rust';
 
+// bench 量的是「发出去的 release 内核」：`_backend` 默认优先 debug 二进制（给门禁/单测用，
+// 跑的是刚编的代码），debug 构造函数会慢一个量级 —— 2026-12-28 曾因此把 Rust 扫描
+// 误记为 2x 慢（2571.8ms）；同机 release 实测反而比 TS 快（2026-12-30：1148 vs 1529ms）。
+// 这里没显式给 COLANAS_RUST_BIN 时固定选 release，并把实际二进制写进报告与日志。
+let rustBin = null;
+if (IS_RUST) {
+  if (!process.env.COLANAS_RUST_BIN) {
+    for (const name of ['colanas-server.exe', 'colanas-server']) {
+      const p = path.join(repoRoot, 'Rust', 'target', 'release', name);
+      if (fs.existsSync(p)) {
+        process.env.COLANAS_RUST_BIN = p;
+        break;
+      }
+    }
+  }
+  rustBin = process.env.COLANAS_RUST_BIN || '（未指定，_backend 自动选择）';
+  console.log(`[bench:server] rust bin=${rustBin}`);
+}
+
 /** 1x1 PNG（photo/exif 只校验 IHDR） */
 const PNG_1PX = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -250,6 +269,7 @@ const round1 = (n) => Math.round(n * 10) / 10;
       runId,
       at: new Date().toISOString(),
       backend: IS_RUST ? 'rust' : 'ts',
+      ...(IS_RUST ? { rustBin } : {}),
       count: COUNT,
       seedMs: seeded.ms,
       scan,

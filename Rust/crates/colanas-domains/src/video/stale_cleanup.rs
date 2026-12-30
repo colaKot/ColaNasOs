@@ -70,6 +70,45 @@ fn path_available(p: &str, kind: &str) -> bool {
     }
 }
 
+/// 本地路径是否存在文件；批量版按盘符缓存「盘根可访问」结果，避免每行重复 stat 盘符。
+pub fn local_file_available_batch(paths: &[String]) -> Vec<bool> {
+    use std::collections::HashMap;
+    let mut drive_cache: HashMap<char, bool> = HashMap::new();
+    paths
+        .iter()
+        .map(|p| {
+            let rel = normalize_slash(p);
+            if rel.is_empty() || is_remote_rel_path(&rel) {
+                return true;
+            }
+            let Some(abs) = local_absolute_path(&rel) else {
+                return true;
+            };
+            #[cfg(windows)]
+            {
+                use std::path::Component;
+                if let Some(Component::Prefix(prefix)) = abs.components().next() {
+                    let s = prefix.as_os_str().to_string_lossy();
+                    if let Some(ch) = s.chars().find(|c| c.is_ascii_alphabetic()) {
+                        let ok = *drive_cache.entry(ch).or_insert_with(|| {
+                            let mut root = PathBuf::from(prefix.as_os_str());
+                            root.push(std::path::MAIN_SEPARATOR_STR);
+                            std::fs::metadata(&root).is_ok()
+                        });
+                        if !ok {
+                            return true;
+                        }
+                    }
+                }
+            }
+            match std::fs::metadata(&abs) {
+                Ok(meta) => meta.is_file(),
+                Err(_) => false,
+            }
+        })
+        .collect()
+}
+
 /// 本地路径是否仍然存在（目录）；SMB / 盘符离线时保守返回 true
 pub fn local_dir_available(p: &str) -> bool {
     path_available(p, "dir")

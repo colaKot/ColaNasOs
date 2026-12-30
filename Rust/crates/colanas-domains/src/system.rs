@@ -1093,26 +1093,87 @@ fn cache_dirs(state: &KernelState) -> Vec<std::path::PathBuf> {
         .collect()
 }
 
-fn size_of_dir(dir: &std::path::Path) -> (i64, i64) {
+/// 递归统计目录（单线程版，给并行分片用）。
+/// 用 `DirEntry::metadata()` 拿目录项缓存的属性（Windows 上 `std::fs::metadata(path)`
+/// 会为每个文件重开句柄，6.8 万个缩略图要 2.4s；这里只走 find data 缓存）。
+fn size_of_dir_serial(dir: &std::path::Path) -> (i64, i64) {
     let mut bytes = 0i64;
     let mut files = 0i64;
     let Ok(rd) = std::fs::read_dir(dir) else {
         return (bytes, files);
     };
     for ent in rd.flatten() {
-        let path = ent.path();
-        let Ok(ft) = ent.file_type() else { continue };
+        let Ok(md) = ent.metadata() else { continue };
+        let ft = md.file_type();
         if ft.is_dir() {
-            let (b, f) = size_of_dir(&path);
+            let (b, f) = size_of_dir_serial(&ent.path());
             bytes += b;
             files += f;
-        } else if ft.is_file()
-            && let Ok(md) = std::fs::metadata(&path)
-        {
+        } else if ft.is_file() {
             bytes += md.len() as i64;
             files += 1;
         }
     }
+    (bytes, files)
+}
+
+/// 顶层子目录按 8 线程并行统计（thumbs/ 下有几百个哈希子目录，2.4s → 几百 ms）。
+fn size_of_dir(dir: &std::path::Path) -> (i64, i64) {
+    let mut bytes = 0i64;
+    let mut files = 0i64;
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return (bytes, files);
+    };
+    let mut subdirs: Vec<std::path::PathBuf> = Vec::new();
+    for ent in rd.flatten() {
+        let Ok(md) = ent.metadata() else { continue };
+        let ft = md.file_type();
+        if ft.is_dir() {
+            subdirs.push(ent.path());
+        } else if ft.is_file() {
+            bytes += md.len() as i64;
+            files += 1;
+        }
+    }
+    if subdirs.is_empty() {
+        return (bytes, files);
+    }
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .clamp(2, 8)
+        .min(subdirs.len());
+    if workers <= 1 {
+        for d in &subdirs {
+            let (b, f) = size_of_dir_serial(d);
+            bytes += b;
+            files += f;
+        }
+        return (bytes, files);
+    }
+    let chunk_size = subdirs.len().div_ceil(workers);
+    std::thread::scope(|s| {
+        let mut handles = Vec::new();
+        for chunk in subdirs.chunks(chunk_size) {
+            let chunk: Vec<std::path::PathBuf> = chunk.to_vec();
+            handles.push(s.spawn(move || {
+                let mut b = 0i64;
+                let mut f = 0i64;
+                for d in &chunk {
+                    let (db, df) = size_of_dir_serial(d);
+                    b += db;
+                    f += df;
+                }
+                (b, f)
+            }));
+        }
+        for h in handles {
+            if let Ok((b, f)) = h.join() {
+                bytes += b;
+                files += f;
+            }
+        }
+    });
     (bytes, files)
 }
 
@@ -1147,38 +1208,26 @@ struct CacheInfoMemo {
     files: i64,
 }
 
+const CACHE_INFO_TTL_MS: i64 = 5 * 60 * 1000;
+
 fn cache_info_memo() -> &'static Mutex<Option<CacheInfoMemo>> {
     static M: OnceLock<Mutex<Option<CacheInfoMemo>>> = OnceLock::new();
     M.get_or_init(|| Mutex::new(None))
 }
 
-async fn system_cache_info(State(state): State<Arc<KernelState>>) -> Response {
-    let now = now_ms();
-    {
-        let memo = cache_info_memo().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(m) = memo.as_ref()
-            && now - m.at < 30_000
-        {
-            return json_ok(json!({"bytes": m.bytes, "files": m.files}));
-        }
-    }
-    // 并发合并：同一时刻只跑一趟阻塞遍历，其余请求等它完成后命中 memo
-    static CACHE_INFO_GUARD: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    let _guard = CACHE_INFO_GUARD
-        .get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await;
-    let now = now_ms();
-    {
-        let memo = cache_info_memo().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(m) = memo.as_ref()
-            && now - m.at < 30_000
-        {
-            return json_ok(json!({"bytes": m.bytes, "files": m.files}));
-        }
-    }
-    let dirs = cache_dirs(&state);
-    let (bytes, files) = tokio::task::spawn_blocking(move || {
+fn cache_info_guard() -> &'static tokio::sync::Mutex<()> {
+    static G: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    G.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+fn cache_info_snapshot() -> Option<(i64, i64, i64)> {
+    let memo = cache_info_memo().lock().unwrap_or_else(|e| e.into_inner());
+    memo.as_ref().map(|m| (m.at, m.bytes, m.files))
+}
+
+async fn compute_cache_info(state: &Arc<KernelState>) -> (i64, i64) {
+    let dirs = cache_dirs(state);
+    tokio::task::spawn_blocking(move || {
         let mut bytes = 0i64;
         let mut files = 0i64;
         for dir in dirs {
@@ -1189,15 +1238,44 @@ async fn system_cache_info(State(state): State<Arc<KernelState>>) -> Response {
         (bytes, files)
     })
     .await
-    .unwrap_or((0, 0));
-    {
-        let mut memo = cache_info_memo().lock().unwrap_or_else(|e| e.into_inner());
-        *memo = Some(CacheInfoMemo {
-            at: now,
-            bytes,
-            files,
-        });
+    .unwrap_or((0, 0))
+}
+
+fn store_cache_info(bytes: i64, files: i64) {
+    let mut memo = cache_info_memo().lock().unwrap_or_else(|e| e.into_inner());
+    *memo = Some(CacheInfoMemo {
+        at: now_ms(),
+        bytes,
+        files,
+    });
+}
+
+async fn system_cache_info(State(state): State<Arc<KernelState>>) -> Response {
+    let now = now_ms();
+    if let Some((at, bytes, files)) = cache_info_snapshot() {
+        if now - at < CACHE_INFO_TTL_MS {
+            return json_ok(json!({"bytes": bytes, "files": files}));
+        }
+        // 过期不阻塞：立即返回旧值（stale-while-revalidate），同一时刻只起一个后台刷新
+        if let Ok(guard) = cache_info_guard().try_lock() {
+            let st = state.clone();
+            tokio::spawn(async move {
+                let _hold = guard;
+                let (b, f) = compute_cache_info(&st).await;
+                store_cache_info(b, f);
+            });
+        }
+        return json_ok(json!({"bytes": bytes, "files": files}));
     }
+    // 首次（进程启动后还没有任何 memo）：并发合并跑一趟
+    let _guard = cache_info_guard().lock().await;
+    if let Some((at, bytes, files)) = cache_info_snapshot()
+        && now_ms() - at < CACHE_INFO_TTL_MS
+    {
+        return json_ok(json!({"bytes": bytes, "files": files}));
+    }
+    let (bytes, files) = compute_cache_info(&state).await;
+    store_cache_info(bytes, files);
     json_ok(json!({"bytes": bytes, "files": files}))
 }
 

@@ -100,6 +100,18 @@ pub fn body_json(req: &Request) -> Value {
         .unwrap_or(Value::Null)
 }
 
+/// 取出并消费已解析的 JSON body（不深拷贝）。大请求体（如 sync/plan 的 95k 本地条目，
+/// 11.7MB JSON）走这里可省掉整棵 `Value` 树的一次深拷贝；一个 handler 只能用一次。
+pub fn take_body_json(req: &mut Request) -> Value {
+    req.extensions_mut()
+        .remove::<ParsedBody>()
+        .and_then(|p| match p.0 {
+            BodyValue::Json(v) => Some(v),
+            _ => None,
+        })
+        .unwrap_or(Value::Null)
+}
+
 /// 已解析的原始字节 body（`BodyMode::ChunkOctet` 路由 + application/octet-stream）
 pub fn body_raw(req: &Request) -> Option<Bytes> {
     req.extensions()
@@ -385,14 +397,27 @@ async fn request_middleware(
     let status = response.status().as_u16();
     let ms = started.elapsed().as_millis() as u64;
     // 只记录 path（不含 query），避免 ?token= 等凭据落盘；4xx/5xx 单独分级，便于日志页筛选。
+    // 媒体缺封面 / 缺插图 / 字体回退缺失的 404 是列表页批量请求的常见「本来就没有」，
+    // 降到 debug，避免把日志页刷成上千条「request rejected」（12-28 实测 1495 条里 95% 是这类）。
     if status >= 500 {
         tracing::error!(method = %method, path = %path, status, ms, "request failed");
     } else if status >= 400 {
-        tracing::warn!(method = %method, path = %path, status, ms, "request rejected");
+        if status == 404 && is_expected_asset_miss(&path) {
+            tracing::debug!(method = %method, path = %path, status, ms, "request rejected");
+        } else {
+            tracing::warn!(method = %method, path = %path, status, ms, "request rejected");
+        }
     } else {
         tracing::info!(method = %method, path = %path, status, ms, "request completed");
     }
     response
+}
+
+fn is_expected_asset_miss(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/v1/music/cover" | "/api/v1/music/compat/cover" | "/api/v1/video/art"
+    ) || path.starts_with("/fonts_fallback/")
 }
 
 fn path_forbidden(need: PathAction, d: PathAccessDecision, p: &str) -> ApiError {
@@ -586,15 +611,18 @@ async fn health_handler(State(state): State<Arc<KernelState>>) -> Response {
 }
 
 async fn ready_handler(State(state): State<Arc<KernelState>>) -> Response {
+    // 启动完整性检查在后台跑（3 GB 实库 quick_check 实测 30–73s）：/ready 等它出结果，
+    // 检查完成前不返回 integrity=true；/health 与业务接口不等待。
+    let integrity = state.integrity.wait().await;
     let ready = state
         .ready
         .read()
         .unwrap_or_else(|e| e.into_inner())
         .clone();
     json_ok(json!({
-        "ok": ready.db && ready.modules,
+        "ok": ready.db && ready.modules && integrity,
         "db": ready.db,
-        "integrity": state.integrity_ok,
+        "integrity": integrity,
         "modules": ready.modules,
         "degraded": ready.degraded,
         "skipped": ready.skipped,

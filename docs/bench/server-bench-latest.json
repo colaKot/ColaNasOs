@@ -1,65 +1,66 @@
 {
-  "runId": "bench-20261221074253",
-  "at": "2026-12-21T07:43:04.463Z",
+  "runId": "bench-20261230013826",
+  "at": "2026-12-30T01:38:39.860Z",
+  "backend": "ts",
   "count": 2000,
-  "seedMs": 994,
+  "seedMs": 1101,
   "scan": {
-    "ms": 1257.9,
+    "ms": 1529.3,
     "status": 200,
     "bytes": 89
   },
   "s01": [
     {
       "url": "/api/v1/photo/home/summary",
-      "ms": 8.4,
+      "ms": 8.7,
       "status": 200,
       "bytes": 900
     },
     {
       "url": "/api/v1/photo/timeline?limit=60",
-      "ms": 4,
+      "ms": 4.1,
       "status": 200,
       "bytes": 15397
     },
     {
       "url": "/api/v1/photo/faces/clusters",
-      "ms": 4.5,
+      "ms": 3.7,
       "status": 200,
       "bytes": 40
     },
     {
       "url": "/api/v1/photo/scene-tags/summary",
-      "ms": 1.6,
+      "ms": 1.3,
       "status": 200,
       "bytes": 12
     },
     {
       "url": "/api/v1/photo/activities/summary",
-      "ms": 1.2,
+      "ms": 2,
       "status": 200,
       "bytes": 12
     },
     {
       "url": "/api/v1/photo/stats",
-      "ms": 6.2,
+      "ms": 8.8,
       "status": 200,
       "bytes": 780
     },
     {
       "url": "/api/v1/photo/memories",
-      "ms": 19.2,
+      "ms": 21.7,
       "status": 200,
       "bytes": 1129
     },
     {
       "url": "/api/v1/video/home",
-      "ms": 2,
+      "ms": 3.2,
       "status": 200,
       "bytes": 74
     },
     {
       "url": "/api/v1/system/cache/info",
-      "ms": 0.7,
+      "ms": 1.6,
       "status": 200,
       "bytes": 21
     }
@@ -67,47 +68,47 @@
   "s02": {
     "requests": 50,
     "p50": 0.3,
-    "p95": 4.6,
-    "max": 5.4,
+    "p95": 5.3,
+    "max": 17,
     "byRoute": [
       {
         "url": "/api/v1/photo/home/summary",
         "p50": 0.1,
-        "p95": 0.3,
-        "max": 0.3
+        "p95": 0.5,
+        "max": 0.5
       },
       {
         "url": "/api/v1/photo/timeline?limit=60",
-        "p50": 3.3,
-        "p95": 5.4,
-        "max": 5.4
+        "p50": 3.6,
+        "p95": 17,
+        "max": 17
       },
       {
         "url": "/api/v1/photo/stats",
-        "p50": 3.8,
-        "p95": 5.4,
-        "max": 5.4
+        "p50": 3.6,
+        "p95": 5.6,
+        "max": 5.6
       },
       {
         "url": "/api/v1/photo/scene-tags/summary",
         "p50": 0.2,
-        "p95": 0.4,
-        "max": 0.4
+        "p95": 0.3,
+        "max": 0.3
       },
       {
         "url": "/api/v1/photo/activities/summary",
         "p50": 0.1,
-        "p95": 0.3,
-        "max": 0.3
+        "p95": 0.2,
+        "max": 0.2
       }
     ]
   },
   "s03": {
     "requests": 24,
     "concurrency": 6,
-    "p50": 199.1,
-    "p95": 859.5,
-    "max": 892.6,
+    "p50": 186.8,
+    "p95": 497.1,
+    "max": 509.3,
     "status": {
       "200": 24
     }
