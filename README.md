@@ -10,13 +10,13 @@
 <p align="center">
   <a href="https://cola.gexuan.net/"><b>官网</b></a> ·
   <a href="https://cola.gexuan.net/#download">在线下载</a> ·
-  <a href="https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v2.0.0">GitCode Releases</a> ·
-  <a href="https://github.com/colaKot/ColaNasOs/releases/tag/v2.0.0">GitHub Releases</a> ·
+  <a href="https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v2.2.0">GitCode Releases</a> ·
+  <a href="https://github.com/colaKot/ColaNasOs/releases/tag/v2.2.0">GitHub Releases</a> ·
   <a href="https://github.com/colaKot/ColaNasOs/wiki">Wiki 文档</a>
 </p>
 
 <p align="center">
-  <code>Windows 10/11 x64</code> · <code>GPL-3.0</code> · <code>v2.0.0</code> · <code>Rust 服务端</code> · <code>Flutter 客户端</code> · <code>本地 AI</code>
+  <code>Windows 10/11 x64</code> · <code>GPL-3.0</code> · <code>v2.2.0</code> · <code>Rust 服务端</code> · <code>Flutter 客户端</code> · <code>本地 AI</code>
 </p>
 
 <p align="center">
@@ -25,9 +25,19 @@
 
 > 在一台 Windows 主机上，把照片、影视、音乐、文件、下载、同步与本地 AI 收进同一个自托管 NAS 系统；桌面 / 手机 / Web / Android TV / Apple TV / 鸿蒙六端共用一套 Flutter 界面。独立实现，代码、界面与数据模型均为自有。
 
-## v2.0.0：服务端 Rust 重构正式转正
+## v2.2.0：更稳更快，同步支持忽略规则
 
-**这是 ColaNasOs 迄今最大的一次底层重构。** 服务端从 Electron + TypeScript/Fastify + 多个 Node sidecar，整体重写为 **纯 Rust 单进程服务端 + Rust 托盘外壳**：
+**2.2.0 是在 2.0.0 Rust 重构基础上的体验与稳定性版本**，六端产物同步更新：
+
+- **同步忽略规则**：同步任务自动读取 `.gitignore` / `.svnignore` / `svn:ignore` 并转为同步过滤规则，支持合并去重、上限统计与远端镜像；新建任务保存前等待忽略文件导入，避免快速保存漏掉规则。
+- **服务端慢接口优化**：资讯接口 300 秒缓存 + 过期后台刷新；系统监控磁盘单次枚举（启动首帧不再被断开的网络盘拖慢）；PT 下载器后台启动非阻塞；RSS 多源并发抓取；更新包 SHA-256 哈希缓存。
+- **问题修复**：发现应用补齐「日本榜单」入口（存在日本片库时显示）；相册 AI 队列暂停/恢复仅管理员可调用；日志管道关闭不再导致内核 panic，服务可优雅退出；AI 接入提示文案统一为「AI → AI 接入」。
+- **客户端**：接口整数被序列化成小数时按数值取整，不再整页类型报错；Web 端重新构建（WASM + JS 回退）；TV 端补齐相册屏保/相框、时间轴、人物、旅程回放与全屏查看。
+- **升级说明**：2.0.x / 2.1.x 可直接升级并保留数据；PC 与安卓客户端可覆盖安装，相册独立端（`com.colanas.photo`）可并存。
+
+## 服务端：Rust 重构（2.0.0 起）
+
+**服务端从 Electron + TypeScript/Fastify + 多个 Node sidecar，整体重写为 纯 Rust 单进程服务端 + Rust 托盘外壳：**
 
 - **14 个 Rust crate**：`colanas-server`（axum HTTP）、`colanas-core`、`colanas-db`（SQLite 单写者读池）、`colanas-http`、`colanas-contract`、`colanas-domains`（16 个域模块 / 483 条路径 / 517 个操作）、`colanas-ai`、`colanas-media`、`colanas-indexer`、`colanas-llm`、`colanas-update`、`colanas-sys`、`colanas-shell`、`colanas-cli`。
 - **彻底移除 Electron 与 Node 运行时**：托盘常驻、单实例、开机自启、更新器改由 Rust 托盘壳承担；AI 推理（ONNX Runtime 动态加载）、FFmpeg 媒体能力、翻译 / TTS 下载、`colanas` CLI 全部进程内或纯 Rust 实现，不再打包 `node.exe`、`app.asar` 或 JS sidecar。
@@ -35,7 +45,7 @@
 - **更轻、更快、更稳**：安装包约 431 MB（旧 Electron 服务端约 591 MB），解包体积与常驻内存显著下降；异步文件 I/O 与读池避免大库扫描、同步和 AI 推理阻塞请求。
 - **发版链路一并转正**：`npm run dist` / `npm run dist:signed` / `release.js` 只构建与发布 Rust 服务端，正式安装包为 `ColaNasOs-Server-2.0.0-Setup.exe`；旧 TS/Electron 源码仅保留作本地对照回退，不再发布旧服务端 exe。
 
-> 2.0.0 为跨架构版本：服务端从 1.15.x 升级请下载 **全量安装包**（本版不提供增量包）；PC 客户端、Android 手机 / 平板、Android TV、相册独立端安卓包同步更新到 2.0.0。
+> 2.2.0 服务端可直接覆盖安装并保留数据（2.0.x / 2.1.x 均可升级）；PC 客户端、Android 手机 / 平板、Android TV、相册独立端安卓包同步更新到 2.2.0。
 
 ## 界面预览
 
@@ -77,15 +87,15 @@
 - **电视端按遥控器设计**：TV 独立入口用顶部 tab + D-pad 逐行焦点；返回键先回当前栏目 tab、在 tab 上连按两次才退出；播放器把操作栏与快进/暂停拆成独立键位。大屏按视口等比缩放，4K 电视也能一屏看到多行海报。
 - **开发体验与可验证交付**：`dev.bat` 一键起开发内核（7888，改服务端秒级自动重启）+ Flutter 5173 热重载；正式服务端固定 7788，两套互不干扰。错误码登记、i18n 缺键检查、权限域清单、迁移顺序对账、行为用例覆盖矩阵全部纳入本地门禁，数十个定向 smoke 覆盖各模块。
 
-## 最新变化（v2.0.0 正式版 · Rust 重构）
+## 最新变化（v2.2.0）
 
-当前公开安装包是 **v2.0.0**，完整更新记录见官网、Wiki 与 Release 页面。本版要点：
+当前公开安装包是 **v2.2.0**，完整更新记录见官网、Wiki 与 Release 页面。本版要点：
 
-- **服务端 Rust 重写转正**：14 个 crate 的 Rust 服务端替代 Electron + TS/Fastify + Node sidecar；axum 路由、SQLite 单写者读池、持久化任务队列、同进程 ONNX / FFmpeg / 纯 Rust CLI，HTTP 契约、数据库与客户端保持兼容。
-- **性能与体积**：无 Electron / Node 运行时，安装包约 431 MB、常驻更轻；异步 I/O 与读池优化大目录同步、扫描、AI 与媒体任务并发。
-- **全端同步发布**：Windows 服务端、PC 客户端（安装版 / 便携包）、Android 手机 / 平板、Android TV、相册独立端安卓包全部更新到 2.0.0。
-- **体验修复**：歌手热度排行失效与 QQ 音乐兜底、歌单多选误删与加歌刷新、AI 播客 / 翻译沿用旧模型、大目录同步超时、PC 客户端本地更新与线上版本比较等一并进入本版。
-- **升级说明**：服务端 1.15.x → 2.0.0 为跨架构升级，**必须使用全量安装包**（本版不提供增量）；Android 三个包沿用正式签名可直接覆盖安装，相册独立端（`com.colanas.photo`）可与主客户端并存；PC 客户端可直接覆盖安装或使用便携包。
+- **同步忽略规则**：同步任务支持 `.gitignore` / `.svnignore` / `svn:ignore` 规则导入、合并去重、上限统计与远端镜像，新建任务保存前等待导入完成。
+- **服务端性能**：资讯缓存、监控磁盘单次枚举、PT 下载器启动非阻塞、RSS 并发抓取、更新包哈希缓存，慢接口明显提速；日志管道关闭不再 panic。
+- **功能与安全修复**：发现应用补齐「日本榜单」入口；相册 AI 队列暂停/恢复仅管理员可调用；AI 接入文案统一为「AI → AI 接入」；接口整数为小数时客户端按数值取整不再报类型错误。
+- **全端同步发布**：Windows 服务端、PC 客户端（安装版 / 便携包）、Android 手机 / 平板、Android TV、相册独立端安卓包全部更新到 2.2.0。
+- **升级说明**：2.0.x / 2.1.x 均可直接升级并保留数据；Android 三个包沿用正式签名可直接覆盖安装，相册独立端（`com.colanas.photo`）可与主客户端并存；PC 客户端可直接覆盖安装或使用便携包。
 
 ## 功能模块
 
@@ -117,20 +127,20 @@
 
 ## 下载与安装
 
-当前版本 **v2.0.0**：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v2.0.0)，GitHub 同步 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v2.0.0)，官网下载页：<https://cola.gexuan.net/#download>。
+当前版本 **v2.2.0**：国内直连 [GitCode Releases](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v2.2.0)，GitHub 同步 [Releases](https://github.com/colaKot/ColaNasOs/releases/tag/v2.2.0)，官网下载页：<https://cola.gexuan.net/#download>。
 
 | 平台 | 产物 | 说明 |
 | --- | --- | --- |
-| Windows 服务端（Rust） | `ColaNasOs-Server-2.0.0-Setup.exe` | Rust 托盘壳 + Rust 内核 + Web 界面 + FFmpeg / 本地 AI 运行时；无 Electron / Node |
-| Windows 客户端 | `ColaNasOs-Client-2.0.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
-| Windows 客户端便携 | `ColaNasOs-Client-2.0.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
-| Android 客户端 | `ColaNasOs-Client-2.0.0-android-arm64.apk` | arm64 手机 / 平板 |
-| Android TV 客户端 | `ColaNasOs-Client-2.0.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
-| Android 相册独立端 | `ColaNasOs-Photo-2.0.0-android-arm64.apk` | 只做相册（`com.colanas.photo`），可与主客户端并存；更新通道与主包分开 |
+| Windows 服务端（Rust） | `ColaNasOs-Server-2.2.0-Setup.exe` | Rust 托盘壳 + Rust 内核 + Web 界面 + FFmpeg / 本地 AI 运行时；无 Electron / Node |
+| Windows 客户端 | `ColaNasOs-Client-2.2.0-Setup.exe` | Flutter 桌面客户端，装完连本机或局域网里的服务端 |
+| Windows 客户端便携 | `ColaNasOs-Client-2.2.0-windows-x64.zip` | 解压即用，适合不想安装的场景 |
+| Android 客户端 | `ColaNasOs-Client-2.2.0-android-arm64.apk` | arm64 手机 / 平板 |
+| Android TV 客户端 | `ColaNasOs-Client-2.2.0-android-arm64-tv.apk` | arm64 电视 / 盒子，遥控器操作（与手机包不是同一个包） |
+| Android 相册独立端 | `ColaNasOs-Photo-2.2.0-android-arm64.apk` | 只做相册（`com.colanas.photo`），可与主客户端并存；更新通道与主包分开 |
 
 本版未构建鸿蒙安装包；1.7.0 的相册独立端鸿蒙包仍可继续使用。
 
-服务端与客户端分开打包：服务端负责内核与 Web 界面，客户端是 Flutter 桌面端，可以只装在另一台电脑上连局域网服务端。**2.0.0 服务端为跨架构升级，需下载全量安装包；1.15.x 不提供到 2.0.0 的增量包。**
+服务端与客户端分开打包：服务端负责内核与 Web 界面，客户端是 Flutter 桌面端，可以只装在另一台电脑上连局域网服务端。**2.2.0 服务端可直接覆盖 2.0.x / 2.1.x 安装并保留数据；老版本 1.15.x 跨架构升级仍需使用全量安装包。**
 
 ### 从源码运行
 

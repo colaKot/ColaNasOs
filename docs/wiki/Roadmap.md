@@ -1,6 +1,6 @@
 # 路线图与状态
 
-> 当前公开版本 **v2.0.0**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v2.0.0)，Android buildCode 201）。施工进度见仓库 `docs/09-任务清单.md`（待办）与 `docs/10-DoD.md`（完成定义）。
+> 当前公开版本 **v2.2.0**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v2.2.0)，Android versionCode 214）。施工进度见仓库 `docs/09-任务清单.md`（待办）与 `docs/10-DoD.md`（完成定义）。
 
 ## 当前状态
 

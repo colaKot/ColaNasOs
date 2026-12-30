@@ -4,7 +4,7 @@
 
 ## 版本号
 
-语义化 `MAJOR.MINOR.PATCH`。**patch = 0 是正式版，patch > 0 是预览版**（例如正式 `1.12.0` 之后的预览为 `1.12.1`、`1.12.2`）；GitHub 只接 `X.Y.0`。当前公开版 **v2.0.0**（Android buildCode 201）。
+语义化 `MAJOR.MINOR.PATCH`。**patch = 0 是正式版，patch > 0 是预览版**（例如正式 `1.12.0` 之后的预览为 `1.12.1`、`1.12.2`）；GitHub 只接 `X.Y.0`。当前公开版 **v2.2.0**（Android versionCode 214）。
 
 ```bash
 node tool/version.js --set=1.12.0   # 新增包一律先 --bump；升正式版用 --set

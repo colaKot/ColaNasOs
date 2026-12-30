@@ -2,20 +2,18 @@
 
 > 在一台 Windows 主机上自托管的 NAS OS：相册、影视、音乐、文件、下载、同步与本地 AI 收进同一个服务端；桌面 / 手机 / Web / Android TV / Apple TV / 鸿蒙共用一套 Flutter 界面。数据只留在本机。
 
-**当前版本：[v2.0.0](https://github.com/colaKot/ColaNasOs/releases/tag/v2.0.0)**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v2.0.0)）　·　[官网](https://cola.gexuan.net/)　·　[源码](https://github.com/colaKot/ColaNasOs)　·　许可 GPL-3.0　·　**QQ 交流群：668590846**
+**当前版本：[v2.2.0](https://github.com/colaKot/ColaNasOs/releases/tag/v2.2.0)**（[GitCode 国内镜像](https://gitcode.com/cocacola23/ColaNasOs/releases/tag/v2.2.0)）　·　[官网](https://cola.gexuan.net/)　·　[源码](https://github.com/colaKot/ColaNasOs)　·　许可 GPL-3.0　·　**QQ 交流群：668590846**
 
 ---
 
-## 🔥 v2.0.0：服务端 Rust 重写正式转正
+## 🔥 v2.2.0：同步忽略规则 + 服务端慢接口优化
 
-**这是 ColaNasOs 迄今最大的一次底层重构：服务端从 Electron + TypeScript/Fastify + 多个 Node sidecar，整体重写为纯 Rust 单进程服务端 + Rust 托盘壳。**
+**2.2.0 是在 2.0.0 Rust 重构基础上的体验与稳定性版本，六端产物同步更新。**
 
-- **14 个 Rust crate**：`colanas-server`（axum HTTP）、`colanas-core`、`colanas-db`（SQLite 单写者 + 读池）、`colanas-http`、`colanas-contract`、`colanas-domains`（16 个域模块）、`colanas-ai`、`colanas-media`、`colanas-indexer`、`colanas-llm`、`colanas-update`、`colanas-sys`、`colanas-shell`、`colanas-cli`。
-- **彻底移除 Electron 与 Node 运行时**：托盘、单实例、开机自启、内核守护与更新器改由 `colanas-shell`（`tray-icon` + `winit`）承担；安装包不再包含 `node.exe`、`app.asar`、Chromium 或 JS sidecar。
-- **AI / 媒体 / 下载全部进程内或纯 Rust 化**：ONNX Runtime 通过 `ort` 动态加载与旧版一致的 1.20 DLL，FFmpeg 由 `colanas-media` 直接驱动，翻译 / TTS 模型下载与 `colanas` CLI 均为纯 Rust。
-- **契约与数据零破坏**：冻结 OpenAPI（483 路径 / 517 操作 / 604 schema）、SQLite 131 张表、数据目录与客户端协议保持兼容；2265 条 TS↔Rust 差异对照用例通过，客户端零改动。
-- **更轻更快更稳**：Windows 服务端安装包约 431 MB（旧 Electron 版约 591 MB），无 Chromium / Node 常驻开销；异步文件 I/O、读池与持久化任务队列避免大目录同步、扫描与推理阻塞请求。
-- **全端同步 2.0.0**：Windows 服务端、PC 客户端（安装版 / 便携包）、Android 手机 / 平板、Android TV、相册独立端安卓包统一发布 2.0.0。**服务端跨大版本升级必须使用全量安装包，本版不提供增量包。**
+- **同步忽略规则**：同步任务自动读取 `.gitignore` / `.svnignore` / `svn:ignore` 并转为过滤规则，支持合并去重、上限统计与远端镜像；新建任务保存前等待忽略文件导入。
+- **服务端慢接口优化**：资讯接口 300 秒缓存 + 过期后台刷新；系统监控磁盘单次枚举；PT 下载器启动非阻塞；RSS 多源并发抓取；更新包 SHA-256 哈希缓存。
+- **修复**：发现应用补齐「日本榜单」入口；相册 AI 队列暂停仅管理员可调用；日志管道关闭不再导致内核 panic；AI 接入文案统一为「AI → AI 接入」；客户端整数为小数时按数值取整，不再整页类型错误。
+- **全端同步 2.2.0**：Windows 服务端、PC 客户端（安装版 / 便携包）、Android 手机 / 平板、Android TV、相册独立端安卓包统一发布 2.2.0。**2.0.x / 2.1.x 可直接升级并保留数据。**
 
 ## 这是什么
 
@@ -28,19 +26,19 @@ ColaNasOs 把「一台常开的 Windows 电脑」变成一台 NAS：
 
 ## 快速开始
 
-1. 下载并安装 **服务端**（`ColaNasOs-Server-2.0.0-Setup.exe`，约 431 MB；Rust 托盘壳 + 内核 + Web + FFmpeg + 视觉模型）→ 装完右下角只有一个托盘图标。
+1. 下载并安装 **服务端**（`ColaNasOs-Server-2.2.0-Setup.exe`，约 450 MB；Rust 托盘壳 + 内核 + Web + FFmpeg + 视觉模型）→ 装完右下角只有一个托盘图标。
 2. 在「设置」里登记**相册库 / 影视库 / 音乐库**（都是「文件」根下的子目录）。
 3. 想在别的电脑上用，装 **客户端**（Windows / Android / Android TV / 相册独立端各一个包），填服务端地址登录。
 
 → 详见 [快速开始](Getting-Started)
 
-## 最新变化（v2.0.0）
+## 最新变化（v2.2.0）
 
-- **Rust 服务端重构**：14 个 crate 整体替换 Electron + TS/Fastify + Node sidecar；axum + tokio + SQLite 单写者读池 + 持久化队列 + 事件流；同进程 ONNX（ORT 1.20 动态加载）/ FFmpeg / 纯 Rust 模型下载与 CLI。
-- **Rust 托盘壳与安装器**：自定义 NSIS 安装器 + 签名校验，覆盖升级失败可回滚，卸载保留数据目录；托盘壳负责单实例、开机自启、内核守护与更新器。
-- **全端产物**：`ColaNasOs-Server-2.0.0-Setup.exe`、`ColaNasOs-Client-2.0.0-Setup.exe`、`ColaNasOs-Client-2.0.0-windows-x64.zip`、`ColaNasOs-Client-2.0.0-android-arm64.apk`、`ColaNasOs-Client-2.0.0-android-arm64-tv.apk`、`ColaNasOs-Photo-2.0.0-android-arm64.apk`。
-- **体验修复进入本版**：歌手热度排行失效与 QQ 音乐兜底、歌单多选误删与加歌刷新、AI 播客 / 翻译沿用旧版已下载模型、大目录同步超时、PC 客户端本地更新与线上版本比较。
-- **升级说明**：服务端 1.15.x → 2.0.0 为跨架构升级，**必须使用全量安装包**；Android 手机 / TV / 相册独立端三包沿用正式 release keystore，可直接覆盖安装；相册独立端（`com.colanas.photo`）可与主客户端并存；PC 客户端可直接覆盖安装或使用便携包。
+- **同步忽略规则**：同步任务支持 `.gitignore` / `.svnignore` / `svn:ignore` 导入、合并去重、上限统计与远端镜像；新建任务保存前等待忽略文件导入。
+- **服务端慢接口优化**：资讯 300s 缓存 + 过期后台刷新、监控磁盘单次枚举、PT 下载器启动非阻塞、RSS 并发抓取、更新包哈希缓存。
+- **修复**：发现「日本榜单」入口、AI 队列暂停权限（仅管理员）、日志管道关闭不再 panic、AI 接入文案统一为「AI → AI 接入」、客户端整数解析兼容小数。
+- **全端产物**：`ColaNasOs-Server-2.2.0-Setup.exe`、`ColaNasOs-Client-2.2.0-Setup.exe`、`ColaNasOs-Client-2.2.0-windows-x64.zip`、`ColaNasOs-Client-2.2.0-android-arm64.apk`、`ColaNasOs-Client-2.2.0-android-arm64-tv.apk`、`ColaNasOs-Photo-2.2.0-android-arm64.apk`。
+- **升级说明**：2.0.x / 2.1.x 均可直接升级并保留数据；Android 三个包沿用正式 release keystore，可直接覆盖安装；相册独立端（`com.colanas.photo`）可与主客户端并存；PC 客户端可直接覆盖安装或使用便携包。
 
 ## Wiki 导航
 
@@ -60,7 +58,7 @@ ColaNasOs 把「一台常开的 Windows 电脑」变成一台 NAS：
 | [路线图与状态](Roadmap) | 当前进度、阶段划分、DoD |
 | [贡献与许可](Contributing) | 怎么参与、PR 规范、第三方组件许可 |
 
-## 一分钟看懂架构（v2.0.0）
+## 一分钟看懂架构（v2.2.0）
 
 ```
 ┌──────────────────────────────────────────────────────────┐
