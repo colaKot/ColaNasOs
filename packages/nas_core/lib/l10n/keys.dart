@@ -3283,6 +3283,7 @@ class I18nKeys {
   static const syncIgnoreNone = 'sync.ignore.none';
   static const syncIgnoreOverflow = 'sync.ignore.overflow';
   static const syncIgnoreReimport = 'sync.ignore.reimport';
+  static const syncIgnoreRemoteOnly = 'sync.ignore.remoteOnly';
   static const syncIgnoreSkipped = 'sync.ignore.skipped';
   static const syncIgnoreSkippedTip = 'sync.ignore.skippedTip';
   static const syncIgnoreUndo = 'sync.ignore.undo';
@@ -5009,4 +5010,4 @@ class I18nKeys {
 }
 
 /// 契约键总数（生成时确定），供完整性自检使用。
-const int i18nKeyCount = 4513;
+const int i18nKeyCount = 4514;

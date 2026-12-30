@@ -156,9 +156,11 @@ SyncIgnoreMergeResult mergeImportedRules({
   required List<String> exclude,
   required List<String> excludeRemote,
   required SyncIgnoreImportResult import,
+  bool toRemote = false,
 }) {
   final mirrored = sameSyncRuleList(exclude, excludeRemote);
-  var out = <String>[...exclude];
+  final source = toRemote ? excludeRemote : exclude;
+  var out = <String>[...source];
   final addedLines = <String>[];
   final skipped = <String>[];
   final labels = <String>[];
@@ -197,11 +199,23 @@ SyncIgnoreMergeResult mergeImportedRules({
     labels.add(source.label);
   }
 
+  final updatedLocal =
+      toRemote ? (mirrored ? List<String>.of(out) : exclude) : out;
+  final updatedRemote = toRemote
+      ? out
+      : (mirrored ? List<String>.of(out) : excludeRemote);
+  final addedLocalLines = toRemote
+      ? (mirrored ? List<String>.of(addedLines) : const <String>[])
+      : addedLines;
+  final addedRemoteLines = toRemote
+      ? addedLines
+      : (mirrored ? List<String>.of(addedLines) : const <String>[]);
+
   return SyncIgnoreMergeResult(
-    exclude: out,
-    excludeRemote: mirrored ? List<String>.of(out) : excludeRemote,
-    addedLocal: addedLines,
-    addedRemote: mirrored ? List<String>.of(addedLines) : const <String>[],
+    exclude: updatedLocal,
+    excludeRemote: updatedRemote,
+    addedLocal: addedLocalLines,
+    addedRemote: addedRemoteLines,
     mirrored: mirrored,
     addedRuleCount: addedRuleCount,
     duplicateCount: duplicateCount,
@@ -250,6 +264,44 @@ Future<SyncIgnoreImportResult> readSyncIgnoreRules(
       label: 'svn:ignore',
       rules: svnProp.rules,
       skipped: svnProp.skipped,
+    ),
+  ]);
+}
+
+/// 读取远端同步根目录的 `.gitignore` / `.svnignore` 文本（远端根目录上的文件）。
+///
+/// 远端源目录带忽略文件、本地目录为空壳时（下拉/拉取同步），规则应该来自远端根目录；
+/// 远端 `svn:ignore` 属性需服务端额外接口，这里先不读，只读根目录下的忽略文件。
+Future<SyncIgnoreImportResult> readRemoteSyncIgnoreRules(
+  Future<String?> Function(String absPath) readFile,
+  String remoteDir,
+) async {
+  final root = remoteDir.trim().replaceAll(RegExp(r'[/\\]+$'), '');
+  if (root.isEmpty) return const SyncIgnoreImportResult(sources: []);
+  Future<SyncIgnorePatterns> read(
+    String name,
+    SyncIgnorePatterns Function(String text) parse,
+  ) async {
+    final text = await readFile('$root/$name');
+    return text == null
+        ? const SyncIgnorePatterns(rules: [], skipped: [])
+        : parse(text);
+  }
+
+  final git = await read('.gitignore', parseGitignoreText);
+  final svnFile = await read('.svnignore', parseSvnIgnoreText);
+  return SyncIgnoreImportResult(sources: [
+    SyncIgnoreSource(
+      id: 'remote_gitignore',
+      label: '远端 .gitignore',
+      rules: git.rules,
+      skipped: git.skipped,
+    ),
+    SyncIgnoreSource(
+      id: 'remote_svnignore',
+      label: '远端 .svnignore',
+      rules: svnFile.rules,
+      skipped: svnFile.skipped,
     ),
   ]);
 }

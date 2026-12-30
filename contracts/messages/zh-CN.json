@@ -3011,6 +3011,7 @@
     "sync.ignore.none": "未在根目录发现 .gitignore / .svnignore / svn:ignore",
     "sync.ignore.overflow": "超出 100 条上限未导入 {count} 条",
     "sync.ignore.reimport": "重新导入",
+    "sync.ignore.remoteOnly": "本地规则已单独定制，本次只写入下载侧",
     "sync.ignore.skipped": "不支持 {count} 条",
     "sync.ignore.skippedTip": "已跳过的规则：{items}",
     "sync.ignore.undo": "撤销导入",

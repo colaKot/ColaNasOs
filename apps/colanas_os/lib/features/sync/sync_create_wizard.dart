@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:nas_ui/nas_ui.dart';
@@ -23,6 +24,7 @@ class SyncCreateWizard extends StatefulWidget {
     this.deviceId = '',
     this.deviceName = '',
     this.fs,
+    this.remoteIgnoreReader,
   });
 
   final SyncTask? editing;
@@ -31,6 +33,9 @@ class SyncCreateWizard extends StatefulWidget {
 
   /// 测试注入：默认走 [SyncEngine.instance.fs]
   final SyncFs? fs;
+
+  /// 测试注入：读取远端根目录忽略文件文本；默认通过 `filesDownload` 拉取
+  final Future<String?> Function(String absPath)? remoteIgnoreReader;
 
   @override
   State<SyncCreateWizard> createState() => _SyncCreateWizardState();
@@ -67,6 +72,16 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
   SyncIgnoreMergeResult? _ignoreResult;
   bool _ignoreUndone = false;
   String _ignoreAppliedDir = '';
+
+  Timer? _remoteIgnoreDebounce;
+  int _remoteIgnoreToken = 0;
+  String _remoteIgnoreDir = '';
+  String _remoteIgnoreAppliedDir = '';
+  bool _remoteIgnoreImporting = false;
+  bool _remoteIgnoreUndone = false;
+  List<String> _remoteAutoAddedLocal = const <String>[];
+  List<String> _remoteAutoAddedRemote = const <String>[];
+  SyncIgnoreMergeResult? _remoteIgnoreResult;
 
   SyncFs get _fs => widget.fs ?? SyncEngine.instance.fs;
 
@@ -114,11 +129,14 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     // 已保存任务的目录不自动重导：只有用户换目录/重新选目录/点导入才读忽略文件
     _ignoreDir = (e?.localDir ?? '').trim();
     _ignoreAppliedDir = _ignoreDir;
+    _remoteIgnoreDir = _remotePath(e?.remoteDir ?? '');
+    _remoteIgnoreAppliedDir = _remoteIgnoreDir;
   }
 
   @override
   void dispose() {
     _ignoreDebounce?.cancel();
+    _remoteIgnoreDebounce?.cancel();
     _name.dispose();
     _deviceName.dispose();
     _localDir.dispose();
@@ -235,7 +253,108 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     });
   }
 
-  String _ignoreNoticeText(SyncIgnoreMergeResult m) {
+  Future<String?> _readRemoteTextFile(String absPath) async {
+    final reader = widget.remoteIgnoreReader;
+    if (reader != null) return reader(absPath);
+    try {
+      final bytes = await ApiSession.instance.client.filesDownload(path: absPath);
+      final capped = bytes.length > 262144 ? bytes.sublist(0, 262144) : bytes;
+      return utf8.decode(capped, allowMalformed: true);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _onRemoteDirEdited(String _) {
+    _remoteIgnoreUndone = false;
+    setState(() {});
+    _remoteIgnoreDebounce?.cancel();
+    _remoteIgnoreDebounce = Timer(const Duration(milliseconds: 600), () {
+      unawaited(_importRemoteIgnoreForDir(_remotePath(_remoteDir.text)));
+    });
+  }
+
+  Future<void> _importRemoteIgnoreForDir(
+    String dir, {
+    bool force = false,
+  }) async {
+    _remoteIgnoreDebounce?.cancel();
+    final d = _remotePath(dir);
+    final token = ++_remoteIgnoreToken;
+    if (d.isEmpty) {
+      if (!mounted) return;
+      final hasState = _remoteIgnoreImporting ||
+          _remoteIgnoreResult != null ||
+          _remoteAutoAddedLocal.isNotEmpty ||
+          _remoteAutoAddedRemote.isNotEmpty;
+      if (!hasState) return;
+      setState(() {
+        if (_remoteAutoAddedLocal.isNotEmpty ||
+            _remoteAutoAddedRemote.isNotEmpty) {
+          _excludeRules = removeRuleLines(
+            _excludeRules,
+            _remoteAutoAddedLocal,
+          );
+          _excludeRemoteRules = removeRuleLines(
+            _excludeRemoteRules,
+            _remoteAutoAddedRemote,
+          );
+        }
+        _remoteAutoAddedLocal = const <String>[];
+        _remoteAutoAddedRemote = const <String>[];
+        _remoteIgnoreResult = null;
+        _remoteIgnoreDir = '';
+        _remoteIgnoreAppliedDir = '';
+        _remoteIgnoreImporting = false;
+      });
+      return;
+    }
+    if (!force && d == _remoteIgnoreDir && _remoteIgnoreResult != null) {
+      return;
+    }
+    setState(() => _remoteIgnoreImporting = true);
+    final imported = await readRemoteSyncIgnoreRules(_readRemoteTextFile, d);
+    if (!mounted || token != _remoteIgnoreToken) return;
+    final baseLocal = removeRuleLines(_excludeRules, _remoteAutoAddedLocal);
+    final baseRemote = removeRuleLines(
+      _excludeRemoteRules,
+      _remoteAutoAddedRemote,
+    );
+    final merged = mergeImportedRules(
+      exclude: baseLocal,
+      excludeRemote: baseRemote,
+      import: imported,
+      toRemote: true,
+    );
+    setState(() {
+      _excludeRules = merged.exclude;
+      _excludeRemoteRules = merged.excludeRemote;
+      _remoteAutoAddedLocal = merged.addedLocal;
+      _remoteAutoAddedRemote = merged.addedRemote;
+      _remoteIgnoreResult = merged;
+      _remoteIgnoreDir = d;
+      _remoteIgnoreAppliedDir = d;
+      _remoteIgnoreImporting = false;
+    });
+  }
+
+  void _undoRemoteIgnoreImport() {
+    setState(() {
+      _excludeRules = removeRuleLines(_excludeRules, _remoteAutoAddedLocal);
+      _excludeRemoteRules = removeRuleLines(
+        _excludeRemoteRules,
+        _remoteAutoAddedRemote,
+      );
+      _remoteAutoAddedLocal = const <String>[];
+      _remoteAutoAddedRemote = const <String>[];
+      _remoteIgnoreResult = null;
+      _remoteIgnoreDir = '';
+      _remoteIgnoreAppliedDir = '';
+      _remoteIgnoreUndone = true;
+    });
+  }
+
+  String _ignoreNoticeText(SyncIgnoreMergeResult m, {bool toRemote = false}) {
     final parts = <String>[];
     if (m.addedRuleCount > 0) {
       parts.add(
@@ -255,14 +374,16 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
       parts.add(tr('sync.ignore.overflow', {'count': '${m.overflowCount}'}));
     }
     if (m.addedRuleCount > 0 && !m.mirrored) {
-      parts.add(tr('sync.ignore.localOnly'));
+      parts.add(tr(toRemote ? 'sync.ignore.remoteOnly' : 'sync.ignore.localOnly'));
     }
     return parts.isEmpty ? tr('sync.ignore.none') : parts.join(' · ');
   }
 
-  Widget _ignoreNoticeBox() {
+  Widget _ignoreNoticeBox({bool remote = false}) {
     final scheme = Theme.of(context).colorScheme;
-    if (_ignoreImporting) {
+    final importing = remote ? _remoteIgnoreImporting : _ignoreImporting;
+    final m = remote ? _remoteIgnoreResult : _ignoreResult;
+    if (importing) {
       return Row(
         children: [
           const SizedBox(
@@ -281,15 +402,20 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
         ],
       );
     }
-    final m = _ignoreResult;
     if (m == null) {
-      final local = _localDir.text.trim();
+      final dir = remote
+          ? _remotePath(_remoteDir.text)
+          : _localDir.text.trim();
       return Align(
         alignment: Alignment.centerLeft,
         child: OutlinedButton.icon(
-          onPressed: (local.isEmpty || !_fs.canSync)
+          onPressed: (dir.isEmpty || (!remote && !_fs.canSync))
               ? null
-              : () => unawaited(_importIgnoreForDir(local, force: true)),
+              : () => unawaited(
+                    remote
+                        ? _importRemoteIgnoreForDir(dir, force: true)
+                        : _importIgnoreForDir(dir, force: true),
+                  ),
           icon: const Icon(
             Icons.file_download_outlined,
             size: NasTokens.iconSm,
@@ -299,7 +425,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
       );
     }
     final text = Text(
-      _ignoreNoticeText(m),
+      _ignoreNoticeText(m, toRemote: remote),
       style: TextStyle(
         fontSize: NasTokens.fontCaption,
         color: context.nasTextSecondary,
@@ -334,16 +460,41 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
           ),
           TextButton(
             onPressed: () => unawaited(
-              _importIgnoreForDir(_localDir.text.trim(), force: true),
+              remote
+                  ? _importRemoteIgnoreForDir(
+                      _remotePath(_remoteDir.text),
+                      force: true,
+                    )
+                  : _importIgnoreForDir(_localDir.text.trim(), force: true),
             ),
             child: Text(tr('sync.ignore.reimport')),
           ),
           TextButton(
-            onPressed: _undoIgnoreImport,
+            onPressed: remote ? _undoRemoteIgnoreImport : _undoIgnoreImport,
             child: Text(tr('sync.ignore.undo')),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _ignoreNoticeArea() {
+    final showRemote = _remoteIgnoreResult != null || _remoteIgnoreImporting;
+    if (!showRemote) return _ignoreNoticeBox();
+    final localEmptyOnly = _ignoreResult != null &&
+        _ignoreResult!.addedRuleCount == 0 &&
+        _ignoreResult!.duplicateCount == 0 &&
+        _ignoreResult!.overflowCount == 0 &&
+        _ignoreResult!.skipped.isEmpty &&
+        !_ignoreImporting;
+    if (localEmptyOnly) return _ignoreNoticeBox(remote: true);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ignoreNoticeBox(),
+        const SizedBox(height: NasTokens.spaceXs),
+        _ignoreNoticeBox(remote: true),
+      ],
     );
   }
 
@@ -368,6 +519,8 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     if (picked == null) return;
     if (!mounted) return;
     setState(() => _remoteDir.text = picked);
+    _remoteIgnoreUndone = false;
+    unawaited(_importRemoteIgnoreForDir(_remotePath(picked), force: true));
   }
 
   String _filterSummary() {
@@ -416,16 +569,29 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     // 刚输入/粘贴目录就点保存时，600ms 去抖还没跑完：先等忽略文件导入落定再校验并落库，
     // 否则会把默认排除规则当成最终规则保存（例如漏掉 /Rust/target/ 导致多传两百 G）。
     _ignoreDebounce?.cancel();
+    _remoteIgnoreDebounce?.cancel();
     final savedDir = (widget.editing?.localDir ?? '').trim();
+    final savedRemoteDir = _remotePath(widget.editing?.remoteDir ?? '');
+    final rawRemote = _remotePath(_remoteDir.text);
     final shouldImportNow = local.isNotEmpty &&
         _fs.canSync &&
         !_ignoreUndone &&
         (widget.editing == null || local != savedDir) &&
         _ignoreAppliedDir != local;
-    if (shouldImportNow) {
+    final shouldImportRemote = rawRemote.isNotEmpty &&
+        !_remoteIgnoreUndone &&
+        (widget.editing == null || rawRemote != savedRemoteDir) &&
+        _remoteIgnoreAppliedDir != rawRemote;
+    if (shouldImportNow || shouldImportRemote) {
       setState(() => _saving = true);
-      await _importIgnoreForDir(local, force: true);
-      if (!mounted) return;
+      if (shouldImportNow) {
+        await _importIgnoreForDir(local, force: true);
+        if (!mounted) return;
+      }
+      if (shouldImportRemote) {
+        await _importRemoteIgnoreForDir(rawRemote, force: true);
+        if (!mounted) return;
+      }
       setState(() => _saving = false);
     }
     final badRule = validateSyncRules(_includeRules) ??
@@ -971,7 +1137,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
                   hintText: tr('sync.wizard.remoteHint'),
                   isDense: true,
                 ),
-                onChanged: (_) => setState(() {}),
+                onChanged: (v) => _onRemoteDirEdited(v),
               ),
             ),
             const SizedBox(width: NasTokens.spaceXs),
@@ -983,7 +1149,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
           ],
         ),
         const SizedBox(height: NasTokens.spaceSm),
-        _ignoreNoticeBox(),
+        _ignoreNoticeArea(),
         const SizedBox(height: NasTokens.spaceXs),
         Container(
           height: 540,
@@ -1160,7 +1326,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
                   labelText: tr('sync.remoteDir'),
                   hintText: tr('sync.wizard.remoteHint'),
                 ),
-                onChanged: (_) => setState(() {}),
+                onChanged: (v) => _onRemoteDirEdited(v),
               ),
             ),
             const SizedBox(width: NasTokens.spaceXs),
@@ -1172,8 +1338,11 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
           ],
         ),
         const SizedBox(height: NasTokens.spaceSm),
-        if (_ignoreResult != null || _ignoreImporting) ...[
-          _ignoreNoticeBox(),
+        if (_ignoreResult != null ||
+            _ignoreImporting ||
+            _remoteIgnoreResult != null ||
+            _remoteIgnoreImporting) ...[
+          _ignoreNoticeArea(),
           const SizedBox(height: NasTokens.spaceSm),
         ],
         NasCard(

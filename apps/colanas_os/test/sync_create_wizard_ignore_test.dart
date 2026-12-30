@@ -84,13 +84,24 @@ void main() {
     I18n.instance.useForTest('zh-CN', messages);
   });
 
-  Future<void> openFilterStep(WidgetTester tester, SyncFs fs) async {
+  Future<void> openFilterStep(
+    WidgetTester tester,
+    SyncFs fs, {
+    Future<String?> Function(String absPath)? remoteIgnoreReader,
+  }) async {
     tester.view.physicalSize = const Size(1440, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: SyncCreateWizard(fs: fs))),
+      MaterialApp(
+        home: Scaffold(
+          body: SyncCreateWizard(
+            fs: fs,
+            remoteIgnoreReader: remoteIgnoreReader,
+          ),
+        ),
+      ),
     );
     await tester.pump();
     await tester.tap(find.text(tr('sync.wizard.next')));
@@ -113,8 +124,22 @@ void main() {
             w.decoration?.labelText == tr('sync.filter.tree.local'),
       );
 
+  Finder remoteDirField() => find.byWidgetPredicate(
+        (w) =>
+            w is TextField &&
+            w.decoration?.labelText == tr('sync.filter.tree.remote'),
+      );
+
   Future<void> enterLocalDir(WidgetTester tester, String dir) async {
     await tester.enterText(localDirField(), dir);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  Future<void> enterRemoteDir(WidgetTester tester, String dir) async {
+    await tester.enterText(remoteDirField(), dir);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pump();
@@ -229,6 +254,86 @@ void main() {
     expect(exclude, contains('gen_dir/'));
     expect(exclude, contains('/secret/'));
     expect(exclude.where((e) => !e.startsWith('#')).length, lessThanOrEqualTo(100));
+  });
+
+  testWidgets('本地没有忽略文件时读取远端根目录 .gitignore 并镜像到两端', (tester) async {
+    final fs = _FakeWizardFs(const <String, String>{});
+    await openFilterStep(
+      tester,
+      fs,
+      remoteIgnoreReader: (p) async => p == 'G:/work/ColaNasOs/.gitignore'
+          ? 'gen_dir/\n/secret/\n'
+          : null,
+    );
+    await enterLocalDir(tester, r'C:\empty');
+    await enterRemoteDir(tester, 'G:/work/ColaNasOs');
+
+    expect(
+      find.textContaining(
+        tr('sync.ignore.imported', {
+          'sources': '远端 .gitignore',
+          'count': '2',
+        }),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(tr('sync.filter.mode.advanced')));
+    await tester.pump();
+    expect(ruleEditorsContaining('gen_dir/'), findsNWidgets(2));
+    expect(ruleEditorsContaining('/secret/'), findsNWidgets(2));
+  });
+
+  testWidgets('远端根目录刚输入就点保存也会等待远端忽略文件导入', (tester) async {
+    final transport = _FakeSaveTransport();
+    final oldClient = ApiSession.instance.client;
+    ApiSession.instance.client = ApiClient(
+      baseUrl: 'http://127.0.0.1:9',
+      transport: transport,
+      tokenProvider: () async => 'test-token',
+    );
+    addTearDown(() => ApiSession.instance.client = oldClient);
+
+    final fs = _FakeWizardFs(const <String, String>{});
+    await openFilterStep(
+      tester,
+      fs,
+      remoteIgnoreReader: (p) async => p == 'G:/work/ColaNasOs/.gitignore'
+          ? '/Rust/target/\n*.tmp2\n'
+          : null,
+    );
+    await tester.tap(find.text(tr('sync.wizard.next')));
+    await tester.pump();
+    await tester.tap(find.text(tr('sync.wizard.next')));
+    await tester.pump();
+
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (w) =>
+            w is TextField &&
+            w.decoration?.labelText == tr('sync.localDir'),
+      ),
+      r'C:\empty',
+    );
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (w) =>
+            w is TextField &&
+            w.decoration?.labelText == tr('sync.remoteDir'),
+      ),
+      'G:/work/ColaNasOs',
+    );
+    await tester.pump();
+    await tester.tap(find.text(tr('common.save')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final saved = transport.savedBody;
+    expect(saved, isNotNull);
+    final exclude = (saved!['exclude'] as List).cast<String>();
+    final excludeRemote = (saved['excludeRemote'] as List).cast<String>();
+    expect(exclude, contains('/Rust/target/'));
+    expect(excludeRemote, contains('/Rust/target/'));
+    expect(exclude, contains('*.tmp2'));
   });
 
   testWidgets('更换目录时移除上一次自动导入的规则并导入新目录', (tester) async {

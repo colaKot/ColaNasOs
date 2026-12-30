@@ -167,6 +167,80 @@ void main() {
       expect(m.duplicateCount, 1);
       expect(m.sourceLabels, isEmpty);
     });
+
+    test('toRemote 写入下载侧，两侧一致时镜像到上传侧', () {
+      final m = mergeImportedRules(
+        exclude: <String>['node_modules/', 'dist/'],
+        excludeRemote: <String>['node_modules/', 'dist/'],
+        import: gitWith(<String>['/Rust/target/', '*.tmp2']),
+        toRemote: true,
+      );
+      expect(m.mirrored, isTrue);
+      expect(m.exclude, <String>[
+        'node_modules/',
+        'dist/',
+        '# ===== .gitignore =====',
+        '/Rust/target/',
+        '*.tmp2',
+      ]);
+      expect(m.excludeRemote, m.exclude);
+      expect(m.addedLocal, m.addedRemote);
+      expect(m.addedRemote, contains('/Rust/target/'));
+    });
+
+    test('toRemote 本地已定制时只写下载侧', () {
+      final m = mergeImportedRules(
+        exclude: <String>['dist/', 'custom.md'],
+        excludeRemote: <String>['dist/'],
+        import: gitWith(<String>['/Rust/target/']),
+        toRemote: true,
+      );
+      expect(m.mirrored, isFalse);
+      expect(m.exclude, <String>['dist/', 'custom.md']);
+      expect(m.excludeRemote, <String>[
+        'dist/',
+        '# ===== .gitignore =====',
+        '/Rust/target/',
+      ]);
+      expect(m.addedLocal, isEmpty);
+      expect(m.addedRemote, isNotEmpty);
+    });
+  });
+
+  group('readRemoteSyncIgnoreRules', () {
+    test('读取远端根目录 .gitignore / .svnignore 并带远端来源标签', () async {
+      final reads = <String>[];
+      final res = await readRemoteSyncIgnoreRules((p) async {
+        reads.add(p);
+        if (p == 'G:/work/ColaNasOs/.gitignore') {
+          return 'Rust/target/\nnode_modules/\n[bad].log\n';
+        }
+        if (p == 'G:/work/ColaNasOs/.svnignore') return '*.tmp\n';
+        return null;
+      }, 'G:/work/ColaNasOs/');
+      expect(reads, [
+        'G:/work/ColaNasOs/.gitignore',
+        'G:/work/ColaNasOs/.svnignore',
+      ]);
+      expect(res.sources.map((s) => s.id).toList(), [
+        'remote_gitignore',
+        'remote_svnignore',
+      ]);
+      expect(res.sources.first.label, '远端 .gitignore');
+      expect(res.sources.first.rules, contains('/Rust/target/'));
+      expect(res.sources.first.skipped, <String>['[bad].log']);
+      expect(res.sources[1].rules, <String>['/*.tmp']);
+    });
+
+    test('远端目录为空时不发读取请求', () async {
+      var called = 0;
+      final res = await readRemoteSyncIgnoreRules((p) async {
+        called += 1;
+        return null;
+      }, '  ');
+      expect(called, 0);
+      expect(res.sources, isEmpty);
+    });
   });
 
   group('readSyncIgnoreRules', () {

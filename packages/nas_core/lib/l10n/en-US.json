@@ -2807,6 +2807,7 @@
     "sync.ignore.none": "No .gitignore, .svnignore, or svn:ignore found in the root folder",
     "sync.ignore.overflow": "{count} dropped (100-rule limit)",
     "sync.ignore.reimport": "Re-import",
+    "sync.ignore.remoteOnly": "Local rules are customized; imported to download side only",
     "sync.ignore.skipped": "{count} unsupported",
     "sync.ignore.skippedTip": "Skipped rules: {items}",
     "sync.ignore.undo": "Undo",

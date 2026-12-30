@@ -3765,6 +3765,7 @@
       "count": {}
     },
     "sync.ignore.reimport": {},
+    "sync.ignore.remoteOnly": {},
     "sync.ignore.skipped": {
       "count": {}
     },
