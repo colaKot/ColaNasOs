@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:colanas_os/core/session.dart';
 import 'package:colanas_os/features/sync/sync_create_wizard.dart';
 import 'package:colanas_os/features/sync/sync_fs.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,42 @@ class _FakeWizardFs extends Fake implements SyncFs {
   @override
   Future<List<SyncDirNode>> listDirs(String root, {int limit = 500}) async =>
       const <SyncDirNode>[];
+}
+
+class _FakeSaveTransport implements Transport {
+  Map<String, dynamic>? savedBody;
+
+  ApiResponse _ok(Object payload) => ApiResponse(
+        statusCode: 200,
+        body: utf8.encode(jsonEncode(payload)),
+        headers: const {'content-type': 'application/json'},
+      );
+
+  @override
+  Future<ApiResponse> send(
+    String method,
+    Uri url, {
+    Map<String, String>? headers,
+    List<int>? body,
+  }) async {
+    final path = url.path;
+    if (path.endsWith('/sync/probe')) {
+      return _ok(<String, dynamic>{
+        'allowed': true,
+        'exists': true,
+        'writable': true,
+      });
+    }
+    if (path.endsWith('/sync/tasks/upsert') && method == 'POST') {
+      final decoded = jsonDecode(utf8.decode(body!)) as Map<String, dynamic>;
+      savedBody = decoded;
+      return _ok(decoded);
+    }
+    return _ok(<String, dynamic>{});
+  }
+
+  @override
+  void close() {}
 }
 
 void main() {
@@ -142,6 +179,56 @@ void main() {
       findsOneWidget,
     );
     expect(find.text(tr('sync.ignore.none')), findsNothing);
+  });
+
+  testWidgets('刚输入目录就点保存也会等待忽略文件导入后落库', (tester) async {
+    final transport = _FakeSaveTransport();
+    final oldClient = ApiSession.instance.client;
+    ApiSession.instance.client = ApiClient(
+      baseUrl: 'http://127.0.0.1:9',
+      transport: transport,
+      tokenProvider: () async => 'test-token',
+    );
+    addTearDown(() => ApiSession.instance.client = oldClient);
+
+    final fs = _FakeWizardFs(<String, String>{
+      r'C:\repo/.gitignore': 'gen_dir/\n*.tmp2\n/secret/\n',
+    });
+    await openFilterStep(tester, fs);
+    // 过滤步骤直接下一步 → 版本控制 → 目录步骤
+    await tester.tap(find.text(tr('sync.wizard.next')));
+    await tester.pump();
+    await tester.tap(find.text(tr('sync.wizard.next')));
+    await tester.pump();
+
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (w) =>
+            w is TextField &&
+            w.decoration?.labelText == tr('sync.localDir'),
+      ),
+      r'C:\repo',
+    );
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (w) =>
+            w is TextField &&
+            w.decoration?.labelText == tr('sync.remoteDir'),
+      ),
+      'G:/nas/repo',
+    );
+    await tester.pump();
+    // 不等 600ms 去抖，立刻保存
+    await tester.tap(find.text(tr('common.save')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final saved = transport.savedBody;
+    expect(saved, isNotNull);
+    final exclude = (saved!['exclude'] as List).cast<String>();
+    expect(exclude, contains('gen_dir/'));
+    expect(exclude, contains('/secret/'));
+    expect(exclude.where((e) => !e.startsWith('#')).length, lessThanOrEqualTo(100));
   });
 
   testWidgets('更换目录时移除上一次自动导入的规则并导入新目录', (tester) async {

@@ -65,6 +65,8 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
   List<String> _autoAddedLocal = const <String>[];
   List<String> _autoAddedRemote = const <String>[];
   SyncIgnoreMergeResult? _ignoreResult;
+  bool _ignoreUndone = false;
+  String _ignoreAppliedDir = '';
 
   SyncFs get _fs => widget.fs ?? SyncEngine.instance.fs;
 
@@ -111,6 +113,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     );
     // 已保存任务的目录不自动重导：只有用户换目录/重新选目录/点导入才读忽略文件
     _ignoreDir = (e?.localDir ?? '').trim();
+    _ignoreAppliedDir = _ignoreDir;
   }
 
   @override
@@ -151,11 +154,13 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     if (picked == null || picked.isEmpty) return;
     if (!mounted) return;
     setState(() => _localDir.text = picked);
+    _ignoreUndone = false;
     // 选目录是显式操作：即使与当前目录相同也重新读取忽略文件
     unawaited(_importIgnoreForDir(picked, force: true));
   }
 
   void _onLocalDirEdited(String _) {
+    _ignoreUndone = false;
     setState(() {});
     _ignoreDebounce?.cancel();
     _ignoreDebounce = Timer(const Duration(milliseconds: 600), () {
@@ -186,6 +191,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
         _autoAddedRemote = const <String>[];
         _ignoreResult = null;
         _ignoreDir = '';
+        _ignoreAppliedDir = '';
         _ignoreImporting = false;
       });
       return;
@@ -208,6 +214,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
       _autoAddedRemote = merged.addedRemote;
       _ignoreResult = merged;
       _ignoreDir = d;
+      _ignoreAppliedDir = d;
       _ignoreImporting = false;
     });
   }
@@ -223,6 +230,8 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
       _autoAddedRemote = const <String>[];
       _ignoreResult = null;
       _ignoreDir = '';
+      _ignoreAppliedDir = '';
+      _ignoreUndone = true;
     });
   }
 
@@ -404,6 +413,21 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     final name = _name.text.trim();
     final local = _localDir.text.trim();
     final remote = _remotePath(_remoteDir.text);
+    // 刚输入/粘贴目录就点保存时，600ms 去抖还没跑完：先等忽略文件导入落定再校验并落库，
+    // 否则会把默认排除规则当成最终规则保存（例如漏掉 /Rust/target/ 导致多传两百 G）。
+    _ignoreDebounce?.cancel();
+    final savedDir = (widget.editing?.localDir ?? '').trim();
+    final shouldImportNow = local.isNotEmpty &&
+        _fs.canSync &&
+        !_ignoreUndone &&
+        (widget.editing == null || local != savedDir) &&
+        _ignoreAppliedDir != local;
+    if (shouldImportNow) {
+      setState(() => _saving = true);
+      await _importIgnoreForDir(local, force: true);
+      if (!mounted) return;
+      setState(() => _saving = false);
+    }
     final badRule = validateSyncRules(_includeRules) ??
         validateSyncRules(_excludeRules) ??
         validateSyncRules(_includeRemoteRules) ??
