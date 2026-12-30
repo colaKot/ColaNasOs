@@ -1,75 +1,263 @@
 {
   "schema": 1,
   "channel": "stable",
-  "releasedAt": "2026-12-29T03:28:44.534Z",
+  "releasedAt": "2026-12-30T15:37:48.671Z",
   "keyId": "k2026a",
-  "minShell": "2.0.0",
   "notes": {
-    "zh": "2.0.0 服务端 Rust 重构正式转正：14 个 Rust crate，无 Electron / Node；全端同步发布，服务端跨架构升级请使用全量安装包。"
+    "zh": "同步忽略规则；服务端慢接口优化；修复发现日本榜单、AI 队列权限、日志管道 panic；六端同步 2.2.0"
   },
   "components": {
     "server": {
-      "semver": "2.0.0",
-      "version": 20000,
+      "semver": "2.2.0",
+      "version": 20200,
+      "delta": {
+        "from": [
+          "2.0.0"
+        ],
+        "files": [
+          {
+            "path": "kernel/colanas-server.exe",
+            "size": 55901696,
+            "sha256": "9342462e23b6ca6036a1a99e77e87a7f7d3e145bba23329b2361e623eadf9eae",
+            "br": {
+              "size": 13075850,
+              "sha256": "d14807cb6d54e10652f7a451adae74184cfa3ca41c1e73b61906438e69c3d281"
+            },
+            "urls": [
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/0-9342462e23b6-colanas-server.exe.br",
+              "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/0-9342462e23b6-colanas-server.exe.br"
+            ]
+          },
+          {
+            "path": "web/assets/assets/fonts/ColanasSans-Bold.ttf",
+            "size": 1480148,
+            "sha256": "0e3483b5c95ceb86f076b7bd2e09869978c37cb75719081d5638276018e40f5b",
+            "br": {
+              "size": 810578,
+              "sha256": "f8182c83447ec5c1fe2fc8855f200ed4ba6876750100fa1cec45557abad08085"
+            },
+            "urls": [
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/1-0e3483b5c95c-ColanasSans-Bold.ttf.br",
+              "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/1-0e3483b5c95c-ColanasSans-Bold.ttf.br"
+            ]
+          },
+          {
+            "path": "web/assets/assets/fonts/ColanasSans-Bold.ttf.gz",
+            "size": 927147,
+            "sha256": "04a8bea68a5008235ccf526286793a39ad539ac865c65d32fad10cdcc4a79f9f",
+            "br": {
+              "size": 927152,
+              "sha256": "01cef1975796378aa18d4f55940dd99612d875cc2db641a8aefca6f9a22e4ada"
+            },
+            "urls": [
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/2-04a8bea68a50-ColanasSans-Bold.ttf.gz.br",
+              "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/2-04a8bea68a50-ColanasSans-Bold.ttf.gz.br"
+            ]
+          },
+          {
+            "path": "web/assets/assets/fonts/ColanasSans-Medium.ttf",
+            "size": 1477816,
+            "sha256": "e4cf41b58b5c6f5664441f92c5c16b1be562aa86ee044d1a1b8c9b1c5d95ff84",
+            "br": {
+              "size": 801378,
+              "sha256": "ce9b146e5cd47821792af1e9b2e8ae522692d9f8efd8a98b733f0dab06fda78b"
+            },
+            "urls": [
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/3-e4cf41b58b5c-ColanasSans-Medium.ttf.br",
+              "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/3-e4cf41b58b5c-ColanasSans-Medium.ttf.br"
+            ]
+          },
+          {
+            "path": "web/assets/assets/fonts/ColanasSans-Medium.ttf.gz",
+            "size": 919111,
+            "sha256": "4f8749fad8330f4d3ac7e852bb3da75b5f68c368afc89c5bd30ac1e78927696e",
+            "br": {
+              "size": 919116,
+              "sha256": "952f2d51ff22db0b52ba4d537e6eccfb7051fa8fdb1d5294bd23fa741cc9cba7"
+            },
+            "urls": [
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/4-4f8749fad833-ColanasSans-Medium.ttf.gz.br",
+              "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/4-4f8749fad833-ColanasSans-Medium.ttf.gz.br"
+            ]
+          },
+          {
+            "path": "web/assets/assets/fonts/ColanasSans-Regular.ttf",
+            "size": 1478580,
+            "sha256": "4c6ad21f8ba20fa0d486c0fa850358d57d4eaa9ea1d9bad7c9aad662ca59bd01",
+            "br": {
+              "size": 794473,
+              "sha256": "5127a7c1136ffef9b306c1fd88fc2b1ba4f23c4cbd723e1d30cb02a4e9e23277"
+            },
+            "urls": [
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/5-4c6ad21f8ba2-ColanasSans-Regular.ttf.br",
+              "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/5-4c6ad21f8ba2-ColanasSans-Regular.ttf.br"
+            ]
+          },
+          {
+            "path": "web/assets/assets/fonts/ColanasSans-Regular.ttf.gz",
+            "size": 913171,
+            "sha256": "899072ca5231f8441ac04e59969df0b565fb094413840f1b53ec241b6bc7c75f",
+            "br": {
+              "size": 913176,
+              "sha256": "eb2035db2972725f91be8409256c8080d9333921ca9a6b7c36c7a640a8a5a767"
+            },
+            "urls": [
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/6-899072ca5231-ColanasSans-Regular.ttf.gz.br",
+              "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/6-899072ca5231-ColanasSans-Regular.ttf.gz.br"
+            ]
+          },
+          {
+            "path": "web/main.dart.js",
+            "size": 7035964,
+            "sha256": "d7d8a30cb7ccac2d89d0882b177e0848e6d45c76c81aa15d79c68c136d533cd9",
+            "br": {
+              "size": 1436091,
+              "sha256": "a7c88efbec59116266a3e2c37c41defc5a0b065e50eb80d87d6be7b6e46b24cd"
+            },
+            "urls": [
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/7-d7d8a30cb7cc-main.dart.js.br",
+              "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/7-d7d8a30cb7cc-main.dart.js.br"
+            ]
+          },
+          {
+            "path": "web/main.dart.js.gz",
+            "size": 1951301,
+            "sha256": "cbb2dbd3a34a2e90a96a06fbfec146422f7057f518b57db82d5f142302b59fb6",
+            "br": {
+              "size": 1951309,
+              "sha256": "66a7806aaae893910577be7daafa651783faa2cae60ac737e409623028515e57"
+            },
+            "urls": [
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/8-cbb2dbd3a34a-main.dart.js.gz.br",
+              "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/8-cbb2dbd3a34a-main.dart.js.gz.br"
+            ]
+          },
+          {
+            "path": "web/main.dart.wasm",
+            "size": 6578320,
+            "sha256": "000054f23378b6557f7830081dfadf9fe2801e9b05bb538ab042b9d146296023",
+            "br": {
+              "size": 1756339,
+              "sha256": "d5361102849e64f5d30fcc51c7cd0c51928687f4142c4d2de3ff5584829677aa"
+            },
+            "urls": [
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/9-000054f23378-main.dart.wasm.br",
+              "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/9-000054f23378-main.dart.wasm.br"
+            ]
+          },
+          {
+            "path": "web/main.dart.wasm.gz",
+            "size": 2339779,
+            "sha256": "9dcbdc6723895b1eab2f80f12d6b49e756fadc521e79dcf48ea934c5bd34b81a",
+            "br": {
+              "size": 2339787,
+              "sha256": "c0963f00ebe5ae47ef52c2d24fca67a9d1012f0ed0cb924bc89694de10f1bfbe"
+            },
+            "urls": [
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/10-9dcbdc672389-main.dart.wasm.gz.br",
+              "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/10-9dcbdc672389-main.dart.wasm.gz.br"
+            ]
+          }
+        ],
+        "bundles": [
+          {
+            "name": "smallfiles-5e5f521f5bab.brb",
+            "size": 336600,
+            "sha256": "5e5f521f5babf72223061d2a329013dd757acf600b06ca9bc47bc2b0c72a994f",
+            "members": [
+              "version.json",
+              "web/.last_build_id",
+              "web/assets/assets/i18n/en-US.json",
+              "web/assets/assets/i18n/en-US.json.gz",
+              "web/assets/assets/i18n/zh-CN.json",
+              "web/assets/assets/i18n/zh-CN.json.gz",
+              "web/assets/fonts/MaterialIcons-Regular.otf",
+              "web/assets/fonts/MaterialIcons-Regular.otf.gz",
+              "web/build-stamp.json",
+              "web/flutter_bootstrap.js",
+              "web/flutter_bootstrap.js.gz",
+              "web/main.dart.mjs",
+              "web/main.dart.mjs.gz",
+              "web/version.json"
+            ],
+            "urls": [
+              "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/smallfiles-5e5f521f5bab.brb",
+              "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/smallfiles-5e5f521f5bab.brb"
+            ]
+          }
+        ],
+        "urlBase": [
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0",
+          "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0"
+        ],
+        "manifest": {
+          "size": 135288,
+          "sha256": "545edf0d92516cbee515cdbc14a42b9e9676d39ba4e02843dc7107507431910a",
+          "urls": [
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/manifest-D20200-545edf0d9251.json",
+            "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/manifest-D20200-545edf0d9251.json"
+          ]
+        }
+      },
       "full": {
-        "size": 451973704,
-        "sha256": "59684943b79a968bd87c274b980af79fe586d5c23436b26e58217d75d7e3c5b7",
+        "size": 479889512,
+        "sha256": "01aa8f7d99179e523f4c14da507f24b205c58ce79db58ab12089fd3854fdf38c",
         "urls": [
-          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Server-2.0.0-Setup.exe",
-          "https://github.com/colaKot/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Server-2.0.0-Setup.exe"
+          "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/ColaNasOs-Server-2.2.0-Setup.exe",
+          "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/ColaNasOs-Server-2.2.0-Setup.exe"
         ]
       }
     },
     "client_pc": {
-      "semver": "2.0.0",
-      "version": 20000,
-      "versionCode": 201,
+      "semver": "2.2.0",
+      "version": 20200,
+      "versionCode": 214,
       "assets": {
         "setup": {
-          "size": 34583563,
-          "sha256": "aac080ecd25c8921d580540538193b975d18964f1c1d0e6cf8e9fb5ba0fd9c14",
+          "size": 55625925,
+          "sha256": "db5dd6398a79c6dcbfe66b57bc80c05f5bece815a4a2e63c60c4e6762dd00ac6",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-Setup.exe",
-            "https://github.com/colaKot/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-Setup.exe"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/ColaNasOs-Client-2.2.0-Setup.exe",
+            "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/ColaNasOs-Client-2.2.0-Setup.exe"
           ]
         },
         "portable": {
-          "size": 46017576,
-          "sha256": "0658e37e5e10b7a98041938f20903727f10e0f814017576532dde54898fff758",
+          "size": 77048827,
+          "sha256": "c8e4df9be9244bf4b8696a1a9bc7051863d77b8808d99620d62714bca3ae44a5",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-windows-x64.zip",
-            "https://github.com/colaKot/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-windows-x64.zip"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/ColaNasOs-Client-2.2.0-windows-x64.zip",
+            "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/ColaNasOs-Client-2.2.0-windows-x64.zip"
           ]
         }
       }
     },
     "client_android": {
-      "semver": "2.0.0",
-      "version": 20000,
-      "versionCode": 201,
+      "semver": "2.2.0",
+      "version": 20200,
+      "versionCode": 214,
       "assets": {
         "apk": {
-          "size": 51856402,
-          "sha256": "c7afad786382e4119dc900f547ee69d754ef3879ce3f048e8af9348184abbc07",
+          "size": 50603847,
+          "sha256": "63be535e5d601791533f8851ee353e5633065a8cf71c444fa8a1aefb51547a78",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-android-arm64.apk",
-            "https://github.com/colaKot/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-android-arm64.apk"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/ColaNasOs-Client-2.2.0-android-arm64.apk",
+            "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/ColaNasOs-Client-2.2.0-android-arm64.apk"
           ]
         },
         "apk_tv": {
-          "size": 51856400,
-          "sha256": "28f36388e511f92fb2df48b927f2f7489170fde9137318a3600eb83ff7b00cc5",
+          "size": 50603848,
+          "sha256": "92a82aa4ea1f6a19cecd2a66938b645ed9c4a4908f9084738085337e69b25906",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-android-arm64-tv.apk",
-            "https://github.com/colaKot/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Client-2.0.0-android-arm64-tv.apk"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/ColaNasOs-Client-2.2.0-android-arm64-tv.apk",
+            "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/ColaNasOs-Client-2.2.0-android-arm64-tv.apk"
           ]
         },
         "apk_photo": {
-          "size": 51856405,
-          "sha256": "25c039902529c194b5ce4a61a1d94941e53433741ab459bb5dfad82e8d9a0b64",
+          "size": 50603854,
+          "sha256": "cda8af7a7dd934e0706ebc5c869d0d74e2e1caf74e08257e6d0ea6497c235b85",
           "urls": [
-            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Photo-2.0.0-android-arm64.apk",
-            "https://github.com/colaKot/ColaNasOs/releases/download/v2.0.0/ColaNasOs-Photo-2.0.0-android-arm64.apk"
+            "https://gitcode.com/cocacola23/ColaNasOs/releases/download/v2.2.0/ColaNasOs-Photo-2.2.0-android-arm64.apk",
+            "https://github.com/colaKot/ColaNasOs/releases/download/v2.2.0/ColaNasOs-Photo-2.2.0-android-arm64.apk"
           ]
         }
       }
