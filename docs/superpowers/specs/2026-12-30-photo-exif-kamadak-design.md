@@ -359,7 +359,7 @@ live = trailing.or(detect_embedded_video(&head, size, tail, &ext))
 | 编号 | 内容 | 收益 | 成本 |
 |---|---|---|---|
 | O1（含在中） | 上述 5.1–5.7 | HEIC/WebP/PNG/AVIF/TIFF EXIF 补齐；手写代码减约 450 行 | 中 |
-| O2 | 补 HEIC/WebP/AVIF/TIFF 像素宽高：引零依赖 `imagesize` 或手写 `ispe`/VP8X 读取（约 60 行） | 相册网格比例/竖拍判断更准 | 小 |
+| O2（二期，已实现 2026-12-30） | 补 HEIC/WebP/AVIF/TIFF 像素宽高：引零依赖 `imagesize 0.15.0`（MIT，无运行时依赖），优先用已入内存的 256KB 头部缓冲解析（`imagesize::blob_size`），头部不够时 `spawn_blocking` + 1.5s 超时按文件兜底（`imagesize::size`） | 相册网格比例/竖拍判断更准 | 小 |
 | O3 | 把 `video/scan_engine.rs` 里的重复 JPEG/TIFF 日期解析收敛到共享 helper（或同样改用 kamadak-exif） | 消除双实现，行为一致 | 中 |
 | O4 | 属性面板新增字段：35mm 等效焦距、镜头厂商、GPS 海拔、曝光格式化 | 属性面板更完整 | 需客户端配合 |
 | O5 | 扫描统计里增加“库解析成功/回退/超时”计数日志 | 可观测性，方便排查某台机器解析失败 | 小 |
@@ -392,3 +392,4 @@ live = trailing.or(detect_embedded_video(&head, size, tail, &ext))
 - v2（2026-12-30）：补充“为什么不用 image”的量化理由；细化 kamadak-exif 调用骨架、字段取值与 OffsetTime 时区换算；补充 `spawn_blocking` 伪代码、`MEDIA_VER` 重扫机制与 `flush_batch` 关联、实施拆分（T1–T6）、验收清单与可观测性。
 - v3（2026-12-30）：用户批准；落实 MEDIA_VER 重扫、O2 二期；实施计划见 `docs/superpowers/plans/2026-12-30-photo-exif-kamadak-exif.md`。
 - v4（2026-12-30）：二次细化：新增 §5.2.1 目标流程、§5.2.2 kamadak-exif 内部行为核对（TIFF 会 read_to_end 只能喂内存、WebP EXIF 负载为裸 TIFF、HEIC 需 Seek）、§5.2.3 函数增删清单、§5.2.4 字段边界细节（ISO=0、半对 GPS、LensMake 回退）；补充 §5.4 超时实现注意、§5.5 性能基准方法、§5.7 上线检查单与 4 条新风险。
+- v5（2026-12-30）：二期 O2 落地：新增 `imagesize 0.15.0`（MIT，零运行时依赖）补 HEIC/HEIF/AVIF/WebP/TIFF 宽高（头部缓冲优先、文件兜底）；SBOM 873 组件；新增 4 个单测（webp/heic/tiff 尺寸 + 文件兜底）。

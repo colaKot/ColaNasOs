@@ -506,6 +506,31 @@ fn png_dimensions(buf: &[u8]) -> (Option<i64>, Option<i64>) {
     )
 }
 
+/// 非 JPEG/PNG 图片的像素宽高：用 imagesize 只读已入内存的头部（WebP/HEIC/HEIF/AVIF/TIFF）。
+fn imagesize_dimensions(head: &[u8], ext: &str) -> (Option<i64>, Option<i64>) {
+    if !matches!(ext, "webp" | "heic" | "heif" | "avif" | "tif" | "tiff") {
+        return (None, None);
+    }
+    match imagesize::blob_size(head) {
+        Ok(sz) => (Some(sz.width as i64), Some(sz.height as i64)),
+        Err(_) => (None, None),
+    }
+}
+
+/// 头部缓冲不够时的文件兜底（spawn_blocking + 超时）。
+async fn imagesize_dimensions_from_file(path: &str) -> (Option<i64>, Option<i64>) {
+    let p = path.to_string();
+    let job = tokio::task::spawn_blocking(move || {
+        imagesize::size(&p)
+            .ok()
+            .map(|sz| (Some(sz.width as i64), Some(sz.height as i64)))
+    });
+    match tokio::time::timeout(EXIF_PARSE_TIMEOUT, job).await {
+        Ok(Ok(Some(v))) => v,
+        _ => (None, None),
+    }
+}
+
 /// 按扩展名读取容器 EXIF：JPEG/TIFF 走已读入的内存缓冲，PNG/WebP/HEIC 走文件 + 超时。
 async fn parse_container_exif(
     path: &str,
@@ -890,13 +915,21 @@ pub async fn read_image_meta(file: &str, file_size: Option<u64>) -> ImageMeta {
     let is_jpeg = matches!(ext.as_str(), "jpg" | "jpeg")
         || (head.first() == Some(&0xff) && head.get(1) == Some(&0xd8));
     let is_png = ext == "png" || (head.len() >= 8 && be_u32(&head, 0) == Some(0x89504e47));
-    let (width, height) = if is_jpeg {
+    let (mut width, mut height) = if is_jpeg {
         jpeg_dimensions(&head)
     } else if is_png {
         png_dimensions(&head)
     } else {
-        (None, None)
+        imagesize_dimensions(&head, &ext)
     };
+    if width.is_none()
+        && matches!(
+            ext.as_str(),
+            "webp" | "heic" | "heif" | "avif" | "tif" | "tiff"
+        )
+    {
+        (width, height) = imagesize_dimensions_from_file(file).await;
+    }
     let parsed = parse_container_exif(file, &ext, &head, jb.as_deref()).await;
     let live = if let Some(t) = trailing {
         Some(t)
@@ -1437,11 +1470,26 @@ mod tests {
 
     fn webp_with_exif(tiff: &[u8]) -> Vec<u8> {
         let padded = tiff.len() + (tiff.len() % 2);
-        let riff_payload_len = 4 + 8 + padded;
+        let vp8x: [u8; 10] = [
+            0x08,
+            0,
+            0,
+            0, // flags: EXIF bit set, 3 reserved bytes
+            (800 - 1) as u8,
+            ((800 - 1) >> 8) as u8,
+            ((800 - 1) >> 16) as u8,
+            (600 - 1) as u8,
+            ((600 - 1) >> 8) as u8,
+            ((600 - 1) >> 16) as u8,
+        ];
+        let riff_payload_len = 4 + 8 + vp8x.len() + 8 + padded;
         let mut out = Vec::new();
         out.extend_from_slice(b"RIFF");
         out.extend_from_slice(&(riff_payload_len as u32).to_le_bytes());
         out.extend_from_slice(b"WEBP");
+        out.extend_from_slice(b"VP8X");
+        out.extend_from_slice(&(vp8x.len() as u32).to_le_bytes());
+        out.extend_from_slice(&vp8x);
         out.extend_from_slice(b"EXIF");
         out.extend_from_slice(&(tiff.len() as u32).to_le_bytes());
         out.extend_from_slice(tiff);
@@ -1793,5 +1841,75 @@ mod tests {
     #[test]
     fn media_ver_bumped_for_exif_rescan() {
         assert_eq!(MEDIA_VER, 4);
+    }
+
+    // ---------- O2 (phase 2) tests ----------
+
+    #[test]
+    fn imagesize_dimensions_covers_webp_heic_tiff_headers() {
+        let tiff = TiffBuilder::new(true).build();
+        let webp = webp_with_exif(&tiff);
+        assert_eq!(imagesize_dimensions(&webp, "webp"), (Some(800), Some(600)));
+        let heic = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/exif/sample_heic.heic"
+        ))
+        .unwrap();
+        assert_eq!(imagesize_dimensions(&heic, "heic"), (Some(64), Some(64)));
+        assert_eq!(imagesize_dimensions(b"not an image", "webp"), (None, None));
+        assert_eq!(imagesize_dimensions(&webp, "bmp"), (None, None));
+    }
+
+    #[tokio::test]
+    async fn read_image_meta_webp_and_heic_have_dimensions() {
+        let model = b"iPhone 15 Pro\0";
+        let mut tb = TiffBuilder::new(true);
+        tb.ifd0(0x0110, 2, model.len() as u32, model);
+        let tiff = tb.build();
+        let dir = std::env::temp_dir().join(format!("colanas_exif_o2_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let webp_path = dir.join("a.webp");
+        std::fs::write(&webp_path, webp_with_exif(&tiff)).unwrap();
+        let mw = read_image_meta(webp_path.to_str().unwrap(), None).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(mw.width, Some(800));
+        assert_eq!(mw.height, Some(600));
+        assert_eq!(mw.camera.as_deref(), Some("iPhone 15 Pro"));
+
+        let heic_path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/exif/sample_heic.heic"
+        );
+        let mh = read_image_meta(heic_path, None).await;
+        assert_eq!(mh.width, Some(64));
+        assert_eq!(mh.height, Some(64));
+        assert_eq!(mh.camera.as_deref(), Some("iPhone 15 Pro"));
+    }
+
+    #[tokio::test]
+    async fn read_image_meta_tiff_has_dimensions() {
+        let mut tb = TiffBuilder::new(true);
+        tb.ifd0(0x0100, 4, 1, &u32_b(true, 1600))
+            .ifd0(0x0101, 4, 1, &u32_b(true, 900));
+        let dir = std::env::temp_dir().join(format!("colanas_exif_o2t_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.tif");
+        std::fs::write(&p, tb.build()).unwrap();
+        let m = read_image_meta(p.to_str().unwrap(), None).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(m.width, Some(1600));
+        assert_eq!(m.height, Some(900));
+    }
+
+    #[tokio::test]
+    async fn imagesize_file_fallback_reads_dimensions() {
+        let tiff = TiffBuilder::new(true).build();
+        let dir = std::env::temp_dir().join(format!("colanas_exif_o2f_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.webp");
+        std::fs::write(&p, webp_with_exif(&tiff)).unwrap();
+        let got = imagesize_dimensions_from_file(p.to_str().unwrap()).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(got, (Some(800), Some(600)));
     }
 }

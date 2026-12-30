@@ -30,6 +30,7 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "json
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 kamadak-exif = "0.6.2"
+imagesize = "0.15.0"
 rusqlite = { version = "0.44.0", features = ["bundled-full"] }
 rayon = "1.12"
 thiserror = "2"

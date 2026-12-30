@@ -2,14 +2,14 @@
 
 > 自动生成，请勿手改；更新依赖后执行 `npm run sbom`。
 
-- 组件总数：**872**（npm 538：运行时 173 / 开发期 365；Rust 334：Windows x64 依赖图）
+- 组件总数：**873**（npm 538：运行时 173 / 开发期 365；Rust 335：Windows x64 依赖图）
 - 许可未知：**0**
 
 ## 按许可汇总
 
 | 许可 | 数量 |
 | --- | --- |
-| MIT | 462 |
+| MIT | 463 |
 | MIT OR Apache-2.0 | 148 |
 | ISC | 46 |
 | Apache-2.0 OR MIT | 41 |
@@ -189,6 +189,7 @@
 | idna_adapter | 1.2.2 | Apache-2.0 OR MIT | cargo | runtime |
 | if-addrs | 0.13.4 | MIT OR BSD-3-Clause | cargo | runtime |
 | image | 0.25.10 | MIT OR Apache-2.0 | cargo | runtime |
+| imagesize | 0.15.0 | MIT | cargo | runtime |
 | indexmap | 2.15.0 | Apache-2.0 OR MIT | cargo | runtime |
 | inout | 0.1.4 | MIT OR Apache-2.0 | cargo | runtime |
 | inout | 0.2.6 | MIT OR Apache-2.0 | cargo | runtime |

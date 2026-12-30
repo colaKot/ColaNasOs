@@ -1998,6 +1998,21 @@
     },
     {
       "type": "library",
+      "bom-ref": "cargo:imagesize@0.15.0",
+      "name": "imagesize",
+      "version": "0.15.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:cargo/imagesize@0.15.0"
+    },
+    {
+      "type": "library",
       "bom-ref": "cargo:indexmap@2.15.0",
       "name": "indexmap",
       "version": "2.15.0",
