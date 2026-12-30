@@ -11,12 +11,14 @@
  *   3. 可选 --sign：用 .devcert/colanas-codesign.pfx 签名 shell / 内核 / 最终安装器
  *   4. 默认用 makensis 编译 resources/installer-rust.nsi，产出正式文件名
  *        dist_installer/ColaNasOs-Server-<version>-Setup.exe（精简版 ...-x64-lite-setup.exe）
+ *   5. 打包成功后清理 Rust/target/debug 调试产物（verify/dev 构建会留下 20~30GB 的
+ *      build/incremental/pdb），需要保留调试缓存时加 --keep-debug
  *
  * 注意：对外安装包文件名已去 `_Rust`，内部托盘壳/内核/安装目录/数据目录仍保留 `_Rust` 隔离名，
  * 以便 1.15.x 已有 Rust 安装可原地覆盖升级，待后续切换日再统一改名。
  *
  * 用法：
- *   node tool/build-pack-rust.js [--dir] [--lite] [--sign] [--skip-build]
+ *   node tool/build-pack-rust.js [--dir] [--lite] [--sign] [--skip-build] [--keep-debug]
  */
 'use strict';
 
@@ -72,6 +74,25 @@ function copyFiltered(srcDir, dstDir, filter, label) {
   fs.mkdirSync(dstDir, { recursive: true });
   walk('');
   log(`暂存 ${label || path.basename(srcDir)} → ${path.relative(root, dstDir)}（${files} 文件，${(bytes / 1024 / 1024).toFixed(1)} MB）`);
+}
+
+/**
+ * 清理 dev / verify 留在 Rust/target/debug 里的调试产物（当前常见 build 15GB + incremental 15GB + pdb）。
+ * 只清 debug，release 产物与 dist_installer 不动；清理失败（例如调试进程占用 exe/pdb）只告警、不影响打包结果。
+ */
+function cleanupDebugTarget(keepDebug) {
+  if (keepDebug) {
+    log('--keep-debug：保留 Rust/target/debug 调试产物');
+    return;
+  }
+  const debugDir = path.join(root, 'Rust', 'target', 'debug');
+  if (!fs.existsSync(debugDir)) return;
+  try {
+    fs.rmSync(debugDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+    log('已清理 Rust/target/debug 调试产物');
+  } catch (e) {
+    log(`[!] 清理 Rust/target/debug 失败（可能被占用，可稍后手动删除）：${e.message}`);
+  }
 }
 
 function findTool(envName, globRoot, pattern) {
@@ -329,10 +350,12 @@ function main() {
   const dirOnly = args.includes('--dir');
   const sign = args.includes('--sign');
   const skipBuild = args.includes('--skip-build');
+  const keepDebug = args.includes('--keep-debug');
 
   const { stageDir } = stagePackage({ lite, skipBuild, sign });
   if (dirOnly) {
     log(`免安装暂存完成：${path.relative(root, stageDir)}`);
+    cleanupDebugTarget(keepDebug);
     return 0;
   }
 
@@ -369,6 +392,7 @@ function main() {
   if (sign) signFile(outFile);
   const stat = fs.statSync(outFile);
   log(`安装器完成：${path.relative(root, outFile)}（${(stat.size / 1024 / 1024).toFixed(1)} MB${sign ? '，已签名' : '，未签名'}）`);
+  cleanupDebugTarget(keepDebug);
   return 0;
 }
 

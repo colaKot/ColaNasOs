@@ -16,7 +16,9 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::format::{FormatFields, Writer};
 use tracing_subscriber::fmt::writer::MakeWriterExt;
 use tracing_subscriber::fmt::{FmtContext, FormatEvent};
+use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::registry::LookupSpan;
+use tracing_subscriber::util::SubscriberInitExt;
 
 /// 启动期按大小轮转：`kernel.log` → `.1` → `.2` …，只保留 `keep` 份（对齐 kernel/index.ts:rotateLog）
 pub fn rotate_log(file: &Path, max_bytes: u64, keep: usize) {
@@ -254,17 +256,27 @@ pub fn init_logging(data_dir: &Path) -> Option<tracing_appender::non_blocking::W
         let appender = tracing_appender::rolling::never(&log_dir, "kernel.log");
         let (nb, guard) = tracing_appender::non_blocking(appender);
         let writer = std::io::stdout.and(nb);
-        let _ = tracing_subscriber::fmt()
+        // 用 fmt::layer()（而不是 fmt() 构建器）：自定义 PinoFormat 时只有 Layer 提供
+        // log_internal_errors(false)。stdout 管道被宿主关闭时 tracing-subscriber 默认会
+        // eprintln! 报 "Unable to write an event..."；若 stderr 也被关闭，eprintln! 直接
+        // panic（std::io::stdio，W-010）。关掉后写失败静默，文件写入不受影响。
+        let layer = tracing_subscriber::fmt::layer()
             .event_format(PinoFormat)
-            .with_env_filter(filter)
             .with_writer(writer)
+            .log_internal_errors(false);
+        let _ = tracing_subscriber::registry()
+            .with(filter)
+            .with(layer)
             .try_init();
         return Some(guard);
     }
-    let _ = tracing_subscriber::fmt()
+    let layer = tracing_subscriber::fmt::layer()
         .event_format(PinoFormat)
-        .with_env_filter(filter)
         .with_writer(std::io::stdout)
+        .log_internal_errors(false);
+    let _ = tracing_subscriber::registry()
+        .with(filter)
+        .with(layer)
         .try_init();
     None
 }

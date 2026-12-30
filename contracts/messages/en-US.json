@@ -1538,7 +1538,7 @@
     "photo.ai.backfillRun": "Backfill",
     "photo.ai.backfillTitle": "Backfill face boxes",
     "photo.ai.cli": "AI Access (colanas)",
-    "photo.ai.cli.hint": "After one-click setup in Settings → AI Access, AI tools can query your photos from the command line, e.g.:",
+    "photo.ai.cli.hint": "After one-click setup in AI → AI Access, AI tools can query your photos from the command line, e.g.:",
     "photo.ai.done": "submitted",
     "photo.ai.enableActivity": "Activity recognition",
     "photo.ai.enableFace": "Enable face recognition",

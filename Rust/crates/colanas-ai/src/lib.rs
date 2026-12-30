@@ -16,6 +16,16 @@
 //! EP：默认编入 DirectML（dml，Windows 任意 DX12 GPU；运行期不可用时自动回落 CPU），可选 feature `cuda`。
 //! 未落地：ai-infer（LLM 侧，计划书 §5.6 另述）。
 
+/// 写 stderr 但不 panic：管道被父进程关闭后 `eprintln!` 会直接 panic（std::io::stdio，
+/// 见 W-010），这里改走 `writeln!` 并忽略写错误。
+#[macro_export]
+macro_rules! elog {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 pub mod activity;
 pub mod config;
 pub mod faces;

@@ -199,7 +199,7 @@ impl MediaEngine {
             } else {
                 String::new()
             };
-            eprintln!(
+            crate::elog!(
                 "[media] {tag} 片源是 {}{dv}，库标记缺失，按片源自动启用 HDR→SDR",
                 source.hdr_kind
             );
@@ -390,7 +390,7 @@ impl MediaEngine {
                     return Err(err);
                 }
                 if resolved.hdr_to_sdr && !resolved.copy_video && !resolved.source_needs_tonemap {
-                    eprintln!(
+                    crate::elog!(
                         "[media] hls tonemap failed, retry without tonemap: {}",
                         err.message
                     );
@@ -459,7 +459,7 @@ impl MediaEngine {
                     }
                     last = Some(err.clone());
                     if i + 1 < candidates.len() {
-                        eprintln!(
+                        crate::elog!(
                             "[media] hls {codec}/{}/{} failed, fallback: {}",
                             plan.pipeline,
                             if *allow_hw { "hw" } else { "cpu" },
@@ -1013,7 +1013,7 @@ impl MediaEngine {
                     last_err = Some(err.clone());
                     let _ = tokio::fs::remove_file(&part).await;
                     if i + 1 < candidates.len() {
-                        eprintln!(
+                        crate::elog!(
                             "[media] encode {codec}/{} failed, fallback: {}",
                             plan.pipeline, err.message
                         );

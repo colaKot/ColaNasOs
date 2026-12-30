@@ -14,6 +14,7 @@ import 'compat/i18n.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/display_labels.dart';
+import '../../video/video_jp_pages.dart';
 import 'compat/cola_api_controller.dart';
 import 'compat/cola_context_menu_util.dart';
 import 'compat/cola_device_utils.dart';
@@ -3650,6 +3651,7 @@ Future<void> _openUrl(String url) async {
 /// `DiscoverView`（自带胶囊的整页版本）保留不动，作为回退入口。
 Widget discoverTabContent(DiscoverController c, String key) {
   return switch (key) {
+    'jp_rank' => const VideoJpRankPage(embedded: true),
     'pt' => _PtTab(c),
     'tasks' => _TasksTab(c),
     'settings' => _SettingsTab(c),

@@ -109,13 +109,13 @@ pub fn session(key: &str, path: &Path) -> Result<Arc<Mutex<Session>>, AiError> {
             match attempt {
                 Ok(s) => {
                     tracing::info!(key, ep = *ep, "photo-ai session EP active");
-                    eprintln!("[colanas-ai] session {key} using EP {ep}");
+                    crate::elog!("[colanas-ai] session {key} using EP {ep}");
                     session = Some(s);
                     break;
                 }
                 Err(e) => {
                     tracing::warn!(key, ep = *ep, error = %e, "photo-ai EP unavailable, falling back to cpu");
-                    eprintln!("[colanas-ai] EP {ep} unavailable for {key}: {e}; falling back");
+                    crate::elog!("[colanas-ai] EP {ep} unavailable for {key}: {e}; falling back");
                 }
             }
         }

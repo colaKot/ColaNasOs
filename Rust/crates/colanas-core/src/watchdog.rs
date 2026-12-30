@@ -665,8 +665,13 @@ fn beat() {
         format!("HEARTBEAT {m}")
     });
     if !line.is_empty() {
-        println!("{line}");
-        let _ = std::io::stdout().flush();
+        // 用 writeln! 而不是 println!：宿主/父进程退出后 stdout 管道可能已关闭，
+        // println! 会直接 panic（std::io::stdio "failed printing to stdout"），
+        // 导致进程退出时日志里出现 kernel panic（W-010）。写失败忽略即可。
+        use std::io::Write as _;
+        let mut out = std::io::stdout().lock();
+        let _ = writeln!(out, "{line}");
+        let _ = out.flush();
     }
 }
 

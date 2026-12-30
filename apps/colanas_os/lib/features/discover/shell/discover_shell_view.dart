@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/session.dart';
 import '../../../shell/app_nav_shell.dart';
 import 'compat/getx.dart';
 import 'discover_controller.dart';
@@ -16,13 +17,39 @@ const bool kDiscoverShell = true;
 /// 手机上没有底部标签、也没有回工作台的入口，用户反馈「布局和其它应用不一样」。
 ///
 /// `DiscoverView`（自带胶囊的整页版本）保留在文件里作回退，不再从这里进入。
-class DiscoverShellView extends StatelessWidget {
+class DiscoverShellView extends StatefulWidget {
   const DiscoverShellView({super.key});
 
   /// 切换账号 / 服务器：注销进程级 GetX 控制器，下次进发现页重新拉取。
   static void resetState() {
     if (Get.isRegistered<DiscoverController>()) {
       Get.delete<DiscoverController>(force: true);
+    }
+  }
+
+  @override
+  State<DiscoverShellView> createState() => _DiscoverShellViewState();
+}
+
+class _DiscoverShellViewState extends State<DiscoverShellView> {
+  /// 是否存在日本片库：「日本榜单」只在有日本片库时出现（contracts/apps.json when:hasJpLibrary）
+  bool _hasJpLibrary = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLibraries();
+  }
+
+  Future<void> _loadLibraries() async {
+    try {
+      final res = await ApiSession.instance.client.videoLibraryList();
+      if (!mounted) return;
+      setState(() {
+        _hasJpLibrary = res.items.any((l) => l.libType == 'jp_movie');
+      });
+    } catch (_) {
+      // 库列表读不到：不显示日本榜单入口，不影响发现其它栏目
     }
   }
 
@@ -34,6 +61,9 @@ class DiscoverShellView extends StatelessWidget {
     return AppNavShell(
       appId: 'discover',
       defaultKey: 'discover',
+      conditions: {
+        if (_hasJpLibrary) 'hasJpLibrary',
+      },
       content: (key) => discoverTabContent(controller, key),
     );
   }

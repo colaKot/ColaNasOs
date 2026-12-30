@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use axum::extract::{Request, State};
 use axum::response::Response;
+use colanas_core::access_policy::is_full_access;
 use colanas_core::error::{ApiError, ErrorCode};
 use colanas_http::body_json;
 use colanas_http::request_id_of;
@@ -428,6 +429,13 @@ pub async fn ai_config_set(State(state): State<Arc<KernelState>>, req: Request) 
 }
 
 pub async fn ai_queue_pause(State(state): State<Arc<KernelState>>, req: Request) -> Response {
+    // 暂停/恢复是全站相册 AI 队列开关（影响所有用户的识别进度），界面也只给超管显示按钮，
+    // 接口同样只允许超管/全权限令牌调用（W-008：此前 photo:write 即可越权调用）。
+    let rid = request_id_of(&req);
+    let payload = crate::video::payload_of(&req);
+    if !is_full_access(&payload) {
+        return error_response(&ApiError::forbidden("仅管理员可以暂停或恢复相册 AI 队列"), &rid);
+    }
     let body = body_json(&req);
     let patch = json!({"paused": body.get("paused").and_then(|v| v.as_bool()).unwrap_or(false)});
     let cfg = save_ai_config(&state, &patch).await;

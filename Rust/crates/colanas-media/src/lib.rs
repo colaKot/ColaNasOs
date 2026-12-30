@@ -3,6 +3,16 @@
 //! 对照 `sidecars/media/main.js` + `gpu-pipeline.js` + `source-probe.js` +
 //! `kernel/sidecar/media-bridge.ts`（见计划书 §5.6 / §5.8）。
 
+/// 写 stderr 但不 panic：管道被父进程关闭后 `eprintln!` 会直接 panic（std::io::stdio，
+/// 见 W-010），这里改走 `writeln!` 并忽略写错误。
+#[macro_export]
+macro_rules! elog {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 pub mod bridge;
 pub mod engine;
 pub mod gpu_pipeline;

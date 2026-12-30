@@ -1538,7 +1538,7 @@
     "photo.ai.backfillRun": "补一批",
     "photo.ai.backfillTitle": "补人脸框（头像墙）",
     "photo.ai.cli": "AI 接入（colanas）",
-    "photo.ai.cli.hint": "在「设置 → AI 接入」一键接入后，AI 工具即可用命令行查询相册，例如：",
+    "photo.ai.cli.hint": "在「AI → AI 接入」一键接入后，AI 工具即可用命令行查询相册，例如：",
     "photo.ai.done": "已提交",
     "photo.ai.enableActivity": "活动识别",
     "photo.ai.enableFace": "启用人脸识别",

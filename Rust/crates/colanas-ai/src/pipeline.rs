@@ -184,7 +184,7 @@ pub fn analyze(src: &Path, params: &AnalyzeParams) -> Result<AnalyzeResult, AiEr
         match ffmpeg::decode_many(&ffmpeg, src, &jobs) {
             Ok(m) => Some(m),
             Err(e) => {
-                eprintln!("[photo-ai] multi-decode failed, fallback: {e}");
+                crate::elog!("[photo-ai] multi-decode failed, fallback: {e}");
                 None
             }
         }
@@ -233,7 +233,7 @@ pub fn analyze(src: &Path, params: &AnalyzeParams) -> Result<AnalyzeResult, AiEr
                 result.scene_gate = Some(gate);
             }
             Err(e) => {
-                eprintln!("[photo-ai] scene blend failed: {e}");
+                crate::elog!("[photo-ai] scene blend failed: {e}");
                 result.scenes = Vec::new();
                 result.scene_gate = Some(scene::scene_error_gate());
             }

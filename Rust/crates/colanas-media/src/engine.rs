@@ -687,7 +687,7 @@ impl MediaEngine {
             .map(|mut g| g.insert(encoder.to_string()))
             .unwrap_or(false);
         if inserted {
-            eprintln!("[media] disabling {encoder} after encoder initialization failure");
+            crate::elog!("[media] disabling {encoder} after encoder initialization failure");
         }
     }
 
@@ -1096,7 +1096,7 @@ impl MediaEngine {
                     }
                 }
                 Err(e) => {
-                    eprintln!("[trickplay] seek sampling failed: {}", e.message);
+                    crate::elog!("[trickplay] seek sampling failed: {}", e.message);
                 }
             }
         }

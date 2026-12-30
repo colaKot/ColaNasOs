@@ -312,6 +312,13 @@ check(
   'Rust 打包输出应使用正式文件名 ColaNasOs-Server-<version>-Setup.exe（不再带 _Rust）',
 );
 check(
+  'rust_pack_debug_cleanup',
+  rustPackSrc.includes('cleanupDebugTarget') &&
+    rustPackSrc.includes("'target', 'debug'") &&
+    rustPackSrc.includes('--keep-debug'),
+  'build-pack-rust 打包成功后应清理 Rust/target/debug（--keep-debug 可保留）',
+);
+check(
   'rust_default_pack',
   buildPackSrc.includes("args.includes('--legacy-ts')") &&
     buildPackSrc.includes('if (!legacyTs)') &&

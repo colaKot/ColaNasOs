@@ -548,8 +548,13 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("bind {addr}: {e}"))?;
     let local_port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
     tracing::info!(ms = el(t0), port = local_port, "kernel listening");
-    // stdout 一行机器可读，供脚本/测试拿端口（PORT=0 时）
-    println!("LISTENING {local_port}");
+    // stdout 一行机器可读，供脚本/测试拿端口（PORT=0 时）；管道已关闭时也不 panic（W-010）
+    {
+        use std::io::Write as _;
+        let mut out = std::io::stdout().lock();
+        let _ = writeln!(out, "LISTENING {local_port}");
+        let _ = out.flush();
+    }
     colanas_core::watchdog::mark("ready");
     // AI 记忆 sidecar：仅正式外壳启动（COLANAS_SHELL_EXE）且 enabled+autoStart 时后台拉起；
     // 测试（kernel-diff 等）与手动 `serve` 不自动启动，由界面「启动」按需触发。
@@ -642,7 +647,8 @@ fn main() {
         }
     });
     if let Err(e) = result {
-        eprintln!("[colanas-server] FATAL: {e}");
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), "[colanas-server] FATAL: {e}");
         std::process::exit(1);
     }
 }

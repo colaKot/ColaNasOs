@@ -1,7 +1,8 @@
 //! AI 新闻 / TTS / 节目路由（对齐 `src/modules/blog/index.ts` 的 23 条）。
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use axum::extract::{Request, State};
 use axum::response::Response;
@@ -644,14 +645,83 @@ pub async fn remove(State(state): State<Arc<KernelState>>, req: Request) -> Resp
 }
 
 pub async fn news(State(state): State<Arc<KernelState>>) -> Response {
-    let s = read_settings(&state).await;
-    let (mut items, mut failed) = fetch_news(&state, &s.counts, None, 1, &[]).await;
-    let tr = translate_news(&state, &mut items, None, false).await;
+    // ① 缓存仍新鲜：直接返回（外网 RSS 全量抓取+英转中一次要 15–31s，见 W-009）
+    if let Some(body) = news_cache_get(true) {
+        return json_ok(body);
+    }
+    // ② 有过期缓存：立刻回旧数据，后台刷新（不把用户请求卡在慢源上）
+    if let Some(old) = news_cache_get(false) {
+        refresh_news_in_background(state.clone());
+        return json_ok(old);
+    }
+    // ③ 冷启动：单飞同步抓取，并发请求只真正抓一次
+    let guard = news_inflight().lock().await;
+    if let Some(body) = news_cache_get(false) {
+        drop(guard);
+        return json_ok(body);
+    }
+    let body = build_news(&state).await;
+    news_cache_put(&body);
+    drop(guard);
+    json_ok(body)
+}
+
+/// `/blog/news` 结果缓存时长：5 分钟内直接命中；过期后先回旧数据再后台刷新。
+const NEWS_CACHE_TTL: Duration = Duration::from_secs(300);
+
+struct NewsCacheEntry {
+    at: Instant,
+    body: Value,
+}
+
+fn news_cache() -> &'static Mutex<Option<NewsCacheEntry>> {
+    static CACHE: OnceLock<Mutex<Option<NewsCacheEntry>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
+
+/// 单飞锁：保证同一时刻只有一次 `/blog/news` 抓取（同步或后台刷新）。
+fn news_inflight() -> &'static tokio::sync::Mutex<()> {
+    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+fn news_cache_get(fresh_only: bool) -> Option<Value> {
+    let g = news_cache().lock().unwrap_or_else(|e| e.into_inner());
+    let entry = g.as_ref()?;
+    if fresh_only && entry.at.elapsed() >= NEWS_CACHE_TTL {
+        return None;
+    }
+    Some(entry.body.clone())
+}
+
+fn news_cache_put(body: &Value) {
+    let mut g = news_cache().lock().unwrap_or_else(|e| e.into_inner());
+    *g = Some(NewsCacheEntry {
+        at: Instant::now(),
+        body: body.clone(),
+    });
+}
+
+fn refresh_news_in_background(state: Arc<KernelState>) {
+    // 已有刷新在进行：try_lock 失败直接跳过，避免重复抓取
+    if let Ok(guard) = news_inflight().try_lock() {
+        tokio::spawn(async move {
+            let _guard = guard;
+            let body = build_news(&state).await;
+            news_cache_put(&body);
+        });
+    }
+}
+
+async fn build_news(state: &Arc<KernelState>) -> Value {
+    let s = read_settings(state).await;
+    let (mut items, mut failed) = fetch_news(state, &s.counts, None, 1, &[]).await;
+    let tr = translate_news(state, &mut items, None, false).await;
     if tr.failed > 0 {
         failed.push(format!("英转中失败 {} 条（保留原文）", tr.failed));
     }
     let out: Vec<Value> = items.iter().map(news_item_to_json).collect();
-    json_ok(json!({ "items": out, "failed": failed }))
+    json!({ "items": out, "failed": failed })
 }
 
 #[allow(dead_code)]
