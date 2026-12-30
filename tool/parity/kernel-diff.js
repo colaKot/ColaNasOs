@@ -1306,7 +1306,9 @@ const requests = [
   { name: 'discover settings rating douban', method: 'POST', url: '/api/v1/discover/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ ratingProvider: 'douban' }) },
   { name: 'discover catalog douban provider snapshot', method: 'GET', url: '/api/v1/discover/catalog?media=movie&kind=trending&page=1', headers: { authorization: A }, normKeys: ['snapshotAt'] },
   { name: 'discover settings bad base for stale', method: 'POST', url: '/api/v1/discover/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ baseUrl: TMDB_BAD }) },
-  { name: 'discover catalog stale fallback', method: 'GET', url: '/api/v1/discover/catalog?media=movie&kind=popular&page=2', headers: { authorization: A }, normKeys: ['snapshotAt'], before: seedStaleSnapshot },
+  // 2.0.5 起 Rust 对过期快照走 stale-while-revalidate：立即返回旧快照（stale=false）+ 后台刷新，
+  // TS 仍同步刷新失败后才回旧数据（stale=true）；其余字段仍逐项对照，仅忽略 stale 标志。
+  { name: 'discover catalog stale fallback', method: 'GET', url: '/api/v1/discover/catalog?media=movie&kind=popular&page=2', headers: { authorization: A }, normKeys: ['snapshotAt'], ignoreJsonPaths: ['$.stale'], before: seedStaleSnapshot },
   { name: 'discover settings restore final', method: 'POST', url: '/api/v1/discover/settings', headers: { authorization: A, 'content-type': JSON_CT }, body: JSON.stringify({ apiKey: 'key-123', baseUrl: TMDB_MOCK, ratingProvider: 'tmdb' }) },
   { name: 'discover cache stats final', method: 'GET', url: '/api/v1/discover/cache/stats', headers: { authorization: A } },
 
@@ -3205,17 +3207,18 @@ function normStr(s, side) {
   return out;
 }
 
-function norm(value, side) {
-  if (Array.isArray(value)) return value.map((v) => norm(v, side));
+function norm(value, side, path = '$') {
+  if (Array.isArray(value)) return value.map((v, i) => norm(v, side, `${path}[${i}]`));
   if (value && typeof value === 'object') {
     const out = {};
     for (const k of Object.keys(value)) {
-      if (k === 'traceId' || k === 'token') out[k] = `<${k}>`;
+      if (side.ignoreJsonPaths && side.ignoreJsonPaths.includes(`${path}.${k}`)) out[k] = '<ignored>';
+      else if (k === 'traceId' || k === 'token') out[k] = `<${k}>`;
       else if (k === 'pid') out[k] = '<pid>';
       else if (k === 'taskId') out[k] = '<taskId>';
       else if (k === 'sessionId') out[k] = normStr(String(value[k]), side);
       else if (side.normKeys && side.normKeys.includes(k)) out[k] = '<ts>';
-      else out[k] = norm(value[k], side);
+      else out[k] = norm(value[k], side, `${path}.${k}`);
     }
     return out;
   }
@@ -5681,6 +5684,8 @@ async function waitFreshSecond() {
     }
     sides.ts.normKeys = spec.normKeys || [];
     sides.rs.normKeys = spec.normKeys || [];
+    sides.ts.ignoreJsonPaths = spec.ignoreJsonPaths || [];
+    sides.rs.ignoreJsonPaths = spec.ignoreJsonPaths || [];
     const diffs = compareOne(spec, a, b, sides);
     if (diffs.length === 0) {
       console.log(`[OK  ] ${spec.name}`);

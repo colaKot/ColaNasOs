@@ -24,14 +24,14 @@ class BlogCounts {
   });
 
   factory BlogCounts.fromJson(Map<String, dynamic> json) => BlogCounts(
-        domesticGeneral: json['domesticGeneral'] as int,
-        worldGeneral: json['worldGeneral'] as int,
-        domesticTech: json['domesticTech'] as int,
-        worldTech: json['worldTech'] as int,
-        domesticAi: json['domesticAi'] as int,
-        worldAi: json['worldAi'] as int,
-        domesticFinance: json['domesticFinance'] as int,
-        worldFinance: json['worldFinance'] as int,
+        domesticGeneral: (json['domesticGeneral'] as num).round(),
+        worldGeneral: (json['worldGeneral'] as num).round(),
+        domesticTech: (json['domesticTech'] as num).round(),
+        worldTech: (json['worldTech'] as num).round(),
+        domesticAi: (json['domesticAi'] as num).round(),
+        worldAi: (json['worldAi'] as num).round(),
+        domesticFinance: (json['domesticFinance'] as num).round(),
+        worldFinance: (json['worldFinance'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -89,8 +89,8 @@ class BlogSettingsResponse {
         voice: json['voice'] as String,
         speed: (json['speed'] as num).toDouble(),
         counts: BlogCounts.fromJson(json['counts'] as Map<String, dynamic>),
-        planHour: json['planHour'] as int,
-        planMinute: json['planMinute'] as int,
+        planHour: (json['planHour'] as num).round(),
+        planMinute: (json['planMinute'] as num).round(),
         planEnabled: json['planEnabled'] as bool,
         apiProvider: json['apiProvider'] as String,
         apiKey: json['apiKey'] as String,
@@ -99,7 +99,7 @@ class BlogSettingsResponse {
         llmEnabled: json['llmEnabled'] as bool,
         webSearch: json['webSearch'] as bool,
         llmReady: json['llmReady'] as bool,
-        secondsPerItem: json['secondsPerItem'] as int,
+        secondsPerItem: (json['secondsPerItem'] as num).round(),
         lastPlanDate: json['lastPlanDate'] as String?,
         ttsAvailable: json['ttsAvailable'] as bool,
         ttsReason: json['ttsReason'] as String?,
@@ -159,8 +159,8 @@ class BlogSettingsBody {
         voice: json['voice'] == null ? null : json['voice'] as String,
         speed: json['speed'] == null ? null : (json['speed'] as num).toDouble(),
         counts: json['counts'] == null ? null : BlogCounts.fromJson(json['counts'] as Map<String, dynamic>),
-        planHour: json['planHour'] == null ? null : json['planHour'] as int,
-        planMinute: json['planMinute'] == null ? null : json['planMinute'] as int,
+        planHour: json['planHour'] == null ? null : (json['planHour'] as num).round(),
+        planMinute: json['planMinute'] == null ? null : (json['planMinute'] as num).round(),
         planEnabled: json['planEnabled'] == null ? null : json['planEnabled'] as bool,
         apiProvider: json['apiProvider'] == null ? null : json['apiProvider'] as String,
         apiKey: json['apiKey'] == null ? null : json['apiKey'] as String,
@@ -337,16 +337,16 @@ class BlogEpisodeItem {
         voice: json['voice'] as String,
         speed: (json['speed'] as num).toDouble(),
         durationSec: (json['durationSec'] as num).toDouble(),
-        sizeBytes: json['sizeBytes'] as int,
-        itemCount: json['itemCount'] as int,
+        sizeBytes: (json['sizeBytes'] as num).round(),
+        itemCount: (json['itemCount'] as num).round(),
         status: json['status'] as String,
         error: json['error'] as String?,
-        parts: json['parts'] as int,
-        doneParts: json['doneParts'] as int,
+        parts: (json['parts'] as num).round(),
+        doneParts: (json['doneParts'] as num).round(),
         sections: (json['sections'] as List<dynamic>).cast<String>(),
         headlines: (json['headlines'] as List<dynamic>).cast<String>(),
-        createdAt: json['createdAt'] as int,
-        finishedAt: json['finishedAt'] as int?,
+        createdAt: (json['createdAt'] as num).round(),
+        finishedAt: (json['finishedAt'] as num?)?.round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -385,9 +385,9 @@ class BlogEpisodeListResponse {
 
   factory BlogEpisodeListResponse.fromJson(Map<String, dynamic> json) => BlogEpisodeListResponse(
         items: (json['items'] as List<dynamic>).map((e) => BlogEpisodeItem.fromJson(e as Map<String, dynamic>)).toList(),
-        total: json['total'] as int,
-        limit: json['limit'] as int,
-        offset: json['offset'] as int,
+        total: (json['total'] as num).round(),
+        limit: (json['limit'] as num).round(),
+        offset: (json['offset'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -554,8 +554,8 @@ class BlogStatusResponse {
   factory BlogStatusResponse.fromJson(Map<String, dynamic> json) => BlogStatusResponse(
         id: json['id'] as String,
         status: json['status'] as String,
-        parts: json['parts'] as int,
-        doneParts: json['doneParts'] as int,
+        parts: (json['parts'] as num).round(),
+        doneParts: (json['doneParts'] as num).round(),
         error: json['error'] as String?,
         message: json['message'] as String,
       );
@@ -687,7 +687,7 @@ class BlogMtModelResponse {
         task: json['task'] as String,
         error: json['error'] as String?,
         modelDir: json['modelDir'] as String?,
-        sizeMb: json['sizeMb'] as int,
+        sizeMb: (json['sizeMb'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -715,7 +715,7 @@ class BlogPreviewResponse {
 
   factory BlogPreviewResponse.fromJson(Map<String, dynamic> json) => BlogPreviewResponse(
         url: json['url'] as String,
-        expiresInSec: json['expiresInSec'] as int,
+        expiresInSec: (json['expiresInSec'] as num).round(),
         cached: json['cached'] as bool,
       );
 
@@ -737,7 +737,7 @@ class BlogAudioUrlResponse {
 
   factory BlogAudioUrlResponse.fromJson(Map<String, dynamic> json) => BlogAudioUrlResponse(
         url: json['url'] as String,
-        expiresInSec: json['expiresInSec'] as int,
+        expiresInSec: (json['expiresInSec'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -801,7 +801,7 @@ class BlogNewsItem {
         summary: json['summary'] as String,
         link: json['link'] as String,
         source: json['source'] as String,
-        published: json['published'] as int?,
+        published: (json['published'] as num?)?.round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -877,8 +877,8 @@ class BlogLocalSource {
         id: json['id'] as String,
         name: json['name'] as String,
         path: json['path'] as String,
-        createdAt: json['createdAt'] as int,
-        updatedAt: json['updatedAt'] as int,
+        createdAt: (json['createdAt'] as num).round(),
+        updatedAt: (json['updatedAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -985,10 +985,10 @@ class BlogLocalAudio {
         name: json['name'] as String,
         title: json['title'] as String,
         path: json['path'] as String,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
         coverUrl: json['coverUrl'] as String?,
         listened: json['listened'] == null ? null : json['listened'] as bool,
-        positionMs: json['positionMs'] == null ? null : json['positionMs'] as int,
+        positionMs: json['positionMs'] == null ? null : (json['positionMs'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -1041,7 +1041,7 @@ class BlogLocalAudioUrlResponse {
 
   factory BlogLocalAudioUrlResponse.fromJson(Map<String, dynamic> json) => BlogLocalAudioUrlResponse(
         url: json['url'] as String,
-        expiresInSec: json['expiresInSec'] as int,
+        expiresInSec: (json['expiresInSec'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -1077,7 +1077,7 @@ class BlogLocalDeleteResponse {
 
   factory BlogLocalDeleteResponse.fromJson(Map<String, dynamic> json) => BlogLocalDeleteResponse(
         ok: json['ok'] as bool,
-        deleted: json['deleted'] as int,
+        deleted: (json['deleted'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -1099,8 +1099,8 @@ class BlogLocalProgressBody {
 
   factory BlogLocalProgressBody.fromJson(Map<String, dynamic> json) => BlogLocalProgressBody(
         path: json['path'] as String,
-        positionMs: json['positionMs'] as int,
-        durationMs: json['durationMs'] as int,
+        positionMs: (json['positionMs'] as num).round(),
+        durationMs: (json['durationMs'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -1133,10 +1133,10 @@ class BlogCollection {
         id: json['id'] as String,
         name: json['name'] as String,
         description: json['description'] as String,
-        tracks: json['tracks'] as int,
+        tracks: (json['tracks'] as num).round(),
         coverUrl: json['coverUrl'] as String?,
-        createdAt: json['createdAt'] as int,
-        updatedAt: json['updatedAt'] as int,
+        createdAt: (json['createdAt'] as num).round(),
+        updatedAt: (json['updatedAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -1251,11 +1251,11 @@ class BlogCollectionItem {
         id: json['id'] as String,
         path: json['path'] as String,
         title: json['title'] as String,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
         coverUrl: json['coverUrl'] as String?,
         listened: json['listened'] == null ? null : json['listened'] as bool,
-        positionMs: json['positionMs'] == null ? null : json['positionMs'] as int,
-        playedAt: json['playedAt'] == null ? null : json['playedAt'] as int,
+        positionMs: json['positionMs'] == null ? null : (json['positionMs'] as num).round(),
+        playedAt: json['playedAt'] == null ? null : (json['playedAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -1331,8 +1331,8 @@ class BlogCollectionAddResponse {
 
   factory BlogCollectionAddResponse.fromJson(Map<String, dynamic> json) => BlogCollectionAddResponse(
         ok: json['ok'] as bool,
-        added: json['added'] as int,
-        skipped: json['skipped'] as int,
+        added: (json['added'] as num).round(),
+        skipped: (json['skipped'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -1410,9 +1410,9 @@ class DiscoverScrapeResponse {
   });
 
   factory DiscoverScrapeResponse.fromJson(Map<String, dynamic> json) => DiscoverScrapeResponse(
-        scanned: json['scanned'] as int,
-        scraped: json['scraped'] as int,
-        skipped: json['skipped'] as int,
+        scanned: (json['scanned'] as num).round(),
+        scraped: (json['scraped'] as num).round(),
+        skipped: (json['skipped'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -1445,10 +1445,10 @@ class DiscoverMetaItem {
         itemId: json['itemId'] as String,
         title: json['title'] as String,
         plot: json['plot'] as String?,
-        year: json['year'] as int?,
+        year: (json['year'] as num?)?.round(),
         genre: json['genre'] as String?,
         rating: (json['rating'] as num?)?.toDouble(),
-        updatedAt: json['updatedAt'] as int,
+        updatedAt: (json['updatedAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -1622,17 +1622,17 @@ class DiscoverMediaCard {
   });
 
   factory DiscoverMediaCard.fromJson(Map<String, dynamic> json) => DiscoverMediaCard(
-        id: json['id'] as int,
+        id: (json['id'] as num).round(),
         mediaType: json['mediaType'] as String,
         title: json['title'] as String,
         originalTitle: json['originalTitle'] as String,
         overview: json['overview'] as String,
         posterPath: json['posterPath'] as String?,
         backdropPath: json['backdropPath'] as String?,
-        year: json['year'] as int?,
+        year: (json['year'] as num?)?.round(),
         rating: (json['rating'] as num?)?.toDouble(),
         ratingDouban: json['ratingDouban'] == null ? null : (json['ratingDouban'] as num?)?.toDouble(),
-        doubanVoteCount: json['doubanVoteCount'] == null ? null : json['doubanVoteCount'] as int?,
+        doubanVoteCount: json['doubanVoteCount'] == null ? null : (json['doubanVoteCount'] as num?)?.round(),
         doubanId: json['doubanId'] == null ? null : json['doubanId'] as String?,
         doubanUrl: json['doubanUrl'] == null ? null : json['doubanUrl'] as String?,
         posterUrl: json['posterUrl'] == null ? null : json['posterUrl'] as String?,
@@ -1685,13 +1685,13 @@ class DiscoverCatalogResponse {
 
   factory DiscoverCatalogResponse.fromJson(Map<String, dynamic> json) => DiscoverCatalogResponse(
         items: (json['items'] as List<dynamic>).map((e) => DiscoverMediaCard.fromJson(e as Map<String, dynamic>)).toList(),
-        page: json['page'] as int,
-        totalPages: json['totalPages'] as int,
+        page: (json['page'] as num).round(),
+        totalPages: (json['totalPages'] as num).round(),
         degraded: json['degraded'] as bool,
         reason: json['reason'] as String,
         ratingProvider: json['ratingProvider'] == null ? null : json['ratingProvider'] as String,
         stale: json['stale'] == null ? null : json['stale'] as bool,
-        snapshotAt: json['snapshotAt'] == null ? null : json['snapshotAt'] as int,
+        snapshotAt: json['snapshotAt'] == null ? null : (json['snapshotAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -1726,9 +1726,9 @@ class DiscoverCatalogSnapshotItem {
   factory DiscoverCatalogSnapshotItem.fromJson(Map<String, dynamic> json) => DiscoverCatalogSnapshotItem(
         catalogType: json['catalogType'] as String,
         key: json['key'] as String,
-        itemCount: json['itemCount'] as int,
-        snapshotAt: json['snapshotAt'] as int,
-        ageSec: json['ageSec'] as int,
+        itemCount: (json['itemCount'] as num).round(),
+        snapshotAt: (json['snapshotAt'] as num).round(),
+        ageSec: (json['ageSec'] as num).round(),
         fresh: json['fresh'] as bool,
       );
 
@@ -1766,7 +1766,7 @@ class DiscoverCatalogPruneResponse {
   });
 
   factory DiscoverCatalogPruneResponse.fromJson(Map<String, dynamic> json) => DiscoverCatalogPruneResponse(
-        pruned: json['pruned'] as int,
+        pruned: (json['pruned'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -1842,15 +1842,15 @@ class DiscoverDetailResponse {
   });
 
   factory DiscoverDetailResponse.fromJson(Map<String, dynamic> json) => DiscoverDetailResponse(
-        id: json['id'] as int,
+        id: (json['id'] as num).round(),
         mediaType: json['mediaType'] as String,
         title: json['title'] as String,
         originalTitle: json['originalTitle'] as String,
         overview: json['overview'] as String,
         posterPath: json['posterPath'] as String?,
         backdropPath: json['backdropPath'] as String?,
-        year: json['year'] as int?,
-        runtime: json['runtime'] as int?,
+        year: (json['year'] as num?)?.round(),
+        runtime: (json['runtime'] as num?)?.round(),
         rating: (json['rating'] as num?)?.toDouble(),
         genres: (json['genres'] as List<dynamic>).cast<String>(),
         cast: (json['cast'] as List<dynamic>).cast<String>(),
@@ -1864,9 +1864,9 @@ class DiscoverDetailResponse {
         status: json['status'] as String,
         tagline: json['tagline'] as String,
         originalLanguage: json['originalLanguage'] as String,
-        voteCount: json['voteCount'] as int,
-        numberOfSeasons: json['numberOfSeasons'] as int,
-        numberOfEpisodes: json['numberOfEpisodes'] as int,
+        voteCount: (json['voteCount'] as num).round(),
+        numberOfSeasons: (json['numberOfSeasons'] as num).round(),
+        numberOfEpisodes: (json['numberOfEpisodes'] as num).round(),
         countries: (json['countries'] as List<dynamic>).cast<String>(),
         networks: (json['networks'] as List<dynamic>).cast<String>(),
         companies: (json['companies'] as List<dynamic>).cast<String>(),
@@ -1924,7 +1924,7 @@ class DiscoverFavoriteBody {
   });
 
   factory DiscoverFavoriteBody.fromJson(Map<String, dynamic> json) => DiscoverFavoriteBody(
-        id: json['id'] as int,
+        id: (json['id'] as num).round(),
         mediaType: json['mediaType'] as String,
         favorite: json['favorite'] as bool,
         state: json['state'] == null ? null : json['state'] as String,
@@ -2107,7 +2107,7 @@ class FilesCheckBody {
 
   factory FilesCheckBody.fromJson(Map<String, dynamic> json) => FilesCheckBody(
         path: json['path'] as String,
-        size: json['size'] == null ? null : json['size'] as int,
+        size: json['size'] == null ? null : (json['size'] as num).round(),
         hash: json['hash'] == null ? null : json['hash'] as String,
       );
 
@@ -2139,8 +2139,8 @@ class FilesCheckResponse {
         path: json['path'] as String,
         exists: json['exists'] as bool,
         uploadId: json['uploadId'] as String,
-        uploaded: (json['uploaded'] as List<dynamic>).cast<int>(),
-        chunkSize: json['chunkSize'] as int,
+        uploaded: (json['uploaded'] as List<dynamic>).map((e) => (e as num).round()).toList(),
+        chunkSize: (json['chunkSize'] as num).round(),
         sessionId: json['sessionId'] == null ? null : json['sessionId'] as String,
       );
 
@@ -2170,8 +2170,8 @@ class FilesChunkResponse {
   factory FilesChunkResponse.fromJson(Map<String, dynamic> json) => FilesChunkResponse(
         ok: json['ok'] as bool,
         uploadId: json['uploadId'] as String,
-        index: json['index'] as int,
-        size: json['size'] as int,
+        index: (json['index'] as num).round(),
+        size: (json['size'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -2199,8 +2199,8 @@ class FilesMergeBody {
 
   factory FilesMergeBody.fromJson(Map<String, dynamic> json) => FilesMergeBody(
         path: json['path'] as String,
-        total: json['total'] as int,
-        size: json['size'] == null ? null : json['size'] as int,
+        total: (json['total'] as num).round(),
+        size: json['size'] == null ? null : (json['size'] as num).round(),
         hash: json['hash'] == null ? null : json['hash'] as String,
         mtimeMs: json['mtimeMs'] == null ? null : (json['mtimeMs'] as num).toDouble(),
       );
@@ -2230,7 +2230,7 @@ class FilesMergeResponse {
   factory FilesMergeResponse.fromJson(Map<String, dynamic> json) => FilesMergeResponse(
         ok: json['ok'] as bool,
         path: json['path'] as String,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
         skipped: json['skipped'] as bool,
       );
 
@@ -2315,11 +2315,11 @@ class FilesIndexStatusResponse {
 
   factory FilesIndexStatusResponse.fromJson(Map<String, dynamic> json) => FilesIndexStatusResponse(
         root: json['root'] as String,
-        indexed: json['indexed'] as int,
-        lastSeq: json['lastSeq'] as int,
-        updatedAt: json['updatedAt'] as int?,
+        indexed: (json['indexed'] as num).round(),
+        lastSeq: (json['lastSeq'] as num).round(),
+        updatedAt: (json['updatedAt'] as num?)?.round(),
         running: json['running'] as bool,
-        batches: json['batches'] as int,
+        batches: (json['batches'] as num).round(),
         maxTxMs: (json['maxTxMs'] as num).toDouble(),
       );
 
@@ -2524,7 +2524,7 @@ class FilesTrashItem {
   factory FilesTrashItem.fromJson(Map<String, dynamic> json) => FilesTrashItem(
         name: json['name'] as String,
         dir: json['dir'] as bool,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -2614,7 +2614,7 @@ class FilesTrashEmptyResponse {
   });
 
   factory FilesTrashEmptyResponse.fromJson(Map<String, dynamic> json) => FilesTrashEmptyResponse(
-        removed: json['removed'] as int,
+        removed: (json['removed'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -2654,7 +2654,7 @@ class FilesOpLogItem {
         path: json['path'] as String,
         detail: json['detail'] as String,
         ip: json['ip'] as String,
-        createdAt: json['createdAt'] as int,
+        createdAt: (json['createdAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -2685,9 +2685,9 @@ class FilesOpLogListResponse {
 
   factory FilesOpLogListResponse.fromJson(Map<String, dynamic> json) => FilesOpLogListResponse(
         items: (json['items'] as List<dynamic>).map((e) => FilesOpLogItem.fromJson(e as Map<String, dynamic>)).toList(),
-        total: json['total'] as int,
-        limit: json['limit'] as int,
-        offset: json['offset'] as int,
+        total: (json['total'] as num).round(),
+        limit: (json['limit'] as num).round(),
+        offset: (json['offset'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -2719,9 +2719,9 @@ class MusicLibraryItem {
         id: json['id'] as String,
         name: json['name'] as String,
         path: json['path'] as String,
-        items: json['items'] as int,
-        createdAt: json['createdAt'] as int,
-        lastScanAt: json['lastScanAt'] as int?,
+        items: (json['items'] as num).round(),
+        createdAt: (json['createdAt'] as num).round(),
+        lastScanAt: (json['lastScanAt'] as num?)?.round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -2796,8 +2796,8 @@ class MusicCacheStatsResponse {
   });
 
   factory MusicCacheStatsResponse.fromJson(Map<String, dynamic> json) => MusicCacheStatsResponse(
-        files: json['files'] as int,
-        bytes: json['bytes'] as int,
+        files: (json['files'] as num).round(),
+        bytes: (json['bytes'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -2816,8 +2816,8 @@ class MusicCacheClearResponse {
   });
 
   factory MusicCacheClearResponse.fromJson(Map<String, dynamic> json) => MusicCacheClearResponse(
-        removed: json['removed'] as int,
-        bytes: json['bytes'] as int,
+        removed: (json['removed'] as num).round(),
+        bytes: (json['bytes'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -2839,7 +2839,7 @@ class MusicScanBody {
 
   factory MusicScanBody.fromJson(Map<String, dynamic> json) => MusicScanBody(
         libraryId: json['libraryId'] == null ? null : json['libraryId'] as String,
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
         prune: json['prune'] == null ? null : json['prune'] as bool,
       );
 
@@ -2872,14 +2872,14 @@ class MusicScanResponse {
   });
 
   factory MusicScanResponse.fromJson(Map<String, dynamic> json) => MusicScanResponse(
-        libraries: json['libraries'] as int,
-        tracks: json['tracks'] as int,
-        added: json['added'] as int,
-        updated: json['updated'] as int,
-        skipped: json['skipped'] as int,
-        probed: json['probed'] as int,
-        missing: json['missing'] == null ? null : json['missing'] as int,
-        pruned: json['pruned'] == null ? null : json['pruned'] as int,
+        libraries: (json['libraries'] as num).round(),
+        tracks: (json['tracks'] as num).round(),
+        added: (json['added'] as num).round(),
+        updated: (json['updated'] as num).round(),
+        skipped: (json['skipped'] as num).round(),
+        probed: (json['probed'] as num).round(),
+        missing: json['missing'] == null ? null : (json['missing'] as num).round(),
+        pruned: json['pruned'] == null ? null : (json['pruned'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -2942,15 +2942,15 @@ class MusicTrack {
         album: json['album'] as String?,
         albumArtist: json['albumArtist'] as String?,
         genre: json['genre'] as String?,
-        trackNo: json['trackNo'] as int?,
-        year: json['year'] as int?,
-        durationMs: json['durationMs'] as int?,
-        bitrate: json['bitrate'] as int?,
-        sampleRate: json['sampleRate'] as int?,
+        trackNo: (json['trackNo'] as num?)?.round(),
+        year: (json['year'] as num?)?.round(),
+        durationMs: (json['durationMs'] as num?)?.round(),
+        bitrate: (json['bitrate'] as num?)?.round(),
+        sampleRate: (json['sampleRate'] as num?)?.round(),
         channels: json['channels'] as String?,
         codec: json['codec'] as String?,
         hasCover: json['hasCover'] as bool,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -3008,7 +3008,7 @@ class MusicFolderEntry {
   factory MusicFolderEntry.fromJson(Map<String, dynamic> json) => MusicFolderEntry(
         name: json['name'] as String,
         path: json['path'] as String,
-        tracks: json['tracks'] as int,
+        tracks: (json['tracks'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -3062,9 +3062,9 @@ class MusicAlbum {
   factory MusicAlbum.fromJson(Map<String, dynamic> json) => MusicAlbum(
         name: json['name'] as String,
         artist: json['artist'] as String?,
-        year: json['year'] as int?,
-        tracks: json['tracks'] as int,
-        durationMs: json['durationMs'] as int,
+        year: (json['year'] as num?)?.round(),
+        tracks: (json['tracks'] as num).round(),
+        durationMs: (json['durationMs'] as num).round(),
         coverTrackId: json['coverTrackId'] as String?,
       );
 
@@ -3111,9 +3111,9 @@ class MusicArtist {
 
   factory MusicArtist.fromJson(Map<String, dynamic> json) => MusicArtist(
         name: json['name'] as String,
-        tracks: json['tracks'] as int,
-        albums: json['albums'] as int,
-        durationMs: json['durationMs'] as int,
+        tracks: (json['tracks'] as num).round(),
+        albums: (json['albums'] as num).round(),
+        durationMs: (json['durationMs'] as num).round(),
         coverTrackId: json['coverTrackId'] as String?,
       );
 
@@ -3155,7 +3155,7 @@ class MusicStreamUrlResponse {
 
   factory MusicStreamUrlResponse.fromJson(Map<String, dynamic> json) => MusicStreamUrlResponse(
         url: json['url'] as String,
-        expiresInSec: json['expiresInSec'] as int,
+        expiresInSec: (json['expiresInSec'] as num).round(),
         transcoded: json['transcoded'] as bool,
       );
 
@@ -3182,11 +3182,11 @@ class MusicStatsResponse {
   });
 
   factory MusicStatsResponse.fromJson(Map<String, dynamic> json) => MusicStatsResponse(
-        libraries: json['libraries'] as int,
-        tracks: json['tracks'] as int,
-        albums: json['albums'] as int,
-        artists: json['artists'] as int,
-        durationMs: json['durationMs'] as int,
+        libraries: (json['libraries'] as num).round(),
+        tracks: (json['tracks'] as num).round(),
+        albums: (json['albums'] as num).round(),
+        artists: (json['artists'] as num).round(),
+        durationMs: (json['durationMs'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -3221,10 +3221,10 @@ class MusicCollection {
         id: json['id'] as String,
         name: json['name'] as String,
         paths: (json['paths'] as List<dynamic>).cast<String>(),
-        tracks: json['tracks'] as int,
+        tracks: (json['tracks'] as num).round(),
         coverTrackId: json['coverTrackId'] as String?,
-        createdAt: json['createdAt'] as int,
-        updatedAt: json['updatedAt'] as int,
+        createdAt: (json['createdAt'] as num).round(),
+        updatedAt: (json['updatedAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -3316,9 +3316,9 @@ class MusicPlaylist {
   factory MusicPlaylist.fromJson(Map<String, dynamic> json) => MusicPlaylist(
         id: json['id'] as String,
         name: json['name'] as String,
-        tracks: json['tracks'] as int,
+        tracks: (json['tracks'] as num).round(),
         coverTrackId: json['coverTrackId'] as String?,
-        createdAt: json['createdAt'] as int,
+        createdAt: (json['createdAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -3435,7 +3435,7 @@ class MusicAutoPlaylist {
 
   factory MusicAutoPlaylist.fromJson(Map<String, dynamic> json) => MusicAutoPlaylist(
         kind: json['kind'] as String,
-        count: json['count'] as int,
+        count: (json['count'] as num).round(),
         coverTrackId: json['coverTrackId'] as String?,
       );
 
@@ -3538,7 +3538,7 @@ class MusicLyricsLine {
   });
 
   factory MusicLyricsLine.fromJson(Map<String, dynamic> json) => MusicLyricsLine(
-        timeMs: json['timeMs'] == null ? null : json['timeMs'] as int,
+        timeMs: json['timeMs'] == null ? null : (json['timeMs'] as num).round(),
         text: json['text'] as String,
         translation: json['translation'] == null ? null : json['translation'] as String,
       );
@@ -3648,7 +3648,7 @@ class MusicStateItem {
         title: json['title'] as String,
         artist: json['artist'] as String?,
         album: json['album'] as String?,
-        duration: json['duration'] as int?,
+        duration: (json['duration'] as num?)?.round(),
         favorite: json['favorite'] as bool,
       );
 
@@ -3700,8 +3700,8 @@ class MusicHistoryItem {
         title: json['title'] as String,
         artist: json['artist'] as String?,
         album: json['album'] as String?,
-        duration: json['duration'] as int?,
-        playedAt: json['playedAt'] as int,
+        duration: (json['duration'] as num?)?.round(),
+        playedAt: (json['playedAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -3760,9 +3760,9 @@ class PhotoOnThisDayYear {
   });
 
   factory PhotoOnThisDayYear.fromJson(Map<String, dynamic> json) => PhotoOnThisDayYear(
-        year: json['year'] as int,
+        year: (json['year'] as num).round(),
         date: json['date'] as String,
-        photoCount: json['photoCount'] as int,
+        photoCount: (json['photoCount'] as num).round(),
         items: (json['items'] as List<dynamic>).map((e) => PhotoItem.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
@@ -3842,10 +3842,10 @@ class PhotoTimeContrastSide {
   });
 
   factory PhotoTimeContrastSide.fromJson(Map<String, dynamic> json) => PhotoTimeContrastSide(
-        year: json['year'] as int,
+        year: (json['year'] as num).round(),
         item: PhotoItem.fromJson(json['item'] as Map<String, dynamic>),
         faces: (json['faces'] as List<dynamic>).map((e) => PhotoTimeContrastFace.fromJson(e as Map<String, dynamic>)).toList(),
-        faceCount: json['faceCount'] as int,
+        faceCount: (json['faceCount'] as num).round(),
         avatarFaceId: json['avatarFaceId'] as String?,
       );
 
@@ -3930,14 +3930,14 @@ class PhotoTimeContrastResponse {
   });
 
   factory PhotoTimeContrastResponse.fromJson(Map<String, dynamic> json) => PhotoTimeContrastResponse(
-        month: json['month'] as int,
-        day: json['day'] as int,
+        month: (json['month'] as num).round(),
+        day: (json['day'] as num).round(),
         mode: json['mode'] as String,
         person: (json['person'] as dynamic),
         album: (json['album'] as dynamic),
         reason: json['reason'] as String,
         similarity: (json['similarity'] as num?)?.toDouble(),
-        gapYears: json['gapYears'] as int,
+        gapYears: (json['gapYears'] as num).round(),
         left: (json['left'] as dynamic),
         right: (json['right'] as dynamic),
         pairs: (json['pairs'] as List<dynamic>).map((e) => PhotoTimeContrastPair.fromJson(e as Map<String, dynamic>)).toList(),
@@ -3990,7 +3990,7 @@ class PhotoDeleteResponse {
   });
 
   factory PhotoDeleteResponse.fromJson(Map<String, dynamic> json) => PhotoDeleteResponse(
-        count: json['count'] as int,
+        count: (json['count'] as num).round(),
         trashed: json['trashed'] as bool,
         batchId: json['batchId'] == null ? null : json['batchId'] as String?,
       );
@@ -4014,8 +4014,8 @@ class PhotoCalendarMonth {
   });
 
   factory PhotoCalendarMonth.fromJson(Map<String, dynamic> json) => PhotoCalendarMonth(
-        month: json['month'] as int,
-        count: json['count'] as int,
+        month: (json['month'] as num).round(),
+        count: (json['count'] as num).round(),
         coverPath: json['coverPath'] as String?,
       );
 
@@ -4038,8 +4038,8 @@ class PhotoCalendarResponse {
   });
 
   factory PhotoCalendarResponse.fromJson(Map<String, dynamic> json) => PhotoCalendarResponse(
-        year: json['year'] as int,
-        total: json['total'] as int,
+        year: (json['year'] as num).round(),
+        total: (json['total'] as num).round(),
         months: (json['months'] as List<dynamic>).map((e) => PhotoCalendarMonth.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
@@ -4062,8 +4062,8 @@ class PhotoYearCover {
   });
 
   factory PhotoYearCover.fromJson(Map<String, dynamic> json) => PhotoYearCover(
-        year: json['year'] as int,
-        count: json['count'] as int,
+        year: (json['year'] as num).round(),
+        count: (json['count'] as num).round(),
         coverPath: json['coverPath'] as String?,
       );
 
@@ -4103,7 +4103,7 @@ class PhotoScanPolicy {
 
   factory PhotoScanPolicy.fromJson(Map<String, dynamic> json) => PhotoScanPolicy(
         autoWatch: json['autoWatch'] as bool,
-        verifyHours: json['verifyHours'] as int,
+        verifyHours: (json['verifyHours'] as num).round(),
         skipHidden: json['skipHidden'] as bool,
       );
 
@@ -4127,7 +4127,7 @@ class PhotoScanPolicyUpdateBody {
 
   factory PhotoScanPolicyUpdateBody.fromJson(Map<String, dynamic> json) => PhotoScanPolicyUpdateBody(
         autoWatch: json['autoWatch'] == null ? null : json['autoWatch'] as bool,
-        verifyHours: json['verifyHours'] == null ? null : json['verifyHours'] as int,
+        verifyHours: json['verifyHours'] == null ? null : (json['verifyHours'] as num).round(),
         skipHidden: json['skipHidden'] == null ? null : json['skipHidden'] as bool,
       );
 
@@ -4164,10 +4164,10 @@ class PhotoThumbsCache {
         dir: json['dir'] as String,
         customDir: json['customDir'] as String,
         defaultDir: json['defaultDir'] as String,
-        concurrency: json['concurrency'] as int,
-        maxBytes: json['maxBytes'] as int,
-        files: json['files'] as int,
-        bytes: json['bytes'] as int,
+        concurrency: (json['concurrency'] as num).round(),
+        maxBytes: (json['maxBytes'] as num).round(),
+        files: (json['files'] as num).round(),
+        bytes: (json['bytes'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -4195,8 +4195,8 @@ class PhotoThumbsCacheUpdateBody {
 
   factory PhotoThumbsCacheUpdateBody.fromJson(Map<String, dynamic> json) => PhotoThumbsCacheUpdateBody(
         dir: json['dir'] == null ? null : json['dir'] as String,
-        concurrency: json['concurrency'] == null ? null : json['concurrency'] as int,
-        maxBytes: json['maxBytes'] == null ? null : json['maxBytes'] as int,
+        concurrency: json['concurrency'] == null ? null : (json['concurrency'] as num).round(),
+        maxBytes: json['maxBytes'] == null ? null : (json['maxBytes'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -4219,8 +4219,8 @@ class PhotoThumbsCacheClearResult {
 
   factory PhotoThumbsCacheClearResult.fromJson(Map<String, dynamic> json) => PhotoThumbsCacheClearResult(
         ok: json['ok'] as bool,
-        files: json['files'] as int,
-        freedBytes: json['freedBytes'] as int,
+        files: (json['files'] as num).round(),
+        freedBytes: (json['freedBytes'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -4253,13 +4253,13 @@ class PhotoTimeContrastPair {
 
   factory PhotoTimeContrastPair.fromJson(Map<String, dynamic> json) => PhotoTimeContrastPair(
         person: PhotoTimeContrastPerson.fromJson(json['person'] as Map<String, dynamic>),
-        photos: json['photos'] as int,
-        years: (json['years'] as List<dynamic>).cast<int>(),
-        gapYears: json['gapYears'] as int,
+        photos: (json['photos'] as num).round(),
+        years: (json['years'] as List<dynamic>).map((e) => (e as num).round()).toList(),
+        gapYears: (json['gapYears'] as num).round(),
         sides: json['sides'] == null ? null : (json['sides'] as List<dynamic>).map((e) => PhotoTimeContrastSide.fromJson(e as Map<String, dynamic>)).toList(),
         left: PhotoTimeContrastSide.fromJson(json['left'] as Map<String, dynamic>),
         right: PhotoTimeContrastSide.fromJson(json['right'] as Map<String, dynamic>),
-        moreYears: json['moreYears'] == null ? null : json['moreYears'] as int,
+        moreYears: json['moreYears'] == null ? null : (json['moreYears'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -4322,8 +4322,8 @@ class PhotoSmartRuleConditions {
         activity: json['activity'] == null ? null : json['activity'] as String,
         faceClusterId: json['faceClusterId'] == null ? null : json['faceClusterId'] as String,
         place: json['place'] == null ? null : PhotoSmartRulePlace.fromJson(json['place'] as Map<String, dynamic>),
-        from: json['from'] == null ? null : json['from'] as int,
-        to: json['to'] == null ? null : json['to'] as int,
+        from: json['from'] == null ? null : (json['from'] as num).round(),
+        to: json['to'] == null ? null : (json['to'] as num).round(),
         favorite: json['favorite'] == null ? null : json['favorite'] as bool,
       );
 
@@ -4361,10 +4361,10 @@ class PhotoSmartRule {
         id: json['id'] as String,
         name: json['name'] as String,
         conditions: PhotoSmartRuleConditions.fromJson(json['conditions'] as Map<String, dynamic>),
-        items: json['items'] as int,
+        items: (json['items'] as num).round(),
         coverPath: json['coverPath'] as String?,
-        createdAt: json['createdAt'] as int,
-        updatedAt: json['updatedAt'] as int,
+        createdAt: (json['createdAt'] as num).round(),
+        updatedAt: (json['updatedAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -4473,7 +4473,7 @@ class PhotoFilterBody {
         conditions: PhotoSmartRuleConditions.fromJson(json['conditions'] as Map<String, dynamic>),
         q: json['q'] == null ? null : json['q'] as String,
         cursor: json['cursor'] == null ? null : json['cursor'] as String,
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
         order: json['order'] == null ? null : (json['order'] as dynamic),
       );
 
@@ -4500,7 +4500,7 @@ class PhotoFilterResponse {
   factory PhotoFilterResponse.fromJson(Map<String, dynamic> json) => PhotoFilterResponse(
         items: (json['items'] as List<dynamic>).map((e) => PhotoItem.fromJson(e as Map<String, dynamic>)).toList(),
         nextCursor: json['nextCursor'] as String?,
-        total: json['total'] == null ? null : json['total'] as int,
+        total: json['total'] == null ? null : (json['total'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -4533,9 +4533,9 @@ class PhotoLibraryItem {
         id: json['id'] as String,
         name: json['name'] as String,
         path: json['path'] as String,
-        items: json['items'] as int,
-        createdAt: json['createdAt'] as int,
-        lastScanAt: json['lastScanAt'] as int?,
+        items: (json['items'] as num).round(),
+        createdAt: (json['createdAt'] as num).round(),
+        lastScanAt: (json['lastScanAt'] as num?)?.round(),
         shared: json['shared'] as bool,
       );
 
@@ -4633,7 +4633,7 @@ class PhotoScanBody {
 
   factory PhotoScanBody.fromJson(Map<String, dynamic> json) => PhotoScanBody(
         libraryId: json['libraryId'] == null ? null : json['libraryId'] as String,
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
         prune: json['prune'] == null ? null : json['prune'] as bool,
         force: json['force'] == null ? null : json['force'] as bool,
       );
@@ -4666,13 +4666,13 @@ class PhotoScanResponse {
   });
 
   factory PhotoScanResponse.fromJson(Map<String, dynamic> json) => PhotoScanResponse(
-        libraries: json['libraries'] as int,
-        images: json['images'] as int,
-        added: json['added'] as int,
-        updated: json['updated'] as int,
-        skipped: json['skipped'] as int,
-        missing: json['missing'] == null ? null : json['missing'] as int,
-        pruned: json['pruned'] == null ? null : json['pruned'] as int,
+        libraries: (json['libraries'] as num).round(),
+        images: (json['images'] as num).round(),
+        added: (json['added'] as num).round(),
+        updated: (json['updated'] as num).round(),
+        skipped: (json['skipped'] as num).round(),
+        missing: json['missing'] == null ? null : (json['missing'] as num).round(),
+        pruned: json['pruned'] == null ? null : (json['pruned'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -4719,14 +4719,14 @@ class PhotoItem {
         id: json['id'] as String,
         libraryId: json['libraryId'] as String,
         path: json['path'] as String,
-        takenAt: json['takenAt'] as int,
-        size: json['size'] as int,
-        width: json['width'] as int?,
-        height: json['height'] as int?,
+        takenAt: (json['takenAt'] as num).round(),
+        size: (json['size'] as num).round(),
+        width: (json['width'] as num?)?.round(),
+        height: (json['height'] as num?)?.round(),
         mime: json['mime'] as String,
         favorite: json['favorite'] as bool,
         mediaKind: json['mediaKind'] as String,
-        durationMs: json['durationMs'] as int?,
+        durationMs: (json['durationMs'] as num?)?.round(),
         liveKind: json['liveKind'] as String,
       );
 
@@ -4794,7 +4794,7 @@ class PhotoFavoriteResponse {
   });
 
   factory PhotoFavoriteResponse.fromJson(Map<String, dynamic> json) => PhotoFavoriteResponse(
-        updated: json['updated'] as int,
+        updated: (json['updated'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -4823,8 +4823,8 @@ class PhotoHybridSearchResponse {
 
   factory PhotoHybridSearchResponse.fromJson(Map<String, dynamic> json) => PhotoHybridSearchResponse(
         items: (json['items'] as List<dynamic>).map((e) => PhotoItem.fromJson(e as Map<String, dynamic>)).toList(),
-        nextOffset: json['nextOffset'] as int?,
-        total: json['total'] as int,
+        nextOffset: (json['nextOffset'] as num?)?.round(),
+        total: (json['total'] as num).round(),
         tags: (json['tags'] as List<dynamic>).cast<String>(),
         unmatched: (json['unmatched'] as List<dynamic>).cast<String>(),
         degraded: json['degraded'] as bool,
@@ -4868,15 +4868,15 @@ class PhotoStatsResponse {
   });
 
   factory PhotoStatsResponse.fromJson(Map<String, dynamic> json) => PhotoStatsResponse(
-        libraries: json['libraries'] as int,
-        items: json['items'] as int,
-        earliest: json['earliest'] as int?,
-        latest: json['latest'] as int?,
+        libraries: (json['libraries'] as num).round(),
+        items: (json['items'] as num).round(),
+        earliest: (json['earliest'] as num?)?.round(),
+        latest: (json['latest'] as num?)?.round(),
         byYear: (json['byYear'] as List<dynamic>).cast<Map<String, dynamic>>(),
-        videos: json['videos'] as int,
-        bytes: json['bytes'] as int,
-        todayNew: json['todayNew'] as int,
-        activeDays: json['activeDays'] as int,
+        videos: (json['videos'] as num).round(),
+        bytes: (json['bytes'] as num).round(),
+        todayNew: (json['todayNew'] as num).round(),
+        activeDays: (json['activeDays'] as num).round(),
         byDay: (json['byDay'] as List<dynamic>).cast<Map<String, dynamic>>(),
       );
 
@@ -4910,8 +4910,8 @@ class PhotoAlbumRule {
   factory PhotoAlbumRule.fromJson(Map<String, dynamic> json) => PhotoAlbumRule(
         kind: (json['kind'] as dynamic),
         value: json['value'] == null ? null : json['value'] as String,
-        from: json['from'] == null ? null : json['from'] as int,
-        to: json['to'] == null ? null : json['to'] as int,
+        from: json['from'] == null ? null : (json['from'] as num).round(),
+        to: json['to'] == null ? null : (json['to'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -4950,14 +4950,14 @@ class PhotoAlbum {
   factory PhotoAlbum.fromJson(Map<String, dynamic> json) => PhotoAlbum(
         id: json['id'] as String,
         name: json['name'] as String,
-        items: json['items'] as int,
+        items: (json['items'] as num).round(),
         coverPath: json['coverPath'] as String?,
-        createdAt: json['createdAt'] as int,
+        createdAt: (json['createdAt'] as num).round(),
         description: json['description'] as String?,
         coverItemId: json['coverItemId'] as String?,
-        sortOrder: json['sortOrder'] as int,
+        sortOrder: (json['sortOrder'] as num).round(),
         rules: (json['rules'] as List<dynamic>).map((e) => PhotoAlbumRule.fromJson(e as Map<String, dynamic>)).toList(),
-        ruleCount: json['ruleCount'] as int,
+        ruleCount: (json['ruleCount'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -5076,7 +5076,7 @@ class PhotoAlbumUpdateBody {
         name: json['name'] == null ? null : json['name'] as String,
         description: json['description'] == null ? null : json['description'] as String?,
         coverItemId: json['coverItemId'] == null ? null : json['coverItemId'] as String?,
-        sortOrder: json['sortOrder'] == null ? null : json['sortOrder'] as int,
+        sortOrder: json['sortOrder'] == null ? null : (json['sortOrder'] as num).round(),
         rules: json['rules'] == null ? null : (json['rules'] as List<dynamic>).map((e) => PhotoAlbumRule.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
@@ -5122,7 +5122,7 @@ class PhotoGeoSetResponse {
   });
 
   factory PhotoGeoSetResponse.fromJson(Map<String, dynamic> json) => PhotoGeoSetResponse(
-        updated: json['updated'] as int,
+        updated: (json['updated'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -5146,7 +5146,7 @@ class PhotoFolderItem {
   factory PhotoFolderItem.fromJson(Map<String, dynamic> json) => PhotoFolderItem(
         name: json['name'] as String,
         path: json['path'] as String,
-        items: json['items'] as int,
+        items: (json['items'] as num).round(),
         coverPath: json['coverPath'] as String?,
       );
 
@@ -5173,7 +5173,7 @@ class PhotoFolderList {
 
   factory PhotoFolderList.fromJson(Map<String, dynamic> json) => PhotoFolderList(
         path: json['path'] as String,
-        files: json['files'] as int,
+        files: (json['files'] as num).round(),
         fileItems: (json['fileItems'] as List<dynamic>).map((e) => PhotoItem.fromJson(e as Map<String, dynamic>)).toList(),
         dirs: (json['dirs'] as List<dynamic>).map((e) => PhotoFolderItem.fromJson(e as Map<String, dynamic>)).toList(),
       );
@@ -5205,7 +5205,7 @@ class PhotoFolderRoot {
         id: json['id'] as String,
         name: json['name'] as String,
         path: json['path'] as String,
-        items: json['items'] as int,
+        items: (json['items'] as num).round(),
         coverPath: json['coverPath'] as String?,
       );
 
@@ -5258,12 +5258,12 @@ class PhotoPhashStatus {
   factory PhotoPhashStatus.fromJson(Map<String, dynamic> json) => PhotoPhashStatus(
         running: json['running'] as bool,
         phase: json['phase'] as String,
-        done: json['done'] as int,
-        total: json['total'] as int,
-        percent: json['percent'] as int,
-        groups: json['groups'] as int,
-        failed: json['failed'] as int,
-        threshold: json['threshold'] as int,
+        done: (json['done'] as num).round(),
+        total: (json['total'] as num).round(),
+        percent: (json['percent'] as num).round(),
+        groups: (json['groups'] as num).round(),
+        failed: (json['failed'] as num).round(),
+        threshold: (json['threshold'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -5314,7 +5314,7 @@ class PhotoGeoReference {
   factory PhotoGeoReference.fromJson(Map<String, dynamic> json) => PhotoGeoReference(
         id: json['id'] as String,
         path: json['path'] as String,
-        takenAt: json['takenAt'] as int,
+        takenAt: (json['takenAt'] as num).round(),
         latitude: (json['latitude'] as num).toDouble(),
         longitude: (json['longitude'] as num).toDouble(),
         place: json['place'] as String,
@@ -5405,7 +5405,7 @@ class PhotoGeoVisionList {
 
   factory PhotoGeoVisionList.fromJson(Map<String, dynamic> json) => PhotoGeoVisionList(
         items: (json['items'] as List<dynamic>).map((e) => PhotoGeoVisionCandidate.fromJson(e as Map<String, dynamic>)).toList(),
-        total: json['total'] as int,
+        total: (json['total'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -5429,9 +5429,9 @@ class PhotoGeoVisionStatus {
 
   factory PhotoGeoVisionStatus.fromJson(Map<String, dynamic> json) => PhotoGeoVisionStatus(
         running: json['running'] as bool,
-        done: json['done'] as int,
-        total: json['total'] as int,
-        generated: json['generated'] as int,
+        done: (json['done'] as num).round(),
+        total: (json['total'] as num).round(),
+        generated: (json['generated'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -5495,8 +5495,8 @@ class PhotoModelItem {
 
   factory PhotoModelItem.fromJson(Map<String, dynamic> json) => PhotoModelItem(
         name: json['name'] as String,
-        size: json['size'] as int,
-        modified: json['modified'] as int,
+        size: (json['size'] as num).round(),
+        modified: (json['modified'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -5652,10 +5652,10 @@ class PhotoHomeLibraryStat {
   });
 
   factory PhotoHomeLibraryStat.fromJson(Map<String, dynamic> json) => PhotoHomeLibraryStat(
-        photos: json['photos'] as int,
-        videos: json['videos'] as int,
-        todayNew: json['todayNew'] as int,
-        bytes: json['bytes'] as int,
+        photos: (json['photos'] as num).round(),
+        videos: (json['videos'] as num).round(),
+        todayNew: (json['todayNew'] as num).round(),
+        bytes: (json['bytes'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -5682,8 +5682,8 @@ class PhotoHomeHeat {
   });
 
   factory PhotoHomeHeat.fromJson(Map<String, dynamic> json) => PhotoHomeHeat(
-        total: json['total'] as int,
-        activeDays: json['activeDays'] as int,
+        total: (json['total'] as num).round(),
+        activeDays: (json['activeDays'] as num).round(),
         byYear: (json['byYear'] as List<dynamic>).cast<Map<String, dynamic>>(),
         byDay: (json['byDay'] as List<dynamic>).cast<Map<String, dynamic>>(),
         peakMonth: json['peakMonth'] as Map<String, dynamic>?,
@@ -5710,9 +5710,9 @@ class PhotoHomeFootprint {
   });
 
   factory PhotoHomeFootprint.fromJson(Map<String, dynamic> json) => PhotoHomeFootprint(
-        cities: json['cities'] as int,
-        places: json['places'] as int,
-        days: json['days'] as int,
+        cities: (json['cities'] as num).round(),
+        places: (json['places'] as num).round(),
+        days: (json['days'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -5738,7 +5738,7 @@ class PhotoHomePerson {
   factory PhotoHomePerson.fromJson(Map<String, dynamic> json) => PhotoHomePerson(
         id: json['id'] as String,
         name: json['name'] as String?,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
         coverPath: json['coverPath'] as String?,
       );
 
@@ -5761,7 +5761,7 @@ class PhotoHomePeople {
 
   factory PhotoHomePeople.fromJson(Map<String, dynamic> json) => PhotoHomePeople(
         items: (json['items'] as List<dynamic>).map((e) => PhotoHomePerson.fromJson(e as Map<String, dynamic>)).toList(),
-        pending: json['pending'] as int,
+        pending: (json['pending'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -5785,8 +5785,8 @@ class PhotoHomeOnThisDay {
 
   factory PhotoHomeOnThisDay.fromJson(Map<String, dynamic> json) => PhotoHomeOnThisDay(
         date: json['date'] as String,
-        year: json['year'] as int,
-        photoCount: json['photoCount'] as int,
+        year: (json['year'] as num).round(),
+        photoCount: (json['photoCount'] as num).round(),
         items: (json['items'] as List<dynamic>).map((e) => PhotoItem.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
@@ -5843,7 +5843,6 @@ class PhotoAiTuning {
 
   factory PhotoAiTuning.fromJson(Map<String, dynamic> json) => PhotoAiTuning(
         matchSim: (json['matchSim'] as num).toDouble(),
-        // 兼容旧服务端把整数序列化成 2.0/3.0 的情况（Rust f64），避免整页类型转换报错。
         minVotes: (json['minVotes'] as num).round(),
         threads: (json['threads'] as num).round(),
       );
@@ -5927,13 +5926,13 @@ class PhotoAiProgress {
   });
 
   factory PhotoAiProgress.fromJson(Map<String, dynamic> json) => PhotoAiProgress(
-        face: json['face'] as int,
-        place: json['place'] as int,
-        activity: json['activity'] as int,
-        ocr: json['ocr'] as int,
-        clip: json['clip'] as int,
-        similarScan: json['similarScan'] as int,
-        similarCompare: json['similarCompare'] as int,
+        face: (json['face'] as num).round(),
+        place: (json['place'] as num).round(),
+        activity: (json['activity'] as num).round(),
+        ocr: (json['ocr'] as num).round(),
+        clip: (json['clip'] as num).round(),
+        similarScan: (json['similarScan'] as num).round(),
+        similarCompare: (json['similarCompare'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -5973,10 +5972,10 @@ class PhotoAiQueueJob {
         label: json['label'] as String,
         detail: json['detail'] as String,
         status: json['status'] as String,
-        pending: json['pending'] as int,
-        done: json['done'] as int,
-        total: json['total'] as int,
-        percent: json['percent'] as int,
+        pending: (json['pending'] as num).round(),
+        done: (json['done'] as num).round(),
+        total: (json['total'] as num).round(),
+        percent: (json['percent'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -6071,12 +6070,12 @@ class PhotoAiConfigBody {
         ocrEnabled: json['ocrEnabled'] == null ? null : json['ocrEnabled'] as bool,
         similarEnabled: json['similarEnabled'] == null ? null : json['similarEnabled'] as bool,
         petEnabled: json['petEnabled'] == null ? null : json['petEnabled'] as bool,
-        faceMinShowCount: json['faceMinShowCount'] == null ? null : json['faceMinShowCount'] as int,
+        faceMinShowCount: json['faceMinShowCount'] == null ? null : (json['faceMinShowCount'] as num).round(),
         gpuPrefer: json['gpuPrefer'] == null ? null : json['gpuPrefer'] as bool,
         paused: json['paused'] == null ? null : json['paused'] as bool,
         matchSim: json['matchSim'] == null ? null : (json['matchSim'] as num).toDouble(),
-        minVotes: json['minVotes'] == null ? null : json['minVotes'] as int,
-        threads: json['threads'] == null ? null : json['threads'] as int,
+        minVotes: json['minVotes'] == null ? null : (json['minVotes'] as num).round(),
+        threads: json['threads'] == null ? null : (json['threads'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -6108,8 +6107,8 @@ class PhotoAiTuningBody {
 
   factory PhotoAiTuningBody.fromJson(Map<String, dynamic> json) => PhotoAiTuningBody(
         matchSim: (json['matchSim'] as num).toDouble(),
-        minVotes: json['minVotes'] as int,
-        threads: json['threads'] as int,
+        minVotes: (json['minVotes'] as num).round(),
+        threads: (json['threads'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -6168,7 +6167,7 @@ class PhotoAiOpResponse {
 
   factory PhotoAiOpResponse.fromJson(Map<String, dynamic> json) => PhotoAiOpResponse(
         ok: json['ok'] as bool,
-        count: json['count'] as int,
+        count: (json['count'] as num).round(),
         message: json['message'] == null ? null : json['message'] as String,
       );
 
@@ -6222,7 +6221,7 @@ class PhotoMemoryItem {
 
   factory PhotoMemoryItem.fromJson(Map<String, dynamic> json) => PhotoMemoryItem(
         date: json['date'] as String,
-        photoCount: json['photoCount'] as int,
+        photoCount: (json['photoCount'] as num).round(),
         coverPath: json['coverPath'] as String,
         place: json['place'] as String,
         scenes: (json['scenes'] as List<dynamic>).cast<String>(),
@@ -6230,7 +6229,7 @@ class PhotoMemoryItem {
         people: (json['people'] as List<dynamic>).cast<String>(),
         note: json['note'] as String,
         status: json['status'] as String,
-        updatedAt: json['updatedAt'] as int,
+        updatedAt: (json['updatedAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -6263,9 +6262,9 @@ class PhotoMemoryChapter {
   });
 
   factory PhotoMemoryChapter.fromJson(Map<String, dynamic> json) => PhotoMemoryChapter(
-        year: json['year'] as int,
+        year: (json['year'] as num).round(),
         coverPath: json['coverPath'] as String,
-        photoCount: json['photoCount'] as int,
+        photoCount: (json['photoCount'] as num).round(),
         start: json['start'] as String,
         end: json['end'] as String,
       );
@@ -6303,9 +6302,9 @@ class PhotoMemoryList {
         memories: (json['memories'] as List<dynamic>).map((e) => PhotoMemoryItem.fromJson(e as Map<String, dynamic>)).toList(),
         ignored: (json['ignored'] as List<dynamic>).map((e) => PhotoMemoryItem.fromJson(e as Map<String, dynamic>)).toList(),
         chapters: (json['chapters'] as List<dynamic>).map((e) => PhotoMemoryChapter.fromJson(e as Map<String, dynamic>)).toList(),
-        totalCandidates: json['totalCandidates'] == null ? null : json['totalCandidates'] as int,
-        totalMemories: json['totalMemories'] == null ? null : json['totalMemories'] as int,
-        totalIgnored: json['totalIgnored'] == null ? null : json['totalIgnored'] as int,
+        totalCandidates: json['totalCandidates'] == null ? null : (json['totalCandidates'] as num).round(),
+        totalMemories: json['totalMemories'] == null ? null : (json['totalMemories'] as num).round(),
+        totalIgnored: json['totalIgnored'] == null ? null : (json['totalIgnored'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -6395,10 +6394,10 @@ class PhotoGrowthPerson {
   factory PhotoGrowthPerson.fromJson(Map<String, dynamic> json) => PhotoGrowthPerson(
         id: json['id'] as String,
         name: json['name'] as String?,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
         coverFaceId: json['coverFaceId'] as String?,
-        stageCount: json['stageCount'] as int,
-        lastAt: json['lastAt'] as int,
+        stageCount: (json['stageCount'] as num).round(),
+        lastAt: (json['lastAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -6453,11 +6452,11 @@ class PhotoGrowthSummary {
   factory PhotoGrowthSummary.fromJson(Map<String, dynamic> json) => PhotoGrowthSummary(
         personId: json['personId'] as String,
         personName: json['personName'] as String?,
-        stageCount: json['stageCount'] as int,
-        cityCount: json['cityCount'] as int,
-        photoCount: json['photoCount'] as int,
-        firstAt: json['firstAt'] as int,
-        lastAt: json['lastAt'] as int,
+        stageCount: (json['stageCount'] as num).round(),
+        cityCount: (json['cityCount'] as num).round(),
+        photoCount: (json['photoCount'] as num).round(),
+        firstAt: (json['firstAt'] as num).round(),
+        lastAt: (json['lastAt'] as num).round(),
         granularity: json['granularity'] as String,
         rebuilt: json['rebuilt'] as bool,
       );
@@ -6526,27 +6525,27 @@ class PhotoGrowthStage {
 
   factory PhotoGrowthStage.fromJson(Map<String, dynamic> json) => PhotoGrowthStage(
         id: json['id'] as String,
-        seq: json['seq'] as int,
-        startAt: json['startAt'] as int,
-        endAt: json['endAt'] as int,
+        seq: (json['seq'] as num).round(),
+        startAt: (json['startAt'] as num).round(),
+        endAt: (json['endAt'] as num).round(),
         placeKey: json['placeKey'] as String,
         placeName: json['placeName'] as String,
         spanKind: json['spanKind'] as String,
         coverAssetId: json['coverAssetId'] as String?,
         coverPath: json['coverPath'] as String,
         secondaryPath: json['secondaryPath'] as String?,
-        coverWidth: json['coverWidth'] as int?,
-        coverHeight: json['coverHeight'] as int?,
-        secondaryWidth: json['secondaryWidth'] as int?,
-        secondaryHeight: json['secondaryHeight'] as int?,
+        coverWidth: (json['coverWidth'] as num?)?.round(),
+        coverHeight: (json['coverHeight'] as num?)?.round(),
+        secondaryWidth: (json['secondaryWidth'] as num?)?.round(),
+        secondaryHeight: (json['secondaryHeight'] as num?)?.round(),
         extraPaths: (json['extraPaths'] as List<dynamic>).cast<String>(),
-        photoCount: json['photoCount'] as int,
+        photoCount: (json['photoCount'] as num).round(),
         coverScore: (json['coverScore'] as num).toDouble(),
         milestone: json['milestone'] as String,
         hint: json['hint'] as String,
         locked: json['locked'] as bool,
         hidden: json['hidden'] as bool,
-        version: json['version'] as int,
+        version: (json['version'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -6615,7 +6614,7 @@ class PhotoGrowthStagePhotos {
   factory PhotoGrowthStagePhotos.fromJson(Map<String, dynamic> json) => PhotoGrowthStagePhotos(
         items: (json['items'] as List<dynamic>).map((e) => PhotoItem.fromJson(e as Map<String, dynamic>)).toList(),
         nextCursor: json['nextCursor'] as String?,
-        total: json['total'] as int,
+        total: (json['total'] as num).round(),
         stage: PhotoGrowthStage.fromJson(json['stage'] as Map<String, dynamic>),
       );
 
@@ -6641,7 +6640,7 @@ class PhotoGrowthStagePhotoGroup {
   factory PhotoGrowthStagePhotoGroup.fromJson(Map<String, dynamic> json) => PhotoGrowthStagePhotoGroup(
         stageId: json['stageId'] as String,
         items: (json['items'] as List<dynamic>).map((e) => PhotoItem.fromJson(e as Map<String, dynamic>)).toList(),
-        total: json['total'] as int,
+        total: (json['total'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -6779,9 +6778,9 @@ class PhotoGrowthRebuildResponse {
   });
 
   factory PhotoGrowthRebuildResponse.fromJson(Map<String, dynamic> json) => PhotoGrowthRebuildResponse(
-        stages: json['stages'] as int,
-        photos: json['photos'] as int,
-        version: json['version'] as int,
+        stages: (json['stages'] as num).round(),
+        photos: (json['photos'] as num).round(),
+        version: (json['version'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -6900,7 +6899,7 @@ class PhotoModelApiTestResult {
 
   factory PhotoModelApiTestResult.fromJson(Map<String, dynamic> json) => PhotoModelApiTestResult(
         ok: json['ok'] as bool,
-        latencyMs: json['latencyMs'] as int,
+        latencyMs: (json['latencyMs'] as num).round(),
         models: (json['models'] as List<dynamic>).cast<String>(),
         modelExists: json['modelExists'] as bool,
         message: json['message'] as String,
@@ -6963,7 +6962,7 @@ class PhotoSearchHotBody {
   });
 
   factory PhotoSearchHotBody.fromJson(Map<String, dynamic> json) => PhotoSearchHotBody(
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -7004,7 +7003,7 @@ class PhotoAiScanBody {
         force: json['force'] == null ? null : json['force'] as bool,
         ocr: json['ocr'] == null ? null : json['ocr'] as bool,
         activity: json['activity'] == null ? null : json['activity'] as bool,
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -7052,7 +7051,7 @@ class PhotoAiAnalyzeBody {
 
   factory PhotoAiAnalyzeBody.fromJson(Map<String, dynamic> json) => PhotoAiAnalyzeBody(
         libraryId: json['libraryId'] == null ? null : json['libraryId'] as String,
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
         force: json['force'] == null ? null : json['force'] as bool,
         ocr: json['ocr'] == null ? null : json['ocr'] as bool,
         activity: json['activity'] == null ? null : json['activity'] as bool,
@@ -7091,14 +7090,14 @@ class PhotoAiAnalyzeResponse {
   });
 
   factory PhotoAiAnalyzeResponse.fromJson(Map<String, dynamic> json) => PhotoAiAnalyzeResponse(
-        processed: json['processed'] as int,
-        skipped: json['skipped'] as int,
-        faces: json['faces'] as int,
-        scenes: json['scenes'] as int,
-        ocr: json['ocr'] as int,
-        activities: json['activities'] as int,
-        remaining: json['remaining'] as int,
-        facesTooSmall: json['facesTooSmall'] == null ? null : json['facesTooSmall'] as int,
+        processed: (json['processed'] as num).round(),
+        skipped: (json['skipped'] as num).round(),
+        faces: (json['faces'] as num).round(),
+        scenes: (json['scenes'] as num).round(),
+        ocr: (json['ocr'] as num).round(),
+        activities: (json['activities'] as num).round(),
+        remaining: (json['remaining'] as num).round(),
+        facesTooSmall: json['facesTooSmall'] == null ? null : (json['facesTooSmall'] as num).round(),
         sceneGates: json['sceneGates'] == null ? null : json['sceneGates'] as Map<String, dynamic>,
       );
 
@@ -7133,7 +7132,7 @@ class PhotoFaceClusterItem {
   factory PhotoFaceClusterItem.fromJson(Map<String, dynamic> json) => PhotoFaceClusterItem(
         id: json['id'] as String,
         name: json['name'] as String?,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
         coverPhotoId: json['coverPhotoId'] as String?,
         coverFaceId: json['coverFaceId'] == null ? null : json['coverFaceId'] as String?,
       );
@@ -7160,7 +7159,7 @@ class PhotoFaceClusterList {
 
   factory PhotoFaceClusterList.fromJson(Map<String, dynamic> json) => PhotoFaceClusterList(
         items: (json['items'] as List<dynamic>).map((e) => PhotoFaceClusterItem.fromJson(e as Map<String, dynamic>)).toList(),
-        total: json['total'] == null ? null : json['total'] as int,
+        total: json['total'] == null ? null : (json['total'] as num).round(),
         nextCursor: json['nextCursor'] == null ? null : json['nextCursor'] as String?,
       );
 
@@ -7198,12 +7197,12 @@ class PhotoFaceItem {
         id: json['id'] as String,
         photoId: json['photoId'] as String,
         path: json['path'] as String,
-        takenAt: json['takenAt'] as int,
+        takenAt: (json['takenAt'] as num).round(),
         score: (json['score'] as num).toDouble(),
-        boxLeft: json['boxLeft'] == null ? null : json['boxLeft'] as int?,
-        boxTop: json['boxTop'] == null ? null : json['boxTop'] as int?,
-        boxWidth: json['boxWidth'] == null ? null : json['boxWidth'] as int?,
-        boxHeight: json['boxHeight'] == null ? null : json['boxHeight'] as int?,
+        boxLeft: json['boxLeft'] == null ? null : (json['boxLeft'] as num?)?.round(),
+        boxTop: json['boxTop'] == null ? null : (json['boxTop'] as num?)?.round(),
+        boxWidth: json['boxWidth'] == null ? null : (json['boxWidth'] as num?)?.round(),
+        boxHeight: json['boxHeight'] == null ? null : (json['boxHeight'] as num?)?.round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -7229,7 +7228,7 @@ class PhotoFaceBackfillBody {
   });
 
   factory PhotoFaceBackfillBody.fromJson(Map<String, dynamic> json) => PhotoFaceBackfillBody(
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
         photoIds: json['photoIds'] == null ? null : (json['photoIds'] as List<dynamic>).cast<String>(),
       );
 
@@ -7255,11 +7254,11 @@ class PhotoFaceBackfillResponse {
   });
 
   factory PhotoFaceBackfillResponse.fromJson(Map<String, dynamic> json) => PhotoFaceBackfillResponse(
-        photos: json['photos'] as int,
-        faces: json['faces'] as int,
-        facesTooSmall: json['facesTooSmall'] as int,
-        remaining: json['remaining'] as int,
-        skipped: json['skipped'] as int,
+        photos: (json['photos'] as num).round(),
+        faces: (json['faces'] as num).round(),
+        facesTooSmall: (json['facesTooSmall'] as num).round(),
+        remaining: (json['remaining'] as num).round(),
+        skipped: (json['skipped'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -7284,7 +7283,7 @@ class PhotoFaceList {
 
   factory PhotoFaceList.fromJson(Map<String, dynamic> json) => PhotoFaceList(
         items: (json['items'] as List<dynamic>).map((e) => PhotoFaceItem.fromJson(e as Map<String, dynamic>)).toList(),
-        total: json['total'] == null ? null : json['total'] as int,
+        total: json['total'] == null ? null : (json['total'] as num).round(),
         nextCursor: json['nextCursor'] == null ? null : json['nextCursor'] as String?,
       );
 
@@ -7310,7 +7309,7 @@ class PhotoSceneSummaryItem {
 
   factory PhotoSceneSummaryItem.fromJson(Map<String, dynamic> json) => PhotoSceneSummaryItem(
         label: json['label'] as String,
-        count: json['count'] as int,
+        count: (json['count'] as num).round(),
         coverId: json['coverId'] == null ? null : json['coverId'] as String?,
         coverPath: json['coverPath'] == null ? null : json['coverPath'] as String?,
       );
@@ -7358,9 +7357,9 @@ class PhotoSceneTagSummaryItem {
 
   factory PhotoSceneTagSummaryItem.fromJson(Map<String, dynamic> json) => PhotoSceneTagSummaryItem(
         label: json['label'] as String,
-        count: json['count'] as int,
-        confident: json['confident'] as int,
-        ambiguous: json['ambiguous'] as int,
+        count: (json['count'] as num).round(),
+        confident: (json['confident'] as num).round(),
+        ambiguous: (json['ambiguous'] as num).round(),
         coverId: json['coverId'] as String?,
         coverPath: json['coverPath'] as String?,
       );
@@ -7411,7 +7410,7 @@ class PhotoSceneTagItem {
   factory PhotoSceneTagItem.fromJson(Map<String, dynamic> json) => PhotoSceneTagItem(
         id: json['id'] as String,
         path: json['path'] as String,
-        takenAt: json['takenAt'] as int,
+        takenAt: (json['takenAt'] as num).round(),
         score: (json['score'] as num).toDouble(),
         gate: json['gate'] as String?,
         label: json['label'] == null ? null : json['label'] as String,
@@ -7463,7 +7462,7 @@ class PhotoAiPhotoRef {
   factory PhotoAiPhotoRef.fromJson(Map<String, dynamic> json) => PhotoAiPhotoRef(
         id: json['id'] as String,
         path: json['path'] as String,
-        takenAt: json['takenAt'] as int,
+        takenAt: (json['takenAt'] as num).round(),
         score: json['score'] == null ? null : (json['score'] as num).toDouble(),
       );
 
@@ -7504,7 +7503,7 @@ class PhotoAiBatchBody {
 
   factory PhotoAiBatchBody.fromJson(Map<String, dynamic> json) => PhotoAiBatchBody(
         libraryId: json['libraryId'] == null ? null : json['libraryId'] as String,
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
         force: json['force'] == null ? null : json['force'] as bool,
       );
 
@@ -7557,7 +7556,7 @@ class PhotoSemanticTag {
   factory PhotoSemanticTag.fromJson(Map<String, dynamic> json) => PhotoSemanticTag(
         label: json['label'] as String,
         score: (json['score'] as num).toDouble(),
-        hits: json['hits'] as int,
+        hits: (json['hits'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -7621,7 +7620,7 @@ class PhotoSemanticHit {
   factory PhotoSemanticHit.fromJson(Map<String, dynamic> json) => PhotoSemanticHit(
         id: json['id'] as String,
         path: json['path'] as String,
-        takenAt: json['takenAt'] as int,
+        takenAt: (json['takenAt'] as num).round(),
         score: (json['score'] as num).toDouble(),
         matched: (json['matched'] as List<dynamic>).cast<String>(),
       );
@@ -7687,9 +7686,9 @@ class PhotoFaceClusterFilter {
   });
 
   factory PhotoFaceClusterFilter.fromJson(Map<String, dynamic> json) => PhotoFaceClusterFilter(
-        minCount: json['minCount'] == null ? null : json['minCount'] as int,
-        limit: json['limit'] == null ? null : json['limit'] as int,
-        cursor: json['cursor'] == null ? null : json['cursor'] as int,
+        minCount: json['minCount'] == null ? null : (json['minCount'] as num).round(),
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
+        cursor: json['cursor'] == null ? null : (json['cursor'] as num).round(),
         includeHidden: json['includeHidden'] == null ? null : json['includeHidden'] as bool,
         namedOnly: json['namedOnly'] == null ? null : json['namedOnly'] as bool,
       );
@@ -7770,7 +7769,7 @@ class PhotoFaceHideResult {
 
   factory PhotoFaceHideResult.fromJson(Map<String, dynamic> json) => PhotoFaceHideResult(
         ok: json['ok'] as bool,
-        affected: json['affected'] as int,
+        affected: (json['affected'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -7793,8 +7792,8 @@ class PhotoFaceSweepBody {
   });
 
   factory PhotoFaceSweepBody.fromJson(Map<String, dynamic> json) => PhotoFaceSweepBody(
-        fragmentMax: json['fragmentMax'] == null ? null : json['fragmentMax'] as int,
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        fragmentMax: json['fragmentMax'] == null ? null : (json['fragmentMax'] as num).round(),
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
         onlyNamed: json['onlyNamed'] == null ? null : json['onlyNamed'] as bool,
         dryRun: json['dryRun'] == null ? null : json['dryRun'] as bool,
       );
@@ -7825,12 +7824,12 @@ class PhotoFaceSweepResult {
   });
 
   factory PhotoFaceSweepResult.fromJson(Map<String, dynamic> json) => PhotoFaceSweepResult(
-        candidates: json['candidates'] as int,
-        fragments: json['fragments'] as int,
-        unbound: json['unbound'] as int,
-        assigned: json['assigned'] as int,
-        left: json['left'] as int,
-        elapsedMs: json['elapsedMs'] as int,
+        candidates: (json['candidates'] as num).round(),
+        fragments: (json['fragments'] as num).round(),
+        unbound: (json['unbound'] as num).round(),
+        assigned: (json['assigned'] as num).round(),
+        left: (json['left'] as num).round(),
+        elapsedMs: (json['elapsedMs'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -7873,7 +7872,7 @@ class PhotoFaceMergeResponse {
   });
 
   factory PhotoFaceMergeResponse.fromJson(Map<String, dynamic> json) => PhotoFaceMergeResponse(
-        moved: json['moved'] as int,
+        moved: (json['moved'] as num).round(),
         clusterId: json['clusterId'] as String,
       );
 
@@ -7971,9 +7970,9 @@ class PhotoFaceBatchResult {
   });
 
   factory PhotoFaceBatchResult.fromJson(Map<String, dynamic> json) => PhotoFaceBatchResult(
-        affected: json['affected'] as int,
-        skipped: json['skipped'] as int,
-        clusters: json['clusters'] as int,
+        affected: (json['affected'] as num).round(),
+        skipped: (json['skipped'] as num).round(),
+        clusters: (json['clusters'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8040,8 +8039,8 @@ class PhotoFaceMergeCandidateBody {
 
   factory PhotoFaceMergeCandidateBody.fromJson(Map<String, dynamic> json) => PhotoFaceMergeCandidateBody(
         minSim: json['minSim'] == null ? null : (json['minSim'] as num).toDouble(),
-        minEvidence: json['minEvidence'] == null ? null : json['minEvidence'] as int,
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        minEvidence: json['minEvidence'] == null ? null : (json['minEvidence'] as num).round(),
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8081,12 +8080,12 @@ class PhotoFaceMergeCandidate {
         toId: json['toId'] as String,
         fromName: json['fromName'] as String?,
         toName: json['toName'] as String?,
-        fromSize: json['fromSize'] as int,
-        toSize: json['toSize'] as int,
+        fromSize: (json['fromSize'] as num).round(),
+        toSize: (json['toSize'] as num).round(),
         fromCoverFaceId: json['fromCoverFaceId'] as String?,
         toCoverFaceId: json['toCoverFaceId'] as String?,
         sim: (json['sim'] as num).toDouble(),
-        evidence: json['evidence'] as int,
+        evidence: (json['evidence'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8116,8 +8115,8 @@ class PhotoFaceMergeCandidateList {
 
   factory PhotoFaceMergeCandidateList.fromJson(Map<String, dynamic> json) => PhotoFaceMergeCandidateList(
         items: (json['items'] as List<dynamic>).map((e) => PhotoFaceMergeCandidate.fromJson(e as Map<String, dynamic>)).toList(),
-        scanned: json['scanned'] as int,
-        pairs: json['pairs'] as int,
+        scanned: (json['scanned'] as num).round(),
+        pairs: (json['pairs'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8138,7 +8137,7 @@ class PhotoFaceMergeUndoBody {
 
   factory PhotoFaceMergeUndoBody.fromJson(Map<String, dynamic> json) => PhotoFaceMergeUndoBody(
         ids: json['ids'] == null ? null : (json['ids'] as List<dynamic>).cast<String>(),
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8157,8 +8156,8 @@ class PhotoFaceMergeUndoResponse {
   });
 
   factory PhotoFaceMergeUndoResponse.fromJson(Map<String, dynamic> json) => PhotoFaceMergeUndoResponse(
-        restored: json['restored'] as int,
-        faces: json['faces'] as int,
+        restored: (json['restored'] as num).round(),
+        faces: (json['faces'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8191,7 +8190,7 @@ class PhotoFaceRescanBody {
   });
 
   factory PhotoFaceRescanBody.fromJson(Map<String, dynamic> json) => PhotoFaceRescanBody(
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8210,7 +8209,7 @@ class PhotoFaceMergeSimilarBody {
 
   factory PhotoFaceMergeSimilarBody.fromJson(Map<String, dynamic> json) => PhotoFaceMergeSimilarBody(
         dryRun: json['dryRun'] == null ? null : json['dryRun'] as bool,
-        rounds: json['rounds'] == null ? null : json['rounds'] as int,
+        rounds: json['rounds'] == null ? null : (json['rounds'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8279,11 +8278,11 @@ class PhotoMapMarker {
         path: json['path'] as String,
         latitude: (json['latitude'] as num).toDouble(),
         longitude: (json['longitude'] as num).toDouble(),
-        takenAt: json['takenAt'] as int,
-        photoCount: json['photoCount'] as int,
+        takenAt: (json['takenAt'] as num).round(),
+        photoCount: (json['photoCount'] as num).round(),
         geohash: json['geohash'] as String,
         cellKey: json['cellKey'] as String,
-        cellPrecision: json['cellPrecision'] as int,
+        cellPrecision: (json['cellPrecision'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8311,8 +8310,8 @@ class PhotoMapBoundsResponse {
   });
 
   factory PhotoMapBoundsResponse.fromJson(Map<String, dynamic> json) => PhotoMapBoundsResponse(
-        precision: json['precision'] as int,
-        cells: json['cells'] as int,
+        precision: (json['precision'] as num).round(),
+        cells: (json['cells'] as num).round(),
         items: (json['items'] as List<dynamic>).map((e) => PhotoMapMarker.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
@@ -8343,7 +8342,7 @@ class PhotoMapPhoto {
   factory PhotoMapPhoto.fromJson(Map<String, dynamic> json) => PhotoMapPhoto(
         id: json['id'] as String,
         path: json['path'] as String,
-        takenAt: json['takenAt'] as int,
+        takenAt: (json['takenAt'] as num).round(),
         latitude: (json['latitude'] as num?)?.toDouble(),
         longitude: (json['longitude'] as num?)?.toDouble(),
         geohash: json['geohash'] as String?,
@@ -8371,7 +8370,7 @@ class PhotoMapCellsResponse {
   });
 
   factory PhotoMapCellsResponse.fromJson(Map<String, dynamic> json) => PhotoMapCellsResponse(
-        total: json['total'] as int,
+        total: (json['total'] as num).round(),
         items: (json['items'] as List<dynamic>).map((e) => PhotoMapPhoto.fromJson(e as Map<String, dynamic>)).toList(),
         nextCursor: json['nextCursor'] as String?,
       );
@@ -8427,7 +8426,7 @@ class PhotoMapTileServer {
         name: json['name'] as String,
         url: json['url'] as String,
         coordinate: json['coordinate'] as String,
-        maxLevel: json['maxLevel'] as int,
+        maxLevel: (json['maxLevel'] as num).round(),
         isDefault: json['isDefault'] as bool,
         isCurrent: json['isCurrent'] as bool,
       );
@@ -8479,7 +8478,7 @@ class PhotoMapTileServerBody {
         name: json['name'] == null ? null : json['name'] as String,
         url: json['url'] == null ? null : json['url'] as String,
         coordinate: json['coordinate'] == null ? null : json['coordinate'] as String,
-        maxLevel: json['maxLevel'] == null ? null : json['maxLevel'] as int,
+        maxLevel: json['maxLevel'] == null ? null : (json['maxLevel'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8511,7 +8510,7 @@ class PhotoMapJourneyPoint {
         path: json['path'] as String,
         latitude: (json['latitude'] as num).toDouble(),
         longitude: (json['longitude'] as num).toDouble(),
-        takenAt: json['takenAt'] as int,
+        takenAt: (json['takenAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8537,8 +8536,8 @@ class PhotoMapJourneySegment {
   });
 
   factory PhotoMapJourneySegment.fromJson(Map<String, dynamic> json) => PhotoMapJourneySegment(
-        startAt: json['startAt'] as int,
-        endAt: json['endAt'] as int,
+        startAt: (json['startAt'] as num).round(),
+        endAt: (json['endAt'] as num).round(),
         distanceKm: (json['distanceKm'] as num).toDouble(),
         points: (json['points'] as List<dynamic>).map((e) => PhotoMapJourneyPoint.fromJson(e as Map<String, dynamic>)).toList(),
       );
@@ -8566,9 +8565,9 @@ class PhotoMapJourneyResponse {
 
   factory PhotoMapJourneyResponse.fromJson(Map<String, dynamic> json) => PhotoMapJourneyResponse(
         segments: (json['segments'] as List<dynamic>).map((e) => PhotoMapJourneySegment.fromJson(e as Map<String, dynamic>)).toList(),
-        points: json['points'] as int,
+        points: (json['points'] as num).round(),
         distanceKm: (json['distanceKm'] as num).toDouble(),
-        days: json['days'] as int,
+        days: (json['days'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8629,8 +8628,8 @@ class PhotoCleanupItem {
   factory PhotoCleanupItem.fromJson(Map<String, dynamic> json) => PhotoCleanupItem(
         id: json['id'] as String,
         path: json['path'] as String,
-        takenAt: json['takenAt'] as int,
-        size: json['size'] as int,
+        takenAt: (json['takenAt'] as num).round(),
+        size: (json['size'] as num).round(),
         absent: json['absent'] as bool,
       );
 
@@ -8667,9 +8666,9 @@ class PhotoCleanupGroup {
   factory PhotoCleanupGroup.fromJson(Map<String, dynamic> json) => PhotoCleanupGroup(
         key: json['key'] as String,
         kind: json['kind'] as String,
-        count: json['count'] as int,
-        bytesEach: json['bytesEach'] as int,
-        wastedBytes: json['wastedBytes'] as int,
+        count: (json['count'] as num).round(),
+        bytesEach: (json['bytesEach'] as num).round(),
+        wastedBytes: (json['wastedBytes'] as num).round(),
         keepId: json['keepId'] as String,
         ids: (json['ids'] as List<dynamic>).cast<String>(),
         items: (json['items'] as List<dynamic>).map((e) => PhotoCleanupItem.fromJson(e as Map<String, dynamic>)).toList(),
@@ -8699,7 +8698,7 @@ class PhotoCleanupPreviewBody {
   });
 
   factory PhotoCleanupPreviewBody.fromJson(Map<String, dynamic> json) => PhotoCleanupPreviewBody(
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
         similarity: json['similarity'] == null ? null : (json['similarity'] as num).toDouble(),
         includeSimilar: json['includeSimilar'] == null ? null : json['includeSimilar'] as bool,
       );
@@ -8730,8 +8729,8 @@ class PhotoCleanupPreviewResponse {
         duplicate: json['duplicate'] as Map<String, dynamic>,
         nameDuplicate: json['nameDuplicate'] as Map<String, dynamic>,
         similar: json['similar'] as Map<String, dynamic>,
-        missingMd5: json['missingMd5'] as int,
-        md5Candidates: json['md5Candidates'] as int,
+        missingMd5: (json['missingMd5'] as num).round(),
+        md5Candidates: (json['md5Candidates'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8800,8 +8799,8 @@ class PhotoCleanupApplyResponse {
 
   factory PhotoCleanupApplyResponse.fromJson(Map<String, dynamic> json) => PhotoCleanupApplyResponse(
         batchId: json['batchId'] as String,
-        trashed: json['trashed'] as int,
-        merged: json['merged'] as int,
+        trashed: (json['trashed'] as num).round(),
+        merged: (json['merged'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8837,7 +8836,7 @@ class PhotoCleanupUndoResponse {
   });
 
   factory PhotoCleanupUndoResponse.fromJson(Map<String, dynamic> json) => PhotoCleanupUndoResponse(
-        restored: json['restored'] as int,
+        restored: (json['restored'] as num).round(),
         batchId: json['batchId'] as String,
       );
 
@@ -8865,8 +8864,8 @@ class PhotoCleanupBatch {
   factory PhotoCleanupBatch.fromJson(Map<String, dynamic> json) => PhotoCleanupBatch(
         id: json['id'] as String,
         kind: json['kind'] as String,
-        createdAt: json['createdAt'] as int,
-        undoneAt: json['undoneAt'] as int?,
+        createdAt: (json['createdAt'] as num).round(),
+        undoneAt: (json['undoneAt'] as num?)?.round(),
         summary: json['summary'] as String,
       );
 
@@ -8903,7 +8902,7 @@ class PhotoCleanupBackfillBody {
   });
 
   factory PhotoCleanupBackfillBody.fromJson(Map<String, dynamic> json) => PhotoCleanupBackfillBody(
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -8925,10 +8924,10 @@ class PhotoCleanupBackfillResponse {
   });
 
   factory PhotoCleanupBackfillResponse.fromJson(Map<String, dynamic> json) => PhotoCleanupBackfillResponse(
-        candidates: json['candidates'] as int,
-        hashed: json['hashed'] as int,
-        failed: json['failed'] as int,
-        remaining: json['remaining'] as int,
+        candidates: (json['candidates'] as num).round(),
+        hashed: (json['hashed'] as num).round(),
+        failed: (json['failed'] as num).round(),
+        remaining: (json['remaining'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -9016,13 +9015,13 @@ class PhotoDayFrame {
         date: json['date'] as String,
         photoId: json['photoId'] as String,
         path: json['path'] as String,
-        takenAt: json['takenAt'] as int,
+        takenAt: (json['takenAt'] as num).round(),
         score: (json['score'] as num).toDouble(),
         caption: json['caption'] as String,
         scenes: (json['scenes'] as List<dynamic>).cast<String>(),
         activities: (json['activities'] as List<dynamic>).cast<String>(),
         people: (json['people'] as List<dynamic>).cast<String>(),
-        dayPhotoCount: json['dayPhotoCount'] as int,
+        dayPhotoCount: (json['dayPhotoCount'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -9075,9 +9074,9 @@ class PhotoMemoryPick {
   factory PhotoMemoryPick.fromJson(Map<String, dynamic> json) => PhotoMemoryPick(
         id: json['id'] as String,
         path: json['path'] as String,
-        takenAt: json['takenAt'] as int,
+        takenAt: (json['takenAt'] as num).round(),
         mediaKind: json['mediaKind'] == null ? null : json['mediaKind'] as String,
-        durationMs: json['durationMs'] == null ? null : json['durationMs'] as int,
+        durationMs: json['durationMs'] == null ? null : (json['durationMs'] as num).round(),
         liveKind: json['liveKind'] == null ? null : json['liveKind'] as String,
       );
 
@@ -9118,9 +9117,9 @@ class PhotoChapterPage {
 
   factory PhotoChapterPage.fromJson(Map<String, dynamic> json) => PhotoChapterPage(
         date: json['date'] as String,
-        photoCount: json['photoCount'] as int,
+        photoCount: (json['photoCount'] as num).round(),
         cover: PhotoMemoryPick.fromJson(json['cover'] as Map<String, dynamic>),
-        coverScore: json['coverScore'] == null ? null : json['coverScore'] as int,
+        coverScore: json['coverScore'] == null ? null : (json['coverScore'] as num).round(),
         picks: (json['picks'] as List<dynamic>).map((e) => PhotoMemoryPick.fromJson(e as Map<String, dynamic>)).toList(),
         place: json['place'] as String,
         scenes: (json['scenes'] as List<dynamic>).cast<String>(),
@@ -9157,9 +9156,9 @@ class PhotoChapterBook {
   });
 
   factory PhotoChapterBook.fromJson(Map<String, dynamic> json) => PhotoChapterBook(
-        year: json['year'] as int,
+        year: (json['year'] as num).round(),
         title: json['title'] as String,
-        totalPhotos: json['totalPhotos'] as int,
+        totalPhotos: (json['totalPhotos'] as num).round(),
         days: (json['days'] as List<dynamic>).map((e) => PhotoChapterPage.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
@@ -9209,7 +9208,7 @@ class PhotoTicket {
         kindLabel: json['kindLabel'] as String,
         photoId: json['photoId'] as String,
         path: json['path'] as String,
-        takenAt: json['takenAt'] as int,
+        takenAt: (json['takenAt'] as num).round(),
         date: json['date'] as String,
         time: json['time'] as String,
         fromStation: json['fromStation'] as String,
@@ -9257,10 +9256,10 @@ class PhotoTrip {
   });
 
   factory PhotoTrip.fromJson(Map<String, dynamic> json) => PhotoTrip(
-        index: json['index'] as int,
+        index: (json['index'] as num).round(),
         start: json['start'] as String,
         end: json['end'] as String,
-        ticketCount: json['ticketCount'] as int,
+        ticketCount: (json['ticketCount'] as num).round(),
         kinds: (json['kinds'] as List<dynamic>).cast<String>(),
         title: json['title'] as String,
       );
@@ -9295,7 +9294,7 @@ class PhotoTicketResponse {
         trips: (json['trips'] as List<dynamic>).map((e) => PhotoTrip.fromJson(e as Map<String, dynamic>)).toList(),
         degraded: json['degraded'] as bool,
         reason: json['reason'] as String,
-        scanned: json['scanned'] as int,
+        scanned: (json['scanned'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -9317,8 +9316,8 @@ class PhotoMonthCount {
   });
 
   factory PhotoMonthCount.fromJson(Map<String, dynamic> json) => PhotoMonthCount(
-        month: json['month'] as int,
-        count: json['count'] as int,
+        month: (json['month'] as num).round(),
+        count: (json['count'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -9337,8 +9336,8 @@ class PhotoPlaceYear {
   });
 
   factory PhotoPlaceYear.fromJson(Map<String, dynamic> json) => PhotoPlaceYear(
-        year: json['year'] as int,
-        count: json['count'] as int,
+        year: (json['year'] as num).round(),
+        count: (json['count'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -9363,7 +9362,7 @@ class PhotoPlaceCount {
   factory PhotoPlaceCount.fromJson(Map<String, dynamic> json) => PhotoPlaceCount(
         geohash5: json['geohash5'] as String,
         name: json['name'] as String,
-        count: json['count'] as int,
+        count: (json['count'] as num).round(),
         years: (json['years'] as List<dynamic>).map((e) => PhotoPlaceYear.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
@@ -9386,7 +9385,7 @@ class PhotoLabelCount {
 
   factory PhotoLabelCount.fromJson(Map<String, dynamic> json) => PhotoLabelCount(
         label: json['label'] as String,
-        count: json['count'] as int,
+        count: (json['count'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -9427,18 +9426,18 @@ class PhotoYearReport {
   });
 
   factory PhotoYearReport.fromJson(Map<String, dynamic> json) => PhotoYearReport(
-        year: json['year'] as int,
-        totalPhotos: json['totalPhotos'] as int,
+        year: (json['year'] as num).round(),
+        totalPhotos: (json['totalPhotos'] as num).round(),
         months: (json['months'] as List<dynamic>).map((e) => PhotoMonthCount.fromJson(e as Map<String, dynamic>)).toList(),
         places: (json['places'] as List<dynamic>).map((e) => PhotoPlaceCount.fromJson(e as Map<String, dynamic>)).toList(),
-        placeCount: json['placeCount'] as int,
+        placeCount: (json['placeCount'] as num).round(),
         scenes: (json['scenes'] as List<dynamic>).map((e) => PhotoLabelCount.fromJson(e as Map<String, dynamic>)).toList(),
         activities: (json['activities'] as List<dynamic>).map((e) => PhotoLabelCount.fromJson(e as Map<String, dynamic>)).toList(),
         people: (json['people'] as List<dynamic>).map((e) => PhotoLabelCount.fromJson(e as Map<String, dynamic>)).toList(),
         cameras: (json['cameras'] as List<dynamic>).map((e) => PhotoLabelCount.fromJson(e as Map<String, dynamic>)).toList(),
         busiestDays: (json['busiestDays'] as List<dynamic>).map((e) => PhotoLabelCount.fromJson(e as Map<String, dynamic>)).toList(),
-        earliest: json['earliest'] as int?,
-        latest: json['latest'] as int?,
+        earliest: (json['earliest'] as num?)?.round(),
+        latest: (json['latest'] as num?)?.round(),
         picks: json['picks'] == null ? null : (json['picks'] as List<dynamic>).cast<Map<String, dynamic>>(),
       );
 
@@ -9504,7 +9503,7 @@ class PhotoBackupCheckFile {
 
   factory PhotoBackupCheckFile.fromJson(Map<String, dynamic> json) => PhotoBackupCheckFile(
         name: json['name'] as String,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
         md5: json['md5'] == null ? null : json['md5'] as String,
       );
 
@@ -9544,7 +9543,7 @@ class PhotoBackupCheckResultFile {
 
   factory PhotoBackupCheckResultFile.fromJson(Map<String, dynamic> json) => PhotoBackupCheckResultFile(
         name: json['name'] as String,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
         md5: json['md5'] as String,
       );
 
@@ -9571,8 +9570,8 @@ class PhotoBackupCheckResponse {
   factory PhotoBackupCheckResponse.fromJson(Map<String, dynamic> json) => PhotoBackupCheckResponse(
         exists: (json['exists'] as List<dynamic>).map((e) => PhotoBackupCheckResultFile.fromJson(e as Map<String, dynamic>)).toList(),
         missing: (json['missing'] as List<dynamic>).map((e) => PhotoBackupCheckResultFile.fromJson(e as Map<String, dynamic>)).toList(),
-        total: json['total'] as int,
-        missingBytes: json['missingBytes'] as int,
+        total: (json['total'] as num).round(),
+        missingBytes: (json['missingBytes'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -9593,7 +9592,7 @@ class PhotoBackupCheckContentItem {
   });
 
   factory PhotoBackupCheckContentItem.fromJson(Map<String, dynamic> json) => PhotoBackupCheckContentItem(
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
         md5: json['md5'] == null ? null : json['md5'] as String,
       );
 
@@ -9634,9 +9633,9 @@ class PhotoBackupCheckContentResponse {
 
   factory PhotoBackupCheckContentResponse.fromJson(Map<String, dynamic> json) => PhotoBackupCheckContentResponse(
         matched: (json['matched'] as List<dynamic>).cast<String>(),
-        absent: (json['absent'] as List<dynamic>).cast<int>(),
-        scanned: json['scanned'] as int,
-        hashed: json['hashed'] as int,
+        absent: (json['absent'] as List<dynamic>).map((e) => (e as num).round()).toList(),
+        scanned: (json['scanned'] as num).round(),
+        hashed: (json['hashed'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -9664,10 +9663,10 @@ class PhotoBackupCommitBody {
 
   factory PhotoBackupCommitBody.fromJson(Map<String, dynamic> json) => PhotoBackupCommitBody(
         source: json['source'] == null ? null : json['source'] as String,
-        total: json['total'] as int,
-        uploaded: json['uploaded'] as int,
-        skipped: json['skipped'] as int,
-        bytes: json['bytes'] as int,
+        total: (json['total'] as num).round(),
+        uploaded: (json['uploaded'] as num).round(),
+        skipped: (json['skipped'] as num).round(),
+        bytes: (json['bytes'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -9703,12 +9702,12 @@ class PhotoBackupJob {
   factory PhotoBackupJob.fromJson(Map<String, dynamic> json) => PhotoBackupJob(
         id: json['id'] as String,
         source: json['source'] as String,
-        createdAt: json['createdAt'] as int,
-        finishedAt: json['finishedAt'] as int?,
-        total: json['total'] as int,
-        uploaded: json['uploaded'] as int,
-        skipped: json['skipped'] as int,
-        bytes: json['bytes'] as int,
+        createdAt: (json['createdAt'] as num).round(),
+        finishedAt: (json['finishedAt'] as num?)?.round(),
+        total: (json['total'] as num).round(),
+        uploaded: (json['uploaded'] as num).round(),
+        skipped: (json['skipped'] as num).round(),
+        bytes: (json['bytes'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -9835,19 +9834,19 @@ class PhotoJourneyTripSummary {
   factory PhotoJourneyTripSummary.fromJson(Map<String, dynamic> json) => PhotoJourneyTripSummary(
         id: json['id'] as String,
         title: json['title'] as String,
-        startAt: json['startAt'] as int,
-        endAt: json['endAt'] as int,
-        days: json['days'] as int,
-        nights: json['nights'] as int,
+        startAt: (json['startAt'] as num).round(),
+        endAt: (json['endAt'] as num).round(),
+        days: (json['days'] as num).round(),
+        nights: (json['nights'] as num).round(),
         km: (json['km'] as num).toDouble(),
-        photoCount: json['photoCount'] as int,
-        stopCount: json['stopCount'] as int,
+        photoCount: (json['photoCount'] as num).round(),
+        stopCount: (json['stopCount'] as num).round(),
         origin: PhotoJourneyPlace.fromJson(json['origin'] as Map<String, dynamic>),
         destination: PhotoJourneyPlace.fromJson(json['destination'] as Map<String, dynamic>),
         placeChain: (json['placeChain'] as List<dynamic>).cast<String>(),
         coverPath: json['coverPath'] as String,
         mode: json['mode'] as String,
-        inferredCount: json['inferredCount'] as int,
+        inferredCount: (json['inferredCount'] as num).round(),
         crossCity: json['crossCity'] as bool,
         oneDay: json['oneDay'] as bool,
         folded: json['folded'] as bool,
@@ -9912,15 +9911,15 @@ class PhotoJourneyStop {
 
   factory PhotoJourneyStop.fromJson(Map<String, dynamic> json) => PhotoJourneyStop(
         id: json['id'] as String,
-        seq: json['seq'] as int,
+        seq: (json['seq'] as num).round(),
         name: json['name'] as String,
         place: json['place'] as String,
         latitude: (json['latitude'] as num).toDouble(),
         longitude: (json['longitude'] as num).toDouble(),
-        arriveAt: json['arriveAt'] as int,
-        leaveAt: json['leaveAt'] as int,
-        dwellMin: json['dwellMin'] as int,
-        photoCount: json['photoCount'] as int,
+        arriveAt: (json['arriveAt'] as num).round(),
+        leaveAt: (json['leaveAt'] as num).round(),
+        dwellMin: (json['dwellMin'] as num).round(),
+        photoCount: (json['photoCount'] as num).round(),
         kind: json['kind'] as String,
         inferred: json['inferred'] as bool,
         coverPath: json['coverPath'] as String,
@@ -9987,15 +9986,15 @@ class PhotoJourneyLeg {
   });
 
   factory PhotoJourneyLeg.fromJson(Map<String, dynamic> json) => PhotoJourneyLeg(
-        seq: json['seq'] as int,
+        seq: (json['seq'] as num).round(),
         fromStopId: json['fromStopId'] as String,
         toStopId: json['toStopId'] as String,
-        departAt: json['departAt'] as int,
-        arriveAt: json['arriveAt'] as int,
+        departAt: (json['departAt'] as num).round(),
+        arriveAt: (json['arriveAt'] as num).round(),
         km: (json['km'] as num).toDouble(),
         mode: json['mode'] as String,
         path: (json['path'] as List<dynamic>).map((e) => PhotoJourneyPoint.fromJson(e as Map<String, dynamic>)).toList(),
-        photoCount: json['photoCount'] as int,
+        photoCount: (json['photoCount'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -10042,17 +10041,17 @@ class PhotoJourneyFrame {
 
   factory PhotoJourneyFrame.fromJson(Map<String, dynamic> json) => PhotoJourneyFrame(
         id: json['id'] as String,
-        at: json['at'] as int,
+        at: (json['at'] as num).round(),
         path: json['path'] as String,
         latitude: json['latitude'] == null ? null : (json['latitude'] as num).toDouble(),
         longitude: json['longitude'] == null ? null : (json['longitude'] as num).toDouble(),
         stopId: json['stopId'] as String,
-        legSeq: json['legSeq'] as int,
+        legSeq: (json['legSeq'] as num).round(),
         placeName: json['placeName'] as String,
         inferred: json['inferred'] as bool,
         mediaKind: json['mediaKind'] as String,
-        width: json['width'] == null ? null : json['width'] as int,
-        height: json['height'] == null ? null : json['height'] as int,
+        width: json['width'] == null ? null : (json['width'] as num).round(),
+        height: json['height'] == null ? null : (json['height'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -10088,7 +10087,7 @@ class PhotoJourneyTripDetail {
         trip: PhotoJourneyTripSummary.fromJson(json['trip'] as Map<String, dynamic>),
         stops: (json['stops'] as List<dynamic>).map((e) => PhotoJourneyStop.fromJson(e as Map<String, dynamic>)).toList(),
         legs: (json['legs'] as List<dynamic>).map((e) => PhotoJourneyLeg.fromJson(e as Map<String, dynamic>)).toList(),
-        frameCount: json['frameCount'] as int,
+        frameCount: (json['frameCount'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -10118,11 +10117,11 @@ class PhotoJourneyTripList {
 
   factory PhotoJourneyTripList.fromJson(Map<String, dynamic> json) => PhotoJourneyTripList(
         items: (json['items'] as List<dynamic>).map((e) => PhotoJourneyTripSummary.fromJson(e as Map<String, dynamic>)).toList(),
-        total: json['total'] as int,
-        folded: json['folded'] as int,
-        hiddenByHome: json['hiddenByHome'] as int,
+        total: (json['total'] as num).round(),
+        folded: (json['folded'] as num).round(),
+        hiddenByHome: (json['hiddenByHome'] as num).round(),
         nextCursor: json['nextCursor'] == null ? null : json['nextCursor'] as String,
-        generatedAt: json['generatedAt'] as int,
+        generatedAt: (json['generatedAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -10148,7 +10147,7 @@ class PhotoJourneyFrameList {
 
   factory PhotoJourneyFrameList.fromJson(Map<String, dynamic> json) => PhotoJourneyFrameList(
         items: (json['items'] as List<dynamic>).map((e) => PhotoJourneyFrame.fromJson(e as Map<String, dynamic>)).toList(),
-        total: json['total'] as int,
+        total: (json['total'] as num).round(),
         nextCursor: json['nextCursor'] == null ? null : json['nextCursor'] as String,
       );
 
@@ -10255,7 +10254,7 @@ class PhotoJourneySplitBody {
   });
 
   factory PhotoJourneySplitBody.fromJson(Map<String, dynamic> json) => PhotoJourneySplitBody(
-        at: json['at'] as int,
+        at: (json['at'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -10358,11 +10357,11 @@ class PhotoJourneyState {
 
   factory PhotoJourneyState.fromJson(Map<String, dynamic> json) => PhotoJourneyState(
         stamp: json['stamp'] as String,
-        tripCount: json['tripCount'] as int,
-        builtAt: json['builtAt'] as int,
+        tripCount: (json['tripCount'] as num).round(),
+        builtAt: (json['builtAt'] as num).round(),
         built: json['built'] as bool,
         lastError: json['lastError'] as String,
-        droppedTrips: json['droppedTrips'] as int,
+        droppedTrips: (json['droppedTrips'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -10521,10 +10520,10 @@ class PtDownloadSettings {
         quality: json['quality'] as String,
         hdr: json['hdr'] as String,
         audioLangs: (json['audioLangs'] as List<dynamic>).cast<String>(),
-        maxSizeBytes: json['maxSizeBytes'] as int,
-        minSeeders: json['minSeeders'] as int,
+        maxSizeBytes: (json['maxSizeBytes'] as num).round(),
+        minSeeders: (json['minSeeders'] as num).round(),
         excludedKeywords: (json['excludedKeywords'] as List<dynamic>).cast<String>(),
-        scanIntervalMin: json['scanIntervalMin'] as int,
+        scanIntervalMin: (json['scanIntervalMin'] as num).round(),
         autoDownload: json['autoDownload'] as bool,
       );
 
@@ -10577,10 +10576,10 @@ class PtDownloadSettingsBody {
         quality: json['quality'] == null ? null : json['quality'] as String,
         hdr: json['hdr'] == null ? null : json['hdr'] as String,
         audioLangs: json['audioLangs'] == null ? null : (json['audioLangs'] as List<dynamic>).cast<String>(),
-        maxSizeBytes: json['maxSizeBytes'] == null ? null : json['maxSizeBytes'] as int,
-        minSeeders: json['minSeeders'] == null ? null : json['minSeeders'] as int,
+        maxSizeBytes: json['maxSizeBytes'] == null ? null : (json['maxSizeBytes'] as num).round(),
+        minSeeders: json['minSeeders'] == null ? null : (json['minSeeders'] as num).round(),
         excludedKeywords: json['excludedKeywords'] == null ? null : (json['excludedKeywords'] as List<dynamic>).cast<String>(),
-        scanIntervalMin: json['scanIntervalMin'] == null ? null : json['scanIntervalMin'] as int,
+        scanIntervalMin: json['scanIntervalMin'] == null ? null : (json['scanIntervalMin'] as num).round(),
         autoDownload: json['autoDownload'] == null ? null : json['autoDownload'] as bool,
       );
 
@@ -10751,10 +10750,10 @@ class SystemSettings {
   });
 
   factory SystemSettings.fromJson(Map<String, dynamic> json) => SystemSettings(
-        httpPort: json['httpPort'] as int,
-        httpsPort: json['httpsPort'] as int,
+        httpPort: (json['httpPort'] as num).round(),
+        httpsPort: (json['httpsPort'] as num).round(),
         httpsEnabled: json['httpsEnabled'] as bool,
-        apiConcurrency: json['apiConcurrency'] as int,
+        apiConcurrency: (json['apiConcurrency'] as num).round(),
         hostname: json['hostname'] as String,
         welcome: json['welcome'] as String,
         proxy: json['proxy'] as String,
@@ -10799,10 +10798,10 @@ class SystemSettingsBody {
   });
 
   factory SystemSettingsBody.fromJson(Map<String, dynamic> json) => SystemSettingsBody(
-        httpPort: json['httpPort'] == null ? null : json['httpPort'] as int,
-        httpsPort: json['httpsPort'] == null ? null : json['httpsPort'] as int,
+        httpPort: json['httpPort'] == null ? null : (json['httpPort'] as num).round(),
+        httpsPort: json['httpsPort'] == null ? null : (json['httpsPort'] as num).round(),
         httpsEnabled: json['httpsEnabled'] == null ? null : json['httpsEnabled'] as bool,
-        apiConcurrency: json['apiConcurrency'] == null ? null : json['apiConcurrency'] as int,
+        apiConcurrency: json['apiConcurrency'] == null ? null : (json['apiConcurrency'] as num).round(),
         hostname: json['hostname'] == null ? null : json['hostname'] as String,
         welcome: json['welcome'] == null ? null : json['welcome'] as String,
         proxy: json['proxy'] == null ? null : json['proxy'] as String,
@@ -10856,8 +10855,8 @@ class SystemCacheClearResponse {
 
   factory SystemCacheClearResponse.fromJson(Map<String, dynamic> json) => SystemCacheClearResponse(
         ok: json['ok'] as bool,
-        freedBytes: json['freedBytes'] as int,
-        files: json['files'] as int,
+        freedBytes: (json['freedBytes'] as num).round(),
+        files: (json['files'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -10877,8 +10876,8 @@ class SystemCacheInfoResponse {
   });
 
   factory SystemCacheInfoResponse.fromJson(Map<String, dynamic> json) => SystemCacheInfoResponse(
-        bytes: json['bytes'] as int,
-        files: json['files'] as int,
+        bytes: (json['bytes'] as num).round(),
+        files: (json['files'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -10918,9 +10917,9 @@ class SystemDbCompactResponse {
 
   factory SystemDbCompactResponse.fromJson(Map<String, dynamic> json) => SystemDbCompactResponse(
         ok: json['ok'] as bool,
-        beforeBytes: json['beforeBytes'] as int,
-        afterBytes: json['afterBytes'] as int,
-        freedBytes: json['freedBytes'] as int,
+        beforeBytes: (json['beforeBytes'] as num).round(),
+        afterBytes: (json['afterBytes'] as num).round(),
+        freedBytes: (json['freedBytes'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -10954,7 +10953,7 @@ class SystemTlsInfoResponse {
         validFrom: json['validFrom'] as String,
         validTo: json['validTo'] as String,
         enabled: json['enabled'] as bool,
-        port: json['port'] as int,
+        port: (json['port'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -11010,12 +11009,12 @@ class SystemLogsResponse {
 
   factory SystemLogsResponse.fromJson(Map<String, dynamic> json) => SystemLogsResponse(
         file: json['file'] as String,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
         updatedAt: json['updatedAt'] as String,
         lines: (json['lines'] as List<dynamic>).cast<Map<String, dynamic>>(),
         truncated: json['truncated'] as bool,
-        limit: json['limit'] as int,
-        offset: json['offset'] as int,
+        limit: (json['limit'] as num).round(),
+        offset: (json['offset'] as num).round(),
         hasMore: json['hasMore'] as bool,
       );
 
@@ -11108,24 +11107,24 @@ class SystemUpdateCheckResponse {
 
   factory SystemUpdateCheckResponse.fromJson(Map<String, dynamic> json) => SystemUpdateCheckResponse(
         currentId: json['currentId'] as String?,
-        currentVersion: json['currentVersion'] as int?,
+        currentVersion: (json['currentVersion'] as num?)?.round(),
         latestId: json['latestId'] as String?,
-        latestVersion: json['latestVersion'] as int?,
+        latestVersion: (json['latestVersion'] as num?)?.round(),
         hasUpdate: json['hasUpdate'] as bool,
-        versions: json['versions'] as int,
+        versions: (json['versions'] as num).round(),
         currentSemver: json['currentSemver'] as String,
         latestSemver: json['latestSemver'] as String,
         releasedAt: json['releasedAt'] as String,
         notes: json['notes'] as Map<String, dynamic>,
         mode: json['mode'] as String,
-        deltaBytes: json['deltaBytes'] as int,
+        deltaBytes: (json['deltaBytes'] as num).round(),
         deltaAvailable: json['deltaAvailable'] as bool,
-        fullBytes: json['fullBytes'] as int,
+        fullBytes: (json['fullBytes'] as num).round(),
         needsReshell: json['needsReshell'] as bool,
         managed: json['managed'] as bool,
         minShell: json['minShell'] as String,
         cached: json['cached'] as bool,
-        checkedAt: json['checkedAt'] as int,
+        checkedAt: (json['checkedAt'] as num).round(),
         error: json['error'] as String,
         client: json['client'] == null ? null : json['client'] as Map<String, dynamic>,
       );
@@ -11192,17 +11191,17 @@ class SystemUpdateJob {
 
   factory SystemUpdateJob.fromJson(Map<String, dynamic> json) => SystemUpdateJob(
         phase: json['phase'] as String,
-        percent: json['percent'] as int,
-        loaded: json['loaded'] as int,
-        total: json['total'] as int,
-        speed: json['speed'] as int,
+        percent: (json['percent'] as num).round(),
+        loaded: (json['loaded'] as num).round(),
+        total: (json['total'] as num).round(),
+        speed: (json['speed'] as num).round(),
         asset: json['asset'] as String,
         source: json['source'] as String,
         message: json['message'] as String,
         error: json['error'] as String,
         hint: json['hint'] as String,
-        startedAt: json['startedAt'] as int,
-        updatedAt: json['updatedAt'] as int,
+        startedAt: (json['startedAt'] as num).round(),
+        updatedAt: (json['updatedAt'] as num).round(),
         targetId: json['targetId'] as String,
         mode: json['mode'] as String,
         autoRun: json['autoRun'] as bool,
@@ -11295,8 +11294,8 @@ class SystemUpdateConfigResponse {
         versionDir: json['versionDir'] as String,
         inboxDir: json['inboxDir'] as String,
         offline: (json['offline'] as List<dynamic>).cast<Map<String, dynamic>>(),
-        cacheBytes: json['cacheBytes'] as int,
-        cacheFiles: json['cacheFiles'] as int,
+        cacheBytes: (json['cacheBytes'] as num).round(),
+        cacheFiles: (json['cacheFiles'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -11419,18 +11418,18 @@ class TransferSession {
         direction: json['direction'] as String,
         path: json['path'] as String,
         name: json['name'] as String,
-        size: json['size'] as int,
-        transferred: json['transferred'] as int,
-        totalChunks: json['totalChunks'] as int,
-        doneChunks: (json['doneChunks'] as List<dynamic>).cast<int>(),
+        size: (json['size'] as num).round(),
+        transferred: (json['transferred'] as num).round(),
+        totalChunks: (json['totalChunks'] as num).round(),
+        doneChunks: (json['doneChunks'] as List<dynamic>).map((e) => (e as num).round()).toList(),
         state: json['state'] as String,
         origin: json['origin'] as String,
         device: json['device'] as String,
         scope: json['scope'] as String,
         error: json['error'] as String?,
-        createdAt: json['createdAt'] as int,
-        updatedAt: json['updatedAt'] as int,
-        finishedAt: json['finishedAt'] as int?,
+        createdAt: (json['createdAt'] as num).round(),
+        updatedAt: (json['updatedAt'] as num).round(),
+        finishedAt: (json['finishedAt'] as num?)?.round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -11473,12 +11472,12 @@ class TransferStats {
   });
 
   factory TransferStats.fromJson(Map<String, dynamic> json) => TransferStats(
-        active: json['active'] as int,
-        done: json['done'] as int,
-        failed: json['failed'] as int,
-        paused: json['paused'] as int,
-        activeBytes: json['activeBytes'] as int,
-        speedBps: json['speedBps'] as int,
+        active: (json['active'] as num).round(),
+        done: (json['done'] as num).round(),
+        failed: (json['failed'] as num).round(),
+        paused: (json['paused'] as num).round(),
+        activeBytes: (json['activeBytes'] as num).round(),
+        speedBps: (json['speedBps'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -11504,7 +11503,7 @@ class TransferSessionsResponse {
 
   factory TransferSessionsResponse.fromJson(Map<String, dynamic> json) => TransferSessionsResponse(
         items: (json['items'] as List<dynamic>).cast<Map<String, dynamic>>(),
-        total: json['total'] as int,
+        total: (json['total'] as num).round(),
         stats: json['stats'] as Map<String, dynamic>,
       );
 
@@ -11538,8 +11537,8 @@ class TransferBeginBody {
         id: json['id'] == null ? null : json['id'] as String,
         direction: json['direction'] == null ? null : json['direction'] as String,
         path: json['path'] as String,
-        size: json['size'] == null ? null : json['size'] as int,
-        totalChunks: json['totalChunks'] == null ? null : json['totalChunks'] as int,
+        size: json['size'] == null ? null : (json['size'] as num).round(),
+        totalChunks: json['totalChunks'] == null ? null : (json['totalChunks'] as num).round(),
         origin: json['origin'] == null ? null : json['origin'] as String,
         device: json['device'] == null ? null : json['device'] as String,
       );
@@ -11598,7 +11597,7 @@ class TransferOkResponse {
 
   factory TransferOkResponse.fromJson(Map<String, dynamic> json) => TransferOkResponse(
         ok: json['ok'] as bool,
-        affected: json['affected'] == null ? null : json['affected'] as int,
+        affected: json['affected'] == null ? null : (json['affected'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -11642,10 +11641,10 @@ class VideoSourceItem {
         share: json['share'] == null ? null : json['share'] as String?,
         subPath: json['subPath'] == null ? null : json['subPath'] as String?,
         username: json['username'] == null ? null : json['username'] as String?,
-        onlineState: json['onlineState'] == null ? null : json['onlineState'] as int,
-        onlineCheckedAt: json['onlineCheckedAt'] == null ? null : json['onlineCheckedAt'] as int?,
-        items: json['items'] == null ? null : json['items'] as int,
-        lastScanAt: json['lastScanAt'] == null ? null : json['lastScanAt'] as int?,
+        onlineState: json['onlineState'] == null ? null : (json['onlineState'] as num).round(),
+        onlineCheckedAt: json['onlineCheckedAt'] == null ? null : (json['onlineCheckedAt'] as num?)?.round(),
+        items: json['items'] == null ? null : (json['items'] as num).round(),
+        lastScanAt: json['lastScanAt'] == null ? null : (json['lastScanAt'] as num?)?.round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -11750,22 +11749,22 @@ class VideoLibraryItem {
         id: json['id'] as String,
         name: json['name'] as String,
         path: json['path'] as String,
-        items: json['items'] as int,
-        createdAt: json['createdAt'] as int,
-        lastScanAt: json['lastScanAt'] as int?,
+        items: (json['items'] as num).round(),
+        createdAt: (json['createdAt'] as num).round(),
+        lastScanAt: (json['lastScanAt'] as num?)?.round(),
         libType: json['libType'] as String,
         connType: json['connType'] == null ? null : json['connType'] as String,
-        onlineState: json['onlineState'] == null ? null : json['onlineState'] as int,
-        onlineCheckedAt: json['onlineCheckedAt'] == null ? null : json['onlineCheckedAt'] as int?,
-        showInHome: json['showInHome'] == null ? null : json['showInHome'] as int,
-        sortOrder: json['sortOrder'] == null ? null : json['sortOrder'] as int,
-        audioNormalize: json['audioNormalize'] == null ? null : json['audioNormalize'] as int,
-        scrapeEnabled: json['scrapeEnabled'] == null ? null : json['scrapeEnabled'] as int,
-        autoScrape: json['autoScrape'] == null ? null : json['autoScrape'] as int,
-        autoSubtitle: json['autoSubtitle'] == null ? null : json['autoSubtitle'] as int,
+        onlineState: json['onlineState'] == null ? null : (json['onlineState'] as num).round(),
+        onlineCheckedAt: json['onlineCheckedAt'] == null ? null : (json['onlineCheckedAt'] as num?)?.round(),
+        showInHome: json['showInHome'] == null ? null : (json['showInHome'] as num).round(),
+        sortOrder: json['sortOrder'] == null ? null : (json['sortOrder'] as num).round(),
+        audioNormalize: json['audioNormalize'] == null ? null : (json['audioNormalize'] as num).round(),
+        scrapeEnabled: json['scrapeEnabled'] == null ? null : (json['scrapeEnabled'] as num).round(),
+        autoScrape: json['autoScrape'] == null ? null : (json['autoScrape'] as num).round(),
+        autoSubtitle: json['autoSubtitle'] == null ? null : (json['autoSubtitle'] as num).round(),
         sources: json['sources'] == null ? null : (json['sources'] as List<dynamic>).map((e) => VideoSourceItem.fromJson(e as Map<String, dynamic>)).toList(),
-        subPending: json['subPending'] == null ? null : json['subPending'] as int,
-        subRetry: json['subRetry'] == null ? null : json['subRetry'] as int,
+        subPending: json['subPending'] == null ? null : (json['subPending'] as num).round(),
+        subRetry: json['subRetry'] == null ? null : (json['subRetry'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -11869,7 +11868,7 @@ class VideoLibraryFlagsBody {
   factory VideoLibraryFlagsBody.fromJson(Map<String, dynamic> json) => VideoLibraryFlagsBody(
         id: json['id'] as String,
         showInHome: json['showInHome'] == null ? null : json['showInHome'] as bool,
-        sortOrder: json['sortOrder'] == null ? null : json['sortOrder'] as int,
+        sortOrder: json['sortOrder'] == null ? null : (json['sortOrder'] as num).round(),
         audioNormalize: json['audioNormalize'] == null ? null : json['audioNormalize'] as bool,
         scrapeEnabled: json['scrapeEnabled'] == null ? null : json['scrapeEnabled'] as bool,
         autoScrape: json['autoScrape'] == null ? null : json['autoScrape'] as bool,
@@ -11930,8 +11929,8 @@ class VideoSourceProbeResponse {
         id: json['id'] as String?,
         sourceId: json['sourceId'] == null ? null : json['sourceId'] as String?,
         host: json['host'] as String,
-        onlineState: json['onlineState'] as int,
-        checkedAt: json['checkedAt'] as int,
+        onlineState: (json['onlineState'] as num).round(),
+        checkedAt: (json['checkedAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -12040,7 +12039,7 @@ class VideoScanBody {
 
   factory VideoScanBody.fromJson(Map<String, dynamic> json) => VideoScanBody(
         libraryId: json['libraryId'] == null ? null : json['libraryId'] as String,
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
         prune: json['prune'] == null ? null : json['prune'] as bool,
       );
 
@@ -12079,16 +12078,16 @@ class VideoScanResponse {
   });
 
   factory VideoScanResponse.fromJson(Map<String, dynamic> json) => VideoScanResponse(
-        libraries: json['libraries'] as int,
-        videos: json['videos'] as int,
-        images: json['images'] as int,
-        added: json['added'] as int,
-        updated: json['updated'] as int,
-        skipped: json['skipped'] as int,
-        probed: json['probed'] as int,
-        missing: json['missing'] == null ? null : json['missing'] as int,
-        pruned: json['pruned'] == null ? null : json['pruned'] as int,
-        nfoFilled: json['nfoFilled'] == null ? null : json['nfoFilled'] as int,
+        libraries: (json['libraries'] as num).round(),
+        videos: (json['videos'] as num).round(),
+        images: (json['images'] as num).round(),
+        added: (json['added'] as num).round(),
+        updated: (json['updated'] as num).round(),
+        skipped: (json['skipped'] as num).round(),
+        probed: (json['probed'] as num).round(),
+        missing: json['missing'] == null ? null : (json['missing'] as num).round(),
+        pruned: json['pruned'] == null ? null : (json['pruned'] as num).round(),
+        nfoFilled: json['nfoFilled'] == null ? null : (json['nfoFilled'] as num).round(),
         errors: json['errors'] == null ? null : (json['errors'] as List<dynamic>).cast<String>(),
       );
 
@@ -12221,25 +12220,25 @@ class VideoItem {
         path: json['path'] as String,
         title: json['title'] as String,
         fileTitle: json['fileTitle'] as String,
-        durationMs: json['durationMs'] as int?,
-        width: json['width'] as int?,
-        height: json['height'] as int?,
+        durationMs: (json['durationMs'] as num?)?.round(),
+        width: (json['width'] as num?)?.round(),
+        height: (json['height'] as num?)?.round(),
         videoCodec: json['videoCodec'] as String?,
         audioCodec: json['audioCodec'] as String?,
         container: json['container'] as String,
         hasSubtitle: json['hasSubtitle'] as bool,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
         series: json['series'] as String?,
-        season: json['season'] as int?,
-        episode: json['episode'] as int?,
+        season: (json['season'] as num?)?.round(),
+        episode: (json['episode'] as num?)?.round(),
         seriesInfo: json['seriesInfo'] == null ? null : VideoSeriesItem.fromJson(json['seriesInfo'] as Map<String, dynamic>),
-        takenAt: json['takenAt'] as int?,
+        takenAt: (json['takenAt'] as num?)?.round(),
         code: json['code'] as String?,
         uncensored: json['uncensored'] as bool,
         chineseSub: json['chineseSub'] as bool,
-        rankDaily: json['rankDaily'] == null ? null : json['rankDaily'] as int?,
-        rankWeekly: json['rankWeekly'] == null ? null : json['rankWeekly'] as int?,
-        rankMonthly: json['rankMonthly'] == null ? null : json['rankMonthly'] as int?,
+        rankDaily: json['rankDaily'] == null ? null : (json['rankDaily'] as num?)?.round(),
+        rankWeekly: json['rankWeekly'] == null ? null : (json['rankWeekly'] as num?)?.round(),
+        rankMonthly: json['rankMonthly'] == null ? null : (json['rankMonthly'] as num?)?.round(),
         favorite: json['favorite'] as bool,
         is4k: json['is4k'] as bool,
         hdr10: json['hdr10'] as bool,
@@ -12248,10 +12247,10 @@ class VideoItem {
         dolbyVision: json['dolbyVision'] as bool,
         dolbyAtmos: json['dolbyAtmos'] as bool,
         originalName: json['originalName'] as String?,
-        year: json['year'] as int?,
+        year: (json['year'] as num?)?.round(),
         score: (json['score'] as num?)?.toDouble(),
         overview: json['overview'] as String?,
-        runtimeMin: json['runtimeMin'] as int?,
+        runtimeMin: (json['runtimeMin'] as num?)?.round(),
         releaseDate: json['releaseDate'] as String?,
         studio: json['studio'] as String?,
         genres: (json['genres'] as List<dynamic>).cast<String>(),
@@ -12259,11 +12258,11 @@ class VideoItem {
         actors: (json['actors'] as List<dynamic>).cast<String>(),
         directors: (json['directors'] as List<dynamic>).cast<String>(),
         hasArt: json['hasArt'] as bool,
-        coverWidth: json['coverWidth'] == null ? null : json['coverWidth'] as int?,
-        coverHeight: json['coverHeight'] == null ? null : json['coverHeight'] as int?,
+        coverWidth: json['coverWidth'] == null ? null : (json['coverWidth'] as num?)?.round(),
+        coverHeight: json['coverHeight'] == null ? null : (json['coverHeight'] as num?)?.round(),
         imdbId: json['imdbId'] as String?,
         doubanId: json['doubanId'] as String?,
-        tmdbId: json['tmdbId'] as int?,
+        tmdbId: (json['tmdbId'] as num?)?.round(),
         nfoSource: (json['nfoSource'] as dynamic),
         watched: json['watched'] as bool,
       );
@@ -12351,7 +12350,7 @@ class VideoFavoriteResponse {
   });
 
   factory VideoFavoriteResponse.fromJson(Map<String, dynamic> json) => VideoFavoriteResponse(
-        updated: json['updated'] as int,
+        updated: (json['updated'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -12388,13 +12387,13 @@ class VideoCollection {
         id: json['id'] as String,
         name: json['name'] as String,
         kind: json['kind'] as String,
-        items: json['items'] as int,
-        createdAt: json['createdAt'] as int,
-        updatedAt: json['updatedAt'] as int,
+        items: (json['items'] as num).round(),
+        createdAt: (json['createdAt'] as num).round(),
+        updatedAt: (json['updatedAt'] as num).round(),
         description: json['description'] == null ? null : json['description'] as String?,
         coverItemId: json['coverItemId'] == null ? null : json['coverItemId'] as String?,
         coverPath: json['coverPath'] == null ? null : json['coverPath'] as String?,
-        sortOrder: json['sortOrder'] == null ? null : json['sortOrder'] as int,
+        sortOrder: json['sortOrder'] == null ? null : (json['sortOrder'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -12450,7 +12449,7 @@ class VideoCollectionUpsertBody {
         kind: json['kind'] == null ? null : json['kind'] as String,
         description: json['description'] == null ? null : json['description'] as String?,
         coverItemId: json['coverItemId'] == null ? null : json['coverItemId'] as String?,
-        sortOrder: json['sortOrder'] == null ? null : json['sortOrder'] as int,
+        sortOrder: json['sortOrder'] == null ? null : (json['sortOrder'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -12556,8 +12555,8 @@ class VideoBrowseItem {
         dir: json['dir'] as bool,
         mediaType: json['mediaType'] as String,
         id: json['id'] as String?,
-        size: json['size'] as int?,
-        mtime: json['mtime'] as int?,
+        size: (json['size'] as num?)?.round(),
+        mtime: (json['mtime'] as num?)?.round(),
         item: json['item'] == null ? null : (json['item'] as dynamic),
         singleVideo: json['singleVideo'] == null ? null : (json['singleVideo'] as dynamic),
       );
@@ -12653,10 +12652,10 @@ class VideoBrowseDeleteResponse {
   });
 
   factory VideoBrowseDeleteResponse.fromJson(Map<String, dynamic> json) => VideoBrowseDeleteResponse(
-        removed: json['removed'] as int,
+        removed: (json['removed'] as num).round(),
         folder: json['folder'] as bool,
         trashedTo: json['trashedTo'] as String?,
-        failed: json['failed'] as int,
+        failed: (json['failed'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -12730,15 +12729,15 @@ class VideoDuplicateItem {
         id: json['id'] as String,
         title: json['title'] as String,
         path: json['path'] as String,
-        size: json['size'] as int,
-        mtime: json['mtime'] as int,
-        btime: json['btime'] == null ? null : json['btime'] as int,
-        durationMs: json['durationMs'] as int?,
-        width: json['width'] as int?,
-        height: json['height'] as int?,
+        size: (json['size'] as num).round(),
+        mtime: (json['mtime'] as num).round(),
+        btime: json['btime'] == null ? null : (json['btime'] as num).round(),
+        durationMs: (json['durationMs'] as num?)?.round(),
+        width: (json['width'] as num?)?.round(),
+        height: (json['height'] as num?)?.round(),
         videoCodec: json['videoCodec'] as String?,
         code: json['code'] as String?,
-        year: json['year'] as int?,
+        year: (json['year'] as num?)?.round(),
         score: (json['score'] as num?)?.toDouble(),
         hasArt: json['hasArt'] as bool,
         imdbId: json['imdbId'] as String?,
@@ -12805,7 +12804,7 @@ class VideoDuplicateGroup {
   factory VideoDuplicateGroup.fromJson(Map<String, dynamic> json) => VideoDuplicateGroup(
         key: json['key'] as String,
         title: json['title'] as String,
-        count: json['count'] as int,
+        count: (json['count'] as num).round(),
         keys: (json['keys'] as List<dynamic>).cast<String>(),
         items: (json['items'] as List<dynamic>).map((e) => VideoDuplicateItem.fromJson(e as Map<String, dynamic>)).toList(),
       );
@@ -12834,9 +12833,9 @@ class VideoDuplicatesResponse {
 
   factory VideoDuplicatesResponse.fromJson(Map<String, dynamic> json) => VideoDuplicatesResponse(
         groups: (json['groups'] as List<dynamic>).map((e) => VideoDuplicateGroup.fromJson(e as Map<String, dynamic>)).toList(),
-        totalGroups: json['totalGroups'] as int,
-        scanned: json['scanned'] as int,
-        tookMs: json['tookMs'] as int,
+        totalGroups: (json['totalGroups'] as num).round(),
+        scanned: (json['scanned'] as num).round(),
+        tookMs: (json['tookMs'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -12906,7 +12905,7 @@ class VideoSmartAlbum {
 
   factory VideoSmartAlbum.fromJson(Map<String, dynamic> json) => VideoSmartAlbum(
         key: json['key'] as String,
-        count: json['count'] as int,
+        count: (json['count'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -12962,7 +12961,7 @@ class VideoFacetCount {
 
   factory VideoFacetCount.fromJson(Map<String, dynamic> json) => VideoFacetCount(
         key: json['key'] as String,
-        count: json['count'] as int,
+        count: (json['count'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -12982,7 +12981,7 @@ class VideoSourceFacet {
 
   factory VideoSourceFacet.fromJson(Map<String, dynamic> json) => VideoSourceFacet(
         id: json['id'] as String,
-        count: json['count'] as int,
+        count: (json['count'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -13002,7 +13001,7 @@ class VideoGenreFacet {
 
   factory VideoGenreFacet.fromJson(Map<String, dynamic> json) => VideoGenreFacet(
         name: json['name'] as String,
-        count: json['count'] as int,
+        count: (json['count'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -13059,9 +13058,9 @@ class VideoImageFolderNode {
   factory VideoImageFolderNode.fromJson(Map<String, dynamic> json) => VideoImageFolderNode(
         name: json['name'] as String,
         path: json['path'] as String,
-        count: json['count'] as int,
-        imageCount: json['imageCount'] as int,
-        videoCount: json['videoCount'] as int,
+        count: (json['count'] as num).round(),
+        imageCount: (json['imageCount'] as num).round(),
+        videoCount: (json['videoCount'] as num).round(),
         cover: (json['cover'] as dynamic),
       );
 
@@ -13121,9 +13120,9 @@ class VideoImageFolderResponse {
         parentPath: json['parentPath'] as String?,
         segments: (json['segments'] as List<dynamic>).map((e) => VideoImageFolderSegment.fromJson(e as Map<String, dynamic>)).toList(),
         folders: (json['folders'] as List<dynamic>).map((e) => VideoImageFolderNode.fromJson(e as Map<String, dynamic>)).toList(),
-        selfCount: json['selfCount'] as int,
-        selfImageCount: json['selfImageCount'] as int,
-        selfVideoCount: json['selfVideoCount'] as int,
+        selfCount: (json['selfCount'] as num).round(),
+        selfImageCount: (json['selfImageCount'] as num).round(),
+        selfVideoCount: (json['selfVideoCount'] as num).round(),
         hasSubFolders: json['hasSubFolders'] as bool,
       );
 
@@ -13169,7 +13168,7 @@ class VideoImageFolderDeleteResponse {
   });
 
   factory VideoImageFolderDeleteResponse.fromJson(Map<String, dynamic> json) => VideoImageFolderDeleteResponse(
-        removed: json['removed'] as int,
+        removed: (json['removed'] as num).round(),
         trashedTo: json['trashedTo'] as String,
       );
 
@@ -13192,7 +13191,7 @@ class VideoStreamUrlResponse {
 
   factory VideoStreamUrlResponse.fromJson(Map<String, dynamic> json) => VideoStreamUrlResponse(
         url: json['url'] as String,
-        expiresInSec: json['expiresInSec'] as int,
+        expiresInSec: (json['expiresInSec'] as num).round(),
         compat: json['compat'] == null ? null : json['compat'] as Map<String, dynamic>,
       );
 
@@ -13215,9 +13214,9 @@ class VideoStatsResponse {
   });
 
   factory VideoStatsResponse.fromJson(Map<String, dynamic> json) => VideoStatsResponse(
-        libraries: json['libraries'] as int,
-        items: json['items'] as int,
-        durationMs: json['durationMs'] as int,
+        libraries: (json['libraries'] as num).round(),
+        items: (json['items'] as num).round(),
+        durationMs: (json['durationMs'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -13247,11 +13246,11 @@ class VideoAudioTrack {
   });
 
   factory VideoAudioTrack.fromJson(Map<String, dynamic> json) => VideoAudioTrack(
-        index: json['index'] as int,
+        index: (json['index'] as num).round(),
         codec: json['codec'] as String?,
         language: json['language'] as String?,
         title: json['title'] as String?,
-        channels: json['channels'] as int?,
+        channels: (json['channels'] as num?)?.round(),
         channelLayout: json['channelLayout'] as String?,
         isDefault: json['isDefault'] as bool,
       );
@@ -13302,10 +13301,10 @@ class VideoSeriesItem {
 
   factory VideoSeriesItem.fromJson(Map<String, dynamic> json) => VideoSeriesItem(
         name: json['name'] as String,
-        seasons: json['seasons'] as int,
-        episodes: json['episodes'] as int,
+        seasons: (json['seasons'] as num).round(),
+        episodes: (json['episodes'] as num).round(),
         coverId: json['coverId'] as String?,
-        watchedEpisodes: json['watchedEpisodes'] == null ? null : json['watchedEpisodes'] as int,
+        watchedEpisodes: json['watchedEpisodes'] == null ? null : (json['watchedEpisodes'] as num).round(),
         posterId: json['posterId'] == null ? null : json['posterId'] as String?,
       );
 
@@ -13373,8 +13372,8 @@ class VideoSeasonGap {
   });
 
   factory VideoSeasonGap.fromJson(Map<String, dynamic> json) => VideoSeasonGap(
-        season: json['season'] as int,
-        episodes: (json['episodes'] as List<dynamic>).cast<int>(),
+        season: (json['season'] as num).round(),
+        episodes: (json['episodes'] as List<dynamic>).map((e) => (e as num).round()).toList(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -13443,10 +13442,10 @@ class VideoSeriesFavoriteItem {
   factory VideoSeriesFavoriteItem.fromJson(Map<String, dynamic> json) => VideoSeriesFavoriteItem(
         series: json['series'] as String,
         libraryId: json['libraryId'] as String,
-        seasons: json['seasons'] as int,
-        episodes: json['episodes'] as int,
+        seasons: (json['seasons'] as num).round(),
+        episodes: (json['episodes'] as num).round(),
         coverId: json['coverId'] == null ? null : json['coverId'] as String,
-        createdAt: json['createdAt'] as int,
+        createdAt: (json['createdAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -13491,8 +13490,8 @@ class VideoProgressBody {
   factory VideoProgressBody.fromJson(Map<String, dynamic> json) => VideoProgressBody(
         id: json['id'] as String,
         position: json['position'] == null ? null : json['position'] as String,
-        percent: json['percent'] as int,
-        updatedAt: json['updatedAt'] == null ? null : json['updatedAt'] as int,
+        percent: (json['percent'] as num).round(),
+        updatedAt: json['updatedAt'] == null ? null : (json['updatedAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -13519,8 +13518,8 @@ class VideoProgress {
   factory VideoProgress.fromJson(Map<String, dynamic> json) => VideoProgress(
         itemId: json['itemId'] as String,
         position: json['position'] as String,
-        percent: json['percent'] as int,
-        updatedAt: json['updatedAt'] as int,
+        percent: (json['percent'] as num).round(),
+        updatedAt: (json['updatedAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -13559,7 +13558,7 @@ class VideoProgressClearResponse {
   });
 
   factory VideoProgressClearResponse.fromJson(Map<String, dynamic> json) => VideoProgressClearResponse(
-        cleared: json['cleared'] as int,
+        cleared: (json['cleared'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -13592,11 +13591,11 @@ class VideoProgressItem {
         itemId: json['itemId'] as String,
         title: json['title'] as String,
         series: json['series'] as String?,
-        season: json['season'] as int?,
-        episode: json['episode'] as int?,
+        season: (json['season'] as num?)?.round(),
+        episode: (json['episode'] as num?)?.round(),
         position: json['position'] as String,
-        percent: json['percent'] as int,
-        updatedAt: json['updatedAt'] as int,
+        percent: (json['percent'] as num).round(),
+        updatedAt: (json['updatedAt'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -13660,7 +13659,7 @@ class VideoSubtitleFile {
         name: json['name'] as String,
         lang: json['lang'] as String?,
         format: json['format'] as String,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -13699,8 +13698,8 @@ class VideoSubtitleCue {
   });
 
   factory VideoSubtitleCue.fromJson(Map<String, dynamic> json) => VideoSubtitleCue(
-        startMs: json['startMs'] as int,
-        endMs: json['endMs'] as int,
+        startMs: (json['startMs'] as num).round(),
+        endMs: (json['endMs'] as num).round(),
         text: json['text'] as String,
       );
 
@@ -13802,15 +13801,15 @@ class VideoTrickplayIndex {
 
   factory VideoTrickplayIndex.fromJson(Map<String, dynamic> json) => VideoTrickplayIndex(
         ready: json['ready'] as bool,
-        intervalMs: json['intervalMs'] == null ? null : json['intervalMs'] as int,
-        cellW: json['cellW'] == null ? null : json['cellW'] as int,
-        cellH: json['cellH'] == null ? null : json['cellH'] as int,
-        cols: json['cols'] == null ? null : json['cols'] as int,
-        rows: json['rows'] == null ? null : json['rows'] as int,
-        count: json['count'] == null ? null : json['count'] as int,
-        sprites: json['sprites'] == null ? null : json['sprites'] as int,
+        intervalMs: json['intervalMs'] == null ? null : (json['intervalMs'] as num).round(),
+        cellW: json['cellW'] == null ? null : (json['cellW'] as num).round(),
+        cellH: json['cellH'] == null ? null : (json['cellH'] as num).round(),
+        cols: json['cols'] == null ? null : (json['cols'] as num).round(),
+        rows: json['rows'] == null ? null : (json['rows'] as num).round(),
+        count: json['count'] == null ? null : (json['count'] as num).round(),
+        sprites: json['sprites'] == null ? null : (json['sprites'] as num).round(),
         ext: json['ext'] == null ? null : (json['ext'] as dynamic),
-        durationMs: json['durationMs'] == null ? null : json['durationMs'] as int,
+        durationMs: json['durationMs'] == null ? null : (json['durationMs'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -13837,8 +13836,8 @@ class VideoListCountResponse {
   });
 
   factory VideoListCountResponse.fromJson(Map<String, dynamic> json) => VideoListCountResponse(
-        total: json['total'] as int,
-        scraped: json['scraped'] as int,
+        total: (json['total'] as num).round(),
+        scraped: (json['scraped'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -13866,7 +13865,7 @@ class VideoScrapeBody {
         id: json['id'] as String,
         mode: json['mode'] == null ? null : (json['mode'] as dynamic),
         mediaType: json['mediaType'] == null ? null : (json['mediaType'] as dynamic),
-        tmdbId: json['tmdbId'] == null ? null : json['tmdbId'] as int,
+        tmdbId: json['tmdbId'] == null ? null : (json['tmdbId'] as num).round(),
         writeSidecar: json['writeSidecar'] == null ? null : json['writeSidecar'] as bool,
       );
 
@@ -13905,7 +13904,7 @@ class VideoScrapeResponse {
         itemId: json['itemId'] as String,
         source: json['source'] == null ? null : json['source'] as String,
         title: json['title'] == null ? null : json['title'] as String,
-        fields: json['fields'] == null ? null : json['fields'] as int,
+        fields: json['fields'] == null ? null : (json['fields'] as num).round(),
         nfoWritten: json['nfoWritten'] == null ? null : json['nfoWritten'] as bool,
         sidecar: json['sidecar'] == null ? null : (json['sidecar'] as dynamic),
         reason: json['reason'] == null ? null : json['reason'] as String,
@@ -13949,7 +13948,7 @@ class VideoScrapeBatchBody {
         retryFailed: json['retryFailed'] == null ? null : json['retryFailed'] as bool,
         refreshNfo: json['refreshNfo'] == null ? null : json['refreshNfo'] as bool,
         mode: json['mode'] == null ? null : (json['mode'] as dynamic),
-        limit: json['limit'] == null ? null : json['limit'] as int,
+        limit: json['limit'] == null ? null : (json['limit'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -14017,13 +14016,13 @@ class VideoScrapeBatchResponse {
   });
 
   factory VideoScrapeBatchResponse.fromJson(Map<String, dynamic> json) => VideoScrapeBatchResponse(
-        queued: json['queued'] as int,
+        queued: (json['queued'] as num).round(),
         taskId: json['taskId'] == null ? null : json['taskId'] as String,
-        scanned: json['scanned'] as int,
-        scraped: json['scraped'] as int,
-        skipped: json['skipped'] as int,
-        notfound: json['notfound'] as int,
-        unavailable: json['unavailable'] as int,
+        scanned: (json['scanned'] as num).round(),
+        scraped: (json['scraped'] as num).round(),
+        skipped: (json['skipped'] as num).round(),
+        notfound: (json['notfound'] as num).round(),
+        unavailable: (json['unavailable'] as num).round(),
         items: json['items'] == null ? null : (json['items'] as List<dynamic>).map((e) => VideoScrapeBatchItem.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
@@ -14105,7 +14104,7 @@ class VideoTmdbSearchBody {
   factory VideoTmdbSearchBody.fromJson(Map<String, dynamic> json) => VideoTmdbSearchBody(
         q: json['q'] as String,
         mediaType: json['mediaType'] == null ? null : (json['mediaType'] as dynamic),
-        year: json['year'] == null ? null : json['year'] as int,
+        year: json['year'] == null ? null : (json['year'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -14137,11 +14136,11 @@ class VideoTmdbCandidate {
   });
 
   factory VideoTmdbCandidate.fromJson(Map<String, dynamic> json) => VideoTmdbCandidate(
-        tmdbId: json['tmdbId'] as int,
+        tmdbId: (json['tmdbId'] as num).round(),
         mediaType: json['mediaType'] as String,
         title: json['title'] as String,
         originalTitle: json['originalTitle'] as String,
-        year: json['year'] as int?,
+        year: (json['year'] as num?)?.round(),
         score: (json['score'] as num?)?.toDouble(),
         overview: json['overview'] as String,
         posterPath: json['posterPath'] as String?,
@@ -14273,8 +14272,8 @@ class VideoWatchResponse {
   });
 
   factory VideoWatchResponse.fromJson(Map<String, dynamic> json) => VideoWatchResponse(
-        updated: json['updated'] as int,
-        items: json['items'] as int,
+        updated: (json['updated'] as num).round(),
+        items: (json['items'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -14308,8 +14307,8 @@ class VideoHomeSource {
         id: json['id'] as String,
         name: json['name'] as String,
         libType: json['libType'] as String,
-        items: json['items'] as int,
-        onlineState: json['onlineState'] as int,
+        items: (json['items'] as num).round(),
+        onlineState: (json['onlineState'] as num).round(),
         coverId: json['coverId'] as String?,
         coverPath: json['coverPath'] == null ? null : json['coverPath'] as String?,
         coverKind: json['coverKind'] == null ? null : json['coverKind'] as String,
@@ -14409,7 +14408,7 @@ class VideoSearchSeriesHit {
   factory VideoSearchSeriesHit.fromJson(Map<String, dynamic> json) => VideoSearchSeriesHit(
         name: json['name'] as String,
         libraryId: json['libraryId'] as String,
-        episodes: json['episodes'] as int,
+        episodes: (json['episodes'] as num).round(),
         coverId: json['coverId'] as String?,
         posterId: json['posterId'] as String?,
       );
@@ -14440,7 +14439,7 @@ class VideoSearchActorHit {
         key: json['key'] as String,
         name: json['name'] as String,
         avatarUrl: json['avatarUrl'] as String?,
-        count: json['count'] as int,
+        count: (json['count'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -14503,10 +14502,10 @@ class OfflineSpec {
   factory OfflineSpec.fromJson(Map<String, dynamic> json) => OfflineSpec(
         preset: json['preset'] as String,
         codec: json['codec'] as String,
-        height: json['height'] as int,
-        videoKbps: json['videoKbps'] as int,
-        audioKbps: json['audioKbps'] as int,
-        audioIndex: json['audioIndex'] as int,
+        height: (json['height'] as num).round(),
+        videoKbps: (json['videoKbps'] as num).round(),
+        audioKbps: (json['audioKbps'] as num).round(),
+        audioIndex: (json['audioIndex'] as num).round(),
         container: json['container'] as String,
         subtitleMode: json['subtitleMode'] as String,
       );
@@ -14550,11 +14549,11 @@ class OfflineQuoteBody {
         itemId: json['itemId'] as String,
         preset: json['preset'] == null ? null : (json['preset'] as dynamic),
         codec: json['codec'] == null ? null : (json['codec'] as dynamic),
-        height: json['height'] == null ? null : json['height'] as int,
+        height: json['height'] == null ? null : (json['height'] as num).round(),
         qualityMode: json['qualityMode'] == null ? null : (json['qualityMode'] as dynamic),
-        videoKbps: json['videoKbps'] == null ? null : json['videoKbps'] as int,
-        audioIndex: json['audioIndex'] == null ? null : json['audioIndex'] as int,
-        audioBitrateKbps: json['audioBitrateKbps'] == null ? null : json['audioBitrateKbps'] as int,
+        videoKbps: json['videoKbps'] == null ? null : (json['videoKbps'] as num).round(),
+        audioIndex: json['audioIndex'] == null ? null : (json['audioIndex'] as num).round(),
+        audioBitrateKbps: json['audioBitrateKbps'] == null ? null : (json['audioBitrateKbps'] as num).round(),
         subtitleMode: json['subtitleMode'] == null ? null : (json['subtitleMode'] as dynamic),
       );
 
@@ -14642,11 +14641,11 @@ class OfflineCreateJobBody {
         itemId: json['itemId'] as String,
         preset: (json['preset'] as dynamic),
         codec: json['codec'] == null ? null : (json['codec'] as dynamic),
-        height: json['height'] == null ? null : json['height'] as int,
+        height: json['height'] == null ? null : (json['height'] as num).round(),
         qualityMode: json['qualityMode'] == null ? null : (json['qualityMode'] as dynamic),
-        videoKbps: json['videoKbps'] == null ? null : json['videoKbps'] as int,
-        audioIndex: json['audioIndex'] == null ? null : json['audioIndex'] as int,
-        audioBitrateKbps: json['audioBitrateKbps'] == null ? null : json['audioBitrateKbps'] as int,
+        videoKbps: json['videoKbps'] == null ? null : (json['videoKbps'] as num).round(),
+        audioIndex: json['audioIndex'] == null ? null : (json['audioIndex'] as num).round(),
+        audioBitrateKbps: json['audioBitrateKbps'] == null ? null : (json['audioBitrateKbps'] as num).round(),
         subtitleMode: json['subtitleMode'] == null ? null : (json['subtitleMode'] as dynamic),
         operation: json['operation'] == null ? null : (json['operation'] as dynamic),
         idempotencyKey: json['idempotencyKey'] == null ? null : json['idempotencyKey'] as String,
@@ -14696,16 +14695,16 @@ class OfflineArtifact {
 
   factory OfflineArtifact.fromJson(Map<String, dynamic> json) => OfflineArtifact(
         id: json['id'] as String,
-        size: json['size'] as int,
+        size: (json['size'] as num).round(),
         sha256: json['sha256'] as String,
         etag: json['etag'] as String,
         mime: json['mime'] as String,
-        width: json['width'] as int,
-        height: json['height'] as int,
-        durationMs: json['durationMs'] as int,
+        width: (json['width'] as num).round(),
+        height: (json['height'] as num).round(),
+        durationMs: (json['durationMs'] as num).round(),
         videoCodec: json['videoCodec'] as String,
         container: json['container'] as String,
-        bitrateKbps: json['bitrateKbps'] as int,
+        bitrateKbps: (json['bitrateKbps'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -14762,8 +14761,8 @@ class OfflineJob {
         state: (json['state'] as dynamic),
         progress: (json['progress'] as num).toDouble(),
         error: json['error'] == null ? null : json['error'] as String,
-        createdAt: json['createdAt'] as int,
-        updatedAt: json['updatedAt'] as int,
+        createdAt: (json['createdAt'] as num).round(),
+        updatedAt: (json['updatedAt'] as num).round(),
         artifact: json['artifact'] == null ? null : json['artifact'] as Map<String, dynamic>,
       );
 
@@ -14794,7 +14793,7 @@ class OfflineJobList {
 
   factory OfflineJobList.fromJson(Map<String, dynamic> json) => OfflineJobList(
         items: (json['items'] as List<dynamic>).cast<Map<String, dynamic>>(),
-        total: json['total'] as int,
+        total: (json['total'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -14814,7 +14813,7 @@ class OfflineOk {
 
   factory OfflineOk.fromJson(Map<String, dynamic> json) => OfflineOk(
         ok: json['ok'] as bool,
-        affected: json['affected'] == null ? null : json['affected'] as int,
+        affected: json['affected'] == null ? null : (json['affected'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -14835,9 +14834,9 @@ class OfflineStorageUsage {
   });
 
   factory OfflineStorageUsage.fromJson(Map<String, dynamic> json) => OfflineStorageUsage(
-        count: json['count'] as int,
-        bytes: json['bytes'] as int,
-        oldestDays: json['oldestDays'] as int,
+        count: (json['count'] as num).round(),
+        bytes: (json['bytes'] as num).round(),
+        oldestDays: (json['oldestDays'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -14857,7 +14856,7 @@ class OfflineCleanupBody {
   });
 
   factory OfflineCleanupBody.fromJson(Map<String, dynamic> json) => OfflineCleanupBody(
-        olderThanDays: json['olderThanDays'] == null ? null : json['olderThanDays'] as int,
+        olderThanDays: json['olderThanDays'] == null ? null : (json['olderThanDays'] as num).round(),
         force: json['force'] == null ? null : json['force'] as bool,
       );
 
@@ -14883,11 +14882,11 @@ class OfflineCleanupResult {
   });
 
   factory OfflineCleanupResult.fromJson(Map<String, dynamic> json) => OfflineCleanupResult(
-        removed: json['removed'] as int,
-        freedBytes: json['freedBytes'] as int,
-        skipped: json['skipped'] as int,
-        count: json['count'] as int,
-        bytes: json['bytes'] as int,
+        removed: (json['removed'] as num).round(),
+        freedBytes: (json['freedBytes'] as num).round(),
+        skipped: (json['skipped'] as num).round(),
+        count: (json['count'] as num).round(),
+        bytes: (json['bytes'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -14910,7 +14909,7 @@ class OfflineReleaseResult {
 
   factory OfflineReleaseResult.fromJson(Map<String, dynamic> json) => OfflineReleaseResult(
         ok: json['ok'] as bool,
-        refCount: json['refCount'] as int,
+        refCount: (json['refCount'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -14953,11 +14952,11 @@ class PlayerSessionCreateBody {
         subtitle: json['subtitle'] == null ? null : json['subtitle'] as String,
         audioNormalize: json['audioNormalize'] == null ? null : json['audioNormalize'] as bool,
         audioDownmix: json['audioDownmix'] == null ? null : json['audioDownmix'] as bool,
-        audioIndex: json['audioIndex'] == null ? null : json['audioIndex'] as int,
+        audioIndex: json['audioIndex'] == null ? null : (json['audioIndex'] as num).round(),
         toneMap: json['toneMap'] == null ? null : json['toneMap'] as bool,
         forceSdr: json['forceSdr'] == null ? null : json['forceSdr'] as bool,
-        leadMinutes: json['leadMinutes'] == null ? null : json['leadMinutes'] as int,
-        startMs: json['startMs'] == null ? null : json['startMs'] as int,
+        leadMinutes: json['leadMinutes'] == null ? null : (json['leadMinutes'] as num).round(),
+        startMs: json['startMs'] == null ? null : (json['startMs'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -14989,7 +14988,7 @@ class PlayerSessionCreated {
   factory PlayerSessionCreated.fromJson(Map<String, dynamic> json) => PlayerSessionCreated(
         id: json['id'] as String,
         url: json['url'] as String,
-        startedMs: json['startedMs'] == null ? null : json['startedMs'] as int,
+        startedMs: json['startedMs'] == null ? null : (json['startedMs'] as num).round(),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -15052,15 +15051,15 @@ class PlayerSessionItem {
         container: json['container'] == null ? null : json['container'] as String,
         subtitle: json['subtitle'] as String?,
         status: (json['status'] as dynamic),
-        segments: json['segments'] as int,
-        transcodedMs: json['transcodedMs'] == null ? null : json['transcodedMs'] as int,
-        leadMs: json['leadMs'] == null ? null : json['leadMs'] as int,
-        startedMs: json['startedMs'] == null ? null : json['startedMs'] as int,
+        segments: (json['segments'] as num).round(),
+        transcodedMs: json['transcodedMs'] == null ? null : (json['transcodedMs'] as num).round(),
+        leadMs: json['leadMs'] == null ? null : (json['leadMs'] as num).round(),
+        startedMs: json['startedMs'] == null ? null : (json['startedMs'] as num).round(),
         error: json['error'] as String?,
         url: json['url'] as String,
-        createdAt: json['createdAt'] as int,
-        updatedAt: json['updatedAt'] as int,
-        audioIndex: json['audioIndex'] == null ? null : json['audioIndex'] as int,
+        createdAt: (json['createdAt'] as num).round(),
+        updatedAt: (json['updatedAt'] as num).round(),
+        audioIndex: json['audioIndex'] == null ? null : (json['audioIndex'] as num).round(),
         audioNormalize: json['audioNormalize'] == null ? null : json['audioNormalize'] as bool?,
         audioNormalizeEffective: json['audioNormalizeEffective'] == null ? null : json['audioNormalizeEffective'] as bool,
         toneMap: json['toneMap'] == null ? null : json['toneMap'] as bool?,

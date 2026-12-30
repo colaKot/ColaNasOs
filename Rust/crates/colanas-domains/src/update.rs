@@ -493,6 +493,36 @@ fn sha256_file(path: &Path) -> String {
     hex_encode(&h.finalize())
 }
 
+type ShaCacheEntry = (u64, Option<std::time::SystemTime>, String);
+
+fn sha256_cache() -> &'static Mutex<std::collections::HashMap<PathBuf, ShaCacheEntry>> {
+    static C: OnceLock<Mutex<std::collections::HashMap<PathBuf, ShaCacheEntry>>> = OnceLock::new();
+    C.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
+}
+
+/// 带缓存的整文件 SHA-256：路径命中且 (size, mtime) 未变时直接复用。
+/// 本地安装包（PC Setup ~55MB / APK ~45MB）的候选扫描在每次 /system/update/check 都会走到，
+/// 之前每次都整文件重算（本机实测一次 558ms，盘冷更久），文件没变时没必要重复算。
+fn sha256_file_cached(path: &Path) -> String {
+    let Ok(md) = std::fs::metadata(path) else {
+        return sha256_file(path);
+    };
+    let len = md.len();
+    let mtime = md.modified().ok();
+    if let Ok(g) = sha256_cache().lock()
+        && let Some((l, m, h)) = g.get(path)
+        && *l == len
+        && *m == mtime
+    {
+        return h.clone();
+    }
+    let h = sha256_file(path);
+    if let Ok(mut g) = sha256_cache().lock() {
+        g.insert(path.to_path_buf(), (len, mtime, h.clone()));
+    }
+    h
+}
+
 /// kind：0 手机 / 1 TV / 2 照片版；env 覆盖与 TS 一致（空串按未设置），相对路径按 cwd 解析
 fn local_apk_dir(data_dir: &Path, kind: u8) -> PathBuf {
     let (env, sub) = match kind {
@@ -546,7 +576,7 @@ fn apk_candidate_full(data_dir: &Path, kind: u8) -> Option<ApkCand> {
         }
     }
     let (file, name, size, _) = best?;
-    let sha256 = sha256_file(&file);
+    let sha256 = sha256_file_cached(&file);
     let meta = read_json_file(&PathBuf::from(format!("{}.json", file.to_string_lossy())))
         .or_else(|| read_json_file(&dir.join("local-update.json")))
         .unwrap_or_else(|| json!({}));
@@ -608,7 +638,7 @@ fn pc_candidate_in(dir: &Path) -> Option<ApkCand> {
         }
     }
     let (file, name, size, _) = best?;
-    let sha256 = sha256_file(&file);
+    let sha256 = sha256_file_cached(&file);
     let meta = read_json_file(&PathBuf::from(format!("{}.json", file.to_string_lossy())))
         .or_else(|| read_json_file(&dir.join("local-update.json")))
         .unwrap_or_else(|| json!({}));
@@ -658,7 +688,7 @@ fn local_pc_is_newer(cand: &ApkCand, current_semver: &str, current_version_code:
 fn local_pc_asset_path(data_dir: &Path, sha: &str) -> Option<PathBuf> {
     let want = sha.to_ascii_lowercase();
     let file = pc_candidate_full(data_dir)?.file;
-    if sha256_file(&file) == want {
+    if sha256_file_cached(&file) == want {
         Some(file)
     } else {
         None
@@ -674,7 +704,7 @@ fn local_asset_path(data_dir: &Path, sha: &str) -> Option<PathBuf> {
     let want = sha.to_ascii_lowercase();
     for kind in [0u8, 1, 2] {
         if let Some(file) = apk_candidate(data_dir, kind)
-            && sha256_file(&file) == want
+            && sha256_file_cached(&file) == want
         {
             return Some(file);
         }
@@ -4369,6 +4399,23 @@ mod local_pc_update_tests {
         assert_eq!(local_pc_semver(&cand), "1.16.0");
         assert!(local_pc_is_newer(&cand, "1.15.6", 198));
         assert!(!local_pc_is_newer(&cand, "1.16.0", 0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sha256_file_cached_reuses_and_invalidates_on_change() {
+        let dir = temp_dir("sha");
+        let f = dir.join("local-installer.exe");
+        std::fs::write(&f, b"abc").unwrap();
+        let h1 = sha256_file_cached(&f);
+        assert_eq!(h1, sha256_file(&f));
+        // 再取一次命中缓存，结果一致
+        assert_eq!(sha256_file_cached(&f), h1);
+        // 文件变化（size 变）后必须重算，不能返回旧哈希
+        std::fs::write(&f, b"abcd").unwrap();
+        let h2 = sha256_file_cached(&f);
+        assert_eq!(h2, sha256_file(&f));
+        assert_ne!(h1, h2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -1046,21 +1046,46 @@ async fn feed_refresh(State(state): State<Arc<KernelState>>, req: Request) -> Re
         }
     }
     let uid = uid_of(&req);
+    // 多 feed 并发抓取（最多 4 路）：原来逐个 await，每个超时 10s，慢源/断网时整个刷新能拖到近 30s。
+    // 结果按行号收齐后再按原顺序逐条入库/统计，对外语义不变（失败源照旧跳过）。
+    let mut prefetched: std::collections::HashMap<usize, String> = std::collections::HashMap::new();
+    if shared_xml.is_none() {
+        use futures_util::stream::{self, StreamExt};
+        let targets: Vec<(usize, String)> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, feed)| {
+                let only_first = !id_filter.is_empty() && !rows.is_empty() && feed.id != rows[0].id;
+                !only_first && !feed.url.is_empty()
+            })
+            .map(|(idx, feed)| (idx, feed.url.clone()))
+            .collect();
+        let results: Vec<(usize, Option<String>)> = stream::iter(
+            targets
+                .into_iter()
+                .map(|(idx, url)| async move { (idx, fetch_xml_async(&url).await.ok()) }),
+        )
+        .buffer_unordered(4)
+        .collect()
+        .await;
+        for (idx, xml) in results {
+            if let Some(x) = xml {
+                prefetched.insert(idx, x);
+            }
+        }
+    }
     let mut added = 0i64;
     let mut skipped = 0i64;
     let mut fed = 0i64;
-    for feed in &rows {
+    for (idx, feed) in rows.iter().enumerate() {
         if !id_filter.is_empty() && !rows.is_empty() && feed.id != rows[0].id {
             continue;
         }
         let mut xml = shared_xml.clone();
         if xml.is_none() {
-            if feed.url.is_empty() {
-                continue;
-            }
-            match fetch_xml_async(&feed.url).await {
-                Ok(x) => xml = Some(x),
-                Err(_) => continue,
+            match prefetched.remove(&idx) {
+                Some(x) => xml = Some(x),
+                None => continue,
             }
         }
         let Some(xml_text) = xml else { continue };

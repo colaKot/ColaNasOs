@@ -8602,6 +8602,10 @@
           "includeHidden": {
             "default": false,
             "type": "boolean"
+          },
+          "namedOnly": {
+            "default": false,
+            "type": "boolean"
           }
         }
       },
@@ -28375,6 +28379,15 @@
             },
             "in": "query",
             "name": "includeHidden",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "namedOnly",
             "required": false
           }
         ],

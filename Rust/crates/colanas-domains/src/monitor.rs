@@ -79,8 +79,7 @@ fn sample_usage() -> Usage {
     Usage { total, per_core }
 }
 
-fn disk_list() -> Vec<DiskInfo> {
-    let disks = sysinfo::Disks::new_with_refreshed_list();
+fn disk_list_from(disks: &sysinfo::Disks) -> Vec<DiskInfo> {
     let mut out: Vec<DiskInfo> = Vec::new();
     if cfg!(windows) {
         // 对齐 TS：按盘符 C..Z 升序；不存在/总容量为 0 的跳过
@@ -134,11 +133,10 @@ fn ensure_sampler(data_dir: &std::path::Path) {
         std::thread::spawn(|| {
             loop {
                 let usage = sample_usage();
-                let disks = disk_list();
-                // 内存与 dataDir 所在卷也放后台采样线程：Windows 的
-                // `Disks::new_with_refreshed_list()` 会枚举所有卷（含断开的网络盘），
-                // 以前放在请求线程里每秒跑一次，能把 monitor 拖到 4~8s 并触发
-                // event loop blocked。
+                // 磁盘列表与 dataDir 所在卷共用同一次枚举，别再各来一遍
+                // `Disks::new_with_refreshed_list()`（Windows 每次都会遍历全部卷，含断开的网络盘）。
+                let disks_all = sysinfo::Disks::new_with_refreshed_list();
+                let disks = disk_list_from(&disks_all);
                 let mut sys = sysinfo::System::new();
                 sys.refresh_memory();
                 let mem_total = sys.total_memory();
@@ -146,7 +144,7 @@ fn ensure_sampler(data_dir: &std::path::Path) {
                 drop(sys);
                 let data_disk = DATA_DIR
                     .get()
-                    .map(|d| data_dir_disk(d))
+                    .map(|d| data_dir_disk_from(&disks_all, d))
                     .unwrap_or_else(empty_disk);
                 if let Ok(mut guard) = snap_cell().lock() {
                     *guard = Some(Snap {
@@ -174,9 +172,9 @@ fn empty_disk() -> DiskInfo {
 }
 
 /// `disk` 字段：dataDir 所在卷的容量（对齐 TS `fs.statfsSync(k.paths.dataDir)`）。
-fn data_dir_disk(data_dir: &std::path::Path) -> DiskInfo {
+/// 复用已枚举好的 `disks`，避免再调一次 `Disks::new_with_refreshed_list()`。
+fn data_dir_disk_from(disks: &sysinfo::Disks, data_dir: &std::path::Path) -> DiskInfo {
     let empty = empty_disk();
-    let disks = sysinfo::Disks::new_with_refreshed_list();
     let dir_str = data_dir.to_string_lossy().to_string();
     let mut best: Option<&sysinfo::Disk> = None;
     for d in disks.list() {
@@ -541,17 +539,18 @@ async fn current_snap(data_dir: &std::path::Path) -> Snap {
     {
         return s.clone();
     }
-    // 进程刚起来、后台采样还没完成：就地算一份（对齐 TS monitorSnapshot 极短窗口逻辑）
-    let dir = data_dir.to_path_buf();
+    // 进程刚起来、后台采样还没完成：就地算一份轻量快照（CPU + 内存）。
+    // 磁盘枚举 `Disks::new_with_refreshed_list()` 会遍历所有卷（Windows 含断开的网络卷），
+    // 实测可拖 7~11s；这里不再调用，空列表/空盘先顶上，后台采样线程首轮完成后会写回完整快照。
     let snap = tokio::task::spawn_blocking(move || {
         let mut sys = sysinfo::System::new();
         sys.refresh_memory();
         Snap {
             usage: sample_usage(),
-            disks: disk_list(),
+            disks: Vec::new(),
             mem_total: sys.total_memory(),
             mem_free: sys.available_memory(),
-            data_disk: data_dir_disk(&dir),
+            data_disk: empty_disk(),
             at: Instant::now(),
         }
     })

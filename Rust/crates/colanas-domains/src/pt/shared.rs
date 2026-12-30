@@ -18,7 +18,7 @@ use rusqlite::params;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::daemon::{DaemonOpts, ensure_daemon};
+use super::daemon::{DaemonOpts, ensure_daemon, ensure_daemon_now, is_starting};
 use super::transmission::TransmissionConfig;
 use crate::files::fs_root::{files_root, resolve_any_path};
 
@@ -396,6 +396,19 @@ fn set_mode(mode: &str) {
 
 /// 下载器解析顺序：用户手填的 RPC → 随包内置 daemon（自动拉起）→ 本机探测
 pub async fn resolve_transmission(state: &Arc<KernelState>) -> Option<TransmissionConfig> {
+    resolve_transmission_inner(state, false).await
+}
+
+/// 轮询型接口（PT 页的 torrents / peers / net）用：内置 daemon 尚未就绪时不阻塞等待，
+/// 只触发一次后台启动并立即返回 None（调用方回「启动中」，前端下一次 5s 轮询自然接上）。
+pub async fn resolve_transmission_now(state: &Arc<KernelState>) -> Option<TransmissionConfig> {
+    resolve_transmission_inner(state, true).await
+}
+
+async fn resolve_transmission_inner(
+    state: &Arc<KernelState>,
+    non_blocking: bool,
+) -> Option<TransmissionConfig> {
     if let Some(v) = state.config.get("pt.transmission")
         && let Some(obj) = v.as_object()
     {
@@ -432,14 +445,18 @@ pub async fn resolve_transmission(state: &Arc<KernelState>) -> Option<Transmissi
     }
     let dir = default_download_dir(state).await;
     let conn = read_connection_settings(state);
-    let embedded = ensure_daemon(DaemonOpts {
+    let opts = DaemonOpts {
         data_dir: state.data_dir.to_string_lossy().to_string(),
         download_dir: dir,
         port: None,
         peer_port: Some(conn.peer_port),
         port_map: conn.upnp,
-    })
-    .await;
+    };
+    let embedded = if non_blocking {
+        ensure_daemon_now(opts).await
+    } else {
+        ensure_daemon(opts).await
+    };
     if let Some(url) = embedded {
         set_mode("embedded");
         return Some(TransmissionConfig {
@@ -447,6 +464,11 @@ pub async fn resolve_transmission(state: &Arc<KernelState>) -> Option<Transmissi
             username: None,
             password: None,
         });
+    }
+    // 内置 daemon 正在后台拉起（刚启动/刚崩溃自拉起）：不去探测别的端口，直接让调用方回「启动中」。
+    if non_blocking && is_starting() {
+        set_mode("embedded");
+        return None;
     }
     let found = probe_local_transmission().await;
     set_mode(if found.is_some() { "external" } else { "none" });

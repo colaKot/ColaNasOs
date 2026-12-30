@@ -3845,6 +3845,7 @@ const Q_PHOTO_FACE_CLUSTERS: Obj = Obj {
         ("limit", Ty::int(Some(1), Some(5000))),
         ("cursor", Ty::int(Some(0), None)),
         ("includeHidden", Ty::Bool),
+        ("namedOnly", Ty::Bool),
     ],
 };
 const Q_PHOTO_FACES: Obj = Obj {

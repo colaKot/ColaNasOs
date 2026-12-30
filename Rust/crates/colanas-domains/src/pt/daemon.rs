@@ -17,6 +17,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -41,6 +42,8 @@ struct DaemonState {
     adopted_pid: u32,
     info_path: String,
     last_opts: DaemonOpts,
+    /// 已确认 RPC 可用（本进程拉起或成功 adopt）；用于快速判「就绪」。
+    ready: bool,
 }
 
 impl Default for DaemonState {
@@ -54,8 +57,25 @@ impl Default for DaemonState {
             adopted_pid: 0,
             info_path: String::new(),
             last_opts: DaemonOpts::default(),
+            ready: false,
         }
     }
+}
+
+/// 后台是否正在拉起 daemon（单飞标志）。
+static STARTING: AtomicBool = AtomicBool::new(false);
+
+/// 后台任务结束（含 panic）时自动清 STARTING，避免标志卡死。
+struct StartingGuard;
+impl Drop for StartingGuard {
+    fn drop(&mut self) {
+        STARTING.store(false, Ordering::SeqCst);
+    }
+}
+
+/// 当前是否有一次后台启动在进行（用于给请求方返回「启动中」提示）。
+pub fn is_starting() -> bool {
+    STARTING.load(Ordering::SeqCst) && !with_state(|s| s.ready && s.current_port != 0)
 }
 
 fn state() -> &'static Mutex<DaemonState> {
@@ -410,18 +430,49 @@ fn kill_pid(pid: u32) {
     }
 }
 
-/// 确保内置 daemon 在跑；返回 RPC 地址（失败返回 None）。
+/// 确保内置 daemon 在跑（阻塞等待启动完成）；返回 RPC 地址（失败返回 None）。
+/// 后台任务 / 非轮询接口用这个，保持原来「首次调用顺便把 daemon 拉起来再继续」的语义。
 pub async fn ensure_daemon(opts: DaemonOpts) -> Option<String> {
-    let running = with_state(|s| s.child_pid != 0 && s.current_port != 0);
-    if running {
+    if with_state(|s| s.ready && s.current_port != 0) {
         return Some(daemon_rpc_url());
     }
     let _guard = start_lock().lock().await;
-    let running = with_state(|s| s.child_pid != 0 && s.current_port != 0);
-    if running {
+    if with_state(|s| s.ready && s.current_port != 0) {
         return Some(daemon_rpc_url());
     }
     ensure_daemon_locked(opts).await
+}
+
+/// 非阻塞版：只触发一次后台启动并立即返回 None（就绪时直接给 RPC 地址）。
+///
+/// 内核刚起（或 daemon 刚退出）时，首次打开 PT 页会同时打来 `/pt/torrents`、`/net`、`/peers`
+/// 三个请求；daemon 冷启动实测要 8~10s（加载种子/建会话），之前它们都卡在 `start_lock` 上
+/// 等启动完成（日志 8.6~12.8s）。轮询型接口改用这个：立刻返回「启动中」提示，
+/// 前端本来每 5s 轮询一次，就绪后自然接上。
+pub async fn ensure_daemon_now(opts: DaemonOpts) -> Option<String> {
+    if with_state(|s| s.ready && s.current_port != 0) {
+        return Some(daemon_rpc_url());
+    }
+    if !STARTING.swap(true, Ordering::SeqCst) {
+        let spawned = match tokio::runtime::Handle::try_current() {
+            Ok(handle) => {
+                handle.spawn(async move {
+                    let _reset = StartingGuard;
+                    let _guard = start_lock().lock().await;
+                    let already = with_state(|s| s.ready && s.current_port != 0);
+                    if !already {
+                        let _ = ensure_daemon_locked(opts).await;
+                    }
+                });
+                true
+            }
+            Err(_) => false,
+        };
+        if !spawned {
+            STARTING.store(false, Ordering::SeqCst);
+        }
+    }
+    None
 }
 
 async fn ensure_daemon_locked(opts: DaemonOpts) -> Option<String> {
@@ -455,6 +506,7 @@ async fn ensure_daemon_locked(opts: DaemonOpts) -> Option<String> {
             } else {
                 with_state(|s| s.adopted_pid = 0);
             }
+            with_state(|s| s.ready = true);
             return Some(port_url);
         }
     }
@@ -556,6 +608,7 @@ async fn ensure_daemon_locked(opts: DaemonOpts) -> Option<String> {
                 let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
                 if s.child_pid == pid {
                     s.child_pid = 0;
+                    s.ready = false;
                 }
                 if code != 0 {
                     s.last_error = format!(
@@ -586,6 +639,7 @@ async fn ensure_daemon_locked(opts: DaemonOpts) -> Option<String> {
         if probe(port_url.clone(), 800).await {
             let pp = peer_port();
             apply_seed_profile(&port_url, pp, opts.port_map).await;
+            with_state(|s| s.ready = true);
             return Some(port_url);
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -617,6 +671,7 @@ pub fn stop_daemon() {
         s.child_pid = 0;
         s.current_port = 0;
         s.adopted_pid = 0;
+        s.ready = false;
     });
     clear_daemon_info();
 }
@@ -689,6 +744,7 @@ pub async fn stop_daemon_gracefully() {
     with_state(|s| {
         s.adopted_pid = 0;
         s.current_port = 0;
+        s.ready = false;
     });
     clear_daemon_info();
 }

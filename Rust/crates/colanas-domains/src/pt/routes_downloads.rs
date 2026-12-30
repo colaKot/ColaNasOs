@@ -210,11 +210,16 @@ pub async fn torrents_list(State(state): State<Arc<KernelState>>, req: Request) 
     let web_ready = !daemon::transmission_web_dir().is_empty();
     let web_path = "/transmission/web/";
     let configured = transmission_cfg(&state).is_some();
-    let cfg = shared::resolve_transmission(&state).await;
+    let cfg = shared::resolve_transmission_now(&state).await;
     let Some(cfg) = cfg else {
+        let message = if daemon::is_starting() {
+            "内置下载器正在启动，请稍候…"
+        } else {
+            "没探测到下载器：装一个 transmission（默认 127.0.0.1:9091），或在「发现 → 设置」里填 RPC 地址。"
+        };
         return json_ok(json!({
             "ok": false,
-            "message": "没探测到下载器：装一个 transmission（默认 127.0.0.1:9091），或在「发现 → 设置」里填 RPC 地址。",
+            "message": message,
             "webPath": web_path,
             "webTicket": web_ticket,
             "webReady": web_ready,
@@ -370,7 +375,7 @@ pub async fn torrents_list(State(state): State<Arc<KernelState>>, req: Request) 
 }
 
 pub async fn torrents_peers(State(state): State<Arc<KernelState>>) -> Response {
-    let Some(cfg) = shared::resolve_transmission(&state).await else {
+    let Some(cfg) = shared::resolve_transmission_now(&state).await else {
         return json_ok(json!({ "ok": false, "items": [] }));
     };
     let key = format!("peers:{}", cfg.url);
@@ -399,7 +404,7 @@ pub async fn torrents_peers(State(state): State<Arc<KernelState>>) -> Response {
 
 pub async fn torrents_net(State(state): State<Arc<KernelState>>) -> Response {
     let port = daemon::peer_port();
-    let Some(cfg) = shared::resolve_transmission(&state).await else {
+    let Some(cfg) = shared::resolve_transmission_now(&state).await else {
         return json_ok(json!({
             "ok": false,
             "peerPort": port,

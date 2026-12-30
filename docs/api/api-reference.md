@@ -1451,7 +1451,7 @@ AI 设置（配置 / 进度 / 任务队列） · `photoAiConfig`
 
 人脸聚类列表（按人数倒序，分页；少于 minCount 的碎片组不显示，具名组豁免） · `photoFaceClusters`
 
-- 参数：`minCount` · 查询 · integer · 可选<br>`limit` · 查询 · integer · 可选<br>`cursor` · 查询 · integer · 可选<br>`includeHidden` · 查询 · boolean · 可选
+- 参数：`minCount` · 查询 · integer · 可选<br>`limit` · 查询 · integer · 可选<br>`cursor` · 查询 · integer · 可选<br>`includeHidden` · 查询 · boolean · 可选<br>`namedOnly` · 查询 · boolean · 可选
 - 响应：200 `PhotoFaceClusterList`
 
 #### `POST /api/v1/photo/faces/cover`

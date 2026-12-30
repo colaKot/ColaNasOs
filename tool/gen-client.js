@@ -70,21 +70,31 @@ function fromJsonExpr(schema, src) {
     if (inner.$ref) {
       return `(${src} as List<dynamic>).map((e) => ${inner.$ref.split('/').pop()}.fromJson(e as Map<String, dynamic>)).toList()`;
     }
+    if (inner.type === 'integer') {
+      // 与标量 integer 同样按 num 接收再 round，避免服务端给 2.0 时 cast<int>() 抛类型错误
+      const narrow = inner.nullable === true ? '(e as num?)?.round()' : '(e as num).round()';
+      return `(${src} as List<dynamic>).map((e) => ${narrow}).toList()`;
+    }
     return `(${src} as List<dynamic>).cast<${dartType(inner)}>()`;
   }
   switch (schema.type) {
     case 'string':
-    case 'integer':
     case 'boolean':
     case 'object':
       // dartType 已处理 nullable → `String?` / `Map<String, dynamic>?`
       return `${src} as ${dartType(schema)}`;
+    case 'integer':
+      // 服务端可能把整数序列化成 2.0/3.0（JSON 无 int/float 区分，Rust f64 直接序列化就会这样），
+      // 统一按 num 接收再 round，避免 `as int` 抛「type 'double' is not a subtype of type 'int'」整页崩。
+      // nullable → `(src as num?)?.round()`，可选字段由 fromJsonField 先做 null 判断。
+      return schema.nullable === true
+        ? `(${src} as num?)?.round()`
+        : `(${src} as num).round()`;
     case 'number':
       // 必填但 nullable 的 number（契约里 `type: number, nullable: true`）必须写成
       // `as num?`：否则服务端给 null 时 `null as num` 会抛
       // 「Null is not a subtype of type num」，整页渲染直接崩。
       // 典型受害者：video Item 的 score（没刮到评分的片子该字段就是 null）。
-      // 注意 integer 分支不用特判：它走 `as ${dartType(schema)}`，nullable 时自然是 `as int?`。
       return schema.nullable === true
         ? `(${src} as num?)?.toDouble()`
         : `(${src} as num).toDouble()`;
