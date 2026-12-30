@@ -3275,6 +3275,17 @@ class I18nKeys {
   static const syncHelpBody = 'sync.help.body';
   static const syncHelpTitle = 'sync.help.title';
   static const syncHint = 'sync.hint';
+  static const syncIgnoreDuplicates = 'sync.ignore.duplicates';
+  static const syncIgnoreImport = 'sync.ignore.import';
+  static const syncIgnoreImported = 'sync.ignore.imported';
+  static const syncIgnoreImporting = 'sync.ignore.importing';
+  static const syncIgnoreLocalOnly = 'sync.ignore.localOnly';
+  static const syncIgnoreNone = 'sync.ignore.none';
+  static const syncIgnoreOverflow = 'sync.ignore.overflow';
+  static const syncIgnoreReimport = 'sync.ignore.reimport';
+  static const syncIgnoreSkipped = 'sync.ignore.skipped';
+  static const syncIgnoreSkippedTip = 'sync.ignore.skippedTip';
+  static const syncIgnoreUndo = 'sync.ignore.undo';
   static const syncInclude = 'sync.include';
   static const syncLastRunAt = 'sync.lastRunAt';
   static const syncLocalDir = 'sync.localDir';

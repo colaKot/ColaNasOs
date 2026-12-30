@@ -3750,6 +3750,28 @@
     "sync.help.body": {},
     "sync.help.title": {},
     "sync.hint": {},
+    "sync.ignore.duplicates": {
+      "count": {}
+    },
+    "sync.ignore.import": {},
+    "sync.ignore.imported": {
+      "sources": {},
+      "count": {}
+    },
+    "sync.ignore.importing": {},
+    "sync.ignore.localOnly": {},
+    "sync.ignore.none": {},
+    "sync.ignore.overflow": {
+      "count": {}
+    },
+    "sync.ignore.reimport": {},
+    "sync.ignore.skipped": {
+      "count": {}
+    },
+    "sync.ignore.skippedTip": {
+      "items": {}
+    },
+    "sync.ignore.undo": {},
     "sync.include": {},
     "sync.lastRunAt": {
       "time": {}

@@ -7,17 +7,15 @@ class _FakeIgnoreFs extends Fake implements SyncFs {
   _FakeIgnoreFs({
     this.files = const <String, String>{},
     this.svn = '',
-    bool canSync = true,
-  }) : _canSync = canSync;
+    this.canSync = true,
+  });
 
   final Map<String, String> files;
   final String svn;
-  final bool _canSync;
+  @override
+  final bool canSync;
   int readCalls = 0;
   int svnCalls = 0;
-
-  @override
-  bool get canSync => _canSync;
   @override
   Future<String?> readTextFile(String absPath, {int maxBytes = 262144}) async {
     readCalls += 1;

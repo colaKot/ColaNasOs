@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:nas_ui/nas_ui.dart';
 
@@ -6,6 +8,7 @@ import 'sync_engine.dart';
 import 'sync_filter_editor.dart';
 import 'sync_filter_rules.dart';
 import 'sync_fs.dart';
+import 'sync_ignore_import.dart';
 import 'sync_local_dir_picker.dart';
 import 'sync_remote_dir_picker.dart';
 
@@ -19,11 +22,15 @@ class SyncCreateWizard extends StatefulWidget {
     this.editing,
     this.deviceId = '',
     this.deviceName = '',
+    this.fs,
   });
 
   final SyncTask? editing;
   final String deviceId;
   final String deviceName;
+
+  /// 测试注入：默认走 [SyncEngine.instance.fs]
+  final SyncFs? fs;
 
   @override
   State<SyncCreateWizard> createState() => _SyncCreateWizardState();
@@ -50,6 +57,16 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
   late List<String> _excludeRemoteRules;
   bool _saving = false;
   String? _error;
+
+  Timer? _ignoreDebounce;
+  int _ignoreToken = 0;
+  String _ignoreDir = '';
+  bool _ignoreImporting = false;
+  List<String> _autoAddedLocal = const <String>[];
+  List<String> _autoAddedRemote = const <String>[];
+  SyncIgnoreMergeResult? _ignoreResult;
+
+  SyncFs get _fs => widget.fs ?? SyncEngine.instance.fs;
 
   @override
   void initState() {
@@ -92,10 +109,13 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
           ? e!.excludeRemote
           : _excludeRules,
     );
+    // 已保存任务的目录不自动重导：只有用户换目录/重新选目录/点导入才读忽略文件
+    _ignoreDir = (e?.localDir ?? '').trim();
   }
 
   @override
   void dispose() {
+    _ignoreDebounce?.cancel();
     _name.dispose();
     _deviceName.dispose();
     _localDir.dispose();
@@ -131,6 +151,191 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
     if (picked == null || picked.isEmpty) return;
     if (!mounted) return;
     setState(() => _localDir.text = picked);
+    // 选目录是显式操作：即使与当前目录相同也重新读取忽略文件
+    unawaited(_importIgnoreForDir(picked, force: true));
+  }
+
+  void _onLocalDirEdited(String _) {
+    setState(() {});
+    _ignoreDebounce?.cancel();
+    _ignoreDebounce = Timer(const Duration(milliseconds: 600), () {
+      unawaited(_importIgnoreForDir(_localDir.text.trim()));
+    });
+  }
+
+  Future<void> _importIgnoreForDir(String dir, {bool force = false}) async {
+    _ignoreDebounce?.cancel();
+    final d = dir.trim();
+    final token = ++_ignoreToken;
+    if (!_fs.canSync || d.isEmpty) {
+      if (!mounted) return;
+      final hasState = _ignoreImporting ||
+          _ignoreResult != null ||
+          _autoAddedLocal.isNotEmpty ||
+          _autoAddedRemote.isNotEmpty;
+      if (!hasState) return;
+      setState(() {
+        if (_autoAddedLocal.isNotEmpty || _autoAddedRemote.isNotEmpty) {
+          _excludeRules = removeRuleLines(_excludeRules, _autoAddedLocal);
+          _excludeRemoteRules = removeRuleLines(
+            _excludeRemoteRules,
+            _autoAddedRemote,
+          );
+        }
+        _autoAddedLocal = const <String>[];
+        _autoAddedRemote = const <String>[];
+        _ignoreResult = null;
+        _ignoreDir = '';
+        _ignoreImporting = false;
+      });
+      return;
+    }
+    if (!force && d == _ignoreDir && _ignoreResult != null) return;
+    setState(() => _ignoreImporting = true);
+    final imported = await readSyncIgnoreRules(_fs, d);
+    if (!mounted || token != _ignoreToken) return;
+    final baseLocal = removeRuleLines(_excludeRules, _autoAddedLocal);
+    final baseRemote = removeRuleLines(_excludeRemoteRules, _autoAddedRemote);
+    final merged = mergeImportedRules(
+      exclude: baseLocal,
+      excludeRemote: baseRemote,
+      import: imported,
+    );
+    setState(() {
+      _excludeRules = merged.exclude;
+      _excludeRemoteRules = merged.excludeRemote;
+      _autoAddedLocal = merged.addedLocal;
+      _autoAddedRemote = merged.addedRemote;
+      _ignoreResult = merged;
+      _ignoreDir = d;
+      _ignoreImporting = false;
+    });
+  }
+
+  void _undoIgnoreImport() {
+    setState(() {
+      _excludeRules = removeRuleLines(_excludeRules, _autoAddedLocal);
+      _excludeRemoteRules = removeRuleLines(
+        _excludeRemoteRules,
+        _autoAddedRemote,
+      );
+      _autoAddedLocal = const <String>[];
+      _autoAddedRemote = const <String>[];
+      _ignoreResult = null;
+      _ignoreDir = '';
+    });
+  }
+
+  String _ignoreNoticeText(SyncIgnoreMergeResult m) {
+    final parts = <String>[];
+    if (m.addedRuleCount > 0) {
+      parts.add(
+        tr('sync.ignore.imported', {
+          'sources': m.sourceLabels.join(' + '),
+          'count': '${m.addedRuleCount}',
+        }),
+      );
+    }
+    if (m.duplicateCount > 0) {
+      parts.add(tr('sync.ignore.duplicates', {'count': '${m.duplicateCount}'}));
+    }
+    if (m.skipped.isNotEmpty) {
+      parts.add(tr('sync.ignore.skipped', {'count': '${m.skipped.length}'}));
+    }
+    if (m.overflowCount > 0) {
+      parts.add(tr('sync.ignore.overflow', {'count': '${m.overflowCount}'}));
+    }
+    if (m.addedRuleCount > 0 && !m.mirrored) {
+      parts.add(tr('sync.ignore.localOnly'));
+    }
+    return parts.isEmpty ? tr('sync.ignore.none') : parts.join(' · ');
+  }
+
+  Widget _ignoreNoticeBox() {
+    final scheme = Theme.of(context).colorScheme;
+    if (_ignoreImporting) {
+      return Row(
+        children: [
+          const SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: NasTokens.spaceXs),
+          Text(
+            tr('sync.ignore.importing'),
+            style: TextStyle(
+              fontSize: NasTokens.fontCaption,
+              color: context.nasTextSecondary,
+            ),
+          ),
+        ],
+      );
+    }
+    final m = _ignoreResult;
+    if (m == null) {
+      final local = _localDir.text.trim();
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          onPressed: (local.isEmpty || !_fs.canSync)
+              ? null
+              : () => unawaited(_importIgnoreForDir(local, force: true)),
+          icon: const Icon(
+            Icons.file_download_outlined,
+            size: NasTokens.iconSm,
+          ),
+          label: Text(tr('sync.ignore.import')),
+        ),
+      );
+    }
+    final text = Text(
+      _ignoreNoticeText(m),
+      style: TextStyle(
+        fontSize: NasTokens.fontCaption,
+        color: context.nasTextSecondary,
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: NasTokens.spaceSm,
+        vertical: 2,
+      ),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(NasTokens.radiusSm),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.info_outline,
+            size: NasTokens.iconSm,
+            color: context.nasTextSecondary,
+          ),
+          const SizedBox(width: NasTokens.spaceXs),
+          Expanded(
+            child: m.skipped.isEmpty
+                ? text
+                : Tooltip(
+                    message: tr('sync.ignore.skippedTip', {
+                      'items': m.skipped.take(5).join(', '),
+                    }),
+                    child: text,
+                  ),
+          ),
+          TextButton(
+            onPressed: () => unawaited(
+              _importIgnoreForDir(_localDir.text.trim(), force: true),
+            ),
+            child: Text(tr('sync.ignore.reimport')),
+          ),
+          TextButton(
+            onPressed: _undoIgnoreImport,
+            child: Text(tr('sync.ignore.undo')),
+          ),
+        ],
+      ),
+    );
   }
 
   /// 远端目录归一化：相对路径去掉前导斜杠（老语义），
@@ -724,7 +929,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
                   hintText: tr('sync.wizard.localHint'),
                   isDense: true,
                 ),
-                onChanged: (_) => setState(() {}),
+                onChanged: (v) => _onLocalDirEdited(v),
               ),
             ),
             const SizedBox(width: NasTokens.spaceXs),
@@ -754,6 +959,8 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
           ],
         ),
         const SizedBox(height: NasTokens.spaceSm),
+        _ignoreNoticeBox(),
+        const SizedBox(height: NasTokens.spaceXs),
         Container(
           height: 540,
           clipBehavior: Clip.antiAlias,
@@ -908,7 +1115,7 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
                   labelText: tr('sync.localDir'),
                   hintText: tr('sync.wizard.localHint'),
                 ),
-                onChanged: (_) => setState(() {}),
+                onChanged: (v) => _onLocalDirEdited(v),
               ),
             ),
             const SizedBox(width: NasTokens.spaceXs),
@@ -941,6 +1148,10 @@ class _SyncCreateWizardState extends State<SyncCreateWizard> {
           ],
         ),
         const SizedBox(height: NasTokens.spaceSm),
+        if (_ignoreResult != null || _ignoreImporting) ...[
+          _ignoreNoticeBox(),
+          const SizedBox(height: NasTokens.spaceSm),
+        ],
         NasCard(
           padding: const EdgeInsets.all(NasTokens.spaceMd),
           child: Column(
