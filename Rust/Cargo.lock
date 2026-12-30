@@ -456,7 +456,7 @@ checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 
 [[package]]
 name = "colanas-ai"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "ort",
  "serde_json",
@@ -466,7 +466,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-ai-memory"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "axum",
  "colanas-core",
@@ -481,7 +481,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-cli"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "serde_json",
  "ureq",
@@ -490,14 +490,14 @@ dependencies = [
 
 [[package]]
 name = "colanas-contract"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "colanas-core"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-db"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "rusqlite",
  "serde",
@@ -530,7 +530,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-domains"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -579,7 +579,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-http"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "axum",
  "colanas-contract",
@@ -598,7 +598,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-indexer"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "colanas-db",
  "rayon",
@@ -611,7 +611,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-llm"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -623,7 +623,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-media"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "futures-util",
  "regex-automata",
@@ -634,7 +634,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-server"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "axum",
  "colanas-ai",
@@ -657,7 +657,7 @@ dependencies = [
 
 [[package]]
 name = "colanas-shell"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "getrandom 0.3.4",
  "image",
