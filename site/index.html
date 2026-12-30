@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ColaNasOs 2.2.0 — 同步忽略规则 · 服务端慢接口优化 | Windows 私有云 NAS · AI 相册 · 影视库 · 音乐 · 多端同步</title>
-<meta name="description" content="ColaNasOs 2.2.0 是一款在 Windows 电脑上自托管的私有云 NAS 系统（GPL-3.0）：纯 Rust 服务端（14 个 crate，零 Electron / Node）；2.2.0 新增同步忽略规则、服务端慢接口优化，修复发现日本榜单与 AI 队列权限；AI 相册、影视库、音乐、播客、文件与下载、多端同步和本地 AI 跑在同一个服务端里，桌面、手机/平板、Android TV、Apple TV、网页与鸿蒙共用一套界面，数据只留在自己的硬盘。">
-<meta name="keywords" content="WindowsNas,Windows NAS,Windows NAS 系统,ColaNasOs,Windows 自托管 NAS,自托管 NAS,家庭 NAS,私有云,私有云盘,NAS 系统,NAS 软件,AI 相册,AI NAS,本地 AI,本地 AI NAS,人脸识别,人脸聚类,场景识别,OCR,CLIP 语义检索,以图搜图,语音合成,TTS,AI 播客,私有 AI NAS,影视库,目录同步,Flutter NAS,Rust NAS,Rust 服务端,服务端 Rust 重构,Rust 重写,axum,零 Electron,零 Node,无 Electron">
+<title>ColaNasOs — 把一台 Windows 电脑变成你的私有云 NAS | AI 相册 · 影视库 · 音乐 · 多端同步</title>
+<meta name="description" content="ColaNasOs 是一款在 Windows 电脑上自托管的私有云 NAS 系统（GPL-3.0）：AI 相册、影视库、音乐、播客、文件与下载、多端同步和本地 AI 跑在同一个服务端里，桌面、手机/平板、Android TV、Apple TV、网页与鸿蒙共用一套界面，数据只留在自己的硬盘。">
+<meta name="keywords" content="WindowsNas,Windows NAS,Windows NAS 系统,ColaNasOs,Windows 自托管 NAS,自托管 NAS,家庭 NAS,私有云,私有云盘,NAS 系统,NAS 软件,AI 相册,AI NAS,本地 AI,本地 AI NAS,人脸识别,人脸聚类,场景识别,OCR,CLIP 语义检索,以图搜图,语音合成,TTS,AI 播客,私有 AI NAS,影视库,目录同步,Flutter NAS,多端同步,离线下载,家庭影音,照片备份,本地 AI 相册">
 <meta name="author" content="colaKot">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="https://cola.gexuan.net/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="ColaNasOs 2.2.0 — 同步忽略规则 · 服务端慢接口优化 · Windows 私有云 NAS">
-<meta property="og:description" content="ColaNasOs 2.2.0 正式版：同步忽略规则（.gitignore/.svnignore/svn:ignore）、服务端慢接口优化（资讯缓存/监控/PT/RSS/更新哈希），修复发现日本榜单、AI 队列权限与日志管道 panic；纯 Rust 服务端，AI 相册、影视、音乐、文件与多端同步一套服务端六端共用。">
+<meta property="og:title" content="ColaNasOs — 把一台 Windows 电脑变成你的私有云 NAS">
+<meta property="og:description" content="在 Windows 主机上自托管：AI 相册、影视库、音乐、播客、文件与下载、多端同步、本地 AI，一套服务端六端共用，数据留在本机。">
 <meta property="og:url" content="https://cola.gexuan.net/">
 <meta property="og:site_name" content="ColaNasOs">
 <meta property="og:locale" content="zh_CN">
@@ -20,15 +20,15 @@
 <meta property="og:image:height" content="900">
 <meta property="og:image:alt" content="ColaNasOs 当前客户端工作台首页：系统状态、硬盘容量与内置应用入口">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="ColaNasOs 2.2.0 — 同步忽略规则 · 服务端慢接口优化 · Windows 私有云 NAS">
-<meta name="twitter:description" content="ColaNasOs 2.2.0：同步忽略规则、服务端慢接口优化与多项稳定性修复；纯 Rust 服务端、零 Electron / Node；AI 相册、影视库、音乐、文件与多端同步，Windows 自托管私有云 NAS。">
+<meta name="twitter:title" content="ColaNasOs — 把一台 Windows 电脑变成你的私有云 NAS">
+<meta name="twitter:description" content="Windows 自托管的私有云 NAS：AI 相册、影视库、音乐、文件与多端同步，六端共用一套服务端。">
 <meta name="twitter:image" content="https://cola.gexuan.net/assets/shots/home.webp">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/favicon-180.png">
 <link rel="manifest" href="assets/manifest.json">
-<link rel="stylesheet" href="assets/site.css?v=20261230">
+<link rel="stylesheet" href="assets/site.css?v=20261231">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -38,7 +38,7 @@
   "applicationSubCategory": "WindowsNas / Windows NAS",
   "operatingSystem": "Windows 10, Windows 11 (x64)",
   "inLanguage": "zh-CN",
-  "description": "ColaNasOs 2.2.0 是一款在 Windows 主机上自托管的 WindowsNas 系统：纯 Rust 服务端（14 个 crate，零 Electron / Node），新增同步忽略规则与服务端慢接口优化；覆盖 AI 相册、影视库、音乐、播客、文件与下载、多端同步与本地 AI。",
+  "description": "ColaNasOs 是一款在 Windows 主机上自托管的 WindowsNas 系统：AI 相册、影视库、音乐、播客、文件与下载、多端同步与本地 AI，一套服务端六端共用。",
   "softwareVersion": "2.2.0",
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "url": "https://cola.gexuan.net/",
@@ -46,17 +46,15 @@
   "image": "https://cola.gexuan.net/assets/shots/home.webp",
   "screenshot": "https://cola.gexuan.net/assets/shots/home.webp",
   "featureList": [
-    "AI 相册：时间轴、人脸人物、场景、CLIP 语义搜索、OCR、足迹地图、记忆与旅程回放",
-    "影视库：多库刮削、HLS 转码、离线下载与重复查重",
+    "AI 相册：时间轴、人脸人物、场景、语义搜索、OCR、足迹地图、记忆与旅程回放",
+    "影视库：多库刮削、在线转码、离线下载与重复查重",
     "音乐：本地曲库、歌词与全屏播放器",
     "播客与博客：AI 新闻与机器朗读",
     "文件与下载：直读磁盘、分片上传、回收站、内置 transmission",
     "多端同步与传输：双向 / 仅上传 / 仅下载",
     "系统与外观：5 种布局 × 4 套视觉风格、监控、终端、用户权限",
     "多账号切换：常用服务器与账号按最近登录排序，左下角头像快速切换并刷新全部账号内容",
-    "Rust 服务端：14 个 crate、单进程内核、零 Electron / Node、同进程 ONNX 与 FFmpeg",
-    "2.2.0 新增：同步忽略规则（.gitignore/.svnignore/svn:ignore）、资讯缓存、监控/PT/RSS/更新包慢接口优化",
-    "本地 AI：人脸、场景、CLIP、OCR、翻译与语音合成"
+    "本地 AI：人脸、场景、语义搜索、文字识别、翻译与语音合成"
   ],
   "sameAs": ["https://github.com/colaKot/ColaNasOs", "https://gitcode.com/cocacola23/ColaNasOs"],
   "author": {
@@ -98,8 +96,6 @@
       </span>
     </a>
     <nav class="site-nav" id="site-nav" aria-label="站点导航">
-      <a href="#whatsnew">2.2.0 更新</a>
-      <a href="#rust">Rust 重构</a>
       <a href="#features">功能</a>
       <a href="#apps">内置应用</a>
       <a href="#clients">多端</a>
@@ -109,7 +105,7 @@
       <a href="#community">交流群</a>
       <a href="#opensource">开源</a>
     </nav>
-    <a class="btn btn--primary btn--sm header__cta" href="#download">下载 v2.2.0</a>
+    <a class="btn btn--primary btn--sm header__cta" href="#download">立即下载</a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="打开导航菜单">
       <span></span><span></span><span></span>
     </button>
@@ -122,25 +118,24 @@
   <section class="hero">
     <div class="wrap">
       <div class="hero__copy">
-        <span class="eyebrow"><b></b>v2.2.0 · 同步忽略规则 · 服务端慢接口优化 · Windows 10/11 x64 · 开源 GPL-3.0</span>
+        <span class="eyebrow"><b></b>Windows 10/11 x64 · 开源 GPL-3.0 · 本地 AI · 六端共用</span>
         <h1>把一台 Windows 电脑，<br>变成你的私有云 NAS</h1>
         <p class="hero__lead">
-          ColaNasOs 2.2.0 是一款在 Windows 上自托管的 <strong>NAS 系统</strong>。<strong>服务端为纯 Rust 单进程内核 + Rust 托盘壳</strong>：
-          14 个 crate、零 Electron / Node；2.2.0 带来同步忽略规则与服务端慢接口优化，修好发现日本榜单、AI 队列权限与日志稳定性；装好服务端，这台电脑就能在局域网里提供
+          ColaNasOs 是一款在 Windows 上自托管的 <strong>NAS 系统</strong>。装好服务端，这台电脑就能在局域网里提供
           <strong>相册、影视、音乐、播客、文件、下载、同步和本地 AI</strong>；
           电脑客户端、手机 / 平板、Android TV、Apple TV、网页与鸿蒙共用一套界面，照片、影片和文件都留在自己的硬盘里。
         </p>
         <div class="hero__actions">
-          <a class="btn btn--primary" href="#download">下载 v2.2.0</a>
+          <a class="btn btn--primary" href="#download">立即下载</a>
           <a class="btn btn--ghost" href="#features">看看能做什么</a>
           <a class="btn btn--ghost" href="https://github.com/colaKot/ColaNasOs" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
           <a class="btn btn--ghost" href="https://gitcode.com/cocacola23/ColaNasOs" target="_blank" rel="noopener noreferrer">GitCode 国内</a>
           <a class="btn btn--ghost" href="#community">QQ 群 668590846</a>
         </div>
         <ul class="hero__facts">
-          <li><b>14</b><span>个 Rust crate</span></li>
-          <li><b>0</b><span>Electron / Node 运行时</span></li>
+          <li><b>13</b><span>个内置应用</span></li>
           <li><b>6 端</b><span>同一套界面与账号</span></li>
+          <li><b>5 种布局</b><span>× 4 套视觉风格</span></li>
           <li><b>本地</b><span>照片与 AI 不出门</span></li>
         </ul>
       </div>
@@ -162,85 +157,6 @@
     </div>
   </section>
 
-  <!-- ============================================================ 2.2.0 更新 -->
-  <section class="section" id="whatsnew">
-    <div class="wrap">
-      <div class="section__head">
-        <span class="eyebrow">v2.2.0 正式版 · 体验与稳定性更新</span>
-        <h2>更稳更快，同步更懂你的项目</h2>
-        <p>2.2.0 在 2.0.0 Rust 服务端重构的基础上，补齐同步忽略规则、优化一批慢接口，并修复 Web 端测试发现的入口、权限与稳定性问题；Windows、PC 客户端、Android 手机 / 平板、Android TV、相册独立端六端同步发布。</p>
-      </div>
-      <div class="pillars">
-        <div class="pillar">
-          <span class="pillar__ico">⇄</span>
-          <h3>同步忽略规则</h3>
-          <p>同步任务自动读取 <code>.gitignore</code> / <code>.svnignore</code> / <code>svn:ignore</code> 并转为过滤规则，支持合并去重、上限统计与远端镜像；新建任务保存前等待忽略文件导入，不再漏规则。</p>
-        </div>
-        <div class="pillar">
-          <span class="pillar__ico">⚡</span>
-          <h3>服务端慢接口优化</h3>
-          <p>资讯接口 300 秒缓存 + 过期后台刷新；系统监控磁盘单次枚举；PT 下载器后台启动非阻塞；RSS 多源并发抓取；更新包 SHA-256 哈希缓存，页面打开更快。</p>
-        </div>
-        <div class="pillar">
-          <span class="pillar__ico">🛡</span>
-          <h3>稳定性与权限修复</h3>
-          <p>日志管道关闭不再导致内核 panic，服务可优雅退出；相册 AI 队列暂停仅管理员可调用；「发现」补齐日本榜单入口；AI 接入文案统一为「AI → AI 接入」。</p>
-        </div>
-        <div class="pillar">
-          <span class="pillar__ico">6</span>
-          <h3>六端同步发布 2.2.0</h3>
-          <p>Windows 服务端、PC 客户端（安装版 / 便携包）、Android 手机 / 平板、Android TV、相册独立端安卓包统一更新；2.0.x / 2.1.x 均可直接覆盖升级并保留数据。</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================================================ Rust 重构 -->
-  <section class="section section--alt" id="rust">
-    <div class="wrap">
-      <div class="section__head">
-        <span class="eyebrow">2.0.0 起 · 服务端 Rust 重构</span>
-        <h2>服务端，整体重写为 Rust</h2>
-        <p>这是 ColaNasOs 迄今最大的一次底层重构：服务端从 Electron + TypeScript/Fastify + 多个 Node sidecar，<strong>整体重写为 14 个 Rust crate 的单进程内核 + 纯 Rust 托盘壳</strong>，安装包不再包含 Chromium、Node、<code>app.asar</code> 或 JS sidecar。</p>
-      </div>
-      <div class="pillars">
-        <div class="pillar">
-          <span class="pillar__ico">14</span>
-          <h3>14 个 Rust crate</h3>
-          <p><code>colanas-server</code>（axum HTTP）、<code>colanas-db</code>（SQLite 单写者 + 读池）、<code>colanas-http</code>、<code>colanas-domains</code>（16 个域模块）、<code>colanas-ai</code>、<code>colanas-media</code>、<code>colanas-indexer</code>、<code>colanas-llm</code>、<code>colanas-update</code>、<code>colanas-sys</code>、<code>colanas-shell</code>、<code>colanas-cli</code> 等。</p>
-        </div>
-        <div class="pillar">
-          <span class="pillar__ico">0</span>
-          <h3>零 Electron / Node 运行时</h3>
-          <p>托盘、单实例、开机自启、内核守护与更新器由纯 Rust 托盘壳承担；安装包不再打包 <code>node.exe</code>、Chromium 或 <code>app.asar</code>，服务端安装包约 <b>457.7 MB</b>（旧 Electron 版约 591 MB）。</p>
-        </div>
-        <div class="pillar">
-          <span class="pillar__ico">2265</span>
-          <h3>逐接口对照，客户端零改动</h3>
-          <p>冻结 OpenAPI（483 条路径 / 517 个操作 / 604 个 schema）、131 张 SQLite 表、数据目录与客户端协议保持兼容；2265 条 TS ↔ Rust 差异对照用例通过，AI / 媒体 / 模型下载与 CLI 全部进程内或纯 Rust 化。</p>
-        </div>
-        <div class="pillar">
-          <span class="pillar__ico">⇅</span>
-          <h3>更轻更快更稳</h3>
-          <p>axum + tokio 异步 HTTP、SQLite 单写者读池、持久化任务队列与异步文件 I/O；大目录同步、扫描、AI 推理与 FFmpeg 转码不再被单线程事件循环拖慢。ONNX Runtime 1.20 动态加载，量化精度不漂移。</p>
-        </div>
-      </div>
-      <div class="table-wrap" style="margin-top:22px">
-        <table class="table">
-          <thead><tr><th>维度</th><th>1.15.x 旧服务端</th><th>2.0.0 Rust 服务端</th></tr></thead>
-          <tbody>
-            <tr><td>内核 / 外壳</td><td>Electron 44 + TypeScript/Fastify + utilityProcess</td><td><b>Rust 托盘壳 + Rust 单进程内核（axum / tokio）</b></td></tr>
-            <tr><td>重活进程</td><td>多个 Node sidecar（AI / 媒体 / 索引）</td><td><b>Rust 进程内引擎（colanas-ai / colanas-media / colanas-indexer）</b></td></tr>
-            <tr><td>AI 推理</td><td>onnxruntime-node sidecar</td><td><b>ort 动态加载 ONNX Runtime 1.20，同进程推理</b></td></tr>
-            <tr><td>模型 / CLI</td><td>Node / Python 下载脚本 + JS CLI</td><td><b>colanas-llm 纯 Rust 流式下载 + colanas.exe 纯 Rust CLI</b></td></tr>
-            <tr><td>安装包</td><td>约 590.7 MB，含 Chromium / Node</td><td><b>约 457.7 MB，无 Electron / Node；Rust 托盘壳 + 自定义 NSIS</b></td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="note"><b>升级提示</b>：1.15.x 旧服务端升级到 2.x 属于跨架构升级（Electron/TS → Rust），<b>必须使用全量安装包</b>；2.0.x / 2.1.x 可直接覆盖升级到 2.2.0 并保留数据。HTTP 契约、数据库与客户端保持兼容，旧 TS/Electron 源码仅保留作本地对照回退。</p>
-    </div>
-  </section>
-
   <!-- ============================================================ 一句话说清 -->
   <section class="section section--tight" id="what">
     <div class="wrap">
@@ -248,22 +164,22 @@
         <div class="pillar">
           <span class="pillar__ico" aria-hidden="true">01</span>
           <h3>一台常开的 Windows 电脑就够</h3>
-          <p>Windows 10 1809+ / Windows 11 x64，不买专用 NAS，不装 Linux 或 Docker。<b>Rust 服务端单进程运行</b>，装完常驻托盘，勾选开机自启即可。</p>
+          <p>Windows 10 1809+ / Windows 11 x64，不买专用 NAS，不装 Linux 或 Docker。装完常驻托盘，勾选开机自启即可。</p>
         </div>
         <div class="pillar">
           <span class="pillar__ico" aria-hidden="true">02</span>
           <h3>照片、影视、音乐、文件一个服务端全包</h3>
-          <p>13 个内置应用共享账号、权限、收藏和播放记录；每个应用独立页面与接口，按需使用。</p>
+          <p>13 个内置应用共享账号、权限、收藏和播放记录；每个应用独立页面，按需使用。</p>
         </div>
         <div class="pillar">
           <span class="pillar__ico" aria-hidden="true">03</span>
           <h3>六端共用一套界面</h3>
-          <p>Windows 客户端、Android 手机 / 平板、Android TV、Apple TV、网页与鸿蒙共用同一份导航契约。</p>
+          <p>Windows 客户端、Android 手机 / 平板、Android TV、Apple TV、网页与鸿蒙共用同一套界面与账号。</p>
         </div>
         <div class="pillar">
           <span class="pillar__ico" aria-hidden="true">04</span>
           <h3>数据留在本机，AI 也在本机跑</h3>
-          <p>文件在你的磁盘，索引在本机 SQLite，人脸 / 场景 / OCR / 翻译 / 朗读全部本地推理，不上传公有云。</p>
+          <p>文件在你的磁盘，索引在本机，人脸 / 场景 / OCR / 翻译 / 朗读全部本地完成，不上传公有云。</p>
         </div>
       </div>
     </div>
@@ -286,8 +202,8 @@
           <p>指向照片目录就会建立索引和缩略图：时间轴按天分组，本地 AI 认得出人脸、场景、文字与活动，再把它们串成人物、记忆、足迹和旅程。每个账号只看自己名下的照片。</p>
           <ul class="ticks">
             <li><b>浏览</b>：时间轴按天分组、右侧年份快速跳转；收藏、文件夹、自定义相册、足迹地图。</li>
-            <li><b>找人</b>：本地人脸检测 + 106 点对齐 + EdgeFace 特征聚类，自动归组人物并梳理关系。</li>
-            <li><b>找内容</b>：365 类场景识别、CLIP 语义搜索、PP-OCR 文字与票面识别、活动识别。</li>
+            <li><b>找人</b>：本地人脸检测与特征聚类，自动归组人物并梳理关系。</li>
+            <li><b>找内容</b>：场景识别、语义搜索、图片文字与票面识别、活动识别。</li>
             <li><b>回看</b>：记忆、那年今日、每日一帧、年度总结、成长轨迹、旅程回放；票夹自动识别火车票与机票并归入行程。</li>
             <li><b>维护</b>：相似清理、回收站、备份、相册 AI 设置与后台任务进度。</li>
           </ul>
@@ -347,7 +263,7 @@
           <p>电影、电视剧、图片与混合库各自独立，每个库可挂多个本地或 SMB（UNC）来源目录；文件监控发现新文件自动增量入库并刮削，海报墙自己长出来。</p>
           <ul class="ticks">
             <li><b>建库与刮削</b>：四类库、多来源目录；TMDB / 豆瓣元数据与评分，NFO 双向读写，手改字段优先，海报本地缓存。</li>
-            <li><b>播放</b>：HLS fMP4 切片与断点续转；编码不兼容自动回退 H.264 续播；原画档只换容器不重编码，杜比视界 / HDR 元数据原样保留。</li>
+            <li><b>播放</b>：边转边播与断点续转；编码不兼容自动回退 H.264 续播；原画档只换容器不重编码，杜比视界 / HDR 元数据原样保留。</li>
             <li><b>离线</b>：手机 / 平板一键下载，断点续传 + 校验 + 息屏保活，断网本地续播；下载管理支持限速、仅 WiFi、暂停继续。</li>
             <li><b>整理</b>：季集识别、演员作品、媒体浏览、自定义合集、重复视频查重、播放历史。</li>
           </ul>
@@ -434,7 +350,7 @@
             <li><b>AI 新闻</b>：每天一期，自动生成文本与音频，可保存、重生成或删除。</li>
             <li><b>本地博客</b>：Markdown 写作与发布，图文内容本地保存。</li>
             <li><b>播客合集</b>：自定义播客列表，支持 RSS；朗读音色可选内置参考音色。</li>
-            <li><b>模型按需下载</b>：翻译与 TTS 权重约 1.4 GB，不随安装包分发，在应用内点一下即可下载。</li>
+            <li><b>模型按需下载</b>：翻译与语音合成模型约 1.4 GB，不随安装包分发，在应用内点一下即可下载。</li>
           </ul>
         </div>
         <figure class="feature__media">
@@ -530,12 +446,12 @@
         <div class="ai-card" id="ai">
           <span class="tag">08 · 本地 AI</span>
           <h3>模型和照片，都在你自己的机器上</h3>
-          <p>相册的识别与检索、播客的翻译与朗读，全部由 ONNX Runtime 与 llama.cpp 在本机推理；没有上传队列，也没有第三方账号调用。</p>
+          <p>相册的识别与检索、播客的翻译与朗读，全部在本机完成；没有上传队列，也没有第三方账号调用。</p>
           <dl class="kv">
-            <div><dt>视觉推理</dt><dd>ONNX Runtime（默认 CPU，可选 DirectML 加速）</dd></div>
-            <div><dt>文本 / 语音</dt><dd>llama.cpp（GGUF）</dd></div>
-            <div><dt>相册模型</dt><dd>人脸 · 场景 · CLIP · OCR · 活动识别，随安装包</dd></div>
-            <div><dt>翻译 / TTS</dt><dd>约 1.4 GB，应用内按需下载</dd></div>
+            <div><dt>视觉识别</dt><dd>本机模型，默认 CPU 即可运行，支持的显卡会更快</dd></div>
+            <div><dt>文本 / 语音</dt><dd>本机模型，离线运行</dd></div>
+            <div><dt>相册模型</dt><dd>人脸 · 场景 · 语义搜索 · OCR · 活动识别，随安装包</dd></div>
+            <div><dt>翻译 / 语音合成</dt><dd>约 1.4 GB，应用内按需下载</dd></div>
             <div><dt>数据去向</dt><dd>只在本机，不上传</dd></div>
           </dl>
         </div>
@@ -549,23 +465,23 @@
       <div class="section__head">
         <span class="eyebrow">六端支持</span>
         <h2>同一份服务端，六种终端各有分工</h2>
-        <p>客户端由同一份 Flutter 代码与同一份导航契约驱动（Apple TV 另有原生壳，鸿蒙保留独立工程骨架）。账号、权限、收藏与播放进度全部互通；服务端只有 Windows 一个版本。</p>
+        <p>桌面、手机 / 平板、Android TV、Apple TV、网页与鸿蒙共用同一套界面。账号、权限、收藏与播放进度全部互通；服务端只有 Windows 一个版本。</p>
       </div>
       <div class="table-wrap">
         <table class="table">
           <thead><tr><th>端</th><th>形态 / 产物</th><th>状态</th><th>说明</th></tr></thead>
           <tbody>
-            <tr><td>Windows 服务端（Rust）</td><td><code>ColaNasOs-Server-2.2.0-Setup.exe</code></td><td><span class="badge badge--ok">已发布</span></td><td>Windows 10 / 11 x64；<b>Rust 托盘壳 + Rust 单进程内核</b>，无 Electron / Node；内置 FFmpeg 与视觉模型。</td></tr>
+            <tr><td>Windows 服务端</td><td><code>ColaNasOs-Server-2.2.0-Setup.exe</code></td><td><span class="badge badge--ok">已发布</span></td><td>Windows 10 / 11 x64；装完常驻托盘，内置转码与本地 AI 视觉模型。</td></tr>
             <tr><td>Windows 桌面端</td><td><code>ColaNasOs-Client-2.2.0-Setup.exe</code><br><code>ColaNasOs-Client-2.2.0-windows-x64.zip</code></td><td><span class="badge badge--ok">已发布</span></td><td>安装版或解压即用。功能最全，也是目录同步的执行端。</td></tr>
             <tr><td>Android 手机 / 平板</td><td><code>ColaNasOs-Client-2.2.0-android-arm64.apk</code></td><td><span class="badge badge--ok">已发布</span></td><td>手机与平板共用一个包；另有相册独立端 <code>ColaNasOs-Photo-2.2.0-android-arm64.apk</code>（<code>com.colanas.photo</code>），可与主客户端并存安装。</td></tr>
             <tr><td>网页端</td><td>浏览器打开 <code>http://主机:7788</code></td><td><span class="badge badge--ok">内置</span></td><td>零安装，适合管理和临时浏览；不能读写本地目录，因此不执行同步。</td></tr>
-            <tr><td>Android TV</td><td><code>ColaNasOs-Client-2.2.0-android-arm64-tv.apk</code></td><td><span class="badge badge--ok">已发布</span></td><td>独立安装包（走 <code>main_tv.dart</code> 入口）：遥控器焦点、大屏布局与播放页单独适配。</td></tr>
-            <tr><td>Apple TV</td><td>AppleTV 原生壳 + Flutter 界面</td><td><span class="badge">需自行构建</span></td><td>原生壳承载同一套界面与导航；Release 暂未分发安装包。</td></tr>
-            <tr><td>鸿蒙</td><td>1.7.0 相册独立端鸿蒙包</td><td><span class="badge">本版未出包</span></td><td>v2.2.0 未构建鸿蒙包，1.7.0 的鸿蒙包仍可继续使用；更新通道不会串到主客户端。</td></tr>
+            <tr><td>Android TV</td><td><code>ColaNasOs-Client-2.2.0-android-arm64-tv.apk</code></td><td><span class="badge badge--ok">已发布</span></td><td>独立安装包：遥控器焦点、大屏布局与播放页单独适配。</td></tr>
+            <tr><td>Apple TV</td><td>Apple TV 客户端</td><td><span class="badge">需自行构建</span></td><td>原生壳承载同一套界面与导航；Release 暂未分发安装包。</td></tr>
+            <tr><td>鸿蒙</td><td>1.7.0 相册独立端鸿蒙包</td><td><span class="badge">本版未出包</span></td><td>本版未构建鸿蒙包，1.7.0 的鸿蒙包仍可继续使用；更新通道不会串到主客户端。</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="note"><b>能力差异</b>：相册、影视、音乐在六端功能一致；文件在桌面与手机为全功能，网页与 Android TV 受限，Apple TV 不可用；终端（Web shell）只在桌面端；设置、账号与监控以桌面端为主，网页与鸿蒙为受限档位。</p>
+      <p class="note"><b>能力差异</b>：相册、影视、音乐在六端功能一致；文件在桌面与手机为全功能，网页与 Android TV 受限，Apple TV 不可用；终端只在桌面端；设置、账号与监控以桌面端为主，网页与鸿蒙为受限档位。</p>
     </div>
   </section>
 
@@ -581,7 +497,7 @@
         <li class="step">
           <span class="step__no">1</span>
           <h3>装服务端</h3>
-          <p>运行 <code>ColaNasOs-Server-2.2.0-Setup.exe</code>（约 457.7 MB，<b>纯 Rust 服务端，无 Electron / Node</b>），装完只在右下角留一个托盘图标。建议右键托盘勾选「开机自动启动」。</p>
+          <p>运行 <code>ColaNasOs-Server-2.2.0-Setup.exe</code>（约 457.7 MB，含转码与本地 AI 模型），装完只在右下角留一个托盘图标。建议右键托盘勾选「开机自动启动」。</p>
         </li>
         <li class="step">
           <span class="step__no">2</span>
@@ -619,13 +535,13 @@
             <tr><td>内存</td><td>8 GB</td><td>16 GB 及以上</td><td>同时跑转码、索引与人脸识别时更吃内存。</td></tr>
             <tr><td>系统盘</td><td>20 GB 可用</td><td>SSD</td><td>程序、数据库与索引在系统盘，媒体文件可放其它盘。</td></tr>
             <tr><td>存储</td><td>HDD / SSD 均可</td><td>SSD 系统 + HDD 数据</td><td>索引与向量约占素材体积的 5–10%。</td></tr>
-            <tr><td>GPU</td><td>无（CPU 推理）</td><td>支持 DirectML 的 GPU</td><td>没有 GPU 也能用，只是识别与转码更慢。</td></tr>
+            <tr><td>GPU</td><td>无（CPU 也可运行）</td><td>支持显卡加速的 GPU</td><td>没有 GPU 也能用，只是识别与转码更慢。</td></tr>
             <tr><td>网络</td><td>千兆局域网</td><td>2.5G 及以上</td><td>外网访问需自行做端口转发或反向代理。</td></tr>
-            <tr><td>端口</td><td>HTTP 7788</td><td>HTTPS 8443</td><td>HTTPS 需在设置里上传证书与私钥；开发内核 7888 仅供开发。</td></tr>
+            <tr><td>端口</td><td>HTTP 7788</td><td>HTTPS 8443</td><td>HTTPS 需在设置里上传证书与私钥。</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="note"><b>v2.2.0 已知限制</b>：Windows 安装包目前仍是项目自签（免费 CA 签名由 SignPath Foundation 审核中），SmartScreen 可能提示「未知发布者」，核对下面的 SHA256 后选「仍要运行」即可；Android 手机包、Android TV 包与相册独立端包沿用正式 release keystore 签名，可直接覆盖安装，系统提示的「未知来源」属侧载正常提示；翻译与语音合成两个模型（约 1.4 GB）不随安装包分发，在应用内按需下载。</p>
+      <p class="note"><b>已知限制</b>：Windows 安装包目前仍是项目自签（免费 CA 签名由 SignPath Foundation 审核中），SmartScreen 可能提示「未知发布者」，核对下面的 SHA256 后选「仍要运行」即可；Android 手机包、Android TV 包与相册独立端包沿用正式 release keystore 签名，可直接覆盖安装，系统提示的「未知来源」属侧载正常提示；翻译与语音合成两个模型（约 1.4 GB）不随安装包分发，在应用内按需下载。</p>
     </div>
   </section>
 
@@ -634,37 +550,22 @@
     <div class="wrap">
       <div class="section__head">
         <span class="eyebrow">下载</span>
-        <h2>下载 ColaNasOs v2.2.0</h2>
+        <h2>下载 ColaNasOs</h2>
         <p>六个产物对应五种用法：<b>服务端</b>装在那台常开的电脑上、<b>桌面客户端</b>装在你自己电脑上（安装版或便携包二选一）、<b>安卓客户端</b>装手机 / 平板、<b>Android TV 客户端</b>装电视盒子、<b>相册独立端</b>只装相册（可与主客户端并存）——三个安卓包身份不同、互不覆盖。Web 端随服务端内置，不需要单独下载。</p>
       </div>
 
       <details class="fold" open>
-        <summary>v2.2.0 更新说明 · 同步忽略规则 + 服务端慢接口优化</summary>
+        <summary>更新日志 · v2.2.0</summary>
         <div class="fold__body">
-          <p><b>2.2.0 是 2.0.0 Rust 服务端重构之后的体验与稳定性版本</b>：同步任务支持 <code>.gitignore</code> / <code>.svnignore</code> / <code>svn:ignore</code> 忽略规则，服务端慢接口全面提速，修复发现「日本榜单」入口、AI 队列权限与日志管道关闭 panic 等问题；六端产物同步更新。</p>
-          <h4>新增与体验</h4>
+          <p><b>2.2.0（2026-12-30）</b> —— 体验与稳定性更新，六端同步发布。</p>
           <ul>
-            <li><b>同步忽略规则</b>：自动读取 <code>.gitignore</code> / <code>.svnignore</code> / <code>svn:ignore</code> 并转为同步过滤规则，支持合并去重、上限统计与远端镜像；新建任务保存前等待忽略文件导入。</li>
-            <li><b>AI 一级菜单与 AI 记忆</b>（2.1.0 起）：新增 AI 入口与本地 AI 记忆能力。</li>
-            <li><b>TV 端相册补全</b>（2.1.0 起）：屏保 / 相框模式、时间轴、人物、旅程回放、全屏查看，修复遥控器焦点。</li>
-            <li><b>Web 端 WASM 加速</b>（2.1.0 起）：dart2wasm / skwasm 构建并保留 JS 回退，资源按构建号长缓存。</li>
-          </ul>
-          <h4>服务端性能与稳定性</h4>
-          <ul>
-            <li><b>慢接口优化</b>：资讯接口 300 秒缓存 + 过期后台刷新；系统监控磁盘单次枚举；PT 下载器后台启动非阻塞；RSS 多源并发抓取；更新包 SHA-256 哈希缓存；人脸簇 <code>namedOnly</code> 过滤。</li>
-            <li><b>稳定性</b>：相册人脸 / 视频扫描出错时 GPU 安全降级、任务 panic 隔离、AI 推理崩溃自动切 CPU 安全模式；日志管道关闭不再导致内核 panic，服务可优雅退出。</li>
-          </ul>
-          <h4>修复</h4>
-          <ul>
+            <li><b>同步忽略规则</b>：同步任务自动读取 <code>.gitignore</code> / <code>.svnignore</code> / <code>svn:ignore</code> 并转为过滤规则，支持合并去重、上限统计与远端镜像；新建任务保存前等待忽略文件导入，不再漏规则。</li>
+            <li><b>更快的页面响应</b>：资讯、系统监控、下载器启动、RSS 刷新与检查更新等操作明显提速，打开页面不再久等。</li>
             <li><b>发现</b>：补齐「日本榜单」入口（存在日本片库时显示）。</li>
-            <li><b>权限</b>：相册 AI 队列暂停 / 恢复接口仅管理员可调用，受限账号返回 403。</li>
-            <li><b>文案</b>：AI 接入提示统一为「AI → AI 接入」（中英文 6 份资源同步）。</li>
-            <li><b>客户端</b>：接口整数被序列化为小数时按数值取整，避免整页类型错误；修复同步失败误删远端文件、本地更新版本比较等问题（2.1.x 起）。</li>
-          </ul>
-          <h4>升级说明</h4>
-          <ul>
-            <li><b>服务端</b>：2.0.x / 2.1.x 可直接覆盖安装 2.2.0 并保留数据目录；1.15.x 旧 Electron / TS 服务端仍需使用全量安装包跨架构升级。</li>
-            <li>Android 手机 / TV / 相册独立端三包沿用正式 release keystore 可直接覆盖安装；相册独立端（<code>com.colanas.photo</code>）可与主客户端并存；Windows 安装包为项目自签，首次运行 SmartScreen 会提示，核对 SHA256 后选「仍要运行」。</li>
+            <li><b>权限与稳定性</b>：相册 AI 队列暂停 / 恢复仅管理员可操作；日志异常时服务不再崩溃，可正常退出。</li>
+            <li><b>AI 接入</b>：提示文案统一为「AI → AI 接入」。</li>
+            <li><b>客户端</b>：修复部分数据解析导致的页面错误；TV 端相册补齐屏保 / 相框、时间轴、人物、旅程回放与全屏查看；新增 AI 一级入口与本地 AI 记忆。</li>
+            <li><b>升级说明</b>：2.0.x / 2.1.x 可直接覆盖安装并保留数据；PC 与安卓客户端可直接覆盖安装，相册独立端可与主客户端并存。</li>
           </ul>
         </div>
       </details>
@@ -673,7 +574,7 @@
         <div class="dl-row">
           <div class="dl-row__main">
             <div class="dl-row__name">Windows 服务端 x64</div>
-            <div class="dl-row__meta">Rust 托盘壳 + Rust 内核 + Web，无 Electron / Node；装在常开的电脑上</div>
+            <div class="dl-row__meta">装在常开的那台 Windows 电脑上；含 Web 界面、转码与本地 AI 模型</div>
             <code class="dl-row__file">ColaNasOs-Server-2.2.0-Setup.exe</code>
           </div>
           <span class="dl-row__size">457.7 MB</span>
@@ -830,16 +731,8 @@
       </div>
       <div class="faq-grid">
         <details class="faq-item" open>
-          <summary>2.2.0 有什么更新？</summary>
-          <p>2.2.0 新增同步忽略规则（自动读取 <code>.gitignore</code> / <code>.svnignore</code> / <code>svn:ignore</code>），并优化服务端慢接口（资讯 300 秒缓存、监控磁盘单次枚举、PT 下载器启动非阻塞、RSS 并发抓取、更新包哈希缓存）；同时修复发现「日本榜单」入口、AI 队列暂停权限（仅管理员）、日志管道关闭导致的内核 panic、AI 接入文案与客户端整数解析。2.0.x / 2.1.x 可直接覆盖升级并保留数据。</p>
-        </details>
-        <details class="faq-item">
-          <summary>2.0.0 的「服务端 Rust 重构」是什么？</summary>
-          <p>2.0.0 把服务端从 Electron + TypeScript/Fastify + 多个 Node sidecar 整体重写为 <b>14 个 Rust crate 的单进程内核 + 纯 Rust 托盘壳</b>：axum HTTP、SQLite 单写者读池、进程内 ONNX Runtime 1.20、FFmpeg 与纯 Rust CLI / 模型下载。安装包不再包含 Chromium、Node 或 app.asar，安装包约 431 MB，常驻更轻、并发更稳；HTTP 契约、数据库与客户端保持兼容。</p>
-        </details>
-        <details class="faq-item">
-          <summary>从 1.15.x 升级到 2.0.0 需要注意什么？</summary>
-          <p>2.0.0 是跨架构升级（Electron/TS → Rust），<b>服务端必须下载全量安装包</b>，本版不提供增量包；已有数据目录保留，建议先停止旧服务端再安装。PC 客户端可直接覆盖安装或使用便携包；Android 手机 / TV / 相册三个包沿用正式签名可直接覆盖安装。</p>
+          <summary>怎么升级到新版本？</summary>
+          <p>下载页面最新版的安装包直接覆盖安装即可，数据目录会保留：PC 客户端可直接覆盖安装或使用便携包；Android 手机 / TV / 相册独立端三包可直接覆盖安装，相册独立端可与主客户端并存。更新内容见下载区的更新日志。</p>
         </details>
         <details class="faq-item">
           <summary>ColaNasOs 和 WindowsNas 是什么关系？</summary>
@@ -851,7 +744,7 @@
         </details>
         <details class="faq-item">
           <summary>照片和文件会被上传到云端吗？</summary>
-          <p>不会。文件存在你的磁盘，索引存在本机 SQLite，AI 模型也在本机推理。只有你自己配置了 RSS、PT、在线刮削或外部服务时，服务端才会访问对应站点。</p>
+          <p>不会。文件存在你的磁盘，索引存在本机，AI 模型也在本机运行。只有你自己配置了 RSS、PT、在线刮削或外部服务时，服务端才会访问对应站点。</p>
         </details>
         <details class="faq-item">
           <summary>手机或电视找不到服务端怎么办？</summary>
@@ -863,15 +756,15 @@
         </details>
         <details class="faq-item">
           <summary>支持哪些视频和音乐格式？</summary>
-          <p>视频由内置 FFmpeg（Jellyfin 定制构建，含 x264 / x265）负责转码、抽帧与缩略图，常见容器与编码可直接播或转码播；编码不兼容时自动回退 H.264 续播。音乐读取常见标签与同名 LRC，读不到时用文件名兜底。</p>
+          <p>视频由内置转码引擎负责转码、抽帧与缩略图，常见格式可直接播或转码播；编码不兼容时自动回退 H.264 续播。音乐读取常见标签与同名 LRC，读不到时用文件名兜底。</p>
         </details>
         <details class="faq-item">
           <summary>AI 必须用独立显卡吗？模型有多大？</summary>
-          <p>不需要独显，默认 CPU 推理；支持 DirectML 的 GPU 可以加速。人脸、场景、CLIP、OCR 等视觉模型随安装包；翻译与 TTS 两个 GGUF 权重约 1.4 GB，在应用内按需下载。</p>
+          <p>不需要独显，默认用 CPU 也能运行；有支持的显卡会更快。人脸、场景、语义搜索、OCR 等模型随安装包；翻译与语音合成模型约 1.4 GB，在应用内按需下载。</p>
         </details>
         <details class="faq-item">
           <summary>为什么 Windows 提示「未知发布者」？</summary>
-          <p>v2.2.0 安装包仍为项目自签，SmartScreen 会提示未知发布者。确认文件来自本页或 GitHub Releases、并核对 SHA256 后，选择「更多信息 → 仍要运行」即可。</p>
+          <p>Windows 安装包目前为项目自签，SmartScreen 会提示未知发布者。确认文件来自本页或 GitHub Releases、并核对 SHA256 后，选择「更多信息 → 仍要运行」即可。</p>
         </details>
         <details class="faq-item">
           <summary>可以给家人开账号吗？权限能分开吗？</summary>
@@ -921,7 +814,7 @@
       <div class="repos">
         <div class="repo">
           <h3>GitHub · colaKot/ColaNasOs</h3>
-          <p>WindowsNas 系统：AI 相册、影视库、音乐、文件与多端同步，外加下载、博客与 AI 播客、监控、终端与账号。<b>纯 Rust 服务端（14 个 crate，无 Electron / Node）</b>，当前版本 <b>2.2.0</b>：同步忽略规则、慢接口优化与稳定性修复；客户端一套 Flutter 代码六端共用。</p>
+          <p>WindowsNas 系统：AI 相册、影视库、音乐、文件与多端同步，外加下载、博客与 AI 播客、监控、终端与账号；客户端一套代码六端共用。</p>
           <div class="repo__links">
             <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs" target="_blank" rel="noopener noreferrer">仓库主页</a>
             <a class="btn btn--line btn--sm" href="https://github.com/colaKot/ColaNasOs/wiki" target="_blank" rel="noopener noreferrer">Wiki</a>
@@ -932,7 +825,7 @@
         </div>
         <div class="repo repo--cn">
           <h3>GitCode · cocacola23/ColaNasOs <span class="badge badge--ok">国内下载快</span></h3>
-          <p>与 GitHub 同步的国内仓库：源码、Issue 与 Release 安装包一应俱全。<b>2.0.0 起服务端为纯 Rust 实现，当前 2.2.0</b>；服务端 / PC 安装版 / PC 便携包 / Android 手机 / Android TV / 相册独立端 6 个产物都在 Release 页，国内直连下载，无需代理。</p>
+          <p>与 GitHub 同步的国内仓库：源码、Issue 与 Release 安装包一应俱全；服务端 / PC 安装版 / PC 便携包 / Android 手机 / Android TV / 相册独立端 6 个产物都在 Release 页，国内直连下载，无需代理。</p>
           <div class="repo__links">
             <a class="btn btn--line btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs" target="_blank" rel="noopener noreferrer">仓库主页</a>
             <a class="btn btn--line btn--sm" href="https://gitcode.com/cocacola23/ColaNasOs/releases" target="_blank" rel="noopener noreferrer">Releases</a>
@@ -972,13 +865,11 @@
     <div class="footer__cols">
       <div>
         <div class="footer__brand"><img class="brand__mark" src="assets/app-icon-36.png" srcset="assets/app-icon-36.png 1x, assets/app-icon-72.png 2x" width="36" height="36" alt=""><b>ColaNasOs</b></div>
-        <p>WindowsNas 系统：AI 相册、影视库、音乐、播客、文件与多端同步，一套服务端六端共用。<b>v2.2.0 · 纯 Rust 服务端（零 Electron / Node）</b>。由广州番禺粤饮越泳软件开发工作室维护，以 GPL-3.0 发布。</p>
+        <p>WindowsNas 系统：AI 相册、影视库、音乐、播客、文件与多端同步，一套服务端六端共用。由广州番禺粤饮越泳软件开发工作室维护，以 GPL-3.0 发布。</p>
       </div>
       <div>
         <h4>本站导航</h4>
         <ul>
-          <li><a href="#whatsnew">2.2.0 更新</a></li>
-          <li><a href="#rust">Rust 重构</a></li>
           <li><a href="#features">功能</a></li>
           <li><a href="#apps">内置应用</a></li>
           <li><a href="#clients">六端支持</a></li>
