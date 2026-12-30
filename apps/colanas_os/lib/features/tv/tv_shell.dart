@@ -1062,6 +1062,7 @@ class _TvShellState extends State<TvShell> {
       _TvTabKind.profile => TvProfileSection(
         key: key,
         firstFocusNode: firstFocus,
+        canPhoto: _tabs.any((t) => t.kind == _TvTabKind.photo),
       ),
     };
   }

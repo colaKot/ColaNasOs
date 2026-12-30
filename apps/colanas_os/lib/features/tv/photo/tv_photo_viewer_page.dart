@@ -13,6 +13,8 @@ import '../../../core/session.dart';
 import '../../photo/photo_media.dart';
 import '../../photo/photo_video_page.dart';
 import '../tv_focus.dart';
+import 'tv_photo_slideshow_progress.dart';
+import 'tv_photo_transition.dart';
 import 'tv_photo_widgets.dart';
 
 /// 全屏查看器的 feed 来源（grid 里传进来的那段列表 + 可选续翻）。
@@ -43,10 +45,14 @@ class TvPhotoViewerPage extends StatefulWidget {
     super.key,
     required this.source,
     required this.initialIndex,
+    this.slideInterval = const Duration(seconds: 5),
   });
 
   final TvViewerSource source;
   final int initialIndex;
+
+  /// 幻灯片每张停留时长（默认 5 秒；测试可注入更短时长）。
+  final Duration slideInterval;
 
   static Future<void> open(
     BuildContext context,
@@ -65,12 +71,14 @@ class TvPhotoViewerPage extends StatefulWidget {
   State<TvPhotoViewerPage> createState() => _TvPhotoViewerPageState();
 }
 
-class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
+class _TvPhotoViewerPageState extends State<TvPhotoViewerPage>
+    with SingleTickerProviderStateMixin {
   final FocusNode _focus = FocusNode(debugLabel: 'tv-photo-viewer');
 
   late int _index;
   bool _slideshow = false;
-  Timer? _slideTimer;
+  AnimationController? _slideController;
+  final Set<String> _preloading = <String>{};
   bool _infoVisible = false;
   bool _infoLoading = false;
   bool _infoFailed = false;
@@ -113,7 +121,7 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
   void dispose() {
     _stopLive();
     _focus.dispose();
-    _slideTimer?.cancel();
+    _slideController?.dispose();
     _hintTimer?.cancel();
     super.dispose();
   }
@@ -186,19 +194,29 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
     });
   }
 
-  void _preloadAround() {
+  void _precacheUrl(String url, BuildContext context) {
+    if (url.isEmpty || !_preloading.add(url)) return;
     final headers = ApiSession.instance.authHeaders;
+    unawaited(
+      precacheImage(NetworkImage(url, headers: headers), context)
+          .catchError((_) {})
+          .whenComplete(() => _preloading.remove(url)),
+    );
+  }
+
+  void _preloadAround() {
     final item = _item;
-    if (item == null || isVideoItem(item)) return;
+    if (item == null) return;
+    // 当前项先垫 320 缩略图（大图慢时也不黑屏）。
+    if (!isVideoItem(item)) {
+      _precacheUrl(tvThumbUrl(item, size: 320), context);
+    }
     for (final delta in <int>[-2, -1, 1, 2]) {
       final i = _index + delta;
       if (i < 0 || i >= _items.length) continue;
       final neighbor = _items[i];
       if (isVideoItem(neighbor)) continue;
-      final url = tvLargeThumbUrl(neighbor, size: 1600);
-      unawaited(
-        precacheImage(NetworkImage(url, headers: headers), context).catchError((_) {}),
-      );
+      _precacheUrl(tvLargeThumbUrl(neighbor, size: 1600), context);
     }
   }
 
@@ -228,11 +246,7 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
     }
     setState(() {
       _index = next;
-      _exif = null;
-      _ai = null;
-      _infoItemId = null;
-      _infoFailed = false;
-      _infoLoading = false;
+      _resetInfoState();
     });
     _showHint();
     _preloadAround();
@@ -251,33 +265,52 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
     _go(_index + delta);
   }
 
-  void _slidetick() {
+  void _resetInfoState() {
+    _exif = null;
+    _ai = null;
+    _infoItemId = null;
+    _infoFailed = false;
+    _infoLoading = false;
+  }
+
+  void _startSlideshow() {
     if (_items.isEmpty) return;
+    var controller = _slideController;
+    if (controller == null) {
+      controller = AnimationController(
+        vsync: this,
+        duration: widget.slideInterval,
+      );
+      controller.addStatusListener((status) {
+        if (status == AnimationStatus.completed) _onSlideCompleted();
+      });
+      _slideController = controller;
+    }
+    controller.duration = widget.slideInterval;
+    controller.forward(from: 0);
+    setState(() => _slideshow = true);
+    _preloadAround();
+  }
+
+  void _stopSlideshow() {
+    _slideController?.stop();
+    _slideController?.reset();
+    if (_slideshow && mounted) setState(() => _slideshow = false);
+  }
+
+  void _onSlideCompleted() {
+    if (!mounted || !_slideshow || _items.isEmpty) return;
     final next = (_index + 1) % _items.length;
-    if (_infoVisible) _infoVisible = false;
     setState(() {
+      if (_infoVisible) _infoVisible = false;
       _index = next;
-      _exif = null;
-      _ai = null;
-      _infoItemId = null;
+      _resetInfoState();
     });
     _preloadAround();
     _maybeLoadMore();
     _stopLive();
     _maybePlayLive(_item);
-  }
-
-  void _startSlideshow() {
-    _slideTimer?.cancel();
-    _slideshow = true;
-    _slideTimer = Timer.periodic(const Duration(seconds: 5), (_) => _slidetick());
-    setState(() {});
-  }
-
-  void _stopSlideshow() {
-    _slideTimer?.cancel();
-    _slideTimer = null;
-    if (_slideshow && mounted) setState(() => _slideshow = false);
+    _slideController?.forward(from: 0);
   }
 
   void _toggleSlideshow() {
@@ -507,6 +540,18 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
                   _buildBackdrop(context, m, item),
                   Center(child: _buildMainImage(context, m, item)),
                   Positioned(top: 0, left: 0, right: 0, child: _buildTop(context, m, item)),
+                  if (_slideshow && _slideController != null)
+                    Positioned(
+                      top: m.px(22),
+                      left: m.px(56),
+                      right: m.px(56),
+                      child: TvSlideshowProgress(
+                        key: const ValueKey('tv-photo-viewer-slideshow-progress'),
+                        index: _index,
+                        total: _items.length,
+                        progress: _slideController!,
+                      ),
+                    ),
                   Positioned(left: 0, right: 0, bottom: 0, child: _buildBottomHint(context, m, item)),
                   if (_infoVisible)
                     Positioned(
@@ -528,15 +573,19 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const ColoredBox(color: Color(0xFF05060A)),
-        ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-          child: Image.network(
-            small,
-            headers: headers,
-            fit: BoxFit.cover,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        const ColoredBox(color: Color(0xFF06080D)),
+        TvPhotoCrossfade(
+          switchKey: ValueKey('bg-${item.id}'),
+          scaleBegin: 1.0,
+          child: ImageFiltered(
+            imageFilter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+            child: Image.network(
+              small,
+              headers: headers,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
           ),
         ),
         ColoredBox(color: Colors.black.withValues(alpha: 0.78)),
@@ -595,12 +644,9 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
         ],
       );
     }
-    return Image.network(
-      tvLargeThumbUrl(item, size: 1600),
-      headers: headers,
-      fit: BoxFit.contain,
-      gaplessPlayback: true,
-      errorBuilder: (_, _, _) => notFound(),
+    return TvPhotoCrossfade(
+      switchKey: ValueKey(item.id),
+      child: _ViewerPhoto(item: item, headers: headers, notFound: notFound()),
     );
   }
 
@@ -613,7 +659,12 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
       shadows: const [Shadow(color: Colors.black87, blurRadius: 8)],
     );
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: m.px(28), vertical: m.px(20)),
+      padding: EdgeInsets.fromLTRB(
+        m.px(28),
+        m.px(_slideshow ? 58 : 20),
+        m.px(28),
+        m.px(20),
+      ),
       child: Row(
         children: [
           Expanded(
@@ -647,7 +698,9 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
     final isVideo = isVideoItem(item);
     final text = isVideo
         ? tr('tv.photo.viewer.videoHint')
-        : tr('tv.photo.viewer.hint');
+        : (_slideshow
+              ? tr('tv.photo.viewer.slideshowHint')
+              : tr('tv.photo.viewer.hint'));
     return IgnorePointer(
       child: AnimatedOpacity(
         opacity: _hintVisible ? 1 : 0,
@@ -809,5 +862,52 @@ class _TvPhotoViewerPageState extends State<TvPhotoViewerPage> {
     final d = DateTime.fromMillisecondsSinceEpoch(sec * 1000);
     String two(int n) => n.toString().padLeft(2, '0');
     return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
+  }
+}
+
+/// 查看器单张图片层：320 缩略图垫底，1600 大图首帧到达后 180ms 淡入。
+class _ViewerPhoto extends StatelessWidget {
+  const _ViewerPhoto({
+    required this.item,
+    required this.headers,
+    required this.notFound,
+  });
+
+  final PhotoItem item;
+  final Map<String, String> headers;
+  final Widget notFound;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      alignment: Alignment.center,
+      children: [
+        Image.network(
+          tvThumbUrl(item, size: 320),
+          headers: headers,
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        ),
+        Image.network(
+          tvLargeThumbUrl(item, size: 1600),
+          key: ValueKey('tv-photo-viewer-image-${item.id}'),
+          headers: headers,
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+            if (wasSynchronouslyLoaded) return child;
+            return AnimatedOpacity(
+              opacity: frame == null ? 0 : 1,
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+              child: child,
+            );
+          },
+          errorBuilder: (_, _, _) => notFound,
+        ),
+      ],
+    );
   }
 }

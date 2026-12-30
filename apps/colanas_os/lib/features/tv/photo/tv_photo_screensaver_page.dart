@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -8,16 +9,31 @@ import 'package:nas_ui/nas_ui.dart';
 
 import '../../../core/session.dart';
 import '../tv_focus.dart';
+import 'tv_photo_saver_playlist.dart';
+import 'tv_photo_saver_settings.dart';
+import 'tv_photo_transition.dart';
 import 'tv_photo_widgets.dart';
 
-/// 屏保 / 相框模式（P2）：全屏常驻轮播照片 + 大时钟。
+/// 屏保中心 + 全屏轮播（P2 / v3）。
 ///
-/// - 进入先选来源（全部照片 / 最近旅程 / 那年今日 / 人物），选好即自动播放；
-/// - 播放中每 8 秒换一张；`OK` 暂停/继续，`← / →` 上一张/下一张并重置计时；
-/// - `返回` 退出到相册首页；
-/// - 没有 BGM（设计稿把 BGM 列为后续，这里不额外占用音乐播放服务）。
+/// - 「我的」页「屏保」行与相册首页行尾「屏保」卡共用本页；
+/// - Hub：4 个来源 + 3 个设置（间隔 / Ken Burns / 淡入淡出）+ 开始播放，
+///   设置即时写入 [SettingsStore]；
+/// - 播放：随机不重复、播完自动按 cursor 续拉下一页并混洗追加、全部拉完重洗；
+///   每张按设置的间隔停留并做 Ken Burns，`OK` 暂停/继续，`←/→` 手动切图，
+///   `返回` 退出到进入前页面。
 class TvPhotoScreensaverPage extends StatefulWidget {
-  const TvPhotoScreensaverPage({super.key});
+  const TvPhotoScreensaverPage({
+    super.key,
+    this.initialSettings,
+    this.randomSeed,
+  });
+
+  /// 测试注入；生产不传，从 SettingsStore 读取。
+  final TvPhotoSaverSettings? initialSettings;
+
+  /// 测试固定随机；生产不传。
+  final int? randomSeed;
 
   static Future<void> open(BuildContext context) {
     return Navigator.of(context).push(
@@ -32,129 +48,242 @@ class TvPhotoScreensaverPage extends StatefulWidget {
   State<TvPhotoScreensaverPage> createState() => _TvPhotoScreensaverPageState();
 }
 
-enum _SaverSource { all, journey, onThisDay, people }
+class _SaverPage {
+  const _SaverPage({
+    required this.items,
+    this.nextCursor,
+    this.tripId,
+    this.personId,
+  });
+
+  final List<PhotoItem> items;
+  final String? nextCursor;
+  final String? tripId;
+  final String? personId;
+}
 
 class _TvPhotoScreensaverPageState extends State<TvPhotoScreensaverPage> {
-  static const int _photoSeconds = 8;
+  final FocusNode _playFocus = FocusNode(debugLabel: 'tv-photo-saver');
+  late final Map<TvSaverSource, FocusNode> _sourceNodes = {
+    for (final s in TvSaverSource.values)
+      s: FocusNode(debugLabel: 'tv-saver-source-${s.name}'),
+  };
+  final FocusNode _intervalNode = FocusNode(debugLabel: 'tv-saver-interval');
+  final FocusNode _kenBurnsNode = FocusNode(debugLabel: 'tv-saver-kenburns');
+  final FocusNode _fadeNode = FocusNode(debugLabel: 'tv-saver-fade');
+  final FocusNode _startNode = FocusNode(debugLabel: 'tv-saver-start');
 
-  final FocusNode _focus = FocusNode(debugLabel: 'tv-photo-saver');
+  late TvPhotoSaverSettings _settings;
+  late final TvSaverPlaylist _playlist = TvSaverPlaylist(
+    random: widget.randomSeed == null
+        ? Random()
+        : Random(widget.randomSeed),
+  );
+
   Timer? _clock;
   Timer? _hintTimer;
-  int _pickIndex = 0;
-  _SaverSource? _source;
-  List<PhotoItem> _items = const <PhotoItem>[];
-  int _index = 0;
-  int _seconds = 0;
+  TvSaverSource? _source;
+  String? _nextCursor;
+  String? _contextTripId;
+  String? _contextPersonId;
+  _SaverPage? _pendingPage;
+  bool _prefetching = false;
+  bool _boundaryBusy = false;
   bool _loading = false;
   bool _failed = false;
   bool _paused = false;
   bool _hintVisible = true;
   DateTime _now = DateTime.now();
+  String? _hubCoverPath;
+  int _generation = 0;
+  final Set<String> _preloadingUrls = <String>{};
 
   ApiClient get _client => ApiSession.instance.client;
 
   @override
   void initState() {
     super.initState();
+    _settings = widget.initialSettings ?? TvPhotoSaverSettings.load();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
+      if (!mounted) return;
+      final node = _sourceNodes[_settings.source] ?? _sourceNodes.values.first;
+      if (node.context?.mounted ?? false) node.requestFocus();
     });
+    unawaited(_loadHubCover());
   }
 
   @override
   void dispose() {
     _clock?.cancel();
     _hintTimer?.cancel();
-    _focus.dispose();
+    _playFocus.dispose();
+    for (final node in _sourceNodes.values) {
+      node.dispose();
+    }
+    _intervalNode.dispose();
+    _kenBurnsNode.dispose();
+    _fadeNode.dispose();
+    _startNode.dispose();
     super.dispose();
   }
 
-  static String _label(_SaverSource source) => switch (source) {
-    _SaverSource.all => tr('tv.photo.saver.all'),
-    _SaverSource.journey => tr('tv.photo.saver.journey'),
-    _SaverSource.onThisDay => tr('tv.photo.saver.onThisDay'),
-    _SaverSource.people => tr('tv.photo.saver.people'),
+  static bool _isBack(KeyEvent event) {
+    return event.logicalKey == LogicalKeyboardKey.escape ||
+        event.logicalKey == LogicalKeyboardKey.backspace ||
+        event.logicalKey == LogicalKeyboardKey.goBack ||
+        event.logicalKey == LogicalKeyboardKey.browserBack ||
+        event.physicalKey == PhysicalKeyboardKey.escape ||
+        event.physicalKey == PhysicalKeyboardKey.backspace ||
+        event.physicalKey == PhysicalKeyboardKey.browserBack;
+  }
+
+  static bool _isOk(KeyEvent event) {
+    final keys = <LogicalKeyboardKey>{
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.numpadEnter,
+      LogicalKeyboardKey.select,
+      LogicalKeyboardKey.gameButtonA,
+      LogicalKeyboardKey.space,
+    };
+    final physical = <PhysicalKeyboardKey>{
+      PhysicalKeyboardKey.enter,
+      PhysicalKeyboardKey.numpadEnter,
+      PhysicalKeyboardKey.select,
+      PhysicalKeyboardKey.gameButtonA,
+      PhysicalKeyboardKey.space,
+    };
+    return keys.contains(event.logicalKey) ||
+        physical.contains(event.physicalKey);
+  }
+
+  static IconData _iconFor(TvSaverSource source) => switch (source) {
+    TvSaverSource.all => Icons.photo_library_outlined,
+    TvSaverSource.journey => Icons.explore_outlined,
+    TvSaverSource.onThisDay => Icons.calendar_today_outlined,
+    TvSaverSource.people => Icons.groups_2_outlined,
   };
 
-  static String _hint(_SaverSource source) => switch (source) {
-    _SaverSource.all => tr('tv.photo.saver.allHint'),
-    _SaverSource.journey => tr('tv.photo.saver.journeyHint'),
-    _SaverSource.onThisDay => tr('tv.photo.saver.onThisDayHint'),
-    _SaverSource.people => tr('tv.photo.saver.peopleHint'),
-  };
-
-  Future<void> _start(_SaverSource source) async {
-    setState(() {
-      _source = source;
-      _loading = true;
-      _failed = false;
-      _items = const <PhotoItem>[];
-      _index = 0;
-      _seconds = 0;
-      _paused = false;
-    });
+  Future<void> _loadHubCover() async {
     try {
-      final loaded = await _loadSource(source);
-      if (!mounted) return;
-      final filtered = [
-        for (final item in loaded)
-          if (item.mediaKind != 'video') item,
-      ];
-      setState(() {
-        _items = filtered;
-        _loading = false;
-        _failed = false;
-      });
-      if (filtered.isNotEmpty) {
-        _startClock();
-        _preload(1);
-      }
+      final res = await _client.photoTimeline(limit: 1);
+      if (!mounted || res.items.isEmpty) return;
+      setState(() => _hubCoverPath = res.items.first.path);
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _failed = true;
-      });
+      // Hub 背景图拿不到时用纯色底，不影响操作。
     }
   }
 
-  Future<List<PhotoItem>> _loadSource(_SaverSource source) async {
+  // ---------------------------------------------------------------------------
+  // Hub 设置交互
+  // ---------------------------------------------------------------------------
+
+  void _selectSource(TvSaverSource source) {
+    setState(() => _settings = _settings.copyWith(source: source));
+    unawaited(_settings.save());
+  }
+
+  void _cycleInterval() {
+    setState(() => _settings = _settings.nextInterval());
+    unawaited(_settings.save());
+  }
+
+  void _toggleKenBurns() {
+    setState(() => _settings = _settings.copyWith(kenBurns: !_settings.kenBurns));
+    unawaited(_settings.save());
+  }
+
+  void _toggleFade() {
+    setState(() => _settings = _settings.copyWith(fade: !_settings.fade));
+    unawaited(_settings.save());
+  }
+
+  KeyEventResult _onHubKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && _isBack(event)) {
+      Navigator.of(context).maybePop();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 加载与播放
+  // ---------------------------------------------------------------------------
+
+  List<PhotoItem> _imageOnly(Iterable<PhotoItem> items) => <PhotoItem>[
+    for (final item in items)
+      if (item.mediaKind != 'video') item,
+  ];
+
+  Future<_SaverPage> _loadSourcePage(
+    TvSaverSource source, {
+    String? cursor,
+  }) async {
     switch (source) {
-      case _SaverSource.all:
-        final res = await _client.photoTimeline(limit: 120);
-        return res.items;
-      case _SaverSource.journey:
-        final trips = await _client.photoJourneyTrips(limit: 1, sort: 'time');
-        if (trips.items.isEmpty) return const <PhotoItem>[];
-        final frames = await _client.photoJourneyFrames(
-          id: trips.items.first.id,
-          limit: 120,
+      case TvSaverSource.all:
+        final res = await _client.photoTimeline(limit: 120, cursor: cursor);
+        return _SaverPage(
+          items: _imageOnly(res.items),
+          nextCursor: res.nextCursor,
         );
-        return [for (final f in frames.items) _frameToPhoto(f)];
-      case _SaverSource.onThisDay:
+      case TvSaverSource.journey:
+        var tripId = _contextTripId;
+        if (tripId == null) {
+          final trips = await _client.photoJourneyTrips(limit: 1, sort: 'time');
+          if (trips.items.isEmpty) return const _SaverPage(items: []);
+          tripId = trips.items.first.id;
+          _contextTripId = tripId;
+        }
+        final frames = await _client.photoJourneyFrames(
+          id: tripId,
+          limit: 120,
+          cursor: cursor,
+        );
+        return _SaverPage(
+          items: _imageOnly(frames.items.map(_frameToPhoto)),
+          nextCursor: frames.nextCursor,
+          tripId: tripId,
+        );
+      case TvSaverSource.onThisDay:
         final now = DateTime.now();
         final res = await _client.photoOnThisDay(
           month: now.month,
           day: now.day,
           perYear: 60,
         );
-        return [for (final year in res.years) ...year.items];
-      case _SaverSource.people:
-        final clusters = await _client.photoFaceClusters(
-          limit: 5,
-          namedOnly: true,
+        return _SaverPage(
+          items: _imageOnly([for (final year in res.years) ...year.items]),
         );
-        for (final cluster in clusters.items) {
-          if ((cluster.name ?? '').trim().isEmpty) continue;
-          final faces = await _client.photoFaces(id: cluster.id, limit: 120);
-          final out = <PhotoItem>[];
-          final ids = <String>{};
-          for (final face in faces.items) {
-            if (ids.add(face.photoId)) out.add(_faceToPhoto(face));
+      case TvSaverSource.people:
+        var personId = _contextPersonId;
+        if (personId == null) {
+          final clusters = await _client.photoFaceClusters(
+            limit: 5,
+            namedOnly: true,
+          );
+          for (final cluster in clusters.items) {
+            if ((cluster.name ?? '').trim().isEmpty) continue;
+            personId = cluster.id;
+            break;
           }
-          if (out.isNotEmpty) return out;
+          if (personId == null) return const _SaverPage(items: []);
+          _contextPersonId = personId;
         }
-        return const <PhotoItem>[];
+        final String pid = personId;
+        final faces = await _client.photoFaces(
+          id: pid,
+          limit: 120,
+          cursor: cursor == null ? null : int.tryParse(cursor),
+        );
+        final out = <PhotoItem>[];
+        final ids = <String>{};
+        for (final face in faces.items) {
+          if (ids.add(face.photoId)) out.add(_faceToPhoto(face));
+        }
+        return _SaverPage(
+          items: _imageOnly(out),
+          nextCursor: faces.nextCursor,
+          personId: personId,
+        );
     }
   }
 
@@ -188,23 +317,52 @@ class _TvPhotoScreensaverPageState extends State<TvPhotoScreensaverPage> {
     liveKind: '',
   );
 
+  Future<void> _start(TvSaverSource source) async {
+    final int gen = ++_generation;
+    _clock?.cancel();
+    _hintTimer?.cancel();
+    setState(() {
+      _source = source;
+      _loading = true;
+      _failed = false;
+      _paused = false;
+      _nextCursor = null;
+      _contextTripId = null;
+      _contextPersonId = null;
+      _pendingPage = null;
+      _prefetching = false;
+      _boundaryBusy = false;
+      _hintVisible = true;
+      _now = DateTime.now();
+    });
+    try {
+      final page = await _loadSourcePage(source, cursor: null);
+      if (!mounted || gen != _generation) return;
+      _playlist.reset(page.items);
+      _nextCursor = page.nextCursor;
+      setState(() => _loading = false);
+      if (_playlist.isEmpty) return;
+      _startClock();
+      _preloadNext(1);
+      _preloadNext(2);
+      _maybePrefetchMore();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || gen != _generation || _source == null) return;
+        if (_playFocus.context?.mounted ?? false) _playFocus.requestFocus();
+      });
+    } catch (_) {
+      if (!mounted || gen != _generation) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
   void _startClock() {
     _clock?.cancel();
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      if (_paused) {
-        setState(() => _now = DateTime.now());
-        return;
-      }
-      final next = _seconds + 1;
-      if (next >= _photoSeconds) {
-        _step(1, restartClock: true);
-      } else {
-        setState(() {
-          _seconds = next;
-          _now = DateTime.now();
-        });
-      }
+      if (mounted) setState(() => _now = DateTime.now());
     });
     _hintTimer?.cancel();
     _hintTimer = Timer(const Duration(seconds: 6), () {
@@ -220,111 +378,131 @@ class _TvPhotoScreensaverPageState extends State<TvPhotoScreensaverPage> {
     });
   }
 
-  void _step(int delta, {bool restartClock = false}) {
-    if (_items.isEmpty) return;
-    final next = (_index + delta) % _items.length;
-    setState(() {
-      _index = next < 0 ? next + _items.length : next;
-      _seconds = 0;
-      _now = DateTime.now();
-    });
-    _preload(1);
+  void _onPhotoCompleted(String id) {
+    if (!mounted || _paused || _loading) return;
+    final cur = _playlist.current;
+    if (cur == null || cur.id != id || _boundaryBusy) return;
+    if (_playlist.moveNext()) {
+      setState(() {});
+      _afterPhotoChanged();
+      return;
+    }
+    unawaited(_advanceAtBoundary());
   }
 
-  void _preload(int delta) {
-    if (_items.isEmpty) return;
-    final i = (_index + delta) % _items.length;
-    final path = _items[i].path;
+  Future<void> _advanceAtBoundary() async {
+    if (_boundaryBusy) return;
+    _boundaryBusy = true;
+    final int gen = _generation;
+    final TvSaverSource? source = _source;
+    try {
+      for (var attempt = 0; attempt < 3; attempt += 1) {
+        _SaverPage? page = _pendingPage;
+        _pendingPage = null;
+        if (page == null && _nextCursor != null && source != null) {
+          try {
+            page = await _loadSourcePage(source, cursor: _nextCursor);
+            if (!mounted || gen != _generation) return;
+            _nextCursor = page.nextCursor;
+          } catch (_) {
+            break;
+          }
+        }
+        if (page == null) {
+          if (_nextCursor == null) break;
+          continue;
+        }
+        final added = _playlist.appendPage(page.items);
+        if (added > 0 && _playlist.moveNext()) {
+          if (!mounted || gen != _generation) return;
+          setState(() {});
+          _afterPhotoChanged();
+          return;
+        }
+        if (_nextCursor == null) break;
+      }
+      if (!mounted || gen != _generation) return;
+      _playlist.reshuffle();
+      setState(() {});
+      _afterPhotoChanged();
+    } finally {
+      _boundaryBusy = false;
+    }
+  }
+
+  void _maybePrefetchMore() {
+    if (_prefetching ||
+        _nextCursor == null ||
+        _pendingPage != null ||
+        _playlist.isEmpty ||
+        _source == null) {
+      return;
+    }
+    if (_playlist.items.length - 1 - _playlist.index > 3) return;
+    _prefetching = true;
+    final int gen = _generation;
+    final TvSaverSource source = _source!;
+    final String cursor = _nextCursor!;
+    unawaited(() async {
+      try {
+        final page = await _loadSourcePage(source, cursor: cursor);
+        if (!mounted || gen != _generation) return;
+        _nextCursor = page.nextCursor;
+        _pendingPage = page;
+      } catch (_) {
+        // 续翻失败不打断当前播放，播放到结尾再试 / 重洗。
+      } finally {
+        _prefetching = false;
+      }
+    }());
+  }
+
+  void _afterPhotoChanged() {
+    _preloadNext(1);
+    _preloadNext(2);
+    _maybePrefetchMore();
+  }
+
+  void _step(int delta) {
+    if (_playlist.isEmpty) return;
+    _playlist.moveBy(delta);
+    setState(() {});
+    _preloadNext(1);
+    _preloadNext(2);
+    _showHint();
+  }
+
+  void _preloadNext(int delta) {
+    final items = _playlist.items;
+    if (items.isEmpty) return;
+    final int i = ((_playlist.index + delta) % items.length + items.length) %
+        items.length;
+    final item = items[i];
+    if (item.id == _playlist.current?.id) return;
+    final url = tvThumbUrlOfPath(item.path, size: 1280);
+    if (!_preloadingUrls.add(url)) return;
     unawaited(
       precacheImage(
-        NetworkImage(
-          tvThumbUrlOfPath(path, size: 1280),
-          headers: ApiSession.instance.authHeaders,
-        ),
+        NetworkImage(url, headers: ApiSession.instance.authHeaders),
         context,
-      ).catchError((_) {}),
+      )
+          .catchError((_) {})
+          .whenComplete(() => _preloadingUrls.remove(url)),
     );
   }
 
-  static bool _match(KeyEvent event, List<LogicalKeyboardKey> logical,
-      List<PhysicalKeyboardKey> physical) {
-    return logical.contains(event.logicalKey) ||
-        physical.contains(event.physicalKey);
-  }
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
-    final isDown = event is KeyDownEvent;
-    if (!isDown) return KeyEventResult.ignored;
-    if (_match(
-      event,
-      const [
-        LogicalKeyboardKey.escape,
-        LogicalKeyboardKey.backspace,
-        LogicalKeyboardKey.goBack,
-        LogicalKeyboardKey.browserBack,
-      ],
-      const [
-        PhysicalKeyboardKey.escape,
-        PhysicalKeyboardKey.backspace,
-        PhysicalKeyboardKey.browserBack,
-      ],
-    )) {
+  KeyEventResult _onPlayerKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent || event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (_isBack(event)) {
       Navigator.of(context).maybePop();
       return KeyEventResult.handled;
     }
-    final ok = _match(
-      event,
-      const [
-        LogicalKeyboardKey.enter,
-        LogicalKeyboardKey.numpadEnter,
-        LogicalKeyboardKey.select,
-        LogicalKeyboardKey.gameButtonA,
-        LogicalKeyboardKey.space,
-      ],
-      const [
-        PhysicalKeyboardKey.enter,
-        PhysicalKeyboardKey.numpadEnter,
-        PhysicalKeyboardKey.select,
-        PhysicalKeyboardKey.gameButtonA,
-        PhysicalKeyboardKey.space,
-      ],
-    );
-    if (_source == null) {
-      if (_match(
-        event,
-        const [LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowRight],
-        const [PhysicalKeyboardKey.arrowLeft, PhysicalKeyboardKey.arrowRight],
-      )) {
-        final delta = event.logicalKey == LogicalKeyboardKey.arrowLeft ||
-                event.physicalKey == PhysicalKeyboardKey.arrowLeft
-            ? -1
-            : 1;
-        setState(() {
-          _pickIndex = (_pickIndex + delta + _SaverSource.values.length) %
-              _SaverSource.values.length;
-        });
-        return KeyEventResult.handled;
-      }
-      if (_match(
-        event,
-        const [LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowDown],
-        const [PhysicalKeyboardKey.arrowUp, PhysicalKeyboardKey.arrowDown],
-      )) {
-        return KeyEventResult.handled;
-      }
-      if (ok) {
-        _start(_SaverSource.values[_pickIndex]);
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    }
+    final ok = _isOk(event);
     if (_loading) return KeyEventResult.handled;
-    if (_failed || _items.isEmpty) {
-      if (ok) {
-        final source = _source;
-        if (source != null) _start(source);
-      }
+    if (_failed || _playlist.isEmpty) {
+      if (ok && _source != null) _start(_source!);
       return KeyEventResult.handled;
     }
     if (ok) {
@@ -332,84 +510,285 @@ class _TvPhotoScreensaverPageState extends State<TvPhotoScreensaverPage> {
       _showHint();
       return KeyEventResult.handled;
     }
-    if (_match(
-      event,
-      const [LogicalKeyboardKey.arrowLeft],
-      const [PhysicalKeyboardKey.arrowLeft],
-    )) {
+    if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+        event.physicalKey == PhysicalKeyboardKey.arrowLeft) {
       _step(-1);
-      _showHint();
       return KeyEventResult.handled;
     }
-    if (_match(
-      event,
-      const [LogicalKeyboardKey.arrowRight],
-      const [PhysicalKeyboardKey.arrowRight],
-    )) {
+    if (event.logicalKey == LogicalKeyboardKey.arrowRight ||
+        event.physicalKey == PhysicalKeyboardKey.arrowRight) {
       _step(1);
-      _showHint();
       return KeyEventResult.handled;
     }
     return KeyEventResult.handled;
   }
 
+  // ---------------------------------------------------------------------------
+  // 构建
+  // ---------------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
+    if (_source == null) return _buildHub(context);
     return Focus(
-      focusNode: _focus,
+      focusNode: _playFocus,
       autofocus: true,
-      onKeyEvent: _onKey,
+      onKeyEvent: _onPlayerKey,
       child: Scaffold(
         backgroundColor: const Color(0xFF05060A),
-        body: _source == null
-            ? _buildPicker(context)
-            : _buildPlayer(context),
+        body: _buildPlayer(context),
       ),
     );
   }
 
-  Widget _buildPicker(BuildContext context) {
+  Widget _buildHub(BuildContext context) {
     final m = TvMetricsScope.of(context);
     final scheme = Theme.of(context).colorScheme;
-    return Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: m.px(1280)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              tr('tv.photo.saver.title'),
-              style: TextStyle(
-                fontSize: m.px(34),
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-              ),
-            ),
-            SizedBox(height: m.px(8)),
-            Text(
-              tr('tv.photo.saver.pick'),
-              style: TextStyle(
-                fontSize: m.px(16),
-                color: Colors.white70,
-              ),
-            ),
-            SizedBox(height: m.px(24)),
-            Wrap(
-              spacing: m.px(20),
-              runSpacing: m.px(20),
-              children: [
-                for (var i = 0; i < _SaverSource.values.length; i += 1)
-                  _SaverSourceCard(
-                    source: _SaverSource.values[i],
-                    index: i,
-                    selected: i == _pickIndex,
-                    m: m,
-                    scheme: scheme,
+    final cover = _hubCoverPath;
+    return Scaffold(
+      backgroundColor: const Color(0xFF05060A),
+      body: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onHubKey,
+        child: FocusTraversalGroup(
+          policy: ReadingOrderTraversalPolicy(),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (cover != null && cover.isNotEmpty) ...[
+                ImageFiltered(
+                  imageFilter: ui.ImageFilter.blur(sigmaX: 46, sigmaY: 46),
+                  child: Image.network(
+                    tvThumbUrlOfPath(cover, size: 64),
+                    headers: ApiSession.instance.authHeaders,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
+                ),
+                ColoredBox(color: Colors.black.withValues(alpha: 0.68)),
               ],
-            ),
-          ],
+              Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: m.px(1280)),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: m.px(20)),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: m.px(58),
+                              height: m.px(58),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(m.px(16)),
+                                color: scheme.primary.withValues(alpha: 0.24),
+                                border: Border.all(
+                                  color: scheme.primary.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.slideshow_outlined,
+                                size: m.px(30),
+                                color: scheme.primary,
+                              ),
+                            ),
+                            SizedBox(width: m.px(16)),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    tr('tv.photo.saver.title'),
+                                    style: TextStyle(
+                                      fontSize: m.px(34),
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                      height: 1.1,
+                                    ),
+                                  ),
+                                  SizedBox(height: m.px(6)),
+                                  Text(
+                                    tr('tv.photo.saver.subtitle'),
+                                    style: TextStyle(
+                                      fontSize: m.px(16),
+                                      color: Colors.white.withValues(alpha: 0.58),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: m.px(30)),
+                        Text(
+                          tr('tv.photo.saver.sources'),
+                          style: TextStyle(
+                            fontSize: m.px(14),
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1,
+                            color: Colors.white.withValues(alpha: 0.46),
+                          ),
+                        ),
+                        SizedBox(height: m.px(12)),
+                        Row(
+                          children: [
+                            for (var i = 0; i < TvSaverSource.values.length; i += 1) ...[
+                              if (i > 0) SizedBox(width: m.px(20)),
+                              Expanded(
+                                child: _SaverSourceCard(
+                                  cardKey: ValueKey(
+                                    'tv-saver-source-${TvSaverSource.values[i].name}',
+                                  ),
+                                  source: TvSaverSource.values[i],
+                                  selected: _settings.source == TvSaverSource.values[i],
+                                  focusNode: _sourceNodes[TvSaverSource.values[i]]!,
+                                  m: m,
+                                  scheme: scheme,
+                                  onTap: () => _selectSource(TvSaverSource.values[i]),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        SizedBox(height: m.px(26)),
+                        Text(
+                          tr('tv.photo.saver.settings'),
+                          style: TextStyle(
+                            fontSize: m.px(14),
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1,
+                            color: Colors.white.withValues(alpha: 0.46),
+                          ),
+                        ),
+                        SizedBox(height: m.px(12)),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _SaverSettingCard(
+                                cardKey: const ValueKey('tv-saver-interval'),
+                                focusNode: _intervalNode,
+                                icon: Icons.refresh_rounded,
+                                label: tr('tv.photo.saver.interval'),
+                                value: tr('tv.photo.saver.intervalSec', {
+                                  'sec': _settings.intervalSec,
+                                }),
+                                hint: '',
+                                m: m,
+                                scheme: scheme,
+                                onTap: _cycleInterval,
+                              ),
+                            ),
+                            SizedBox(width: m.px(18)),
+                            Expanded(
+                              child: _SaverSettingCard(
+                                cardKey: const ValueKey('tv-saver-kenburns'),
+                                focusNode: _kenBurnsNode,
+                                icon: _settings.kenBurns
+                                    ? Icons.check_circle_outline_rounded
+                                    : Icons.circle_outlined,
+                                label: tr('tv.photo.saver.kenBurns'),
+                                value: tr(
+                                  _settings.kenBurns
+                                      ? 'tv.photo.saver.on'
+                                      : 'tv.photo.saver.off',
+                                ),
+                                valueColor: scheme.primary,
+                                hint: tr('tv.photo.saver.kenBurnsHint'),
+                                m: m,
+                                scheme: scheme,
+                                onTap: _toggleKenBurns,
+                              ),
+                            ),
+                            SizedBox(width: m.px(18)),
+                            Expanded(
+                              child: _SaverSettingCard(
+                                cardKey: const ValueKey('tv-saver-fade'),
+                                focusNode: _fadeNode,
+                                icon: _settings.fade
+                                    ? Icons.check_circle_outline_rounded
+                                    : Icons.circle_outlined,
+                                label: tr('tv.photo.saver.fade'),
+                                value: tr(
+                                  _settings.fade
+                                      ? 'tv.photo.saver.on'
+                                      : 'tv.photo.saver.off',
+                                ),
+                                valueColor: scheme.primary,
+                                hint: tr('tv.photo.saver.fadeHint'),
+                                m: m,
+                                scheme: scheme,
+                                onTap: _toggleFade,
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: m.px(34)),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TvFocusCard(
+                              key: const ValueKey('tv-saver-start'),
+                              focusNode: _startNode,
+                              radius: m.px(16),
+                              focusScale: 1.03,
+                              onTap: () => _start(_settings.source),
+                              child: Container(
+                                width: m.px(240),
+                                height: m.px(64),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(m.px(16)),
+                                  gradient: const LinearGradient(
+                                    colors: [Color(0xFF6AA0FF), Color(0xFF2F6FED)],
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.play_arrow_rounded,
+                                      size: m.px(26),
+                                      color: Colors.white,
+                                    ),
+                                    SizedBox(width: m.px(6)),
+                                    Text(
+                                      tr('tv.photo.saver.start'),
+                                      style: TextStyle(
+                                        fontSize: m.px(20),
+                                        fontWeight: FontWeight.w800,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: m.px(24),
+                child: Text(
+                  tr('tv.photo.saver.hubHint'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: m.px(13.5),
+                    color: Colors.white.withValues(alpha: 0.46),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -421,7 +800,7 @@ class _TvPhotoScreensaverPageState extends State<TvPhotoScreensaverPage> {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_failed || _items.isEmpty) {
+    if (_failed || _playlist.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -433,9 +812,7 @@ class _TvPhotoScreensaverPageState extends State<TvPhotoScreensaverPage> {
             ),
             SizedBox(height: m.px(14)),
             Text(
-              tr(_failed
-                  ? 'tv.photo.saver.loadFailed'
-                  : 'tv.photo.saver.empty'),
+              tr(_failed ? 'tv.photo.saver.loadFailed' : 'tv.photo.saver.empty'),
               style: TextStyle(fontSize: m.px(18), color: Colors.white70),
             ),
             SizedBox(height: m.px(8)),
@@ -447,7 +824,7 @@ class _TvPhotoScreensaverPageState extends State<TvPhotoScreensaverPage> {
         ),
       );
     }
-    final item = _items[_index];
+    final item = _playlist.current!;
     final headers = ApiSession.instance.authHeaders;
     String two(int n) => n.toString().padLeft(2, '0');
     final timeText = '${two(_now.hour)}:${two(_now.minute)}';
@@ -456,28 +833,25 @@ class _TvPhotoScreensaverPageState extends State<TvPhotoScreensaverPage> {
       fit: StackFit.expand,
       children: [
         const ColoredBox(color: Color(0xFF05060A)),
-        ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: 34, sigmaY: 34),
-          child: Image.network(
-            tvThumbUrlOfPath(item.path, size: 64),
-            headers: headers,
-            fit: BoxFit.cover,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        AnimatedSwitcher(
+          duration: _settings.fade
+              ? const Duration(milliseconds: 420)
+              : Duration.zero,
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          layoutBuilder: (current, previous) => Stack(
+            fit: StackFit.expand,
+            children: [...previous, ?current],
           ),
-        ),
-        ColoredBox(color: Colors.black.withValues(alpha: 0.72)),
-        Center(
-          child: Image.network(
-            tvThumbUrlOfPath(item.path, size: 1280),
+          child: _SaverPhotoLayer(
+            key: ValueKey('tv-saver-photo-${item.id}'),
+            item: item,
             headers: headers,
-            fit: BoxFit.contain,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => Icon(
-              Icons.broken_image_outlined,
-              size: m.px(56),
-              color: Colors.white38,
-            ),
+            duration: Duration(seconds: _settings.intervalSec),
+            running: !_paused,
+            animate: _settings.kenBurns,
+            seed: item.id.hashCode,
+            onCompleted: () => _onPhotoCompleted(item.id),
           ),
         ),
         Positioned(
@@ -534,7 +908,7 @@ class _TvPhotoScreensaverPageState extends State<TvPhotoScreensaverPage> {
                 ),
                 SizedBox(width: m.px(8)),
                 Text(
-                  _label(_source!),
+                  tvSaverSourceLabel(_source!),
                   style: TextStyle(
                     fontSize: m.px(14),
                     fontWeight: FontWeight.w600,
@@ -543,7 +917,7 @@ class _TvPhotoScreensaverPageState extends State<TvPhotoScreensaverPage> {
                 ),
                 SizedBox(width: m.px(10)),
                 Text(
-                  '${_index + 1} / ${_items.length}',
+                  '${_playlist.index + 1} / ${_playlist.items.length}',
                   style: TextStyle(
                     fontSize: m.px(12),
                     color: Colors.white.withValues(alpha: 0.58),
@@ -569,7 +943,11 @@ class _TvPhotoScreensaverPageState extends State<TvPhotoScreensaverPage> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.pause_rounded, size: m.px(16), color: Colors.white70),
+                  Icon(
+                    Icons.pause_rounded,
+                    size: m.px(16),
+                    color: Colors.white70,
+                  ),
                   SizedBox(width: m.px(6)),
                   Text(
                     tr('tv.photo.saver.paused'),
@@ -600,90 +978,288 @@ class _TvPhotoScreensaverPageState extends State<TvPhotoScreensaverPage> {
   }
 }
 
-class _SaverSourceCard extends StatelessWidget {
-  const _SaverSourceCard({
-    required this.source,
-    required this.index,
-    required this.selected,
-    required this.m,
-    required this.scheme,
+class _SaverPhotoLayer extends StatelessWidget {
+  const _SaverPhotoLayer({
+    super.key,
+    required this.item,
+    required this.headers,
+    required this.duration,
+    required this.running,
+    required this.animate,
+    required this.seed,
+    required this.onCompleted,
   });
 
-  final _SaverSource source;
-  final int index;
-  final bool selected;
-  final TvMetrics m;
-  final ColorScheme scheme;
-
-  IconData get _icon => switch (source) {
-    _SaverSource.all => Icons.photo_library_outlined,
-    _SaverSource.journey => Icons.explore_outlined,
-    _SaverSource.onThisDay => Icons.calendar_today_outlined,
-    _SaverSource.people => Icons.groups_2_outlined,
-  };
+  final PhotoItem item;
+  final Map<String, String> headers;
+  final Duration duration;
+  final bool running;
+  final bool animate;
+  final int seed;
+  final VoidCallback onCompleted;
 
   @override
   Widget build(BuildContext context) {
-    final width = m.px(300);
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
-      curve: Curves.easeOutCubic,
-      width: width,
-      height: m.px(190),
-      padding: EdgeInsets.all(m.px(22)),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(m.px(20)),
-        color: selected
-            ? scheme.primary.withValues(alpha: 0.20)
-            : Colors.white.withValues(alpha: 0.055),
-        border: Border.all(
-          color: selected
-              ? scheme.primary
-              : Colors.white.withValues(alpha: 0.10),
-          width: selected ? 3 : 1,
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: 34, sigmaY: 34),
+          child: Image.network(
+            tvThumbUrlOfPath(item.path, size: 64),
+            headers: headers,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
         ),
-        boxShadow: selected
-            ? [
-                BoxShadow(
-                  color: scheme.primary.withValues(alpha: 0.45),
-                  blurRadius: 22,
-                  spreadRadius: 2,
+        ColoredBox(color: Colors.black.withValues(alpha: 0.72)),
+        TvPhotoKenBurns(
+          childKey: ValueKey('kb-${item.id}'),
+          duration: duration,
+          running: running,
+          animate: animate,
+          variantSeed: seed,
+          onCompleted: onCompleted,
+          child: SizedBox.expand(
+            child: Image.network(
+              tvThumbUrlOfPath(item.path, size: 1280),
+              headers: headers,
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) => const Center(
+                child: Icon(
+                  Icons.broken_image_outlined,
+                  size: 56,
+                  color: Colors.white38,
                 ),
-              ]
-            : null,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SaverSourceCard extends StatelessWidget {
+  const _SaverSourceCard({
+    this.cardKey,
+    required this.source,
+    required this.selected,
+    required this.focusNode,
+    required this.m,
+    required this.scheme,
+    required this.onTap,
+  });
+
+  final Key? cardKey;
+  final TvSaverSource source;
+  final bool selected;
+  final FocusNode focusNode;
+  final TvMetrics m;
+  final ColorScheme scheme;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TvFocusCard(
+      key: cardKey,
+      focusNode: focusNode,
+      onTap: onTap,
+      radius: m.px(18),
+      focusScale: 1.02,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
+        height: m.px(156),
+        padding: EdgeInsets.all(m.px(18)),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(m.px(18)),
+          color: selected
+              ? scheme.primary.withValues(alpha: 0.20)
+              : Colors.white.withValues(alpha: 0.055),
+          border: Border.all(
+            color: selected
+                ? scheme.primary
+                : Colors.white.withValues(alpha: 0.10),
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Stack(
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: m.px(42),
+                  height: m.px(42),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(m.px(12)),
+                    color: selected
+                        ? scheme.primary.withValues(alpha: 0.32)
+                        : Colors.white.withValues(alpha: 0.07),
+                  ),
+                  child: Icon(
+                    _TvPhotoScreensaverPageState._iconFor(source),
+                    size: m.px(23),
+                    color: selected ? scheme.onPrimary : Colors.white70,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  tvSaverSourceLabel(source),
+                  style: TextStyle(
+                    fontSize: m.px(22),
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+                SizedBox(height: m.px(5)),
+                Text(
+                  tvSaverSourceHint(source),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: m.px(12.5),
+                    color: Colors.white.withValues(alpha: 0.55),
+                  ),
+                ),
+              ],
+            ),
+            if (selected)
+              Positioned(
+                right: 0,
+                top: 0,
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: m.px(9),
+                    vertical: m.px(5),
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.check_rounded,
+                        size: m.px(12),
+                        color: scheme.onPrimary,
+                      ),
+                      SizedBox(width: m.px(4)),
+                      Text(
+                        tr('tv.photo.saver.selected'),
+                        style: TextStyle(
+                          fontSize: m.px(11.5),
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: m.px(52),
-            height: m.px(52),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(m.px(14)),
-              color: scheme.primary.withValues(alpha: 0.22),
+    );
+  }
+}
+
+class _SaverSettingCard extends StatelessWidget {
+  const _SaverSettingCard({
+    this.cardKey,
+    required this.focusNode,
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.hint,
+    required this.m,
+    required this.scheme,
+    required this.onTap,
+    this.valueColor,
+  });
+
+  final Key? cardKey;
+  final FocusNode focusNode;
+  final IconData icon;
+  final String label;
+  final String value;
+  final String hint;
+  final TvMetrics m;
+  final ColorScheme scheme;
+  final VoidCallback onTap;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return TvFocusCard(
+      key: cardKey,
+      focusNode: focusNode,
+      onTap: onTap,
+      radius: m.px(16),
+      focusScale: 1.02,
+      child: Container(
+        height: m.px(100),
+        padding: EdgeInsets.symmetric(
+          horizontal: m.px(18),
+          vertical: m.px(10),
+        ),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(m.px(16)),
+          color: Colors.white.withValues(alpha: 0.055),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: m.px(13),
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white.withValues(alpha: 0.58),
+                    ),
+                  ),
+                  SizedBox(height: m.px(4)),
+                  Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: m.px(20),
+                      fontWeight: FontWeight.w800,
+                      color: valueColor ?? Colors.white,
+                    ),
+                  ),
+                  if (hint.isNotEmpty) ...[
+                    SizedBox(height: m.px(2)),
+                    Text(
+                      hint,
+                      style: TextStyle(
+                        fontSize: m.px(11.5),
+                        color: Colors.white.withValues(alpha: 0.42),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-            child: Icon(_icon, size: m.px(28), color: scheme.primary),
-          ),
-          const Spacer(),
-          Text(
-            _TvPhotoScreensaverPageState._label(source),
-            style: TextStyle(
-              fontSize: m.px(24),
-              fontWeight: FontWeight.w800,
-              color: Colors.white,
+            Container(
+              width: m.px(30),
+              height: m.px(30),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withValues(alpha: 0.06),
+              ),
+              child: Icon(icon, size: m.px(17), color: Colors.white60),
             ),
-          ),
-          SizedBox(height: m.px(6)),
-          Text(
-            _TvPhotoScreensaverPageState._hint(source),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: m.px(14),
-              color: Colors.white.withValues(alpha: 0.62),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

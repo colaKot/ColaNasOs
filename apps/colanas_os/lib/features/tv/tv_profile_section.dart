@@ -10,6 +10,8 @@ import '../../core/session.dart';
 import '../../core/settings_store.dart';
 import '../update/tv_update_dialog.dart';
 import '../update/update_service.dart';
+import 'photo/tv_photo_saver_settings.dart';
+import 'photo/tv_photo_screensaver_page.dart';
 import 'tv_focus.dart';
 import 'tv_option_dialog.dart';
 
@@ -23,15 +25,43 @@ import 'tv_option_dialog.dart';
 /// 「选择服务器」步骤；「更换服务器 / 重新登录」保留服务器地址，登录页会
 /// 自动重连到原服务器并显示登录表单。
 class TvProfileSection extends StatefulWidget {
-  const TvProfileSection({super.key, this.firstFocusNode});
+  const TvProfileSection({
+    super.key,
+    this.firstFocusNode,
+    this.canPhoto = false,
+  });
 
   final FocusNode? firstFocusNode;
+
+  /// 当前账号是否有相册权限（由 TV Shell 与相册 tab 同源派生）。
+  /// 为 true 时在「我的」页显示「屏保」设置入口。
+  final bool canPhoto;
 
   @override
   State<TvProfileSection> createState() => _TvProfileSectionState();
 }
 
 class _TvProfileSectionState extends State<TvProfileSection> {
+  final FocusNode _saverRowFocus = FocusNode(debugLabel: 'tv-profile-saver');
+
+  @override
+  void dispose() {
+    _saverRowFocus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openScreensaver() async {
+    await TvPhotoScreensaverPage.open(context);
+    if (!mounted) return;
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_saverRowFocus.context?.mounted ?? false) {
+        _saverRowFocus.requestFocus();
+      }
+    });
+  }
+
   String get _account {
     final live = (ApiSession.instance.username ?? '').trim();
     if (live.isNotEmpty) return live;
@@ -233,6 +263,20 @@ class _TvProfileSectionState extends State<TvProfileSection> {
             label: tr('tv.profile.server'),
             value: host.isEmpty ? server : '$server · $host',
           ),
+          if (widget.canPhoto) ...[
+            SizedBox(height: m.px(12)),
+            KeyedSubtree(
+              key: const ValueKey('tv-profile-saver-row'),
+              child: _SettingRow(
+                icon: Icons.slideshow_outlined,
+                label: tr('tv.profile.screensaver'),
+                hint: tr('tv.profile.screensaverHint'),
+                value: TvPhotoSaverSettings.load().summary(),
+                focusNode: _saverRowFocus,
+                onTap: _openScreensaver,
+              ),
+            ),
+          ],
           SizedBox(height: m.px(12)),
           // 检查更新：大屏上没有「设置 → 关于」，更新入口只能放这里。
           // 行本身用 TvFocusCard（遥控器可达），状态文字实时跟着下载/检查进度走。
