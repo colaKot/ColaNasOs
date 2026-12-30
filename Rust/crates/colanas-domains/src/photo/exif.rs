@@ -6,7 +6,7 @@ use exif::Tag;
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
 
-pub const MEDIA_VER: i64 = 3;
+pub const MEDIA_VER: i64 = 4;
 pub const LIVE_MIN_BYTES: u64 = 64 * 1024;
 pub const PAIR_MIN_BYTES: u64 = 32 * 1024;
 pub const TAIL_SCAN_BYTES: u64 = 4 * 1024 * 1024;
@@ -211,7 +211,11 @@ fn parse_exif_date_parts(text: &str) -> Option<(i64, i64, i64, i64, i64, i64)> {
 fn parse_offset_time(text: &str) -> Option<i64> {
     let t = text.trim();
     let b = t.as_bytes();
-    if b.len() != 6 || !b.iter().all(|c| c.is_ascii()) || (b[0] != b'+' && b[0] != b'-') || b[3] != b':' {
+    if b.len() != 6
+        || !b.iter().all(|c| c.is_ascii())
+        || (b[0] != b'+' && b[0] != b'-')
+        || b[3] != b':'
+    {
         return None;
     }
     let hh: i64 = t[1..3].parse().ok()?;
@@ -229,10 +233,16 @@ fn exif_field<'a>(e: &'a exif::Exif, tag: Tag) -> Option<&'a exif::Field> {
 
 fn exif_ascii_trim(e: &exif::Exif, tag: Tag) -> Option<String> {
     let f = exif_field(e, tag)?;
-    let exif::Value::Ascii(v) = &f.value else { return None };
+    let exif::Value::Ascii(v) = &f.value else {
+        return None;
+    };
     let s = String::from_utf8_lossy(v.first()?);
     let t = s.trim_matches(|c: char| c == '\0' || c.is_whitespace());
-    if t.is_empty() { None } else { Some(t.to_string()) }
+    if t.is_empty() {
+        None
+    } else {
+        Some(t.to_string())
+    }
 }
 
 fn exif_uint(e: &exif::Exif, tag: Tag) -> Option<i64> {
@@ -242,14 +252,22 @@ fn exif_uint(e: &exif::Exif, tag: Tag) -> Option<i64> {
 
 fn exif_rational_f64(e: &exif::Exif, tag: Tag) -> Option<f64> {
     let f = exif_field(e, tag)?;
-    let exif::Value::Rational(v) = &f.value else { return None };
+    let exif::Value::Rational(v) = &f.value else {
+        return None;
+    };
     let x = v.first()?.to_f64();
-    if x.is_finite() && x > 0.0 { Some(x) } else { None }
+    if x.is_finite() && x > 0.0 {
+        Some(x)
+    } else {
+        None
+    }
 }
 
 fn exif_gps_coord(e: &exif::Exif, val_tag: Tag, ref_tag: Tag) -> Option<f64> {
     let f = exif_field(e, val_tag)?;
-    let exif::Value::Rational(v) = &f.value else { return None };
+    let exif::Value::Rational(v) = &f.value else {
+        return None;
+    };
     if v.len() < 3 {
         return None;
     }
@@ -289,7 +307,10 @@ fn exif_taken_at(e: &exif::Exif) -> Option<i64> {
 
 /// 用 kamadak-exif 从容器/原始 EXIF 流读取字段，映射到 ParsedImage（width/height 由调用方填）。
 fn parse_exif_from_reader<R: std::io::BufRead + std::io::Seek>(r: &mut R) -> ParsedImage {
-    let exif = match exif::Reader::new().continue_on_error(true).read_from_container(r) {
+    let exif = match exif::Reader::new()
+        .continue_on_error(true)
+        .read_from_container(r)
+    {
         Ok(e) => e,
         Err(e) => match e.distill_partial_result(|_| {}) {
             Ok(p) => p,
@@ -312,7 +333,8 @@ fn parse_exif_from_reader<R: std::io::BufRead + std::io::Seek>(r: &mut R) -> Par
     out.taken_at = exif_taken_at(&exif);
     out.camera = exif_ascii_trim(&exif, Tag::Model);
     out.make = exif_ascii_trim(&exif, Tag::Make);
-    out.lens = exif_ascii_trim(&exif, Tag::LensModel).or_else(|| exif_ascii_trim(&exif, Tag::LensMake));
+    out.lens =
+        exif_ascii_trim(&exif, Tag::LensModel).or_else(|| exif_ascii_trim(&exif, Tag::LensMake));
     out.software = exif_ascii_trim(&exif, Tag::Software);
     out.orientation = exif_uint(&exif, Tag::Orientation).filter(|v| (1..=8).contains(v));
     out.iso = exif_uint(&exif, Tag::PhotographicSensitivity).filter(|v| *v > 0);
@@ -485,14 +507,25 @@ fn png_dimensions(buf: &[u8]) -> (Option<i64>, Option<i64>) {
 }
 
 /// 按扩展名读取容器 EXIF：JPEG/TIFF 走已读入的内存缓冲，PNG/WebP/HEIC 走文件 + 超时。
-async fn parse_container_exif(path: &str, ext: &str, head: &[u8], jb: Option<&[u8]>) -> ParsedImage {
+async fn parse_container_exif(
+    path: &str,
+    ext: &str,
+    head: &[u8],
+    jb: Option<&[u8]>,
+) -> ParsedImage {
     let started = std::time::Instant::now();
     let (parsed, outcome) = match ext {
         "jpg" | "jpeg" => {
             let buf = jb.unwrap_or(head);
-            (parse_exif_from_reader(&mut std::io::Cursor::new(buf)), "mem")
+            (
+                parse_exif_from_reader(&mut std::io::Cursor::new(buf)),
+                "mem",
+            )
         }
-        "tif" | "tiff" => (parse_exif_from_reader(&mut std::io::Cursor::new(head)), "mem"),
+        "tif" | "tiff" => (
+            parse_exif_from_reader(&mut std::io::Cursor::new(head)),
+            "mem",
+        ),
         "png" | "webp" | "heic" | "heif" | "avif" => {
             let p = path.to_string();
             let job = tokio::task::spawn_blocking(move || {
@@ -1220,7 +1253,12 @@ mod tests {
 
     impl TiffBuilder {
         fn new(le: bool) -> Self {
-            Self { le, ifd0: Vec::new(), exif: Vec::new(), gps: Vec::new() }
+            Self {
+                le,
+                ifd0: Vec::new(),
+                exif: Vec::new(),
+                gps: Vec::new(),
+            }
         }
 
         fn ifd0(&mut self, tag: u16, ty: u16, count: u32, data: &[u8]) -> &mut Self {
@@ -1251,15 +1289,29 @@ mod tests {
             }
             let dir_size = |n: usize| 2 + n * 12 + 4;
             let ifd0_off = 8usize;
-            let exif_off = if has_exif { ifd0_off + dir_size(ifd0.len()) } else { 0 };
+            let exif_off = if has_exif {
+                ifd0_off + dir_size(ifd0.len())
+            } else {
+                0
+            };
             let gps_off = if has_gps {
-                ifd0_off + dir_size(ifd0.len()) + if has_exif { dir_size(self.exif.len()) } else { 0 }
+                ifd0_off
+                    + dir_size(ifd0.len())
+                    + if has_exif {
+                        dir_size(self.exif.len())
+                    } else {
+                        0
+                    }
             } else {
                 0
             };
             let data_base = ifd0_off
                 + dir_size(ifd0.len())
-                + if has_exif { dir_size(self.exif.len()) } else { 0 }
+                + if has_exif {
+                    dir_size(self.exif.len())
+                } else {
+                    0
+                }
                 + if has_gps { dir_size(self.gps.len()) } else { 0 };
 
             let mut data: Vec<u8> = Vec::new();
@@ -1300,8 +1352,16 @@ mod tests {
                 ptrs0.push((0x8825, gps_off as u32));
             }
             let e0 = encode(&ifd0, &ptrs0, &mut data);
-            let e1 = if has_exif { encode(&self.exif, &[], &mut data) } else { Vec::new() };
-            let e2 = if has_gps { encode(&self.gps, &[], &mut data) } else { Vec::new() };
+            let e1 = if has_exif {
+                encode(&self.exif, &[], &mut data)
+            } else {
+                Vec::new()
+            };
+            let e2 = if has_gps {
+                encode(&self.gps, &[], &mut data)
+            } else {
+                Vec::new()
+            };
 
             let mut out = Vec::new();
             if le {
@@ -1328,7 +1388,17 @@ mod tests {
         // SOF0: 8-bit, height=1080, width=1920, 1 component
         let h: u16 = 1080;
         let w: u16 = 1920;
-        let sof = [8u8, (h >> 8) as u8, (h & 0xff) as u8, (w >> 8) as u8, (w & 0xff) as u8, 1, 1, 0x11, 0];
+        let sof = [
+            8u8,
+            (h >> 8) as u8,
+            (h & 0xff) as u8,
+            (w >> 8) as u8,
+            (w & 0xff) as u8,
+            1,
+            1,
+            0x11,
+            0,
+        ];
         j.extend_from_slice(&[0xFF, 0xC0]);
         j.extend_from_slice(&((sof.len() + 2) as u16).to_be_bytes());
         j.extend_from_slice(&sof);
@@ -1482,7 +1552,10 @@ mod tests {
         tb.exif(0x9003, 2, dt.len() as u32, dt)
             .exif(0x9011, 2, off.len() as u32, off);
         let m = parse_exif_from_reader(&mut std::io::Cursor::new(jpeg_with_exif(&tb.build())));
-        assert_eq!(m.taken_at, Some(civil_to_days(2024, 1, 2) * 86400 + 3 * 3600));
+        assert_eq!(
+            m.taken_at,
+            Some(civil_to_days(2024, 1, 2) * 86400 + 3 * 3600)
+        );
     }
 
     #[test]
@@ -1525,8 +1598,14 @@ mod tests {
     #[test]
     fn jpeg_and_png_dimensions_read_from_headers() {
         let tiff = TiffBuilder::new(true).build();
-        assert_eq!(jpeg_dimensions(&jpeg_with_exif(&tiff)), (Some(1920), Some(1080)));
-        assert_eq!(png_dimensions(&png_with_exif(&tiff)), (Some(800), Some(600)));
+        assert_eq!(
+            jpeg_dimensions(&jpeg_with_exif(&tiff)),
+            (Some(1920), Some(1080))
+        );
+        assert_eq!(
+            png_dimensions(&png_with_exif(&tiff)),
+            (Some(800), Some(600))
+        );
     }
 
     #[tokio::test]
@@ -1553,7 +1632,17 @@ mod tests {
     async fn read_image_meta_jpeg_falls_back_to_filename_date() {
         let h: u16 = 1080;
         let w: u16 = 1920;
-        let sof = [8u8, (h >> 8) as u8, (h & 0xff) as u8, (w >> 8) as u8, (w & 0xff) as u8, 1, 1, 0x11, 0];
+        let sof = [
+            8u8,
+            (h >> 8) as u8,
+            (h & 0xff) as u8,
+            (w >> 8) as u8,
+            (w & 0xff) as u8,
+            1,
+            1,
+            0x11,
+            0,
+        ];
         let mut jpeg = vec![0xFFu8, 0xD8, 0xFF, 0xC0];
         jpeg.extend_from_slice(&((sof.len() + 2) as u16).to_be_bytes());
         jpeg.extend_from_slice(&sof);
@@ -1604,10 +1693,16 @@ mod tests {
 
     #[tokio::test]
     async fn parse_container_exif_heic_fixture_parsed() {
-        let p = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/exif/sample_heic.heic");
+        let p = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/exif/sample_heic.heic"
+        );
         let m = parse_container_exif(p, "heic", &[], None).await;
         assert_eq!(m.camera.as_deref(), Some("iPhone 15 Pro"));
-        assert_eq!(m.taken_at, Some(civil_to_days(2024, 1, 2) * 86400 + 3 * 3600));
+        assert_eq!(
+            m.taken_at,
+            Some(civil_to_days(2024, 1, 2) * 86400 + 3 * 3600)
+        );
         let lat = m.latitude.unwrap();
         let lng = m.longitude.unwrap();
         assert!((lat - (31.0 + 14.0 / 60.0 + 15.0 / 3600.0)).abs() < 1e-6);
@@ -1616,8 +1711,18 @@ mod tests {
 
     #[tokio::test]
     async fn parse_container_exif_unknown_ext_and_missing_file_default() {
-        assert_eq!(parse_container_exif("Z:\\nope\\x.jpg", "jpg", b"", None).await.camera, None);
-        assert_eq!(parse_container_exif("Z:\\nope\\x.heic", "heic", b"", None).await.taken_at, None);
+        assert_eq!(
+            parse_container_exif("Z:\\nope\\x.jpg", "jpg", b"", None)
+                .await
+                .camera,
+            None
+        );
+        assert_eq!(
+            parse_container_exif("Z:\\nope\\x.heic", "heic", b"", None)
+                .await
+                .taken_at,
+            None
+        );
         let m = parse_container_exif("x.bmp", "bmp", b"BM...", None).await;
         assert!(m.taken_at.is_none() && m.camera.is_none());
     }
@@ -1676,7 +1781,17 @@ mod tests {
         let m = parse_container_exif(path.to_str().unwrap(), "heic", &[], None).await;
         let elapsed = start.elapsed();
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(elapsed < std::time::Duration::from_secs(3), "took {elapsed:?}");
+        assert!(
+            elapsed < std::time::Duration::from_secs(3),
+            "took {elapsed:?}"
+        );
         assert!(m.is_empty());
+    }
+
+    // ---------- Task 5 test ----------
+
+    #[test]
+    fn media_ver_bumped_for_exif_rescan() {
+        assert_eq!(MEDIA_VER, 4);
     }
 }
