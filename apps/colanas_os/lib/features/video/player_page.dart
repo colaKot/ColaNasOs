@@ -77,6 +77,17 @@ double trickPreviewWidth({
   return width > ceiling ? ceiling : width;
 }
 
+/// 手势拖动快进/快退的目标位置（片源绝对毫秒）：起点 + 累计偏移，夹在 0..totalMs。
+@visibleForTesting
+double seekDragTargetMs({
+  required double startMs,
+  required double deltaMs,
+  required int totalMs,
+}) {
+  final upper = totalMs > 0 ? totalMs.toDouble() : 0.0;
+  return (startMs + deltaMs).clamp(0.0, upper).toDouble();
+}
+
 class PlayerPage extends StatefulWidget {
   const PlayerPage({
     super.key,
@@ -339,7 +350,10 @@ class _PlayerPageState extends State<PlayerPage>
   /// 服务端图集索引；null = 未开启 / 未生成 / 加载失败，拖动只显示时间
   VideoTrickplayIndex? _trickIndex;
   String? _trickLocalDir;
-  bool _trickAsked = false;
+  /// 索引请求进行中（避免拖动时连续触发重复请求）
+  bool _trickLoading = false;
+  /// 上次尝试拉索引的时间：失败 / 未生成时按间隔节流重试
+  DateTime? _trickLastTryAt;
   /// 预览浮层要显示的目标时间（毫秒）；null = 不显示
   double? _trickPreviewMs;
   /// 目标时间在进度条上的比例（0..1），用于浮层水平跟手
@@ -3915,6 +3929,22 @@ class _PlayerPageState extends State<PlayerPage>
     }
   }
 
+  /// 手势拖动的目标位置（片源绝对毫秒），夹在 0..totalMs。
+  double _seekDragTargetMs(int totalMs) => seekDragTargetMs(
+    startMs: _dragStartMs ?? 0,
+    deltaMs: _dragDeltaMs,
+    totalMs: totalMs,
+  );
+
+  /// 手势拖动时同步 Trickplay 预览状态（不单独 setState，由调用方统一刷新）。
+  /// 索引还没拿到也先记下来：索引在拖动途中补回来时预览卡能立刻出现，
+  /// 真正画不画由 `_trickPreviewCard` 判断 `_trickIndex == null`。
+  void _syncGestureTrickPreview(double targetMs, int totalMs) {
+    if (totalMs <= 0) return;
+    _trickFrac = (targetMs / totalMs).clamp(0.0, 1.0);
+    _trickPreviewMs = targetMs;
+  }
+
   /// 拖动中：只更新预览，不做 seek（每帧都 seek 会把转码会话拖垮）
   void _onSeekDragStart(DragStartDetails d) {
     if (_locked) return;
@@ -3922,37 +3952,77 @@ class _PlayerPageState extends State<PlayerPage>
     if (total <= Duration.zero) return;
     _dragStartMs = _absPosition(_playbackPosition).inMilliseconds.toDouble();
     _dragDeltaMs = 0;
-    setState(() => _dragSeeking = true);
+    // 手指压上画面：清掉上一次松手后的暂存进度条位置，停掉两个自动收起计时器
+    _seekHoldMs = null;
+    _seekHoldUntil = null;
+    _hideTimer?.cancel();
+    _trickHideTimer?.cancel();
+    final startMs = _dragStartMs!;
+    final totalMs = total.inMilliseconds;
+    // 进度条滑块与预览卡从起点就位（Android 上控件可能已经自动隐藏，
+    // 底部的精简进度条由 build() 的 _dragSeeking 分支负责出现）
+    _dragSeekVN.value = startMs;
+    setState(() {
+      _dragSeeking = true;
+      _syncGestureTrickPreview(startMs, totalMs);
+    });
+    _retryTrickplayIfNeeded();
   }
 
   void _onSeekDragUpdate(DragUpdateDetails d) {
     if (!_dragSeeking) return;
     final w = MediaQuery.sizeOf(context).width;
-    final total = _timelineDuration(_playbackDuration).inMilliseconds
-        .toDouble();
-    if (w <= 0 || total <= 0) return;
+    final totalMs = _timelineDuration(_playbackDuration).inMilliseconds;
+    if (w <= 0 || totalMs <= 0) return;
     // 划满一屏 ≈ 整片的 1/4，夹在 1 分钟 ~ 5 分钟之间：
     // 短片不会一动就到片尾，两小时的片子也不用划十几下才走一分钟。
-    final span = (total / 4).clamp(60000.0, 300000.0);
-    setState(() => _dragDeltaMs += d.delta.dx / w * span);
+    final span = (totalMs / 4).clamp(60000.0, 300000.0).toDouble();
+    _dragDeltaMs += d.delta.dx / w * span;
+    final target = _seekDragTargetMs(totalMs);
+    _dragSeekVN.value = target;
+    setState(() => _syncGestureTrickPreview(target, totalMs));
   }
 
   Future<void> _onSeekDragEnd(DragEndDetails d) async {
     if (!_dragSeeking) return;
     final start = _dragStartMs ?? 0;
-    final total = _timelineDuration(_playbackDuration).inMilliseconds
-        .toDouble();
-    final target = (start + _dragDeltaMs).clamp(0.0, total);
+    final totalMs = _timelineDuration(_playbackDuration).inMilliseconds;
+    final target = _seekDragTargetMs(totalMs);
     final jumped = (target - start).abs() >= 1000;
+    _trickHideSoon();
+    _dragSeekVN.value = null;
+    setState(() {
+      _dragSeeking = false;
+      _dragStartMs = null;
+      _dragDeltaMs = 0;
+      if (jumped) {
+        // 与滑块松手一致：跳转落成前进度条先停在松手处（最多 8 秒）
+        _seekHoldMs = target;
+        _seekHoldUntil = DateTime.now().add(const Duration(seconds: 8));
+      }
+    });
+    // 手抖几个像素不跳，否则「轻轻划一下画面」会莫名其妙跳一小段
+    if (!jumped) {
+      // 拖动开始时停掉了自动收起计时器，这里没跳转也要把它接回去
+      _resetHideTimer();
+      return;
+    }
+    await _seekTo(Duration(milliseconds: target.round()));
+    _poke();
+  }
+
+  /// 手势被系统取消（来电 / 返回 / 手势竞技场被抢）：收起浮层、复位进度条，
+  /// 否则底部精简进度条或预览卡会一直挂在屏幕上。
+  void _onSeekDragCancel() {
+    if (!_dragSeeking) return;
+    _trickHideNow();
+    _dragSeekVN.value = null;
     setState(() {
       _dragSeeking = false;
       _dragStartMs = null;
       _dragDeltaMs = 0;
     });
-    // 手抖几个像素不跳，否则「轻轻划一下画面」会莫名其妙跳一小段
-    if (!jumped) return;
-    await _seekTo(Duration(milliseconds: target.round()));
-    _poke();
+    _resetHideTimer();
   }
 
   void _flashSeek(String text) {
@@ -5786,43 +5856,63 @@ class _PlayerPageState extends State<PlayerPage>
 
   // -------------------------------------------------- 进度条缩略图预览（Trickplay）
 
+  /// 索引拉取失败 / 未生成后的重试间隔。
+  static const _trickRetryInterval = Duration(seconds: 15);
+
   /// 拉一次图集索引。服务端开关关闭 / 还没生成 / 时长不够都会返回 ready=false，
   /// 这里静默降级为「只显示时间」，任何失败都不影响播放。
+  ///
+  /// 以前用 `_trickAsked` 只给一次机会：打开播放页时服务端还在生成图集、或者
+  /// 那一次请求抖动，之后拖多少次都没有预览。现在改成按 [_trickRetryInterval]
+  /// 节流重试（拖动进度条 / 手势拖动开始时调用 [_retryTrickplayIfNeeded]）。
   Future<void> _loadTrickplay() async {
-    if (_tvMode || _trickAsked) return;
-    final localDir = widget.localTrickplayDir;
-    if (localDir != null && localDir.isNotEmpty) {
-      _trickAsked = true;
+    if (_tvMode || _trickLoading || _trickIndex != null) return;
+    final now = DateTime.now();
+    final last = _trickLastTryAt;
+    if (last != null && now.difference(last) < _trickRetryInterval) return;
+    _trickLastTryAt = now;
+    _trickLoading = true;
+    try {
+      final localDir = widget.localTrickplayDir;
+      if (localDir != null && localDir.isNotEmpty) {
+        try {
+          final file = File(p.join(localDir, 'index.json'));
+          if (!await file.exists()) return;
+          final idx = VideoTrickplayIndex.fromJson(
+            jsonDecode(await file.readAsString()) as Map<String, dynamic>,
+          );
+          if (!mounted || idx.ready != true) return;
+          if ((idx.count ?? 0) <= 0 || (idx.sprites ?? 0) <= 0) return;
+          if ((idx.cellW ?? 0) <= 0 || (idx.cellH ?? 0) <= 0) return;
+          setState(() {
+            _trickLocalDir = localDir;
+            _trickIndex = idx;
+          });
+        } catch (_) {
+          // 本地图集损坏就静默降级为只显示时间
+        }
+        return;
+      }
+      final id = widget.itemId;
+      if (id == null) return;
       try {
-        final file = File(p.join(localDir, 'index.json'));
-        if (!await file.exists()) return;
-        final idx = VideoTrickplayIndex.fromJson(
-          jsonDecode(await file.readAsString()) as Map<String, dynamic>,
-        );
+        final idx = await ApiSession.instance.client.videoTrickplayIndex(id: id);
         if (!mounted || idx.ready != true) return;
         if ((idx.count ?? 0) <= 0 || (idx.sprites ?? 0) <= 0) return;
         if ((idx.cellW ?? 0) <= 0 || (idx.cellH ?? 0) <= 0) return;
-        setState(() {
-          _trickLocalDir = localDir;
-          _trickIndex = idx;
-        });
+        setState(() => _trickIndex = idx);
       } catch (_) {
-        // 本地图集损坏就静默降级为只显示时间
+        // 静默：预览是锦上添花，不能因为图集问题弹错打断播放
       }
-      return;
+    } finally {
+      _trickLoading = false;
     }
-    final id = widget.itemId;
-    if (id == null) return;
-    _trickAsked = true;
-    try {
-      final idx = await ApiSession.instance.client.videoTrickplayIndex(id: id);
-      if (!mounted || idx.ready != true) return;
-      if ((idx.count ?? 0) <= 0 || (idx.sprites ?? 0) <= 0) return;
-      if ((idx.cellW ?? 0) <= 0 || (idx.cellH ?? 0) <= 0) return;
-      setState(() => _trickIndex = idx);
-    } catch (_) {
-      // 静默：预览是锦上添花，不能因为图集问题弹错打断播放
-    }
+  }
+
+  /// 索引还没拿到时按节流间隔重试一次（拖动开始处调用，失败静默）。
+  void _retryTrickplayIfNeeded() {
+    if (_tvMode || _trickIndex != null || _trickLoading) return;
+    unawaited(_loadTrickplay());
   }
 
   Widget _trickSpriteImage(int n, VideoTrickplayIndex idx, double sheetW, double sheetH) {
@@ -6081,6 +6171,7 @@ class _PlayerPageState extends State<PlayerPage>
                                         } else {
                                           setState(() => _barDragging = true);
                                         }
+                                        _retryTrickplayIfNeeded();
                                       }
                                     : null,
                                 onChanged: max > 0
@@ -6297,7 +6388,10 @@ class _PlayerPageState extends State<PlayerPage>
     ),
   );
 
-  Widget _bottomBar(bool wide) => Positioned(
+  /// 底部操作栏。[progressOnly] = true 时只画进度条那一行：
+  /// 手机手势拖动快进/快退且控件已隐藏时用它把进度条（和上面的预览卡）
+  /// 临时唤出来，不连带弹出按钮行 / 顶栏 / 中央播放键。
+  Widget _bottomBar(bool wide, {bool progressOnly = false}) => Positioned(
     left: 0,
     right: 0,
     bottom: 0,
@@ -6316,22 +6410,23 @@ class _PlayerPageState extends State<PlayerPage>
           mainAxisSize: MainAxisSize.min,
           children: [
             _progressRow(),
-            Row(
-              children: [
-                _leftControls(wide),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    reverse: true,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: _rightControls(wide),
+            if (!progressOnly)
+              Row(
+                children: [
+                  _leftControls(wide),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      reverse: true,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: _rightControls(wide),
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         ),
       ),
@@ -7740,10 +7835,12 @@ class _PlayerPageState extends State<PlayerPage>
                     onDoubleTap: _phoneGestures
                         ? _onPhoneDoubleTap
                         : _onDoubleTap,
-                    // 横向拖动整块画面 = 快进快退（松手才真跳，见 _onSeekDragEnd）
+                    // 横向拖动整块画面 = 快进快退（松手才真跳，见 _onSeekDragEnd）；
+                    // 拖动期间同步唤出进度条与 Trickplay 预览卡
                     onHorizontalDragStart: _onSeekDragStart,
                     onHorizontalDragUpdate: _onSeekDragUpdate,
                     onHorizontalDragEnd: _onSeekDragEnd,
+                    onHorizontalDragCancel: _onSeekDragCancel,
                     // 竖向拖动 = 切上一条 / 下一条（仅在有队列时生效，否则松手即忽略）
                     onVerticalDragStart: _onVerticalDragStart,
                     onVerticalDragUpdate: _onVerticalDragUpdate,
@@ -7828,6 +7925,10 @@ class _PlayerPageState extends State<PlayerPage>
                   if (!tv) _centerControls(wide),
                   if (tv) _tvBottomBar() else _bottomBar(wide),
                 ],
+                // 手势拖动进度且控件已隐藏：只唤出底部进度条那一行（含 Trickplay 预览卡），
+                // 不弹顶栏 / 中央按钮；控件原本就显示时走上面完整底栏，不重复画。
+                if (!tv && !_locked && _dragSeeking && !_controls)
+                  _bottomBar(wide, progressOnly: true),
                 // 长按遥控器左右键拖动进度：只出底部一条进度条，不弹操作区。
                 if (_tvHoldActive && !_controls) _tvSeekOverlay(),
                 if (_locked)
