@@ -89,9 +89,10 @@ VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 ColaNasOs"
   nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith('$INSTDIR', 'CurrentCultureIgnoreCase') } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
   Pop $0
   ${If} $0 != 0
-    nsExec::Exec 'taskkill /F /IM "${APP_EXE}" /T'
+    ; 兜底强杀：不带 /T，避免把内核拉起的「更新救援」PowerShell（等待安装结束后启动新托盘壳）一起杀掉
+    nsExec::Exec 'taskkill /F /IM "${APP_EXE}"'
     Pop $0
-    nsExec::Exec 'taskkill /F /IM "${SERVER_EXE}" /T'
+    nsExec::Exec 'taskkill /F /IM "${SERVER_EXE}"'
     Pop $0
   ${EndIf}
   ; 给系统一点时间交出文件句柄

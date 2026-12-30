@@ -3951,7 +3951,18 @@ fn run_installer(exe: &Path) -> &'static str {
         "  exit 1223",
         "}",
         "$p.WaitForExit()",
-        "exit $p.ExitCode",
+        "$code = $p.ExitCode",
+        // 静默安装（/S）没有完成页，NSIS 不会自己启动新托盘壳；
+        // 安装成功后由这里（普通用户权限的 PowerShell，而非提权的安装器）把新托盘壳拉起来。
+        // 旧内核可能已被安装器结束，但本 PowerShell 进程会继续等安装器退出再执行这段。
+        "if ($code -eq 0) {",
+        "  $shell = $env:COLANAS_SHELL_EXE",
+        "  if ($shell -and (Test-Path $shell)) {",
+        "    Start-Sleep -Seconds 1",
+        "    Start-Process -FilePath $shell -WorkingDirectory (Split-Path -Parent $shell)",
+        "  }",
+        "}",
+        "exit $code",
     ]
     .join("\n");
     std::thread::sleep(std::time::Duration::from_secs(2));
@@ -3963,6 +3974,11 @@ fn run_installer(exe: &Path) -> &'static str {
             &encode_powershell_le(&script),
         ])
         .env("COLANAS_SETUP", exe)
+        .env(
+            "COLANAS_SHELL_EXE",
+            std::env::var("COLANAS_SHELL_EXE").unwrap_or_default(),
+        )
+        .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status();
@@ -4018,14 +4034,24 @@ fn spawn_rescue(data_dir: &Path) {
             "  Start-Sleep -Seconds 2\n",
             "}}\n",
             "if (Test-Port) {{ exit 0 }}\n",
-            "$deadline = (Get-Date).AddMinutes(4)\n",
-            "while ((Get-Date) -lt $deadline) {{\n",
-            "  Start-Sleep -Seconds 3\n",
+            "$sawInstaller = $false\n",
+            "$waitInstaller = (Get-Date).AddSeconds(90)\n",
+            "while ((Get-Date) -lt $waitInstaller) {{\n",
             "  if (Test-Port) {{ exit 0 }}\n",
-            "  if (Test-Installer) {{ continue }}\n",
+            "  if (Test-Installer) {{ $sawInstaller = $true; break }}\n",
+            "  Start-Sleep -Seconds 1\n",
             "}}\n",
+            "if ($sawInstaller) {{\n",
+            "  $installerDeadline = (Get-Date).AddMinutes(6)\n",
+            "  while ((Get-Date) -lt $installerDeadline) {{\n",
+            "    if (Test-Port) {{ exit 0 }}\n",
+            "    if (-not (Test-Installer)) {{ break }}\n",
+            "    Start-Sleep -Seconds 1\n",
+            "  }}\n",
+            "}}\n",
+            "Start-Sleep -Seconds 2\n",
             "if (Test-Port) {{ exit 0 }}\n",
-            "if (Test-Path $exe) {{ Start-Process -FilePath $exe }}\n",
+            "if (Test-Path $exe) {{ Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) }}\n",
         ),
         port = port
     );
@@ -4046,9 +4072,12 @@ fn spawn_rescue(data_dir: &Path) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        // 只用 CREATE_NO_WINDOW（隐藏控制台），不能叠加 DETACHED_PROCESS：
+        // 实测 PowerShell 5.1 在 DETACHED_PROCESS 下会以退出码 0 立即退出、-EncodedCommand 根本不执行，
+        // 完整更新的「救援」脚本从未真正跑起来。CREATE_NO_WINDOW 下脚本正常执行，
+        // 且父进程（旧内核）退出后仍会继续等待安装器结束并拉起新托盘壳。
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW);
+        cmd.creation_flags(CREATE_NO_WINDOW);
     }
     match cmd.spawn() {
         Ok(_) => tracing::info!(shell = %shell_exe, port, "update rescue armed"),
