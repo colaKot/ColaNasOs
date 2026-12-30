@@ -1,6 +1,6 @@
 {
   "name": "colanas_os_server",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "ColaNasOs - an independent personal NAS operating system",
   "license": "GPL-3.0",
@@ -41,6 +41,8 @@
     "ffmpeg:fetch": "node tool/fetch-ffmpeg.js",
     "fonts:check": "node tool/fetch-fallback-fonts.js --check",
     "fonts:fetch": "node tool/fetch-fallback-fonts.js",
+    "fonts:subset": "python tool/subset-fonts.py",
+    "fonts:subset.check": "python tool/subset-fonts.py --check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "gen": "node tool/gen.js && node tool/gen-errors.js && node tool/gen-play-quality.js",
