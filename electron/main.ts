@@ -34,7 +34,7 @@ import {
 /** 内核模式：默认 Rust（P6 已切换）；`COLANAS_KERNEL=ts` 保留过渡期 TS 回退。 */
 const KERNEL_MODE: 'ts' | 'rust' = process.env.COLANAS_KERNEL === 'ts' ? 'ts' : 'rust';
 const RUST_MODE = KERNEL_MODE === 'rust';
-const DATA_DIR_NAME = RUST_MODE ? 'colanas_os_server_rust' : 'colanas_os_server';
+const DATA_DIR_NAME = 'colanas_os_server';
 const DEFAULT_PORT = RUST_MODE ? 7789 : 7788;
 const APP_TITLE = RUST_MODE ? 'ColaNasOs 服务端_Rust' : 'ColaNasOs 服务端';
 
@@ -321,7 +321,7 @@ function startKernel(): void {
   env.COLANAS_DATA_DIR = dataDir;
   env.COLANAS_KERNEL = KERNEL_MODE;
   if (RUST_MODE) {
-    const exeName = process.platform === 'win32' ? 'colanas-server_Rust.exe' : 'colanas-server_Rust';
+    const exeName = process.platform === 'win32' ? 'colanas-server.exe' : 'colanas-server';
     const ortName = process.platform === 'win32' ? 'onnxruntime.dll' : 'libonnxruntime.so';
     if (app.isPackaged) {
       env.COLANAS_RUST_SERVER_EXE = path.join(process.resourcesPath, 'rust', exeName);

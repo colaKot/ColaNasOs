@@ -19,9 +19,8 @@ import { seedVersionDir, pruneVersions } from '../kernel/update/service';
 export function dataDirOf(): string {
   if (process.env.COLANAS_DATA_DIR) return path.resolve(process.env.COLANAS_DATA_DIR);
   const base = process.env.APPDATA || path.join(os.homedir(), '.colanas');
-  // P6 默认 Rust 内核数据目录；仅显式 COLANAS_KERNEL=ts 时回退旧目录，绝不与旧版共用同一个 SQLite。
-  const dirName = process.env.COLANAS_KERNEL === 'ts' ? 'colanas_os_server' : 'colanas_os_server_rust';
-  return path.join(base, dirName);
+  // 2.0.3 起正式数据目录统一为 colanas_os_server（与 Rust 正式内核共用同一份真实数据）。
+  return path.join(base, 'colanas_os_server');
 }
 
 /**

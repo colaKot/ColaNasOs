@@ -13,9 +13,8 @@ import type { WatchdogMetrics } from '../kernel/watchdog';
 const KERNEL_MODE: 'ts' | 'rust' = process.env.COLANAS_KERNEL === 'ts' ? 'ts' : 'rust';
 const RUST_MODE = KERNEL_MODE === 'rust';
 const base = process.env.APPDATA || path.join(os.homedir(), '.config');
-const dataDir =
-  process.env.COLANAS_DATA_DIR ||
-  path.join(base, RUST_MODE ? 'colanas_os_server_rust' : 'colanas_os_server');
+// 2.0.3 去 _Rust 命名后正式数据目录统一为 colanas_os_server；开发内核与正式服务端共用该目录。
+const dataDir = process.env.COLANAS_DATA_DIR || path.join(base, 'colanas_os_server');
 
 // SP4-03：安装后首次启动即幂等准备数据目录（logs / tmp / backup + config.json），
 // 并清掉上次异常退出遗留的 kernel.pid。
@@ -279,13 +278,20 @@ const onBeat = parentPort
 function findRustServerExe(): string | null {
   const envExe = process.env.COLANAS_RUST_SERVER_EXE;
   if (envExe && fs.existsSync(envExe)) return envExe;
-  const name = process.platform === 'win32' ? 'colanas-server_Rust.exe' : 'colanas-server_Rust';
+  const names = process.platform === 'win32'
+    ? ['colanas-server.exe', 'colanas-server_Rust.exe']
+    : ['colanas-server', 'colanas-server_Rust'];
   const candidates: string[] = [];
   const resPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
-  if (resPath) candidates.push(path.join(resPath, 'rust', name));
+  if (resPath) {
+    for (const name of names) candidates.push(path.join(resPath, 'rust', name));
+  }
   const repo = path.join(__dirname, '..', '..');
-  candidates.push(path.join(repo, 'Rust', 'target', 'release', name));
-  candidates.push(path.join(repo, 'Rust', 'target', 'debug', name));
+  for (const name of names) {
+    for (const prof of ['release', 'debug']) {
+      candidates.push(path.join(repo, 'Rust', 'target', prof, name));
+    }
+  }
   for (const p of candidates) {
     if (fs.existsSync(p)) return p;
   }
@@ -327,7 +333,7 @@ function requestRustShutdown(port: number, token: string): Promise<void> {
   });
 }
 
-/** Rust 过渡模式：拉起 `colanas-server_Rust.exe serve`，转发监听消息/日志/心跳并处理优雅退出。 */
+/** Rust 模式：优先拉起 `colanas-server.exe serve`（兼容旧名 `colanas-server_Rust.exe`），转发监听消息/日志/心跳并处理优雅退出。 */
 function startRustKernel(): void {
   const exe = findRustServerExe();
   if (!exe) {

@@ -123,7 +123,7 @@ Flutter **3.47.8** 的 Gradle 校验会读 AGP 内置 Kotlin 的版本，而 AGP
 
 - **Rust 默认内核（P6 起）**：端口 **7788**（`PORT` 可改），数据目录 `%APPDATA%\colanas_os_server`（2.0.3 起去 `_Rust` 后与旧 TS 数据目录同名；旧 TS 数据已备份为 `colanas_os_server.bak-ts-*`）；`GET /health` 探活；`http://127.0.0.1:7788/` 由内核托管 `apps/colanas_os/build/web`。
 - **零 Node 运行时（P0-B）**：Rust 服务端与 `colanas` CLI 不再调用 Node；模型下载（MT/TTS）在 `colanas-llm` 内纯 Rust 实现，AI 接入/CLI 在 `colanas-cli` crate（`colanas.exe`）。Rust 安装包不含 `resources/node`、`tool/*.js`、JS sidecar；源码仓库 `tool/cli` 的 dev/test 组仅作研发工具。
-- **TS 回退（`COLANAS_KERNEL=ts`）**：仅开发/回退用；`dev.bat` 的 7888 仍走 TS 开发内核（TS 代码里仍写旧路径 `colanas_os_server_rust`，与 Rust 正式数据目录隔离）。
+- **开发内核与 TV 预览（7888）**：`dev.bat` / `TV.bat` 走 7888 开发内核，默认 Rust 内核（`COLANAS_KERNEL=ts` 仅开发/回退用），数据目录与正式服务端共用 `%APPDATA%\colanas_os_server`，看到的是真实媒体库；`COLANAS_DEV_INSTANCE=1` 时跳过与正式版重复的后台任务。
 - 开发期页面在 **5173**，客户端默认服务地址取「页面同源」；`dev.bat` 用 `--dart-define=COLANAS_API_BASE=http://127.0.0.1:7888` 把 API 固定到开发内核（正式服务端仍是 7788，两套可同时开）。
 
 ### 3.1 客户端本地日志与卡死看门狗（2026-11-30 起）
