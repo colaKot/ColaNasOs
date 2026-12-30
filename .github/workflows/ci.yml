@@ -79,8 +79,9 @@ jobs:
           retention-days: 7
 
   # 客户端门禁：`verify` 不覆盖 apps/，这里补 analyze / test / 一个可跨平台的端构建。
-  # 固定 3.47.8（与开发机同版本）：stable 会漂到更高的 SDK，新 SDK 把
-  # `package:flutter/material.dart` 标成 deprecated，`flutter analyze` 会因 info 直接失败。
+  # 固定 3.50.3（与开发机同版本）：stable 会漂到更高的 SDK。旧 SDK 3.47.8 时代
+  # `package:flutter/material.dart` deprecated 的问题已通过全量迁到 material_ui/cupertino_ui 解决（0 处引用）。
+  # Web 构建用 `--wasm`：同时验证 dart2wasm + skwasm 与 JS 回退双构建可编译。
   flutter:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -92,7 +93,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.47.8'
+          flutter-version: '3.50.3'
           channel: stable
           cache: true
 
@@ -106,7 +107,7 @@ jobs:
         run: flutter test
 
       - name: Build web
-        run: flutter build web --release --no-wasm-dry-run
+        run: flutter build web --release --wasm --no-wasm-dry-run
 
       - name: Upload web build
         if: always()
@@ -161,13 +162,13 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.47.8'
+          flutter-version: '3.50.3'
           channel: stable
           cache: true
 
       - name: Build web
         working-directory: apps/colanas_os
-        run: flutter build web --release --no-wasm-dry-run
+        run: flutter build web --release --wasm --no-wasm-dry-run
 
       - name: Version sync check
         run: npm run version:check

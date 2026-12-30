@@ -58,9 +58,9 @@
 | --- | --- | --- |
 | Rust | **1.101.0**（`Rust/rust-toolchain.toml`） | edition 2024，`rustfmt` + `clippy -D warnings` |
 | ONNX Runtime | **1.20**（随包 `onnxruntime.dll`） | `ort 2.0.0-rc.15` 动态加载；不要换成 1.31，否则量化算子漂移 |
-| Flutter | **3.47.8** | 客户端六端共用；鸿蒙工程配套 |
+| Flutter | **3.50.3** | 客户端六端共用；鸿蒙工程配套 |
 | Android 构建 | Gradle 8.14 / AGP 8.11.1 / Kotlin 2.2.20 | 三份 Android 包同一工程不同入口 / applicationId |
-| Web 构建 | 默认 dart2js；`--no-wasm-dry-run` | `build-web.bat` 内置压缩与构建号写入 |
+| Web 构建 | dart2wasm + skwasm（JS 自动回退）；`--wasm --no-wasm-dry-run` | `build-web.bat` 内置预压缩、构建号写入与 wasmAllowList 引导（`docs/design/Web端WASM迁移-设计-2026-12-29.md`） |
 
 ## 目录结构（真实仓库）
 

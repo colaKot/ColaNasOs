@@ -33,6 +33,7 @@ const VAR = /(var COLANAS_WEB_BUILD = ')([^']*)(';)/;
 const HASH_INPUTS = [
   'main.dart.js',
   'main.dart.wasm',
+  'main.dart.mjs',
   'index.html',
   'manifest.json',
   'assets/AssetManifest.bin',
@@ -137,10 +138,16 @@ function main() {
   if (patched !== boot) fs.writeFileSync(bootPath, patched, 'utf-8');
 
   const mainJs = path.join(web, 'main.dart.js');
+  const mainWasm = path.join(web, 'main.dart.wasm');
+  const mainMjs = path.join(web, 'main.dart.mjs');
+  const sizeOf = (p) => (fs.existsSync(p) ? fs.statSync(p).size : 0);
   const stamp = {
     buildId,
     canvaskit,
-    mainJsBytes: fs.existsSync(mainJs) ? fs.statSync(mainJs).size : 0,
+    wasm: fs.existsSync(mainWasm),
+    mainJsBytes: sizeOf(mainJs),
+    mainWasmBytes: sizeOf(mainWasm),
+    mainMjsBytes: sizeOf(mainMjs),
     builtAt: new Date().toISOString(),
   };
   fs.writeFileSync(path.join(web, STAMP), `${JSON.stringify(stamp, null, 2)}\n`, 'utf-8');
@@ -149,7 +156,10 @@ function main() {
   const zip = precompress();
 
   console.log(
-    `[ok] web build ${buildId}（canvaskit ${canvaskit || 'n/a'}，${inputs} 个输入，main.dart.js ${(stamp.mainJsBytes / 1048576).toFixed(1)}MB）`,
+    `[ok] web build ${buildId}（canvaskit ${canvaskit || 'n/a'}，${inputs} 个输入，` +
+      `main.dart.js ${(stamp.mainJsBytes / 1048576).toFixed(1)}MB` +
+      (stamp.wasm ? `，main.dart.wasm ${(stamp.mainWasmBytes / 1048576).toFixed(1)}MB` : '，JS-only') +
+      '）',
   );
   console.log(
     `[ok] 预压缩 ${zip.files} 个资源，新生成 ${zip.made} 份，brotli 省下 ${zip.savedMB}MB`,

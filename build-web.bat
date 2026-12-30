@@ -12,9 +12,10 @@ if not "%FLUTTER%"=="flutter" if not exist "%FLUTTER%" (
 )
 
 echo 构建 Flutter Web 产物 → apps\colanas_os\build\web
-REM --no-wasm-dry-run：Flutter 3.47 默认会在 dart2js 之后额外跑一遍 dart2wasm「演练编译」
-REM （本仓库不发 wasm），实测让热缓存构建从 ~12s 变成 ~37s。省掉这一遍。
-call %FLUTTER% build web --release --no-wasm-dry-run
+REM --wasm：产出 dart2wasm + skwasm（wasm 路径）与 JS 回退（main.dart.js）双构建；冷构建约 95s
+REM （纯 JS 约 12~37s），只在交付 / 打包 / 验收时跑，日常开发用 dev.bat 热重载。
+REM --no-wasm-dry-run：抑制多余的 dart2wasm 演练检查，保留既有约定。
+call %FLUTTER% build web --release --wasm --no-wasm-dry-run
 if errorlevel 1 (
   echo [x] Web 构建失败
   pause

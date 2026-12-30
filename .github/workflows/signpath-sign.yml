@@ -77,13 +77,13 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.47.8'
+          flutter-version: '3.50.3'
           channel: stable
           cache: true
 
       - name: Build web
         working-directory: apps/colanas_os
-        run: flutter build web --release --no-wasm-dry-run
+        run: flutter build web --release --wasm --no-wasm-dry-run
 
       - name: Version sync check
         run: npm run version:check
