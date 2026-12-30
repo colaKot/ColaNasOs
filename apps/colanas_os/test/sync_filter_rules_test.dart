@@ -74,8 +74,49 @@ void main() {
     });
   });
 
-  group('预览与校验', () {
-    test('统计被排除的文件数与体积', () {
+  group('导入合并辅助', () {
+    test('sameSyncRuleList 忽略注释与空白，只看有效规则顺序', () {
+      expect(
+        sameSyncRuleList(
+          <String>['# a', 'node_modules/', 'dist/'],
+          <String>['node_modules/', ' dist/ '],
+        ),
+        isTrue,
+      );
+      expect(
+        sameSyncRuleList(
+          <String>['dist/', '!dist/keep'],
+          <String>['!dist/keep', 'dist/'],
+        ),
+        isFalse,
+      );
+    });
+
+    test('removeRuleLines 精确移除导入块，保留其余规则', () {
+      const added = <String>['# ===== .gitignore =====', 'build/'];
+      expect(
+        removeRuleLines(
+          <String>['dist/', ...added, '*.log'],
+          added,
+        ),
+        <String>['dist/', '*.log'],
+      );
+    });
+
+    test('appendSyncRules 统计重复与超限', () {
+      final r = appendSyncRules(
+        <String>['node_modules/', 'dist/'],
+        <String>['node_modules/', 'a/', 'b/', 'c/'],
+        max: 4,
+      );
+      expect(r.rules, <String>['node_modules/', 'dist/', 'a/', 'b/']);
+      expect(r.added, <String>['a/', 'b/']);
+      expect(r.duplicates, 1);
+      expect(r.overflow, 1);
+    });
+  });
+
+  group('预览与校验', () {    test('统计被排除的文件数与体积', () {
       final preview = computeFilterPreview(
         const <SyncLocalEntry>[
           SyncLocalEntry(path: 'a.txt', size: 10, mtimeMs: 0),

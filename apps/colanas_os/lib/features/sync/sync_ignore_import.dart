@@ -120,6 +120,97 @@ SyncIgnorePatterns parseSvnIgnoreText(String text) {
   return SyncIgnorePatterns(rules: rules, skipped: skipped);
 }
 
+/// 忽略规则合并进任务过滤规则后的结果与统计。
+class SyncIgnoreMergeResult {
+  const SyncIgnoreMergeResult({
+    required this.exclude,
+    required this.excludeRemote,
+    required this.addedLocal,
+    required this.addedRemote,
+    required this.mirrored,
+    required this.addedRuleCount,
+    required this.duplicateCount,
+    required this.overflowCount,
+    required this.skipped,
+    required this.sourceLabels,
+  });
+
+  final List<String> exclude;
+  final List<String> excludeRemote;
+  final List<String> addedLocal;
+  final List<String> addedRemote;
+  final bool mirrored;
+  final int addedRuleCount;
+  final int duplicateCount;
+  final int overflowCount;
+  final List<String> skipped;
+  final List<String> sourceLabels;
+}
+
+/// 把一次读取到的忽略来源合并进排除规则列表。
+///
+/// - 先按 `sameSyncRuleList(exclude, excludeRemote)` 判断是否镜像到下载侧；
+/// - 每个来源有规则真正新增时才写来源注释头（注释头同样占 100 条上限）；
+/// - 去重/取反/上限语义与 [appendSyncRules] 一致。
+SyncIgnoreMergeResult mergeImportedRules({
+  required List<String> exclude,
+  required List<String> excludeRemote,
+  required SyncIgnoreImportResult import,
+}) {
+  final mirrored = sameSyncRuleList(exclude, excludeRemote);
+  var out = <String>[...exclude];
+  final addedLines = <String>[];
+  final skipped = <String>[];
+  final labels = <String>[];
+  var addedRuleCount = 0;
+  var duplicateCount = 0;
+  var overflowCount = 0;
+
+  for (final source in import.sources) {
+    skipped.addAll(source.skipped);
+  }
+
+  for (final source in import.nonEmpty) {
+    if (out.length >= kSyncRuleMaxCount) {
+      overflowCount += source.rules.length;
+      continue;
+    }
+    // 先预留 1 个槽位给来源注释头试算：全部重复/放不下时不写头。
+    final dry = appendSyncRules(
+      out,
+      source.rules,
+      max: kSyncRuleMaxCount - 1,
+    );
+    if (dry.added.isEmpty) {
+      duplicateCount += dry.duplicates;
+      overflowCount += dry.overflow;
+      continue;
+    }
+    final withHeader = <String>[...out, source.header];
+    final res = appendSyncRules(withHeader, source.rules);
+    out = res.rules;
+    addedLines.add(source.header);
+    addedLines.addAll(res.added);
+    addedRuleCount += res.added.length;
+    duplicateCount += res.duplicates;
+    overflowCount += res.overflow;
+    labels.add(source.label);
+  }
+
+  return SyncIgnoreMergeResult(
+    exclude: out,
+    excludeRemote: mirrored ? List<String>.of(out) : excludeRemote,
+    addedLocal: addedLines,
+    addedRemote: mirrored ? List<String>.of(addedLines) : const <String>[],
+    mirrored: mirrored,
+    addedRuleCount: addedRuleCount,
+    duplicateCount: duplicateCount,
+    overflowCount: overflowCount,
+    skipped: skipped,
+    sourceLabels: labels,
+  );
+}
+
 /// 读取同步根目录的 `.gitignore`、`.svnignore` 与 `svn:ignore` 并解析成规则。
 Future<SyncIgnoreImportResult> readSyncIgnoreRules(
   SyncFs fs,

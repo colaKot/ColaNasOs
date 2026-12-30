@@ -74,6 +74,103 @@ void main() {
     });
   });
 
+  group('mergeImportedRules', () {
+    SyncIgnoreImportResult gitWith(List<String> rules, {List<String> skipped = const []}) =>
+        SyncIgnoreImportResult(sources: [
+          SyncIgnoreSource(
+            id: 'gitignore',
+            label: '.gitignore',
+            rules: rules,
+            skipped: skipped,
+          ),
+        ]);
+
+    test('镜像到远端、去重默认规则并写来源注释头', () {
+      final import = gitWith(
+        <String>['node_modules/', 'build/', '!build/keep', '/gen/'],
+        skipped: <String>['[a].log'],
+      );
+      final m = mergeImportedRules(
+        exclude: <String>['node_modules/', 'dist/'],
+        excludeRemote: <String>['node_modules/', 'dist/'],
+        import: import,
+      );
+      expect(m.mirrored, isTrue);
+      expect(m.exclude, <String>[
+        'node_modules/',
+        'dist/',
+        '# ===== .gitignore =====',
+        'build/',
+        '!build/keep',
+        '/gen/',
+      ]);
+      expect(m.excludeRemote, m.exclude);
+      expect(m.addedLocal, <String>[
+        '# ===== .gitignore =====',
+        'build/',
+        '!build/keep',
+        '/gen/',
+      ]);
+      expect(m.addedRemote, m.addedLocal);
+      expect(m.addedRuleCount, 3);
+      expect(m.duplicateCount, 1);
+      expect(m.overflowCount, 0);
+      expect(m.skipped, <String>['[a].log']);
+      expect(m.sourceLabels, <String>['.gitignore']);
+    });
+
+    test('远端已定制时只改本地', () {
+      final m = mergeImportedRules(
+        exclude: <String>['dist/'],
+        excludeRemote: <String>['*.bak'],
+        import: gitWith(<String>['build/']),
+      );
+      expect(m.mirrored, isFalse);
+      expect(m.exclude, <String>['dist/', '# ===== .gitignore =====', 'build/']);
+      expect(m.excludeRemote, <String>['*.bak']);
+      expect(m.addedRemote, isEmpty);
+    });
+
+    test('100 条上限（含注释头）只放得下头 + 1 条规则', () {
+      final existing = List<String>.generate(98, (i) => 'r$i/');
+      final m = mergeImportedRules(
+        exclude: existing,
+        excludeRemote: existing,
+        import: gitWith(<String>['a/', 'b/', 'c/']),
+      );
+      expect(m.exclude.length, kSyncRuleMaxCount);
+      expect(m.exclude.sublist(98), <String>['# ===== .gitignore =====', 'a/']);
+      expect(m.addedRuleCount, 1);
+      expect(m.overflowCount, 2);
+    });
+
+    test('取反顺序：导入正向规则会替换同目标取反，保留不同目标的取反', () {
+      final m = mergeImportedRules(
+        exclude: <String>['!foo/', 'dist/'],
+        excludeRemote: <String>['!foo/', 'dist/'],
+        import: gitWith(<String>['foo/', '!dist/keep']),
+      );
+      expect(m.exclude, <String>[
+        'dist/',
+        '# ===== .gitignore =====',
+        'foo/',
+        '!dist/keep',
+      ]);
+    });
+
+    test('全部重复时不写注释头', () {
+      final m = mergeImportedRules(
+        exclude: <String>['dist/'],
+        excludeRemote: <String>['dist/'],
+        import: gitWith(<String>['dist/']),
+      );
+      expect(m.exclude, <String>['dist/']);
+      expect(m.addedLocal, isEmpty);
+      expect(m.duplicateCount, 1);
+      expect(m.sourceLabels, isEmpty);
+    });
+  });
+
   group('readSyncIgnoreRules', () {
     test('依次读取 .gitignore、.svnignore、svn:ignore 并保留来源标签', () async {
       final fs = _FakeIgnoreFs(

@@ -98,28 +98,87 @@ bool sameSyncRule(String a, String b) =>
 bool hasSyncRule(List<String> rules, String rule) =>
     rules.any((r) => sameSyncRule(r, rule));
 
-/// 追加规则：同目标去重；追加正向规则时会顺手去掉同目标的取反写法，
-/// 否则 `!x` 排在后面会把刚加上的 `x` 顶掉。
-List<String> addSyncRules(List<String> rules, Iterable<String> add) {
+/// [appendSyncRules] 的结果：最终列表 + 统计（供导入忽略规则提示用）。
+class SyncRuleAppendResult {
+  const SyncRuleAppendResult({
+    required this.rules,
+    required this.added,
+    required this.duplicates,
+    required this.overflow,
+  });
+
+  final List<String> rules;
+  final List<String> added;
+  final int duplicates;
+  final int overflow;
+}
+
+/// 追加规则并给出统计：同目标同方向去重；追加正向规则时移除同目标取反；
+/// 最多 [max] 条（注释行不参与追加，也不计入统计）。
+SyncRuleAppendResult appendSyncRules(
+  List<String> rules,
+  Iterable<String> add, {
+  int max = kSyncRuleMaxCount,
+}) {
   final out = <String>[...rules];
+  final added = <String>[];
+  var duplicates = 0;
+  var overflow = 0;
   for (final raw in add) {
     final rule = raw.trim();
     if (rule.isEmpty || rule.startsWith('#')) continue;
     final target = ruleTarget(rule);
     if (target.isEmpty) continue;
-    if (out.length >= kSyncRuleMaxCount) break;
     final negated = isRuleNegated(rule);
     if (out.any(
       (r) => ruleTarget(r) == target && isRuleNegated(r) == negated,
     )) {
+      duplicates += 1;
+      continue;
+    }
+    if (out.length >= max) {
+      overflow += 1;
       continue;
     }
     if (!negated) {
       out.removeWhere((r) => ruleTarget(r) == target && isRuleNegated(r));
     }
     out.add(rule);
+    added.add(rule);
   }
-  return out;
+  return SyncRuleAppendResult(
+    rules: out,
+    added: added,
+    duplicates: duplicates,
+    overflow: overflow,
+  );
+}
+
+/// 追加规则：同目标去重；追加正向规则时会顺手去掉同目标的取反写法，
+/// 否则 `!x` 排在后面会把刚加上的 `x` 顶掉。
+List<String> addSyncRules(List<String> rules, Iterable<String> add) =>
+    appendSyncRules(rules, add).rules;
+
+/// 两条规则列表的有效规则是否完全一致（忽略注释、空行与首尾空白，顺序敏感）。
+bool sameSyncRuleList(List<String> a, List<String> b) {
+  List<String> effective(List<String> src) => src
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty && !e.startsWith('#'))
+      .toList();
+  final ea = effective(a);
+  final eb = effective(b);
+  if (ea.length != eb.length) return false;
+  for (var i = 0; i < ea.length; i += 1) {
+    if (ea[i] != eb[i]) return false;
+  }
+  return true;
+}
+
+/// 精确移除若干整行（用于撤销/切换目录时移除上一次自动导入的规则块）。
+List<String> removeRuleLines(List<String> rules, Iterable<String> lines) {
+  final targets = lines.map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
+  if (targets.isEmpty) return <String>[...rules];
+  return rules.where((r) => !targets.contains(r.trim())).toList();
 }
 
 /// 移除规则（同目标的取反写法一起清掉）
