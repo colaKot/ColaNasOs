@@ -32,8 +32,8 @@ const KEEP = !!args.keep;
 const OUT = args.out || path.join(ROOT, 'docs', 'design', 'rust-update-e2e.json');
 const PORT = Number(args.port || (17800 + Math.floor(Math.random() * 300)));
 const SECRET = 'update-e2e-secret-' + STAMP;
-const SHELL_SRC = path.join(ROOT, 'Rust', 'target', 'release', 'ColaNasOs_Rust.exe');
-const SERVER_SRC = path.join(ROOT, 'Rust', 'target', 'release', 'colanas-server_Rust.exe');
+const SHELL_SRC = path.join(ROOT, 'Rust', 'target', 'release', 'ColaNasOs.exe');
+const SERVER_SRC = path.join(ROOT, 'Rust', 'target', 'release', 'colanas-server.exe');
 const RELEASE_JS = path.join(ROOT, 'tool', 'release', 'release.js');
 
 const steps = [];
@@ -113,7 +113,7 @@ function startShell(dataDir, resourcesDir, programExe) {
   const env = Object.assign({}, process.env, {
     COLANAS_DATA_DIR: dataDir,
     COLANAS_RESOURCES_DIR: resourcesDir,
-    COLANAS_SINGLE_INSTANCE_NAME: `ColaNasOs_Rust_E2E_${STAMP}_${Date.now()}`,
+    COLANAS_SINGLE_INSTANCE_NAME: `ColaNasOs_E2E_${STAMP}_${Date.now()}`,
     COLANAS_NO_BROWSER: '1',
     COLANAS_DEV_TOKEN: '1',
     COLANAS_JWT_SECRET: SECRET,
@@ -158,10 +158,10 @@ async function stopShell(dataDir, proc) {
   fs.mkdirSync(WORK, { recursive: true });
   const dataDir = path.join(WORK, 'data');
   const resourcesDir = path.join(WORK, 'Program', 'resources');
-  const programExe = path.join(WORK, 'Program', 'ColaNasOs_Rust.exe');
+  const programExe = path.join(WORK, 'Program', 'ColaNasOs.exe');
   fs.mkdirSync(path.join(resourcesDir, 'rust'), { recursive: true });
   fs.copyFileSync(SHELL_SRC, programExe);
-  fs.copyFileSync(SERVER_SRC, path.join(resourcesDir, 'rust', 'colanas-server_Rust.exe'));
+  fs.copyFileSync(SERVER_SRC, path.join(resourcesDir, 'rust', 'colanas-server.exe'));
   copyDir(path.join(ROOT, 'contracts'), path.join(resourcesDir, 'contracts'));
   console.log(`[update-e2e] work=${WORK} port=${PORT} shell=${path.basename(programExe)}`);
 
@@ -175,7 +175,7 @@ async function stopShell(dataDir, proc) {
   const verDir = path.join(releaseOut, 'D11600');
   const manifest = JSON.parse(fs.readFileSync(path.join(verDir, 'manifest.json'), 'utf8'));
   const manifestFiles = Object.keys(manifest.files);
-  record('release.manifest.layout', manifest.version === 11600 && manifestFiles.includes('kernel/colanas-server_Rust.exe') && manifestFiles.includes('contracts/locales.json') && manifestFiles.some((f) => f.startsWith('web/')),
+  record('release.manifest.layout', manifest.version === 11600 && manifestFiles.includes('kernel/colanas-server.exe') && manifestFiles.includes('contracts/locales.json') && manifestFiles.some((f) => f.startsWith('web/')),
     `version=${manifest.version} files=${manifestFiles.length}`);
 
   // ---- 1. 空数据目录首启：壳播种 D11500 ----
@@ -214,7 +214,7 @@ async function stopShell(dataDir, proc) {
   const ptr = JSON.parse(fs.readFileSync(path.join(dataDir, 'versions', 'current.json'), 'utf8'));
   const bootAfter = JSON.parse(fs.readFileSync(path.join(dataDir, 'boot.json'), 'utf8'));
   record('update.versiondir.D11600', fs.existsSync(path.join(d116, 'version.json'))
-    && fs.existsSync(path.join(d116, 'kernel', 'colanas-server_Rust.exe'))
+    && fs.existsSync(path.join(d116, 'kernel', 'colanas-server.exe'))
     && fs.existsSync(path.join(d116, 'web', 'index.html'))
     && fs.existsSync(path.join(d116, 'contracts', 'locales.json'))
     && fs.existsSync(path.join(d116, 'manifest.json')),

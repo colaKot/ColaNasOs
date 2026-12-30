@@ -5,11 +5,12 @@
 
 ## 过渡期约定
 
-- 所有 Rust 代码放本目录（Cargo workspace）；旧 TS 代码（`../kernel`、`../src/modules`、`../sidecars`）原地保留，作差异对照的 oracle。
-- 生成物带 `_Rust` 后缀，与旧版并存隔离：
-  - 二进制：`colanas-server_Rust.exe`（稳定后改回 `colanas-server.exe`）
-  - 产物输出目录：`../dist_installer/`（原生成目录，未变）
-  - 安装目录 `ColaNasOsServer_Rust`、数据目录 `%APPDATA%\colanas_os_server_rust`、端口 7788
+- 所有 Rust 代码放本目录（Cargo workspace）；旧 TS 代码（`../kernel`、`../src/modules`、`../sidecars`）原地保留，仅作开发回退（`COLANAS_KERNEL=ts`）。
+- 2026-12-30（2.0.3 起）已完成去 `_Rust` 命名：
+  - 二进制：`colanas-server.exe`（内核）、`ColaNasOs.exe`（托盘壳）
+  - 产物输出目录：`../dist_installer/`（`ColaNasOs-Server-<版本>-Setup.exe`）
+  - 安装目录 `%LOCALAPPDATA%\Programs\ColaNasOsServer`、数据目录 `%APPDATA%\colanas_os_server`、端口 7788、注册表/自启 `ColaNasOs`
+  - 旧版 `_Rust` 安装目录/注册表/快捷方式/自启由新安装器自动清理；旧版本目录里的 `colanas-server_Rust.exe` 仍可被 boot 识别用于回滚
 - 功能必须完全一致：HTTP 契约 483 路径 / 517 操作 / 604 schema、131 张表、20 类任务、133 个环境变量，客户端零改动。
 
 ## 工具链
@@ -26,11 +27,12 @@ cargo build
 cargo test
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
-cargo build --release   # 产物 target/release/colanas-server_Rust.exe → 复制到 ..\dist_installer\
+cargo build --release   # 产物 target/release/colanas-server.exe（+ ColaNasOs.exe 托盘壳）→ 复制到 ..\dist_installer\
 ```
 
 ## 目录
 
-- `crates/colanas-server/` —— 入口骨架（bin `colanas-server_Rust`）
+- `crates/colanas-server/` —— 内核入口（bin `colanas-server`）
+- `crates/colanas-shell/` —— 托盘壳（bin `ColaNasOs`）
 - `crates/colanas-*` —— P1 起按计划书 §5.4 增建 12 个 crate
 - `parity/` —— P0-T2 冻结基线（openapi.v1.15.0.json / schema_v143.sql / env_vars.txt / task_types.txt / routes_inventory.json / SHA256SUMS）

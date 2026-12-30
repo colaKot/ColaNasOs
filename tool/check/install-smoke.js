@@ -9,7 +9,7 @@
  * 流程：
  *   1. 用 NSIS 静默安装到隔离目录（`/S /D=`）
  *   2. 校验安装目录结构（旧版：exe / app.asar / web / contracts；
- *      Rust 版：ColaNasOs_Rust.exe / resources/rust/colanas-server_Rust.exe + onnxruntime.dll /
+ *      Rust 版：ColaNasOs.exe / resources/rust/colanas-server.exe + onnxruntime.dll /
  *      web / contracts / 无 Electron app.asar / 卸载器）
  *   3. 对**安装后的程序**跑一遍 `smoke:packaged` 探针（health / Web 首页 / 未登录 401 / 首启初始化）
  *   4. 升级链路：在同一隔离数据目录跑 `smoke:updater`（版本目录 D101→D102 + 指针切换 + 回滚 + 签名）
@@ -154,7 +154,7 @@ function shellKnownFolder(name) {
     stdio: 'ignore',
     timeout: 240000,
   });
-  const exeName = rust ? 'ColaNasOs_Rust.exe' : 'ColaNasOs.exe';
+  const exeName = rust ? 'ColaNasOs.exe' : 'ColaNasOs.exe';
   const exe = path.join(targetDir, exeName);
   const installed = await waitFor(() => fs.existsSync(exe), 120000);
   check('silent_install', install.status === 0 && installed, `status=${install.status} exe=${installed}`);
@@ -169,14 +169,14 @@ function shellKnownFolder(name) {
   const models = path.join(targetDir, 'resources', 'models');
   const uninstaller = path.join(
     targetDir,
-    rust ? 'Uninstall ColaNasOs_Rust.exe' : 'Uninstall ColaNasOs.exe',
+    rust ? 'Uninstall ColaNasOs.exe' : 'Uninstall ColaNasOs.exe',
   );
   if (rust) {
-    const kernel = path.join(targetDir, 'resources', 'rust', 'colanas-server_Rust.exe');
+    const kernel = path.join(targetDir, 'resources', 'rust', 'colanas-server.exe');
     const ort = path.join(targetDir, 'resources', 'rust', 'onnxruntime.dll');
     const cliExe = path.join(targetDir, 'resources', 'cli', 'colanas.exe');
     const cliSkill = path.join(targetDir, 'resources', 'cli', 'SKILL.md');
-    check('installed_rust_kernel', fs.existsSync(kernel), 'resources/rust/colanas-server_Rust.exe');
+    check('installed_rust_kernel', fs.existsSync(kernel), 'resources/rust/colanas-server.exe');
     check('installed_rust_ort', fs.existsSync(ort), 'resources/rust/onnxruntime.dll');
     check(
       'installed_rust_cli',
@@ -234,7 +234,7 @@ function shellKnownFolder(name) {
       'seed_version_dir',
       typeof seededId === 'string' &&
         /^D\d+$/.test(seededId) &&
-        fs.existsSync(path.join(versionsDir, seededId, 'kernel', 'colanas-server_Rust.exe')) &&
+        fs.existsSync(path.join(versionsDir, seededId, 'kernel', 'colanas-server.exe')) &&
         fs.existsSync(path.join(versionsDir, seededId, 'version.json')) &&
         fs.existsSync(path.join(dataDir, 'boot.json')),
       `current=${seededId} boot=${fs.existsSync(path.join(dataDir, 'boot.json'))}`,
@@ -272,9 +272,9 @@ function shellKnownFolder(name) {
   );
 
   if (rust) {
-    const regApp = 'HKCU\\Software\\ColaNasOs_Rust';
+    const regApp = 'HKCU\\Software\\ColaNasOs';
     const regUninstall =
-      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ColaNasOs_Rust';
+      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ColaNasOs';
     const runKey = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 
     // 4a. 安装元数据 / 快捷方式
@@ -288,14 +288,14 @@ function shellKnownFolder(name) {
     check(
       'registry_uninstall_entry',
       unReg.status === 0 &&
-        unReg.out.includes('ColaNasOs 服务端_Rust') &&
-        unReg.out.includes('Uninstall ColaNasOs_Rust.exe'),
+        unReg.out.includes('ColaNasOs 服务端') &&
+        unReg.out.includes('Uninstall ColaNasOs.exe'),
       unReg.out.trim().split('\n').length + ' 行',
     );
     const desktop = shellKnownFolder('Desktop');
     const programs = shellKnownFolder('Programs');
-    const desktopLnk = path.join(desktop, 'ColaNasOs 服务端_Rust.lnk');
-    const startLnk = path.join(programs, 'ColaNasOs 服务端_Rust', 'ColaNasOs 服务端_Rust.lnk');
+    const desktopLnk = path.join(desktop, 'ColaNasOs 服务端.lnk');
+    const startLnk = path.join(programs, 'ColaNasOs 服务端', 'ColaNasOs 服务端.lnk');
     check(
       'shortcuts_created',
       Boolean(desktop) && Boolean(programs) && fs.existsSync(desktopLnk) && fs.existsSync(startLnk),
@@ -326,7 +326,7 @@ function shellKnownFolder(name) {
     );
 
     // 4c. 卸载演练（含伪造自启项清理）
-    regAdd(runKey, 'ColaNasOs_Rust', `"${exe}"`);
+    regAdd(runKey, 'ColaNasOs', `"${exe}"`);
     const un = spawnSync(uninstaller, ['/S'], {
       cwd: path.dirname(uninstaller),
       stdio: 'ignore',
@@ -341,10 +341,10 @@ function shellKnownFolder(name) {
         !fs.existsSync(path.dirname(startLnk)),
       '桌面与开始菜单快捷方式应删除',
     );
-    const runAfter = regQuery(runKey, 'ColaNasOs_Rust');
+    const runAfter = regQuery(runKey, 'ColaNasOs');
     check('uninstall_autostart_clean', runAfter.status !== 0, 'Run 自启值应删除');
     check('uninstall_keeps_data', fs.existsSync(dataMarker), '用户数据目录应保留');
-    regDeleteValue(runKey, 'ColaNasOs_Rust'); // 双保险，避免测试污染真实自启
+    regDeleteValue(runKey, 'ColaNasOs'); // 双保险，避免测试污染真实自启
   } else {
     // 4. 静默卸载（旧版 Electron 安装包）
     const un = spawnSync(uninstaller, ['/S'], {

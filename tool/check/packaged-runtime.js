@@ -46,7 +46,7 @@ const check = (name, ok, detail) => results.push({ name, ok, detail: detail || '
 
 function binPath() {
   if (process.platform === 'win32') {
-    return path.join(root, 'dist_installer', 'win-unpacked', rust ? 'ColaNasOs_Rust.exe' : 'ColaNasOs.exe');
+    return path.join(root, 'dist_installer', 'win-unpacked', rust ? 'ColaNasOs.exe' : 'ColaNasOs.exe');
   }
   if (process.platform === 'darwin') {
     return path.join(

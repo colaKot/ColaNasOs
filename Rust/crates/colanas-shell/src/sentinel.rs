@@ -1,6 +1,6 @@
 //! 外壳外部哨兵（移植 `electron/kernel-host.ts` 的 SENTINEL_SCRIPT）。
 //!
-//! 托盘壳启动时以独立进程拉起 `ColaNasOs_Rust.exe --sentinel <config.json>`：
+//! 托盘壳启动时以独立进程拉起 `ColaNasOs.exe --sentinel <config.json>`：
 //! - 外壳正常退出 → 先写 `logs/graceful-stop-<shellPid>.flag`，哨兵看到标记写 `sentinel-graceful-stop` 退出；
 //! - 外壳异常消失（被结束/崩溃）→ 写 `shell-exited-unexpectedly`、把内核控制台末尾 6000 字保存到
 //!   `logs/crash-tail.log`，并在 10 分钟最多 3 次的预算内把外壳重新拉起；
@@ -277,7 +277,7 @@ fn tail_file(path: &Path, max_bytes: usize) -> Option<Vec<u8>> {
     Some(data[start..].to_vec())
 }
 
-/// 哨兵进程主入口：`ColaNasOs_Rust.exe --sentinel <config.json>`。
+/// 哨兵进程主入口：`ColaNasOs.exe --sentinel <config.json>`。
 pub fn run_sentinel(cfg_path: &str) {
     let Ok(raw) = fs::read_to_string(cfg_path) else {
         return;
@@ -356,7 +356,7 @@ mod tests {
     #[test]
     fn config_parse_defaults() {
         let cfg = SentinelCfg::parse(
-            r#"{"dataDir":"C:/tmp/data","shellPid":42,"exe":"C:/app/ColaNasOs_Rust.exe"}"#,
+            r#"{"dataDir":"C:/tmp/data","shellPid":42,"exe":"C:/app/ColaNasOs.exe"}"#,
         )
         .unwrap();
         assert_eq!(cfg.shell_pid, 42);

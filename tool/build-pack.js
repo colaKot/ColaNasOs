@@ -117,7 +117,7 @@ if (!lite) {
 // 打包时把 Rust 内核与 ORT 动态库暂存进安装包 resources/rust，避免旧外壳找不到内核。
 function stageElectronRustAssets() {
   const stage = path.join(root, 'dist_installer', 'electron-rust');
-  const exeName = process.platform === 'win32' ? 'colanas-server_Rust.exe' : 'colanas-server_Rust';
+  const exeName = process.platform === 'win32' ? 'colanas-server.exe' : 'colanas-server';
   const target = path.join(root, 'Rust', 'target', 'release', exeName);
   const newestSource = () => {
     let newest = 0;

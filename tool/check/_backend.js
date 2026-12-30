@@ -4,7 +4,7 @@
  * R3-1 双后端兼容层：`startKernel()` 可在 TS 内核与 Rust 内核之间切换。
  *
  * 默认（未设 COLANAS_BACKEND 或 =ts）：原样委托 `dist/kernel/index.startKernel`，行为零变化。
- * `COLANAS_BACKEND=rust`：启动 `Rust/target/{release,debug}/colanas-server_Rust.exe serve`（随机端口），
+ * `COLANAS_BACKEND=rust`：启动 `Rust/target/{release,debug}/colanas-server.exe serve`（随机端口），
  * 返回与 TS kernel 形状兼容的对象：
  *   - `app.inject(req)`：把 Fastify inject 请求转成真实 HTTP 请求，响应提供 statusCode/headers/body/json()/rawPayload；
  *   - `app.close()` / `k.close()`：杀掉 Rust 内核进程；
@@ -31,12 +31,12 @@ function findRustBin() {
   // 默认优先 debug：verify-rust 跑的是 debug 二进制，避免测试打到上一次 release 的旧代码。
   // 需要指定时用 COLANAS_RUST_BIN 显式覆盖。
   for (const prof of ['debug', 'release']) {
-    for (const name of ['colanas-server_Rust.exe', 'colanas-server_Rust']) {
+    for (const name of ['colanas-server.exe', 'colanas-server']) {
       const p = path.join(ROOT, 'Rust', 'target', prof, name);
       if (fs.existsSync(p)) return p;
     }
   }
-  throw new Error('[backend:rust] 找不到 colanas-server_Rust 可执行文件，请先构建 Rust 工作区');
+  throw new Error('[backend:rust] 找不到 colanas-server 可执行文件，请先构建 Rust 工作区');
 }
 
 function killTree(child) {

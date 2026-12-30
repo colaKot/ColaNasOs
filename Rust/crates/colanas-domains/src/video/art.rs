@@ -227,7 +227,7 @@ async fn is_nonempty_file(p: &Path) -> bool {
 
 /// 旧内核数据目录留在 `video_items` 里的缓存绝对路径兼容：
 /// `%APPDATA%\colanas_os_server\video-art\w500\xxx.img` 指向的旧缓存仍在，
-/// 但当前数据目录是 `colanas_os_server_rust`，原样交给缩略图管线会被根校验判成
+/// 但当前数据目录是 `colanas_os_server`，原样交给缩略图管线会被根校验判成
 /// 越界（403 `path outside allowed root`）。这里把这类缓存路径映射到当前数据目录，
 /// 旧文件还在就顺手迁入当前缓存（之后直接命中），都拿不到时返回 `None` 让调用方回退首帧。
 async fn compat_art_cache_path(state: &Arc<KernelState>, target: &str) -> Option<String> {

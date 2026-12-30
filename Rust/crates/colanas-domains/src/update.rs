@@ -223,12 +223,12 @@ fn current_version(data_dir: &Path) -> CurrentVersion {
         .as_ref()
         .map(|d| {
             d.join("electron").join("kernel-host.js").exists()
-                || d.join("kernel").join("colanas-server_Rust.exe").exists()
+                || d.join("kernel").join("colanas-server.exe").exists()
                 || d.join("resources")
                     .join("rust")
-                    .join("colanas-server_Rust.exe")
+                    .join("colanas-server.exe")
                     .exists()
-                || d.join("colanas-server_Rust.exe").exists()
+                || d.join("colanas-server.exe").exists()
         })
         .unwrap_or(false);
     let managed = dir
@@ -895,13 +895,19 @@ pub async fn update_local_pc(
         .unwrap_or(None);
     let Some(file) = found else {
         return error_response(
-            &ApiError::code(ErrorCode::NotFound, "local pc installer not found".to_string()),
+            &ApiError::code(
+                ErrorCode::NotFound,
+                "local pc installer not found".to_string(),
+            ),
             &rid,
         );
     };
     let Ok(md) = tokio::fs::metadata(&file).await else {
         return error_response(
-            &ApiError::code(ErrorCode::NotFound, "local pc installer not found".to_string()),
+            &ApiError::code(
+                ErrorCode::NotFound,
+                "local pc installer not found".to_string(),
+            ),
             &rid,
         );
     };
@@ -2683,8 +2689,7 @@ fn check_client(
     if component == "client_pc"
         && let Some(local) = local_pc
     {
-        let remote_has_setup =
-            remote.has_update && remote.assets.iter().any(|a| a.kind == "setup");
+        let remote_has_setup = remote.has_update && remote.assets.iter().any(|a| a.kind == "setup");
         if remote_has_setup && pc_remote_higher(&remote, &local) {
             return Ok(remote);
         }

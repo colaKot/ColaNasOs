@@ -1,11 +1,12 @@
-; ColaNasOs 服务端_Rust 自定义 NSIS 安装器（P5-T2/T3）
+; ColaNasOs 服务端 自定义 NSIS 安装器（P5-T2/T3；2.0.3 起去过渡期 `_Rust` 命名）
 ;
 ; 与旧版 Electron 安装器完全独立：
-;   - 安装目录默认 %LOCALAPPDATA%\Programs\ColaNasOsServer_Rust
-;   - 卸载注册表 HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\ColaNasOs_Rust
-;   - 自启值 HKCU\...\Run\ColaNasOs_Rust（由托盘壳维护，卸载时清理）
+;   - 安装目录默认 %LOCALAPPDATA%\Programs\ColaNasOsServer
+;   - 卸载注册表 HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\ColaNasOs
+;   - 自启值 HKCU\...\Run\ColaNasOs（由托盘壳维护，卸载时清理）
 ;   - 升级：先把旧安装目录改名为 .prev，再解压新文件；失败自动回滚旧目录
-;   - 卸载保留数据目录 %APPDATA%\colanas_os_server_rust
+;   - 2.0.2 及更早的 `_Rust` 过渡安装（ColaNasOsServer_Rust 目录 / 注册表 / 快捷方式 / 自启）安装时一并清理
+;   - 卸载保留数据目录 %APPDATA%\colanas_os_server
 ;
 ; 由 tool/build-pack-rust.js 以 /DSTAGE_DIR= /DOUT_FILE= /DVERSION= /DICON= 调用。
 
@@ -27,16 +28,23 @@ Unicode true
   !define ICON "..\resources\icon.ico"
 !endif
 
-!define APP_NAME "ColaNasOs 服务端_Rust"
-!define APP_EXE "ColaNasOs_Rust.exe"
-!define SERVER_EXE "colanas-server_Rust.exe"
-!define UNINSTALL_NAME "Uninstall ColaNasOs_Rust.exe"
-!define INSTALL_DIR_NAME "ColaNasOsServer_Rust"
-!define REG_APP "Software\ColaNasOs_Rust"
-!define REG_UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\ColaNasOs_Rust"
+!define APP_NAME "ColaNasOs 服务端"
+!define APP_EXE "ColaNasOs.exe"
+!define SERVER_EXE "colanas-server.exe"
+!define UNINSTALL_NAME "Uninstall ColaNasOs.exe"
+!define INSTALL_DIR_NAME "ColaNasOsServer"
+!define REG_APP "Software\ColaNasOs"
+!define REG_UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\ColaNasOs"
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
-!define RUN_VALUE "ColaNasOs_Rust"
+!define RUN_VALUE "ColaNasOs"
 !define RUN_LEGACY "electron.app.ColaNasOs 服务端_Rust"
+; ---- 2.0.2 及更早的 `_Rust` 过渡安装：只在清理时引用，不再作为新名字使用 ----
+!define LEGACY_DIR "$LOCALAPPDATA\Programs\ColaNasOsServer_Rust"
+!define LEGACY_APP_NAME "ColaNasOs 服务端_Rust"
+!define LEGACY_APP_EXE "ColaNasOs_Rust.exe"
+!define LEGACY_REG_APP "Software\ColaNasOs_Rust"
+!define LEGACY_REG_UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\ColaNasOs_Rust"
+!define LEGACY_RUN_VALUE "ColaNasOs_Rust"
 
 Name "${APP_NAME}"
 OutFile "${OUT_FILE}"
@@ -90,6 +98,22 @@ VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 ColaNasOs"
   Sleep 900
 !macroend
 
+!macro CLEAN_LEGACY
+  ; 清理 2.0.2 及更早的 `_Rust` 过渡安装：旧目录进程、安装目录、快捷方式、注册表、自启值
+  IfFileExists "${LEGACY_DIR}\${LEGACY_APP_EXE}" 0 legacy_regs
+    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith('${LEGACY_DIR}', 'CurrentCultureIgnoreCase') } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
+    Pop $0
+    Sleep 700
+    RMDir /r "${LEGACY_DIR}"
+  legacy_regs:
+  RMDir /r "${LEGACY_DIR}.prev"
+  Delete "$DESKTOP\${LEGACY_APP_NAME}.lnk"
+  RMDir /r "$SMPROGRAMS\${LEGACY_APP_NAME}"
+  DeleteRegValue HKCU "${RUN_KEY}" "${LEGACY_RUN_VALUE}"
+  DeleteRegKey HKCU "${LEGACY_REG_UNINSTALL}"
+  DeleteRegKey HKCU "${LEGACY_REG_APP}"
+!macroend
+
 Function .onInit
   SetRegView 64
 FunctionEnd
@@ -105,6 +129,7 @@ FunctionEnd
 
 Section "Install"
   !insertmacro STOP_APP
+  !insertmacro CLEAN_LEGACY
 
   StrCpy $R1 "0"
   ; 清理上次异常中断遗留的备份
@@ -175,14 +200,15 @@ Section "Uninstall"
   Delete "$DESKTOP\${APP_NAME}.lnk"
   RMDir /r "$SMPROGRAMS\${APP_NAME}"
 
-  ; 清理自启项（只清理本产品 / 旧 Rust Electron 过渡名）
+  ; 清理自启项（本产品 / 旧 `_Rust` 过渡名 / 旧 Electron 过渡名）
   DeleteRegValue HKCU "${RUN_KEY}" "${RUN_VALUE}"
+  DeleteRegValue HKCU "${RUN_KEY}" "${LEGACY_RUN_VALUE}"
   DeleteRegValue HKCU "${RUN_KEY}" "${RUN_LEGACY}"
 
   DeleteRegKey HKCU "${REG_UNINSTALL}"
   DeleteRegKey HKCU "${REG_APP}"
 
-  ; 保留 %APPDATA%\colanas_os_server_rust 数据目录与日志
+  ; 保留 %APPDATA%\colanas_os_server 数据目录与日志
   RMDir /r "$INSTDIR"
   RMDir /r "$INSTDIR.prev"
 SectionEnd

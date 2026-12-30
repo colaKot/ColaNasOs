@@ -69,7 +69,7 @@ function main() {
   const reuseVersionDir = L.arg('reuse-version-dir') !== undefined;
   /**
    * 服务端内核形态：2026-12-29 起只发布 Rust 布局
-   * （kernel/colanas-server_Rust.exe + web/ + contracts/locales.json）。
+   * （kernel/colanas-server.exe + web/ + contracts/locales.json）。
    * 旧 TS/Electron 服务端代码暂留仓库，但 release.js 不再产出其安装/版本目录；
    * `--rust` 保留为兼容旧命令的空参数。
    */
@@ -90,7 +90,7 @@ function main() {
   } else {
     fs.rmSync(versionDir, { recursive: true, force: true });
     copied = buildVersionDirRust(versionDir, product);
-    console.log('[release] 版本目录布局：Rust（kernel/colanas-server_Rust.exe + web + contracts）');
+    console.log('[release] 版本目录布局：Rust（kernel/colanas-server.exe + web + contracts）');
     L.writeJson(path.join(versionDir, 'version.json'), {
       semver: product.semver,
       version: product.version,
@@ -362,7 +362,7 @@ function assetUrl(base, fileName) {
 
 /**
  * Rust 服务端版本目录（2026-12-29 起为唯一发布布局）：
- *   kernel/colanas-server_Rust.exe   ← Rust/target/release
+ *   kernel/colanas-server.exe   ← Rust/target/release
  *   web/                             ← apps/colanas_os/build/web
  *   contracts/locales.json           ← contracts/locales.json
  * 其余大资源（ffmpeg/models/geonames/transmission）仍由安装目录 resources/ 提供，
@@ -371,7 +371,7 @@ function assetUrl(base, fileName) {
 function buildVersionDirRust(versionDir, product) {
   const skip = (p) => !p.endsWith('.map') && !p.endsWith('.br');
   let n = 0;
-  const exeName = process.platform === 'win32' ? 'colanas-server_Rust.exe' : 'colanas-server_Rust';
+  const exeName = process.platform === 'win32' ? 'colanas-server.exe' : 'colanas-server';
   const exe = path.join(L.root, 'Rust', 'target', 'release', exeName);
   if (!fs.existsSync(exe)) {
     L.fail(`缺少 Rust 发布内核（先 cargo build --release）：${path.relative(L.root, exe)}`);

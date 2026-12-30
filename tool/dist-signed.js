@@ -4,7 +4,7 @@
  *
  * 2026-12-29 起服务端发布已转正为 Rust：这里调用 `tool/build-pack-rust.js --sign`，
  * 用 `.devcert/colanas-codesign.pfx`（由 `npm run cert:dev` 生成）依次签名
- * 托盘壳 `ColaNasOs_Rust.exe` → 内核 `colanas-server_Rust.exe` → NSIS 安装包
+ * 托盘壳 `ColaNasOs.exe` → 内核 `colanas-server.exe` → NSIS 安装包
  * `ColaNasOs-Server-<version>-Setup.exe`，最后用 Authenticode 校验签名状态与指纹。
  *
  * 不再走旧 Electron/electron-builder 的 `latest.yml` 校验（那套只覆盖旧 TS 过渡包，
@@ -114,13 +114,13 @@ if (!fs.existsSync(setup)) {
 }
 
 const targets = [{ label: '安装包', file: setup }];
-const stagedShell = path.join(OUT_DIR, 'win-unpacked', 'ColaNasOs_Rust.exe');
+const stagedShell = path.join(OUT_DIR, 'win-unpacked', 'ColaNasOs.exe');
 const stagedKernel = path.join(
   OUT_DIR,
   'win-unpacked',
   'resources',
   'rust',
-  'colanas-server_Rust.exe',
+  'colanas-server.exe',
 );
 for (const [label, file] of [
   ['托盘壳', stagedShell],

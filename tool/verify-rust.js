@@ -68,14 +68,14 @@ function run(name, cmd, cmdArgs, cwd, est) {
 }
 
 function copyReleaseExe() {
-  const exe = path.join(rustDir, 'target', 'release', 'colanas-server_Rust.exe');
+  const exe = path.join(rustDir, 'target', 'release', 'colanas-server.exe');
   if (!fs.existsSync(exe)) {
     console.log('[rust-verify] release exe 不存在，先运行 --release 构建');
     return false;
   }
   const outDir = path.join(root, 'dist_installer');
   fs.mkdirSync(outDir, { recursive: true });
-  const dst = path.join(outDir, 'colanas-server_Rust.exe');
+  const dst = path.join(outDir, 'colanas-server.exe');
   fs.copyFileSync(exe, dst);
   const mb = (fs.statSync(dst).size / 1024 / 1024).toFixed(1);
   console.log(`[rust-verify] copied ${dst} (${mb} MiB)`);
@@ -101,7 +101,7 @@ if (!run('cargo test --workspace', cargo, ['test', '--workspace'], rustDir)) fai
 // 曾踩坑：target/release 下留着 P1 的旧 exe，verify 默认优先 release → files 域全部 404。
 if (has('release')) {
   if (!has('skip-diff')) {
-    const releaseBin = path.join(rustDir, 'target', 'release', 'colanas-server_Rust.exe');
+    const releaseBin = path.join(rustDir, 'target', 'release', 'colanas-server.exe');
     if (!run('TS↔Rust 内核对照 (kernel-diff)', process.execPath, [path.join(root, 'tool', 'parity', 'kernel-diff.js'), `--rust-bin=${releaseBin}`], root)) {
       failed++;
     }
@@ -109,7 +109,7 @@ if (has('release')) {
 } else {
   if (!run('cargo build (debug)', cargo, ['build'], rustDir)) failed++;
   if (!has('skip-diff')) {
-    const debugBin = path.join(rustDir, 'target', 'debug', 'colanas-server_Rust.exe');
+    const debugBin = path.join(rustDir, 'target', 'debug', 'colanas-server.exe');
     if (!run('TS↔Rust 内核对照 (kernel-diff)', process.execPath, [path.join(root, 'tool', 'parity', 'kernel-diff.js'), `--rust-bin=${debugBin}`], root)) {
       failed++;
     }

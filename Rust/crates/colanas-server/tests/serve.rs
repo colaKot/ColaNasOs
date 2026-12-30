@@ -1,4 +1,4 @@
-//! 启动真实 `colanas-server_Rust` 子进程的内核集成测试（P1 验收）：
+//! 启动真实 `colanas-server` 子进程的内核集成测试（P1 验收）：
 //! 起服（PORT=0 读 stdout `LISTENING <port>`）→ /health /ready /openapi.json / 401 / dev-token / tasks / migrate CLI。
 
 use std::collections::HashMap;
@@ -10,7 +10,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_colanas-server_Rust")
+    env!("CARGO_BIN_EXE_colanas-server")
 }
 
 fn contracts_dir() -> PathBuf {
@@ -66,7 +66,7 @@ fn start_server(tag: &str) -> Server {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("spawn colanas-server_Rust");
+        .expect("spawn colanas-server");
     let stdout = child.stdout.take().expect("stdout");
     let (tx, rx) = mpsc::channel::<u16>();
     std::thread::spawn(move || {

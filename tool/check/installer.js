@@ -201,10 +201,10 @@ const shellMain = read('Rust/crates/colanas-shell/src/main.rs');
 check(
   'rust_shell_crate',
   shellCargo.includes('name = "colanas-shell"') &&
-    shellCargo.includes('name = "ColaNasOs_Rust"') &&
+    shellCargo.includes('name = "ColaNasOs"') &&
     shellCargo.includes('tray-icon') &&
     shellCargo.includes('winit'),
-  'colanas-shell 应为 tray-icon + winit 的 ColaNasOs_Rust 托盘壳',
+  'colanas-shell 应为 tray-icon + winit 的 ColaNasOs 托盘壳',
 );
 check(
   'rust_shell_tray',
@@ -244,8 +244,8 @@ check(
 check(
   'rust_pack_staging',
   rustPackSrc.includes('colanas-shell') &&
-    rustPackSrc.includes('ColaNasOs_Rust.exe') &&
-    rustPackSrc.includes('colanas-server_Rust.exe') &&
+    rustPackSrc.includes('ColaNasOs.exe') &&
+    rustPackSrc.includes('colanas-server.exe') &&
     rustPackSrc.includes('onnxruntime.dll') &&
     rustPackSrc.includes('!qwen3-tts') === false &&
     rustPackSrc.includes("['kokoro', 'qwen3-tts', 'mt']"),
@@ -272,10 +272,10 @@ check(
 check(
   'rust_nsis_meta',
   rustNsis.includes('Unicode true') &&
-    rustNsis.includes('ColaNasOs 服务端_Rust') &&
-    rustNsis.includes('ColaNasOsServer_Rust') &&
-    rustNsis.includes('Uninstall ColaNasOs_Rust.exe') &&
-    rustNsis.includes('Uninstall\\ColaNasOs_Rust'),
+    rustNsis.includes('ColaNasOs 服务端') &&
+    rustNsis.includes('ColaNasOsServer') &&
+    rustNsis.includes('Uninstall ColaNasOs.exe') &&
+    rustNsis.includes('Uninstall\\ColaNasOs'),
   'installer-rust.nsi 应使用独立安装目录与卸载注册表',
 );
 check(
@@ -327,7 +327,7 @@ check(
 check(
   'kernel_switch_main',
   main.includes("process.env.COLANAS_KERNEL === 'ts' ? 'ts' : 'rust'") &&
-    main.includes("'colanas_os_server_rust'") &&
+    main.includes("'colanas_os_server'") &&
     main.includes('DEFAULT_PORT = RUST_MODE ? 7789 : 7788') &&
     main.includes('COLANAS_RUST_SERVER_EXE') &&
     main.includes('COLANAS_ORT_DYLIB') &&
@@ -348,11 +348,11 @@ const autostartSrc = read('electron/autostart.ts');
 const versionedSrc = read('electron/versioned.ts');
 check(
   'rust_data_dir_isolated',
-  autostartSrc.includes('colanas_os_server_rust') &&
-    versionedSrc.includes('colanas_os_server_rust') &&
+  autostartSrc.includes('colanas_os_server') &&
+    versionedSrc.includes('colanas_os_server') &&
     autostartSrc.includes("process.env.COLANAS_KERNEL === 'ts'") &&
     versionedSrc.includes("process.env.COLANAS_KERNEL === 'ts'"),
-  'autostart.ts / versioned.ts 应默认切到 colanas_os_server_rust（COLANAS_KERNEL=ts 才回退旧目录）',
+  'autostart.ts / versioned.ts 应默认切到 colanas_os_server（COLANAS_KERNEL=ts 才回退旧目录）',
 );
 
 /** 5. 脚本与版本 */
@@ -429,8 +429,8 @@ check(
 /** 6. 产物（可选） */
 const outDir = path.join(root, 'dist_installer');
 const unpackedDir = path.join(outDir, 'win-unpacked');
-// 过渡期 win-unpacked 可能是旧版 ColaNasOs.exe 或 Rust 分支 ColaNasOs_Rust.exe，两者都按同一标准验收。
-const unpackedExeName = ['ColaNasOs.exe', 'ColaNasOs_Rust.exe'].find((name) =>
+// 过渡期 win-unpacked 可能是旧版 ColaNasOs.exe 或 Rust 分支 ColaNasOs.exe，两者都按同一标准验收。
+const unpackedExeName = ['ColaNasOs.exe', 'ColaNasOs.exe'].find((name) =>
   fs.existsSync(path.join(unpackedDir, name)),
 );
 const unpacked = unpackedExeName ? path.join(unpackedDir, unpackedExeName) : path.join(unpackedDir, 'ColaNasOs.exe');
@@ -448,13 +448,13 @@ if (fs.existsSync(unpacked)) {
     fs.existsSync(resLocales),
     `resources/contracts/locales.json ${fs.existsSync(resLocales) ? '存在' : '缺失（内核启动会 ENOENT）'}`,
   );
-  if (unpackedExeName === 'ColaNasOs_Rust.exe') {
-    const rustKernel = path.join(unpackedDir, 'resources', 'rust', 'colanas-server_Rust.exe');
+  if (unpackedExeName === 'ColaNasOs.exe') {
+    const rustKernel = path.join(unpackedDir, 'resources', 'rust', 'colanas-server.exe');
     const rustOrt = path.join(unpackedDir, 'resources', 'rust', 'onnxruntime.dll');
     check(
       'unpacked_rust_kernel',
       fs.existsSync(rustKernel),
-      `resources/rust/colanas-server_Rust.exe ${fs.existsSync(rustKernel) ? '存在' : '缺失'}`,
+      `resources/rust/colanas-server.exe ${fs.existsSync(rustKernel) ? '存在' : '缺失'}`,
     );
     const rustCli = path.join(unpackedDir, 'resources', 'cli', 'colanas.exe');
     const rustSkill = path.join(unpackedDir, 'resources', 'cli', 'SKILL.md');

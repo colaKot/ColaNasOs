@@ -2,7 +2,7 @@
 /**
  * 内核 + files 域对照（P0-T3/P1/P2a-T1 验收）：
  *   ts 后端：startKernel({ dataDir, port: 0, listen: false }) → app.inject
- *   rust 后端：spawn Rust/target/{debug,release}/colanas-server_Rust.exe（PORT=0 → 读 stdout `LISTENING <port>`）→ fetch
+ *   rust 后端：spawn Rust/target/{debug,release}/colanas-server.exe（PORT=0 → 读 stdout `LISTENING <port>`）→ fetch
  *
  * 同一批请求打两套内核（各自独立的 dataDir 与 COLANAS_FILES_ROOT，内容一致的文件夹具、固定 mtime），
  * 归一化易变字段（traceId / pid / token / sessionId / 批次名 / taskId / 文件根路径）后逐字段比对：
@@ -3400,7 +3400,7 @@ function startRust(dataDir, filesRoot) {
   const binArg = process.argv.find((a) => a.startsWith('--rust-bin='));
   const bin = binArg
     ? binArg.slice('--rust-bin='.length)
-    : path.join(root, 'Rust', 'target', 'debug', 'colanas-server_Rust.exe');
+    : path.join(root, 'Rust', 'target', 'debug', 'colanas-server.exe');
   if (!fs.existsSync(bin)) throw new Error('rust binary not found: ' + bin);
   const env = Object.assign({}, process.env, {
     COLANAS_DATA_DIR: dataDir,

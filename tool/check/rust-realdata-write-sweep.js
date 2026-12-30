@@ -28,9 +28,9 @@ if (!DATA || !fs.existsSync(path.join(DATA, 'colanas.sqlite'))) {
   console.error('missing --data=<dir containing disposable colanas.sqlite copy>');
   process.exit(2);
 }
-const BIN = args.bin || (fs.existsSync(path.join(ROOT, 'Rust', 'target', 'release', 'colanas-server_Rust.exe'))
-  ? path.join(ROOT, 'Rust', 'target', 'release', 'colanas-server_Rust.exe')
-  : path.join(ROOT, 'Rust', 'target', 'debug', 'colanas-server_Rust.exe'));
+const BIN = args.bin || (fs.existsSync(path.join(ROOT, 'Rust', 'target', 'release', 'colanas-server.exe'))
+  ? path.join(ROOT, 'Rust', 'target', 'release', 'colanas-server.exe')
+  : path.join(ROOT, 'Rust', 'target', 'debug', 'colanas-server.exe'));
 const OUT = args.out || path.join(ROOT, 'docs', 'design', 'rust-realdata-write-sweep.json');
 const SECRET = 'realdata-sweep-secret';
 
