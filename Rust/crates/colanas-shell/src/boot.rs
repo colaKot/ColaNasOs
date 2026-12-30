@@ -350,8 +350,14 @@ pub fn prune_versions(data_dir: &Path, keep: usize) -> Vec<String> {
 }
 
 /// 版本目录里可用的 Rust 内核可执行文件（按优先级）。
+/// 2.0.3 起内核名去 `_Rust` → `colanas-server.exe`；仍兼容旧版版本目录里的
+/// `colanas-server_Rust.exe`（升级/回滚到 2.0.2 及更早版本时用）。
 pub fn version_dir_exe(dir: &Path) -> Option<PathBuf> {
     for rel in [
+        "kernel/colanas-server.exe",
+        "resources/rust/colanas-server.exe",
+        "colanas-server.exe",
+        // 旧过渡期版本目录（2.0.2 及以前）
         "kernel/colanas-server_Rust.exe",
         "resources/rust/colanas-server_Rust.exe",
         "colanas-server_Rust.exe",
@@ -370,8 +376,56 @@ pub fn version_dir_complete(dir: &Path) -> bool {
     dir.is_dir() && version_dir_exe(dir).is_some()
 }
 
+/// 稳定内核启动路径：`<dataDir>/bin/colanas-server.exe`。
+///
+/// 每次更新都会把内核复制进新的版本目录（`versions/D2000x/kernel/colanas-server.exe`），
+/// 路径一变，Windows 防火墙就把新 exe 当新程序重新弹窗要许可。改为启动前把当前版本
+/// 内核复制到固定路径（同版本已同步过则跳过），外壳始终从这个固定路径拉起内核：
+/// 用户对固定路径允许一次后，后续升级/重装替换的只是同路径的新文件，不再重复询问。
+pub fn materialize_stable_kernel(data_dir: &Path, source: &Path) -> Result<PathBuf, String> {
+    let dir = data_dir.join("bin");
+    let dst = dir.join("colanas-server.exe");
+    if source == dst {
+        return Ok(dst);
+    }
+    let meta = fs::metadata(source).map_err(|e| format!("内核不存在 {}: {e}", source.display()))?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let sig = format!("{}\n{}\n{}", source.to_string_lossy(), meta.len(), mtime);
+    let marker = dir.join("kernel.source");
+    if dst.is_file()
+        && fs::metadata(&dst).map(|m| m.len()).ok() == Some(meta.len())
+        && fs::read_to_string(&marker).ok().as_deref() == Some(sig.as_str())
+    {
+        return Ok(dst);
+    }
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let tmp = dir.join(format!("colanas-server.exe.tmp-{}", std::process::id()));
+    if let Err(e) = fs::copy(source, &tmp) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    if let Err(first) = fs::rename(&tmp, &dst) {
+        // Windows 上目标文件被运行中的旧内核占用时 rename 会失败；尝试先删再改名。
+        if fs::remove_file(&dst).is_err() {
+            let _ = fs::remove_file(&tmp);
+            return Err(first.to_string());
+        }
+        if let Err(e) = fs::rename(&tmp, &dst) {
+            let _ = fs::remove_file(&tmp);
+            return Err(e.to_string());
+        }
+    }
+    fs::write(&marker, &sig).map_err(|e| e.to_string())?;
+    Ok(dst)
+}
+
 /// 首装播种（对应 TS `seedIfNeeded` / `seedVersionDir`）：没有 `versions/current.json` 时，
-/// 把安装包内核播种成 `versions/D<semverCode>/kernel/colanas-server_Rust.exe` 并写 `version.json`、
+/// 把安装包内核播种成 `versions/D<semverCode>/kernel/colanas-server.exe` 并写 `version.json`、
 /// 切指针与 `boot.json`，让首装机型也进入受管版本目录（增量更新 / 自愈 / prefer 才会生效）。
 /// 已有指针时返回 `Ok(None)`，不覆盖用户已激活的版本。
 pub fn seed_if_needed(
@@ -393,7 +447,7 @@ pub fn seed_if_needed(
     let meta = vdir.join("version.json");
     let kdir = vdir.join("kernel");
     fs::create_dir_all(&kdir).map_err(|e| e.to_string())?;
-    let dst = kdir.join("colanas-server_Rust.exe");
+    let dst = kdir.join("colanas-server.exe");
     // 同目录已存在（重装/指针丢失）时只补指针；缺 exe 时重新复制。
     if !dst.is_file() {
         fs::copy(install_exe, &dst).map_err(|e| e.to_string())?;
@@ -450,7 +504,7 @@ pub fn prefer_installed_kernel(
     if !meta.is_file() {
         let kdir = vdir.join("kernel");
         fs::create_dir_all(&kdir).map_err(|e| e.to_string())?;
-        fs::copy(install_exe, kdir.join("colanas-server_Rust.exe")).map_err(|e| e.to_string())?;
+        fs::copy(install_exe, kdir.join("colanas-server.exe")).map_err(|e| e.to_string())?;
         fs::write(
             &meta,
             json!({"semver": install_semver, "version": install_n, "source": "setup"}).to_string(),
@@ -575,7 +629,7 @@ mod tests {
     #[test]
     fn prefer_installed_kernel_seeds_and_switches() {
         let dir = tmp_dir("prefer");
-        let exe = dir.join("resources").join("colanas-server_Rust.exe");
+        let exe = dir.join("resources").join("colanas-server.exe");
         fs::create_dir_all(exe.parent().unwrap()).unwrap();
         fs::write(&exe, b"exe").unwrap();
         // 首装没有 pointer → 不切
@@ -590,7 +644,7 @@ mod tests {
             dir.join("versions")
                 .join("D11500")
                 .join("kernel")
-                .join("colanas-server_Rust.exe")
+                .join("colanas-server.exe")
                 .is_file()
         );
         assert!(
@@ -610,18 +664,14 @@ mod tests {
         let exe = dir
             .join("resources")
             .join("rust")
-            .join("colanas-server_Rust.exe");
+            .join("colanas-server.exe");
         fs::create_dir_all(exe.parent().unwrap()).unwrap();
         fs::write(&exe, b"exe").unwrap();
         let id = seed_if_needed(&dir, &exe, "1.15.0").unwrap();
         assert_eq!(id.as_deref(), Some("D11500"));
         assert_eq!(current_pointer_id(&dir).as_deref(), Some("D11500"));
         let vdir = dir.join("versions").join("D11500");
-        assert!(
-            vdir.join("kernel")
-                .join("colanas-server_Rust.exe")
-                .is_file()
-        );
+        assert!(vdir.join("kernel").join("colanas-server.exe").is_file());
         assert!(vdir.join("version.json").is_file());
         assert!(read_boot(&dir).is_none());
         let decision = prepare_boot(&dir);
@@ -645,12 +695,35 @@ mod tests {
         fs::write(legacy.join("electron").join("kernel-host.js"), b"js").unwrap();
         assert!(!version_dir_complete(&legacy));
         fs::create_dir_all(legacy.join("kernel")).unwrap();
-        fs::write(
-            legacy.join("kernel").join("colanas-server_Rust.exe"),
-            b"exe",
-        )
-        .unwrap();
+        fs::write(legacy.join("kernel").join("colanas-server.exe"), b"exe").unwrap();
         assert!(version_dir_complete(&legacy));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stable_kernel_path_is_reused_across_versions() {
+        let dir = tmp_dir("stable-kernel");
+        let v1 = dir
+            .join("versions")
+            .join("D20005")
+            .join("kernel")
+            .join("colanas-server.exe");
+        fs::create_dir_all(v1.parent().unwrap()).unwrap();
+        fs::write(&v1, b"kernel-v1").unwrap();
+        let stable = materialize_stable_kernel(&dir, &v1).unwrap();
+        assert_eq!(stable, dir.join("bin").join("colanas-server.exe"));
+        assert_eq!(fs::read(&stable).unwrap(), b"kernel-v1");
+        // 换版本目录后仍复用同一个稳定路径，但内容更新为新版内核
+        let v2 = dir
+            .join("versions")
+            .join("D20006")
+            .join("kernel")
+            .join("colanas-server.exe");
+        fs::create_dir_all(v2.parent().unwrap()).unwrap();
+        fs::write(&v2, b"kernel-v2-new").unwrap();
+        let stable2 = materialize_stable_kernel(&dir, &v2).unwrap();
+        assert_eq!(stable2, stable);
+        assert_eq!(fs::read(&stable2).unwrap(), b"kernel-v2-new");
         let _ = fs::remove_dir_all(&dir);
     }
 
