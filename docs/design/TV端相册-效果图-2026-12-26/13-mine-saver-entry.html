@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>13 我的 · 屏保入口</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  .screen { padding: 14px; }
+  .content { padding: 12px; }
+  .mine { flex: 1; min-height: 0; padding: 12px 10px 10px; display: flex; flex-direction: column; }
+  .mine-title { font-size: 30px; font-weight: 800; line-height: 1.1; margin: 2px 6px 16px; }
+  .mrow {
+    position: relative; flex: none; display: flex; align-items: center; gap: 14px;
+    padding: 13px 18px; border-radius: 14px; background: rgba(255,255,255,.05);
+    margin-bottom: 11px; min-height: 70px;
+  }
+  .mrow .ic { width: 22px; height: 22px; color: #9BA6B2; flex: none; }
+  .m-label { width: 112px; flex: none; font-size: 15px; color: #9BA6B2; }
+  .m-value { flex: 1; min-width: 0; font-size: 18px; font-weight: 600; color: #F5F7FA; }
+  .m-title { font-size: 18px; font-weight: 700; color: #F5F7FA; line-height: 1.2; }
+  .m-hint { margin-top: 4px; font-size: 13px; color: #9BA6B2; }
+  .m-mid { flex: 1; min-width: 0; }
+  .m-right { flex: none; margin-left: 16px; display: flex; align-items: center; gap: 8px; }
+  .m-cur { font-size: 18px; font-weight: 700; color: #7FA8FF; white-space: nowrap; }
+  .m-chev { color: #9BA6B2; width: 20px; height: 20px; }
+  .mico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: rgba(255,255,255,.06); flex: none; }
+  .mico .ic { width: 20px; height: 20px; color: #B9C4D0; }
+
+  /* 新：屏保设置行（焦点态） */
+  .saver-row {
+    min-height: 86px; margin-bottom: 12px; margin-left: -4px; margin-right: -4px; padding: 15px 22px;
+    background: rgba(47,111,237,.12);
+    box-shadow: 0 0 0 3px #2F6FED, 0 0 22px 3px rgba(47,111,237,.45) !important;
+    transform: scale(1.015); z-index: 4;
+  }
+  .saver-row .mico { background: rgba(47,111,237,.28); }
+  .saver-row .mico .ic { color: #8FB4FF; width: 22px; height: 22px; }
+  .saver-row .m-title { font-size: 19px; }
+  .saver-row .m-hint { color: rgba(255,255,255,.66); font-size: 13.5px; }
+  .saver-row .m-cur { font-size: 19px; color: #8FB4FF; }
+  .saver-row .m-chev { color: #8FB4FF; }
+  .new-badge {
+    position: absolute; left: 64px; top: -9px; height: 20px; padding: 0 8px; border-radius: 99px;
+    background: #2F6FED; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .5px;
+    display: inline-flex; align-items: center; box-shadow: 0 3px 10px rgba(0,0,0,.35);
+  }
+
+  .note {
+    position: absolute; right: 12px; bottom: 10px; display: inline-flex; align-items: center; gap: 9px;
+    height: 40px; padding: 0 16px; border-radius: 12px;
+    background: rgba(8,12,20,.72); border: 1px dashed rgba(143,180,255,.55);
+    font-size: 13px; color: #C9DAFF; backdrop-filter: blur(8px);
+  }
+  .note b { color: #8FB4FF; font-weight: 800; }
+  .note i { width: 7px; height: 7px; border-radius: 50%; background: #5E93FF; display: block; }
+  .faded { opacity: .78; }
+</style></head>
+<body>
+<script src="icons.js"></script>
+<div class="screen">
+  <div class="bg"></div>
+
+  <div class="brand">
+    <div class="brand-logo"><svg class="ic"><use href="#ic-photo"/></svg></div>
+    <span class="brand-name">ColaNasOs</span><span class="tvchip">TV</span>
+    <span class="brand-host">192.168.1.8:7788</span>
+    <span class="brand-keys">方向键移动 · 回车 / 空格确认 · Backspace 返回</span>
+  </div>
+
+  <div class="tabbar">
+    <div class="tab"><svg class="ic"><use href="#ic-search"/></svg>搜索</div>
+    <div class="tab"><svg class="ic"><use href="#ic-movie"/></svg>电影</div>
+    <div class="tab"><svg class="ic"><use href="#ic-tv"/></svg>电视剧</div>
+    <div class="tab"><svg class="ic"><use href="#ic-bookmark"/></svg>合集</div>
+    <div class="tab"><svg class="ic"><use href="#ic-music"/></svg>音乐</div>
+    <div class="tab"><svg class="ic"><use href="#ic-photo"/></svg>相册</div>
+    <div class="tab"><svg class="ic"><use href="#ic-calendar"/></svg>时间轴</div>
+    <div class="tab-spacer"></div>
+    <div class="tab selected"><svg class="ic"><use href="#ic-person"/></svg>我的</div>
+  </div>
+
+  <div class="content">
+    <div class="mine">
+      <div class="mine-title">我的</div>
+
+      <div class="mrow">
+        <svg class="ic"><use href="#ic-person"/></svg>
+        <div class="m-label">当前账号</div>
+        <div class="m-value">cola</div>
+      </div>
+
+      <div class="mrow">
+        <svg class="ic"><use href="#ic-folder"/></svg>
+        <div class="m-label">服务器</div>
+        <div class="m-value">http://192.168.1.8:7788 · colanas-server</div>
+      </div>
+
+      <!-- 新增：屏保设置入口（仅当账号有相册权限） -->
+      <div class="mrow saver-row">
+        <span class="new-badge">新增</span>
+        <div class="mico"><svg class="ic"><use href="#ic-photo"/></svg></div>
+        <div class="m-mid">
+          <div class="m-title">屏保</div>
+          <div class="m-hint">选择来源、间隔与动效，全屏轮播照片</div>
+        </div>
+        <div class="m-right">
+          <span class="m-cur">全部照片 · 每 8 秒</span>
+          <svg class="ic m-chev"><use href="#ic-right"/></svg>
+        </div>
+      </div>
+
+      <div class="mrow">
+        <div class="mico"><svg class="ic"><use href="#ic-play"/></svg></div>
+        <div class="m-mid">
+          <div class="m-title">检查更新</div>
+          <div class="m-hint">在电视上直接检查并安装新版本</div>
+        </div>
+        <div class="m-right"><span class="m-cur" style="color:#9BA6B2;font-size:15px;font-weight:600">检查</span>
+          <svg class="ic m-chev"><use href="#ic-right"/></svg>
+        </div>
+      </div>
+
+      <div class="mrow faded">
+        <svg class="ic"><use href="#ic-info"/></svg>
+        <div class="m-label">版本</div>
+        <div class="m-value">v2.0.1</div>
+      </div>
+
+      <div class="mrow faded">
+        <svg class="ic"><use href="#ic-info"/></svg>
+        <div class="m-label">项目主页</div>
+        <div class="m-value">https://cola.gexuan.net</div>
+      </div>
+
+      <div class="mrow faded">
+        <div class="mico"><svg class="ic"><use href="#ic-photo"/></svg></div>
+        <div class="m-mid">
+          <div class="m-title">默认画质</div>
+          <div class="m-hint">播放时未手动切档使用的默认画质</div>
+        </div>
+        <div class="m-right"><span class="m-cur">1080P · 自动编码</span>
+          <svg class="ic m-chev"><use href="#ic-right"/></svg>
+        </div>
+      </div>
+
+      <div class="mrow faded">
+        <div class="mico"><svg class="ic"><use href="#ic-play"/></svg></div>
+        <div class="m-mid">
+          <div class="m-title">默认解码方式</div>
+          <div class="m-hint">播放时未手动切换解码使用的默认方式</div>
+        </div>
+        <div class="m-right"><span class="m-cur">自动（硬件优先）</span>
+          <svg class="ic m-chev"><use href="#ic-right"/></svg>
+        </div>
+      </div>
+
+      <div class="note"><i></i><b>展板标注：</b>仅当当前账号有相册权限时显示这一行（与「相册」tab 同源判断）</div>
+    </div>
+  </div>
+</div>
+</body></html>

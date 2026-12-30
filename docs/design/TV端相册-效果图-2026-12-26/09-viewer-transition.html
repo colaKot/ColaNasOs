@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>09 查看器切图过渡</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #0B0E14; }
+  body { font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif; color: #F5F7FA; -webkit-font-smoothing: antialiased; }
+  .board {
+    position: relative; width: 1920px; height: 1080px; overflow: hidden;
+    padding: 46px 64px 40px; display: flex; flex-direction: column; justify-content: center;
+    background:
+      radial-gradient(900px 620px at 8% 0%, rgba(47,111,237,.22), rgba(11,14,20,0) 62%),
+      radial-gradient(820px 600px at 96% 100%, rgba(6,182,212,.12), rgba(11,14,20,0) 62%),
+      #0B0E14;
+  }
+  .kicker { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-radius: 99px; background: rgba(47,111,237,.18); color: #8FB4FF; font-size: 13px; font-weight: 700; letter-spacing: .6px; }
+  .kicker i { width: 6px; height: 6px; border-radius: 50%; background: #5E93FF; display: block; }
+  h1 { margin: 14px 0 0; font-size: 38px; font-weight: 800; letter-spacing: .6px; }
+  .sub { margin-top: 8px; font-size: 18px; color: rgba(255,255,255,.56); }
+  .frames { margin-top: 34px; display: flex; justify-content: center; gap: 32px; }
+  .frame-wrap { width: 548px; }
+  .tvframe {
+    position: relative; width: 548px; height: 308px; border-radius: 18px; overflow: hidden;
+    background: #05060A; border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 24px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.4);
+  }
+  .tvframe .glow { position: absolute; inset: 0; z-index: 1; background: radial-gradient(800px 420px at 50% 45%, rgba(0,0,0,0), rgba(0,0,0,.42)); pointer-events: none; }
+  .photo-a, .photo-b { position: absolute; inset: 0; background-position: center; background-size: contain; background-repeat: no-repeat; }
+  .f1 .photo-a { background-image: url("assets/qingyuan.jpg"); filter: blur(1.6px) brightness(.92); transform: scale(1.012); }
+  .f2 .photo-a { background-image: url("assets/autumn.jpg"); opacity: .42; }
+  .f2 .photo-b { background-image: url("assets/qingyuan.jpg"); opacity: .76; transform: scale(1.015); }
+  .f3 .photo-b { background-image: url("assets/qingyuan.jpg"); }
+  .f1 .photo-a, .f2 .photo-b, .f3 .photo-b { background-color: #06080d; }
+  .tag {
+    position: absolute; z-index: 3; left: 16px; bottom: 16px; height: 32px; padding: 0 13px; border-radius: 99px;
+    background: rgba(8,12,20,.72); border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(8px);
+    display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 700; color: rgba(255,255,255,.94);
+  }
+  .tag b { color: #8FB4FF; font-weight: 800; }
+  .phase {
+    position: absolute; z-index: 3; right: 16px; top: 16px; height: 26px; padding: 0 10px; border-radius: 8px;
+    background: rgba(47,111,237,.26); border: 1px solid rgba(94,147,255,.45); color: #BBD3FF;
+    display: inline-flex; align-items: center; font-size: 12px; font-weight: 700; letter-spacing: .3px;
+  }
+  .cap { margin-top: 16px; text-align: center; font-size: 15px; color: rgba(255,255,255,.76); line-height: 1.5; }
+  .cap small { display: block; margin-top: 4px; font-size: 12.5px; color: rgba(255,255,255,.42); }
+  .arrow { width: 26px; display: flex; align-items: center; justify-content: center; padding-top: 134px; color: rgba(255,255,255,.3); font-size: 28px; }
+  .notes { margin-top: 40px; display: flex; justify-content: center; gap: 18px; }
+  .note {
+    height: 46px; padding: 0 22px; border-radius: 99px; display: inline-flex; align-items: center; gap: 9px;
+    background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.10);
+    font-size: 15px; font-weight: 600; color: rgba(255,255,255,.8);
+  }
+  .note i { width: 7px; height: 7px; border-radius: 50%; background: #5E93FF; display: block; }
+  .foot { margin-top: 26px; text-align: center; font-size: 13.5px; color: rgba(255,255,255,.34); letter-spacing: .2px; }
+</style></head>
+<body>
+<div class="board">
+  <div class="kicker"><i></i>TV 相册 · 看图体验升级</div>
+  <h1>查看器 · 照片切换过渡</h1>
+  <div class="sub">方向键换图：旧图保持 → 320px 缩略图先出 → 1600px 大图淡入（220ms），全程不黑屏</div>
+
+  <div class="frames">
+    <div class="frame-wrap">
+      <div class="tvframe f1">
+        <div class="photo-a"></div><div class="glow"></div>
+        <div class="phase">T0 + 0ms</div>
+        <div class="tag"><b>①</b> 缩略图立即显示</div>
+      </div>
+      <div class="cap">先垫 320px 小图，不出现黑帧<small>旧图保持到新图首帧到达</small></div>
+    </div>
+    <div class="arrow">›</div>
+    <div class="frame-wrap">
+      <div class="tvframe f2">
+        <div class="photo-a"></div><div class="photo-b"></div><div class="glow"></div>
+        <div class="phase">T0 + 110ms</div>
+        <div class="tag"><b>②</b> 220ms 交叉淡入</div>
+      </div>
+      <div class="cap">旧图淡出，新图淡入并轻微放大<small>缩放 0.985× → 1.000× · 背景同步淡化</small></div>
+    </div>
+    <div class="arrow">›</div>
+    <div class="frame-wrap">
+      <div class="tvframe f3">
+        <div class="photo-b"></div><div class="glow"></div>
+        <div class="phase">T0 + 220ms+</div>
+        <div class="tag"><b>③</b> 1600px 大图稳定</div>
+      </div>
+      <div class="cap">大图首帧到达后 180ms 淡入<small>清晰完整，保留原构图</small></div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><i></i>前后 ±2 张预加载（去重）</div>
+    <div class="note"><i></i>150ms 连按去抖，不闪回</div>
+    <div class="note"><i></i>旧图不提前消失</div>
+  </div>
+  <div class="foot">说明：画面为静态效果示意；实际动效时长 220ms，缩略图 320px / 大图 1600px。</div>
+</div>
+</body></html>

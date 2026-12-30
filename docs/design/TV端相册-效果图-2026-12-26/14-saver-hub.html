@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>14 屏保中心 · 来源与设置</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #05060A; }
+  body { font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif; color: #fff; }
+  .hub-screen { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #05060A; display: flex; align-items: center; justify-content: center; }
+  .hub-bg {
+    position: absolute; inset: -70px;
+    background: url("assets/qingyuan.jpg") center/cover no-repeat;
+    filter: blur(46px) brightness(.46) saturate(.95);
+    transform: scale(1.08);
+  }
+  .hub-veil { position: absolute; inset: 0; background: radial-gradient(1500px 900px at 50% 44%, rgba(5,6,10,.30) 0%, rgba(5,6,10,.74) 100%); }
+  .hint-note {
+    position: absolute; z-index: 9; right: 64px; top: 56px; height: 34px; padding: 0 14px; border-radius: 99px;
+    background: rgba(8,12,20,.64); border: 1px dashed rgba(143,180,255,.5); color: #C9DAFF;
+    display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; backdrop-filter: blur(8px);
+  }
+  .hint-note i { width: 6px; height: 6px; border-radius: 50%; background: #5E93FF; display: block; }
+
+  .hub { position: relative; z-index: 2; width: 1280px; margin: 0 auto; padding-top: 0; }
+  .head { display: flex; align-items: center; gap: 16px; }
+  .head-ico {
+    width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center;
+    background: rgba(47,111,237,.24); border: 1px solid rgba(94,147,255,.42); color: #9CC0FF;
+    box-shadow: 0 10px 28px rgba(47,111,237,.22);
+  }
+  .head-ico svg { width: 30px; height: 30px; }
+  .head h1 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: .6px; line-height: 1.1; }
+  .head .sub { margin-top: 6px; font-size: 16px; color: rgba(255,255,255,.58); }
+
+  .sec-label { margin: 34px 2px 12px; font-size: 14px; font-weight: 700; color: rgba(255,255,255,.46); letter-spacing: 1px; }
+
+  .sources { display: flex; gap: 20px; }
+  .src {
+    position: relative; width: 300px; height: 156px; flex: none; padding: 18px 18px 16px;
+    border-radius: 18px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.10);
+    display: flex; flex-direction: column;
+  }
+  .src .ico {
+    width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+    background: rgba(255,255,255,.07); color: #B9C4D0; border: 1px solid rgba(255,255,255,.08);
+  }
+  .src .ico svg { width: 23px; height: 23px; }
+  .src .stitle { margin-top: auto; font-size: 22px; font-weight: 800; line-height: 1.1; color: #F5F7FA; }
+  .src .ssub { margin-top: 6px; font-size: 13px; color: rgba(255,255,255,.55); line-height: 1.25; }
+  .src.selected {
+    background: linear-gradient(160deg, rgba(47,111,237,.24), rgba(47,111,237,.10));
+    border: 2px solid #5E93FF; box-shadow: 0 0 0 3px #2F6FED, 0 0 26px 4px rgba(47,111,237,.48);
+    transform: scale(1.02); z-index: 3;
+  }
+  .src.selected .ico { background: rgba(47,111,237,.35); color: #CFE0FF; border-color: rgba(143,180,255,.4); }
+  .selected-pill {
+    position: absolute; right: 14px; top: 14px; height: 26px; padding: 0 10px; border-radius: 99px;
+    background: #2F6FED; color: #fff; display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; font-weight: 800; box-shadow: 0 4px 12px rgba(0,0,0,.35);
+  }
+  .selected-pill svg { width: 12px; height: 12px; }
+
+  .settings { display: flex; gap: 18px; }
+  .set {
+    flex: 1; height: 90px; padding: 13px 18px; border-radius: 16px;
+    background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.10);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .set .sleft { flex: 1; min-width: 0; }
+  .set .sk { font-size: 13px; color: rgba(255,255,255,.56); font-weight: 600; letter-spacing: .2px; }
+  .set .sv { margin-top: 5px; font-size: 20px; font-weight: 800; color: #F5F7FA; }
+  .set .sv em { font-style: normal; color: #9CC0FF; }
+  .set .sd { margin-top: 3px; font-size: 11.5px; color: rgba(255,255,255,.42); }
+  .set .sarrow { width: 30px; height: 30px; border-radius: 99px; display: grid; place-items: center; background: rgba(255,255,255,.06); color: rgba(255,255,255,.55); font-size: 17px; flex: none; }
+  .set.on .sarrow { color: #9CC0FF; background: rgba(47,111,237,.18); }
+
+  .start-row { margin-top: 44px; display: flex; justify-content: flex-end; }
+  .start {
+    position: relative; width: 240px; height: 64px; border-radius: 16px;
+    background: linear-gradient(140deg, #6AA0FF 0%, #2F6FED 55%, #1E4DB8 100%);
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    font-size: 20px; font-weight: 800; color: #fff; letter-spacing: .5px;
+    box-shadow: 0 0 0 3px #2F6FED, 0 0 26px 4px rgba(47,111,237,.55), 0 12px 26px rgba(0,0,0,.35);
+    transform: scale(1.03);
+  }
+  .start svg { width: 20px; height: 20px; }
+
+  .hub-hint {
+    position: absolute; z-index: 4; left: 0; right: 0; bottom: 36px; text-align: center;
+    font-size: 13.5px; color: rgba(255,255,255,.46); letter-spacing: .4px;
+  }
+</style></head>
+<body>
+<script src="icons.js"></script>
+<div class="hub-screen">
+  <div class="hub-bg"></div>
+  <div class="hub-veil"></div>
+  <div class="hint-note"><i></i>展板标注：设置改动即时保存 · 下次进入保持</div>
+
+  <div class="hub">
+    <div class="head">
+      <div class="head-ico"><svg><use href="#ic-photo"/></svg></div>
+      <div>
+        <h1>屏保</h1>
+        <div class="sub">选择来源与动效，全屏轮播照片</div>
+      </div>
+    </div>
+
+    <div class="sec-label">选择来源</div>
+    <div class="sources">
+      <div class="src selected">
+        <span class="selected-pill"><svg><use href="#ic-heart-fill"/></svg>已选</span>
+        <div class="ico"><svg><use href="#ic-photo"/></svg></div>
+        <div class="stitle">全部照片</div>
+        <div class="ssub">最近照片轮播 · 按时间随机</div>
+      </div>
+      <div class="src">
+        <div class="ico"><svg><use href="#ic-pin"/></svg></div>
+        <div class="stitle">最近旅程</div>
+        <div class="ssub">最近一趟旅程的全部照片</div>
+      </div>
+      <div class="src">
+        <div class="ico"><svg><use href="#ic-calendar"/></svg></div>
+        <div class="stitle">那年今日</div>
+        <div class="ssub">往年今天的照片</div>
+      </div>
+      <div class="src">
+        <div class="ico"><svg><use href="#ic-person"/></svg></div>
+        <div class="stitle">人物</div>
+        <div class="ssub">已命名人物的照片</div>
+      </div>
+    </div>
+
+    <div class="sec-label">播放设置</div>
+    <div class="settings">
+      <div class="set">
+        <div class="sleft">
+          <div class="sk">播放间隔</div>
+          <div class="sv">每 8 秒</div>
+        </div>
+        <div class="sarrow">⟳</div>
+      </div>
+      <div class="set on">
+        <div class="sleft">
+          <div class="sk">Ken Burns 动效</div>
+          <div class="sv"><em>开</em></div>
+          <div class="sd">缓慢推近 / 轻移</div>
+        </div>
+        <div class="sarrow">›</div>
+      </div>
+      <div class="set on">
+        <div class="sleft">
+          <div class="sk">换图淡入淡出</div>
+          <div class="sv"><em>开</em></div>
+          <div class="sd">0.4 秒交叉淡化</div>
+        </div>
+        <div class="sarrow">›</div>
+      </div>
+    </div>
+
+    <div class="start-row">
+      <div class="start"><svg><use href="#ic-play"/></svg>开始播放</div>
+    </div>
+  </div>
+
+  <div class="hub-hint">方向键选择 · OK 切换/开始 · 返回 退出</div>
+</div>
+</body></html>

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>10 查看器幻灯片播放</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #05060A; }
+  body { font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif; color: #fff; }
+  .viewer { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #05060A; }
+  .vblur {
+    position: absolute; inset: -70px;
+    background: url("assets/qingyuan.jpg") center/cover no-repeat;
+    filter: blur(34px) brightness(.42) saturate(.92);
+    transform: scale(1.08);
+  }
+  .grain { position: absolute; inset: 0; background: radial-gradient(1300px 760px at 50% 46%, rgba(0,0,0,0) 0%, rgba(5,6,10,.62) 100%); }
+  .vphoto {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    max-width: 1560px; max-height: 900px; width: auto; height: auto;
+    border-radius: 6px; box-shadow: 0 28px 90px rgba(0,0,0,.68), 0 0 0 1px rgba(255,255,255,.08);
+    z-index: 2;
+  }
+  /* 顶部进度条：18 段，已播 11 段，第 12 段 60% */
+  .progress { position: absolute; z-index: 5; top: 22px; left: 56px; right: 56px; height: 4px; display: flex; gap: 3px; }
+  .seg { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.30); overflow: hidden; }
+  .seg.done { background: rgba(255,255,255,.92); }
+  .seg.cur i { display: block; width: 60%; height: 100%; background: rgba(255,255,255,.94); border-radius: 2px; }
+
+  .top { position: absolute; z-index: 4; top: 46px; left: 56px; right: 56px; display: flex; align-items: flex-start; }
+  .vdate { font-size: 15px; font-weight: 600; color: rgba(255,255,255,.76); letter-spacing: .3px; }
+  .vplace { margin-top: 4px; font-size: 12.5px; color: rgba(255,255,255,.46); letter-spacing: .2px; }
+  .vidx { margin-left: auto; font-size: 14px; font-weight: 600; color: rgba(255,255,255,.66); font-variant-numeric: tabular-nums; letter-spacing: .4px; }
+
+  .pill {
+    position: absolute; z-index: 4; left: 56px; bottom: 44px; height: 38px; padding: 0 16px; border-radius: 99px;
+    background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.10); backdrop-filter: blur(8px);
+    display: inline-flex; align-items: center; gap: 9px; font-size: 14.5px; font-weight: 600; color: rgba(255,255,255,.92);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #7FB6FF; box-shadow: 0 0 0 3px rgba(127,182,255,.2); }
+  .hint { position: absolute; z-index: 4; right: 56px; bottom: 46px; font-size: 14px; color: rgba(255,255,255,.60); letter-spacing: .3px; }
+  .footnote { position: absolute; z-index: 4; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 11px; color: rgba(255,255,255,.24); letter-spacing: .3px; }
+</style></head>
+<body>
+<div class="viewer">
+  <div class="vblur"></div>
+  <div class="grain"></div>
+
+  <div class="progress" aria-label="幻灯片进度 12/386">
+    <!-- 11 段已完成 -->
+    <div class="seg done"></div><div class="seg done"></div><div class="seg done"></div><div class="seg done"></div>
+    <div class="seg done"></div><div class="seg done"></div><div class="seg done"></div><div class="seg done"></div>
+    <div class="seg done"></div><div class="seg done"></div><div class="seg done"></div>
+    <!-- 当前第 12 段：60% -->
+    <div class="seg cur"><i></i></div>
+    <!-- 后续 6 段 -->
+    <div class="seg"></div><div class="seg"></div><div class="seg"></div><div class="seg"></div><div class="seg"></div><div class="seg"></div>
+  </div>
+
+  <div class="top">
+    <div>
+      <div class="vdate">2026-12-29 · 18:42</div>
+      <div class="vplace">清远 · 连州地下河</div>
+    </div>
+    <div class="vidx">12 / 386</div>
+  </div>
+
+  <img class="vphoto" src="assets/qingyuan.jpg" alt="照片">
+
+  <div class="pill"><span class="dot"></span>幻灯片播放中 · 每 5 秒一张</div>
+  <div class="hint">OK 停止幻灯片 · ←/→ 换一张 · ↑ 信息 · 返回 退出</div>
+  <div class="footnote">示意：18 段进度条对应 18 张；超过 24 张时改为顶部单条进度 + 右上角张数</div>
+</div>
+</body></html>

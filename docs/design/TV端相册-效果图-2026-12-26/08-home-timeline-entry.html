@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>01 相册首页</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  .hero {
+    position: relative; flex: none; height: 200px; border-radius: 22px; overflow: hidden;
+    background-image: url("assets/libo.jpg"); background-size: cover; background-position: center 46%;
+    box-shadow: 0 0 0 3px #2F6FED, 0 0 22px 3px rgba(47,111,237,.45);
+  }
+  .hero::before {
+    content: ""; position: absolute; inset: 0;
+    background:
+      linear-gradient(90deg, rgba(3,6,12,.92) 0%, rgba(3,6,12,.62) 38%, rgba(3,6,12,.12) 68%, rgba(3,6,12,0) 100%),
+      linear-gradient(0deg, rgba(3,6,12,.55) 0%, rgba(3,6,12,0) 42%);
+  }
+  .hero-text { position: absolute; left: 36px; bottom: 24px; right: 380px; }
+  .hero-pill {
+    display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px;
+    border-radius: 99px; background: rgba(255,255,255,.14); font-size: 12.5px; font-weight: 600;
+    color: rgba(255,255,255,.92); margin-bottom: 10px;
+  }
+  .hero-pill .ic { width: 13px; height: 13px; }
+  .hero-title { font-size: 38px; font-weight: 800; line-height: 1.08; letter-spacing: .5px; text-shadow: 0 2px 16px rgba(0,0,0,.45); }
+  .hero-route { margin-top: 7px; font-size: 16px; color: rgba(255,255,255,.88); }
+  .hero-meta { margin-top: 5px; font-size: 15px; color: rgba(255,255,255,.78); }
+  .hero-go {
+    position: absolute; right: 26px; top: 22px; display: inline-flex; align-items: center; gap: 7px;
+    height: 32px; padding: 0 14px; border-radius: 99px;
+    background: rgba(0,0,0,.42); border: 1px solid rgba(255,255,255,.22);
+    font-size: 13px; font-weight: 600; color: rgba(255,255,255,.92); backdrop-filter: blur(6px);
+  }
+  .hero-go .ic { width: 14px; height: 14px; color: #8FB4FF; }
+
+  .shelf { flex: none; }
+  .shelf .sec { height: 24px; margin-bottom: 5px; }
+  .shelf .sec-bar { height: 18px; }
+  .shelf .sec-title { font-size: 18px; }
+
+  .trip-row { display: flex; gap: 14px; padding: 0 6px; }
+  .trip { width: 242px; flex: none; }
+  .trip-img { position: relative; width: 242px; height: 136px; border-radius: 14px; overflow: hidden; background-size: cover; background-position: center; }
+  .trip-title { margin-top: 5px; font-size: 15px; font-weight: 700; line-height: 1.2; }
+  .trip-meta { margin-top: 3px; font-size: 11.5px; color: #9BA6B2; }
+  .trip-all {
+    width: 242px; height: 166px; flex: none; border-radius: 14px; background: rgba(255,255,255,.055);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+  }
+  .trip-all-main { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  .trip-all-main .ic { width: 15px; height: 15px; color: #7FA8FF; }
+  .trip-all-sub { font-size: 12px; color: #9BA6B2; }
+
+  .people-row { display: flex; gap: 30px; padding: 0 6px; align-items: flex-start; }
+  .person { width: 138px; display: flex; flex-direction: column; align-items: center; }
+  .avatar { width: 78px; height: 78px; border-radius: 50%; background-size: cover; background-position: center top; box-shadow: 0 0 0 2px rgba(255,255,255,.16), 0 8px 18px rgba(0,0,0,.32); }
+  .person-name { margin-top: 5px; font-size: 15.5px; font-weight: 700; line-height: 1.15; }
+  .person-count { margin-top: 2px; font-size: 11.5px; color: #9BA6B2; }
+
+  .otd-row { display: flex; gap: 16px; padding: 0 6px; }
+  .otd { position: relative; width: 372px; height: 118px; border-radius: 14px; overflow: hidden; display: flex; }
+  .otd-left { width: 63%; height: 100%; background-size: cover; background-position: center; }
+  .otd-right { flex: 1; display: flex; flex-direction: column; gap: 2px; padding-left: 2px; }
+  .otd-right div { flex: 1; background-size: cover; background-position: center; }
+  .otd-shade { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0,0,0,.72), rgba(0,0,0,0) 55%); }
+  .otd-label { position: absolute; left: 12px; bottom: 8px; font-size: 14px; font-weight: 700; }
+  .otd-label span { font-weight: 500; font-size: 12px; color: rgba(255,255,255,.82); margin-left: 6px; }
+
+  .recent-row { display: flex; gap: 10px; padding: 0 6px; }
+  .recent { width: 104px; height: 68px; border-radius: 11px; background-size: cover; background-position: center; flex: none; }
+  .recent-all {
+    width: 104px; height: 68px; border-radius: 11px; flex: none;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    background: rgba(255,255,255,.055); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+    font-size: 12px; font-weight: 700; color: #C9D4E2;
+  }
+  .recent-all .ic { width: 14px; height: 14px; color: #7FA8FF; }
+  .allavatar {
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(255,255,255,.055); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+  }
+  .allavatar .ic { width: 26px; height: 26px; color: #7FA8FF; }
+
+  /* 新增：人物上方的全宽「时间轴」入口卡 */
+  .timeline-entry {
+    flex: none; display: flex; align-items: center; gap: 14px;
+    height: 66px; margin: 8px 6px 4px; padding: 0 18px;
+    border-radius: 14px;
+    background: linear-gradient(90deg, rgba(47,111,237,.22), rgba(47,111,237,.08) 62%, rgba(255,255,255,.045));
+    box-shadow: inset 0 0 0 1px rgba(47,111,237,.32);
+  }
+  .timeline-entry.focus { box-shadow: 0 0 0 3px #2F6FED, 0 0 22px 3px rgba(47,111,237,.48), inset 0 0 0 1px rgba(47,111,237,.32) !important; }
+  .timeline-entry-icon {
+    width: 40px; height: 40px; border-radius: 12px; flex: none;
+    display: grid; place-items: center;
+    background: rgba(47,111,237,.24); color: #8FB4FF;
+  }
+  .timeline-entry-icon .ic { width: 22px; height: 22px; }
+  .timeline-entry-title { font-size: 19px; font-weight: 800; line-height: 1.1; }
+  .timeline-entry-sub { margin-top: 4px; font-size: 13px; color: #AEBBD0; }
+  .timeline-entry-go {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 5px;
+    font-size: 13px; font-weight: 700; color: #8FB4FF;
+    white-space: nowrap;
+  }
+  .timeline-entry-go .ic { width: 15px; height: 15px; }
+
+  /* 为新增的时间轴入口腾出纵向空间，保证底部最近照片一排完整可见 */
+  .hero { height: 186px !important; }
+  .trip-img { height: 108px !important; }
+  .trip-all { height: 136px !important; }
+  .people-row { gap: 24px !important; }
+  .avatar { width: 68px !important; height: 68px !important; }
+  .otd { height: 96px !important; }
+  .recent { width: 96px !important; height: 58px !important; }
+  .recent-all { width: 96px !important; height: 58px !important; }
+</style></head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ic-timeline" viewBox="0 0 24 24">
+    <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"
+      d="M12 3v18M8.5 6.5h7M8.5 12h7M8.5 17.5h7"/>
+    <circle cx="12" cy="6.5" r="1.6" fill="currentColor"/>
+    <circle cx="12" cy="12" r="1.6" fill="currentColor"/>
+    <circle cx="12" cy="17.5" r="1.6" fill="currentColor"/>
+  </symbol>
+</svg>
+<script src="icons.js"></script>
+<div class="screen">
+  <div class="bg"></div>
+
+  <div class="brand">
+    <div class="brand-logo"><svg class="ic"><use href="#ic-photo"/></svg></div>
+    <span class="brand-name">ColaNasOs</span><span class="tvchip">TV</span>
+    <span class="brand-host">192.168.1.8:7788</span>
+    <span class="brand-keys">方向键移动 · 回车 / 空格确认 · Backspace 返回</span>
+  </div>
+
+  <div class="tabbar">
+    <div class="tab"><svg class="ic"><use href="#ic-search"/></svg>搜索</div>
+    <div class="tab"><svg class="ic"><use href="#ic-movie"/></svg>电影</div>
+    <div class="tab"><svg class="ic"><use href="#ic-tv"/></svg>电视剧</div>
+    <div class="tab"><svg class="ic"><use href="#ic-bookmark"/></svg>合集</div>
+    <div class="tab"><svg class="ic"><use href="#ic-music"/></svg>音乐</div>
+    <div class="tab selected"><svg class="ic"><use href="#ic-photo"/></svg>相册</div>
+    <div class="tab"><svg class="ic"><use href="#ic-timeline"/></svg>时间轴</div>
+    <div class="tab"><svg class="ic"><use href="#ic-movie"/></svg>电影2</div>
+    <div class="tab"><svg class="ic"><use href="#ic-photo"/></svg>down</div>
+    <div class="tab"><svg class="ic"><use href="#ic-photo"/></svg>other</div>
+    <div class="tab-spacer"></div>
+    <div class="tab"><svg class="ic"><use href="#ic-person"/></svg>我的</div>
+  </div>
+
+  <div class="content">
+    <!-- Hero：最近旅程（默认焦点） -->
+    <div class="hero">
+      <div class="hero-go"><svg class="ic"><use href="#ic-play"/></svg>按 OK 进入旅程</div>
+      <div class="hero-text">
+        <div class="hero-pill"><svg class="ic"><use href="#ic-pin"/></svg>最近旅程 · 2026 国庆</div>
+        <div class="hero-title">26年国庆荔波</div>
+        <div class="hero-route">肇庆市 → 黔南布依族苗族自治州</div>
+        <div class="hero-meta">2026.10.01 – 10.05 · 5 天 4 夜 · 500 km · 8 站 · 95 张</div>
+      </div>
+    </div>
+
+    <!-- 最近旅程 -->
+    <div class="shelf" style="margin-top:12px">
+      <div class="sec">
+        <div class="sec-bar"></div><div class="sec-title">最近旅程</div>
+              </div>
+      <div class="trip-row">
+        <div class="trip">
+          <div class="trip-img cover" style="background-image:url('assets/libo.jpg')">
+            <div class="badge br"><svg class="ic"><use href="#ic-photo"/></svg>95 张</div>
+          </div>
+          <div class="trip-title ell">26年国庆荔波</div>
+          <div class="trip-meta ell">5 天 4 夜 · 8 站 · 95 张</div>
+        </div>
+        <div class="trip">
+          <div class="trip-img cover" style="background-image:url('assets/qingyuan.jpg')">
+            <div class="badge br"><svg class="ic"><use href="#ic-photo"/></svg>38 张</div>
+          </div>
+          <div class="trip-title ell">清远市 · 清远市</div>
+          <div class="trip-meta ell">2 天 1 夜 · 3 站 · 38 张</div>
+        </div>
+        <div class="trip">
+          <div class="trip-img cover" style="background-image:url('assets/foshan.jpg')">
+            <div class="badge br"><svg class="ic"><use href="#ic-photo"/></svg>5 张</div>
+          </div>
+          <div class="trip-title ell">佛山 · 岭南天地</div>
+          <div class="trip-meta ell">一日 · 2 站 · 5 张</div>
+        </div>
+        <div class="trip">
+          <div class="trip-img cover" style="background-image:url('assets/xiamen.jpg')">
+            <div class="badge br"><svg class="ic"><use href="#ic-photo"/></svg>142 张</div>
+          </div>
+          <div class="trip-title ell">2025 国庆 · 厦门</div>
+          <div class="trip-meta ell">4 天 3 夜 · 6 站 · 142 张</div>
+        </div>
+        <div class="trip">
+          <div class="trip-img cover" style="background-image:url('assets/guilin.jpg')">
+            <div class="badge br"><svg class="ic"><use href="#ic-photo"/></svg>118 张</div>
+          </div>
+          <div class="trip-title ell">2025 暑假 · 桂林</div>
+          <div class="trip-meta ell">3 天 2 夜 · 5 站 · 118 张</div>
+        </div>
+        <div class="trip">
+          <div class="trip-img cover" style="background-image:url('assets/chongqing.jpg')">
+            <div class="badge br"><svg class="ic"><use href="#ic-photo"/></svg>163 张</div>
+          </div>
+          <div class="trip-title ell">2025 五一 · 重庆</div>
+          <div class="trip-meta ell">3 天 2 夜 · 7 站 · 163 张</div>
+        </div>
+        <div class="trip-all">
+          <div class="trip-all-main">全部 124 趟 <svg class="ic"><use href="#ic-right"/></svg></div>
+          <div class="trip-all-sub">查看所有旅程</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 新增：时间轴入口（人物上方，焦点态示意） -->
+    <div class="timeline-entry focus">
+      <div class="timeline-entry-icon"><svg class="ic"><use href="#ic-timeline"/></svg></div>
+      <div>
+        <div class="timeline-entry-title">时间轴</div>
+        <div class="timeline-entry-sub">按年、月浏览全部照片 · 66,799 项 · 2000 – 2026</div>
+      </div>
+      <div class="timeline-entry-go">按 OK 进入 <svg class="ic"><use href="#ic-right"/></svg></div>
+    </div>
+
+    <!-- 人物 -->
+    <div class="shelf" style="margin-top:6px">
+      <div class="sec">
+        <div class="sec-bar"></div><div class="sec-title">人物</div>
+        <div class="sec-sub">已命名 10 人</div>
+              </div>
+      <div class="people-row">
+        <div class="person"><div class="avatar" style="background-image:url('assets/wife.jpg')"></div><div class="person-name">老婆</div><div class="person-count">7,060 张</div></div>
+        <div class="person"><div class="avatar" style="background-image:url('assets/son.jpg')"></div><div class="person-name">儿子</div><div class="person-count">6,106 张</div></div>
+        <div class="person"><div class="avatar" style="background-image:url('assets/me.jpg')"></div><div class="person-name">我</div><div class="person-count">4,369 张</div></div>
+        <div class="person"><div class="avatar" style="background-image:url('assets/sister2.jpg')"></div><div class="person-name">二姐</div><div class="person-count">836 张</div></div>
+        <div class="person"><div class="avatar" style="background-image:url('assets/sister.jpg')"></div><div class="person-name">妹妹</div><div class="person-count">756 张</div></div>
+        <div class="person"><div class="avatar" style="background-image:url('assets/mom.jpg')"></div><div class="person-name">妈妈</div><div class="person-count">615 张</div></div>
+        <div class="person"><div class="avatar" style="background-image:url('assets/ouxk.jpg')"></div><div class="person-name">欧香坤</div><div class="person-count">516 张</div></div>
+        <div class="person"><div class="avatar" style="background-image:url('assets/taotao.jpg')"></div><div class="person-name">涛涛</div><div class="person-count">383 张</div></div>
+        <div class="person"><div class="avatar allavatar"><svg class="ic"><use href="#ic-right"/></svg></div><div class="person-name">全部 10 人</div><div class="person-count">人物墙</div></div>
+      </div>
+    </div>
+
+    <!-- 那年今日 -->
+    <div class="shelf" style="margin-top:6px">
+      <div class="sec">
+        <div class="sec-bar"></div><div class="sec-title">那年今日 · 12月26日</div>
+              </div>
+      <div class="otd-row">
+        <div class="otd">
+          <div class="otd-left" style="background-image:url('assets/camping.jpg')"></div>
+          <div class="otd-right"><div style="background-image:url('assets/birthday.jpg')"></div><div style="background-image:url('assets/food.jpg')"></div></div>
+          <div class="otd-shade"></div>
+          <div class="otd-label">2025<span>18 张</span></div>
+        </div>
+        <div class="otd">
+          <div class="otd-left" style="background-image:url('assets/autumn.jpg')"></div>
+          <div class="otd-right"><div style="background-image:url('assets/park.jpg')"></div><div style="background-image:url('assets/sunrise.jpg')"></div></div>
+          <div class="otd-shade"></div>
+          <div class="otd-label">2024<span>6 张</span></div>
+        </div>
+        <div class="otd">
+          <div class="otd-left" style="background-image:url('assets/fireworks.jpg')"></div>
+          <div class="otd-right"><div style="background-image:url('assets/xiamen.jpg')"></div><div style="background-image:url('assets/beach.jpg')"></div></div>
+          <div class="otd-shade"></div>
+          <div class="otd-label">2023<span>2 张</span></div>
+        </div>
+        <div class="otd">
+          <div class="otd-left" style="background-image:url('assets/sunrise.jpg')"></div>
+          <div class="otd-right"><div style="background-image:url('assets/guilin.jpg')"></div><div style="background-image:url('assets/park.jpg')"></div></div>
+          <div class="otd-shade"></div>
+          <div class="otd-label">2022<span>4 张</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 最近照片 → 时间轴入口 -->
+    <div class="shelf" style="margin-top:6px">
+      <div class="sec">
+        <div class="sec-bar"></div><div class="sec-title">最近照片</div>
+        <div class="sec-sub">2000 – 2026 · 66,769 项</div>
+              </div>
+      <div class="recent-row">
+        <div class="recent cover" style="background-image:url('assets/libo_waterfall.jpg')"></div>
+        <div class="recent cover" style="background-image:url('assets/beach.jpg')"></div>
+        <div class="recent cover" style="background-image:url('assets/autumn.jpg')"></div>
+        <div class="recent cover" style="background-image:url('assets/fireworks.jpg')"></div>
+        <div class="recent cover" style="background-image:url('assets/chongqing.jpg')"></div>
+        <div class="recent cover" style="background-image:url('assets/guilin.jpg')"></div>
+        <div class="recent cover" style="background-image:url('assets/food.jpg')"></div>
+        <div class="recent cover" style="background-image:url('assets/camping.jpg')"></div>
+        <div class="recent cover" style="background-image:url('assets/park.jpg')"></div>
+        <div class="recent cover" style="background-image:url('assets/sunrise.jpg')"></div>
+        <div class="recent cover" style="background-image:url('assets/foshan.jpg')"></div>
+        <div class="recent cover" style="background-image:url('assets/vertical.jpg');background-position:center 62%"></div>
+        <div class="recent-all"><svg class="ic"><use href="#ic-right"/></svg>时间轴</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="nowbar">
+    <div class="nowcover"><svg class="ic"><use href="#ic-music"/></svg></div>
+    <div>
+      <div class="nowtitle">还没有播放</div>
+      <div class="nowsub">长按或按菜单键打开操作</div>
+    </div>
+  </div>
+</div>
+</body></html>
