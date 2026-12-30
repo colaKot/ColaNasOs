@@ -69,6 +69,23 @@ function normalizeSpec(spec) {
   return spec;
 }
 
+/**
+ * Rust 主实现新增、旧 TS 内核（本脚本的导出源）没有的域路由：放在
+ * `contracts/openapi.rust.json`（`{ "paths": { ... } }`），导出后并入 path 末尾。
+ * 这样 `gen.check` 仍是一条命令可复现的整份契约，Dart/SDK/API 文档继续从同一份 openapi.json 生成。
+ */
+function mergeRustExtras(spec) {
+  const extPath = path.join(root, 'contracts', 'openapi.rust.json');
+  if (!fs.existsSync(extPath)) return spec;
+  const ext = JSON.parse(fs.readFileSync(extPath, 'utf-8'));
+  const extra = ext && typeof ext.paths === 'object' ? ext.paths : {};
+  for (const [p, item] of Object.entries(extra)) {
+    if (spec.paths[p]) continue;
+    spec.paths[p] = item;
+  }
+  return spec;
+}
+
 (async () => {
   // 契约要描述**完整**接口集：开发令牌（`/auth/dev-token`）运行时默认关闭，但仍属于公开接口，
   // 生成时显式开启，避免它从 OpenAPI 里「消失」被当成破坏性变更。
@@ -79,7 +96,7 @@ function normalizeSpec(spec) {
   const k = await startKernel({ dataDir, port: 0, listen: false });
   await k.app.ready();
 
-  const spec = normalizeSpec(k.app.swagger());
+  const spec = mergeRustExtras(normalizeSpec(k.app.swagger()));
   await k.app.close();
   try { fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* 日志句柄释放有延迟，交给系统清理 */ }
 

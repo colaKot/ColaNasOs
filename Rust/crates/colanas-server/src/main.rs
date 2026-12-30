@@ -1,14 +1,14 @@
-//! ColaNasOs 服务端（Rust 重构版）入口 `colanas-server_Rust`。
+//! ColaNasOs 服务端（Rust 重构版）入口 `colanas-server`。
 //!
-//! 过渡期二进制名带 `_Rust` 后缀；默认数据目录 `%APPDATA%\colanas_os_server_rust`、默认端口 7788
-//! （默认端口与旧版一致；历史过渡期的 7789 默认值会在启动时一次性迁移回 7788）。
+//! 默认数据目录 `%APPDATA%\colanas_os_server`、默认端口 7788
+//! （2.0.3 起已去过渡期 `_Rust` 命名；历史过渡期的 7789 默认值会在启动时一次性迁移回 7788）。
 //!
 //! 子命令：
-//!   colanas-server_Rust [serve]                     启动内核（默认）
-//!   colanas-server_Rust migrate verify              校验迁移清单（不需要数据库）
-//!   colanas-server_Rust migrate status              列出已应用 / 待应用
-//!   colanas-server_Rust migrate up [--dry-run]      执行待应用迁移
-//!   colanas-server_Rust --version | --help
+//!   colanas-server [serve]                     启动内核（默认）
+//!   colanas-server migrate verify              校验迁移清单（不需要数据库）
+//!   colanas-server migrate status              列出已应用 / 待应用
+//!   colanas-server migrate up [--dry-run]      执行待应用迁移
+//!   colanas-server --version | --help
 
 mod logging;
 
@@ -36,10 +36,10 @@ const CONFIG_VERSION: u64 = 2;
 
 fn print_help() {
     println!(
-        "colanas-server_Rust {VERSION}\n\
+        "colanas-server {VERSION}\n\
          用法:\n\
-         \x20 colanas-server_Rust [serve] [--port=N] [--data-dir=PATH]\n\
-         \x20 colanas-server_Rust migrate <verify|status|up [--dry-run]> [--data-dir=PATH] [--db=FILE]\n\
+         \x20 colanas-server [serve] [--port=N] [--data-dir=PATH]\n\
+         \x20 colanas-server migrate <verify|status|up [--dry-run]> [--data-dir=PATH] [--db=FILE]\n\
          环境变量: PORT / COLANAS_DATA_DIR / COLANAS_JWT_SECRET / COLANAS_CONTRACTS_DIR / LOG_LEVEL / COLANAS_LOG_FILE"
     );
 }
@@ -59,11 +59,11 @@ fn default_data_dir() -> PathBuf {
     if let Ok(appdata) = std::env::var("APPDATA")
         && !appdata.trim().is_empty()
     {
-        return PathBuf::from(appdata).join("colanas_os_server_rust");
+        return PathBuf::from(appdata).join("colanas_os_server");
     }
     std::env::current_dir()
         .unwrap_or_else(|_| PathBuf::from("."))
-        .join(".colanas_os_server_rust")
+        .join(".colanas_os_server")
 }
 
 /// `initDataDir(dataDir)` 等价：幂等建 `logs/`、`tmp/`、`backup/`；无 `config.json` 时写默认；
@@ -180,22 +180,6 @@ async fn wait_parent_exit() {
     }
 }
 
-/// 双内核护栏（计划书 §11）：Rust 启动时若 dataDir 指向旧版 `colanas_os_server` 且旧版 `kernel.pid` 存在 → 拒绝启动。
-fn legacy_data_dir_guard(data_dir: &Path) -> Result<(), String> {
-    let name = data_dir
-        .file_name()
-        .map(|n| n.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    if name == "colanas_os_server" && data_dir.join("kernel.pid").exists() {
-        return Err(format!(
-            "refusing to start: dataDir {} looks like the legacy TS data directory with a live kernel.pid; \
-             Rust dev instance must use colanas_os_server_rust (see plan §1.2)",
-            data_dir.display()
-        ));
-    }
-    Ok(())
-}
-
 fn print_migration_plan(p: &migrator::MigrationPlan) {
     println!("applied: {}", p.applied.len());
     println!("pending: {}", p.pending.len());
@@ -298,10 +282,28 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
     let data_dir = arg_value(args, "data-dir")
         .map(PathBuf::from)
         .unwrap_or_else(default_data_dir);
-    legacy_data_dir_guard(&data_dir)?;
     init_data_dir(&data_dir).map_err(|e| format!("init data dir {}: {e}", data_dir.display()))?;
     let _ = std::fs::write(data_dir.join("kernel.pid"), std::process::id().to_string());
     let _log_guard = logging::init_logging(&data_dir);
+    // panic 统一进 kernel.log（设置→日志可见），同时默认 hook 仍打印到 kernel-console.log
+    let default_panic_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!(panic = %info, "kernel panic");
+        default_panic_hook(info);
+    }));
+    // photo-ai GPU 崩溃安全模式：上次 GPU 推理期间进程异常退出 → 以后固定 CPU，避免反复崩溃。
+    let gpu_inflight = data_dir.join("logs").join("photo-ai-gpu.inflight");
+    let gpu_safe = data_dir.join("logs").join("photo-ai-gpu.safe");
+    if gpu_inflight.exists() {
+        let _ = std::fs::rename(&gpu_inflight, &gpu_safe);
+        colanas_ai::config::enable_cpu_safe_mode();
+        tracing::warn!(
+            "上次 GPU 推理期间进程异常退出，已自动切回 CPU 模式（删除 logs/photo-ai-gpu.safe 可重新尝试 GPU）"
+        );
+    } else if gpu_safe.exists() {
+        colanas_ai::config::enable_cpu_safe_mode();
+        tracing::info!("photo-ai GPU 安全模式已开启：强制 CPU 推理");
+    }
     colanas_core::watchdog::start(&data_dir);
     colanas_core::watchdog::mark("db");
     tokio::spawn(colanas_core::watchdog::loop_sampler());
@@ -337,17 +339,16 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
     colanas_core::watchdog::mark("migrate");
     let db =
         Arc::new(Db::open(&db_file).map_err(|e| format!("open db {}: {e}", db_file.display()))?);
-    let integrity = db
-        .quick_check()
-        .await
-        .map_err(|e| format!("quick_check: {e}"))?;
-    tracing::info!(ms = el(t0), "stage: db opened + quick_check");
-    if !integrity.ok {
-        return Err(format!(
-            "database integrity check failed: {}",
-            integrity.messages.join("; ")
-        ));
-    }
+    tracing::info!(ms = el(t0), "stage: db opened");
+
+    // 启动完整性检查（PRAGMA quick_check）改为「先监听、后台跑」：实库 3 GB 上 quick_check
+    // 实测 30–73s，原先串在监听之前是冷启动 ~80s 的唯一大头。现在 /health 与业务接口
+    // 立即可用；/ready 通过 IntegrityGate 等检查结果；失败则记录错误并优雅退出（main 返回
+    // Err → exit code 1，由外壳/哨兵重启或回滚），保持「完整性检查失败拒绝服务」的原语义。
+    let (integrity_tx, integrity_rx) = tokio::sync::watch::channel(0u8);
+    let integrity_gate = colanas_http::state::IntegrityGate::new(integrity_rx.clone());
+    let integrity_fail = Arc::new(tokio::sync::Notify::new());
+    let integrity_fail_msg = Arc::new(std::sync::Mutex::new(String::new()));
 
     let baseline = run_baseline(&db).await.map_err(|e| e.to_string())?;
     tracing::info!(
@@ -466,7 +467,7 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
         secret,
         data_dir.clone(),
         dev_token_enabled,
-        integrity.ok,
+        integrity_gate,
         tasks_recovered,
     );
     state.background = background;
@@ -480,13 +481,49 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
             skipped: mounted.skipped.clone(),
         };
     }
+    // 完整性检查后台任务：与路由装配/监听并行，不阻塞启动。
+    {
+        let db_check = db.clone();
+        let fail_notify = integrity_fail.clone();
+        let fail_msg = integrity_fail_msg.clone();
+        tokio::spawn(async move {
+            let started = std::time::Instant::now();
+            let outcome = db_check.quick_check().await;
+            let ms = started.elapsed().as_millis() as u64;
+            match outcome {
+                Ok(res) if res.ok => {
+                    tracing::info!(ms, "stage: quick_check (background) ok");
+                    let _ = integrity_tx.send(1);
+                }
+                Ok(res) => {
+                    let msg = res.messages.join("; ");
+                    tracing::error!(ms, messages = %msg, "database integrity check failed");
+                    if let Ok(mut g) = fail_msg.lock() {
+                        *g = msg;
+                    }
+                    let _ = integrity_tx.send(2);
+                    fail_notify.notify_one();
+                }
+                Err(e) => {
+                    tracing::error!(ms, error = %e, "database integrity check failed");
+                    if let Ok(mut g) = fail_msg.lock() {
+                        *g = e.to_string();
+                    }
+                    let _ = integrity_tx.send(2);
+                    fail_notify.notify_one();
+                }
+            }
+        });
+    }
     tracing::info!(
         data_dir = %data_dir.display(),
         http_port = settings.http_port,
         "kernel ready"
     );
 
-    let domain_routers = colanas_domains::routers(&state);
+    let mut domain_routers = colanas_domains::routers(&state);
+    // AI 记忆（ai-memory sidecar）：并进 domains 列表，才能套上统一鉴权/scope 中间件
+    domain_routers.push(colanas_ai_memory::router(&state));
     let shutdown_notify = Arc::new(tokio::sync::Notify::new());
     let mut router = build_router(state.clone(), domain_routers);
     if let Some(token) = std::env::var("COLANAS_SHUTDOWN_TOKEN")
@@ -514,6 +551,9 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
     // stdout 一行机器可读，供脚本/测试拿端口（PORT=0 时）
     println!("LISTENING {local_port}");
     colanas_core::watchdog::mark("ready");
+    // AI 记忆 sidecar：仅正式外壳启动（COLANAS_SHELL_EXE）且 enabled+autoStart 时后台拉起；
+    // 测试（kernel-diff 等）与手动 `serve` 不自动启动，由界面「启动」按需触发。
+    colanas_ai_memory::spawn_autostart(state.clone());
 
     // 任务 worker（模块注册后再启动）；并发 = min(COLANAS_TASK_CONCURRENCY || apiConcurrency || 1, 8)
     let task_concurrency = std::env::var("COLANAS_TASK_CONCURRENCY")
@@ -548,6 +588,9 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
                 tracing::info!("shutdown signal received (shutdown api / parent exit)");
             }
             _ = wait_parent_exit() => {}
+            _ = integrity_fail.notified() => {
+                tracing::error!("shutdown requested: database integrity check failed");
+            }
         }
         colanas_core::watchdog::stop();
         shutdown_state.lib_watch.stop_all();
@@ -562,13 +605,20 @@ async fn cmd_serve(args: &[String]) -> Result<(), String> {
     .await
     .map_err(|e| format!("serve: {e}"))?;
     queue.stop().await;
+    if *integrity_rx.borrow() == 2 {
+        let msg = integrity_fail_msg
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default();
+        return Err(format!("database integrity check failed: {msg}"));
+    }
     Ok(())
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version" || a == "-V") {
-        println!("colanas-server_Rust {VERSION}");
+        println!("colanas-server {VERSION}");
         return;
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
@@ -592,7 +642,7 @@ fn main() {
         }
     });
     if let Err(e) = result {
-        eprintln!("[colanas-server_Rust] FATAL: {e}");
+        eprintln!("[colanas-server] FATAL: {e}");
         std::process::exit(1);
     }
 }

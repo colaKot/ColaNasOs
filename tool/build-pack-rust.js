@@ -5,8 +5,8 @@
  * 与旧版 TS/Electron 打包（tool/build-pack.js --legacy-ts + electron-builder.js）完全分开：
  *   1. cargo build --release -p colanas-server -p colanas-shell -p colanas-cli
  *   2. 暂存到 dist_installer/win-unpacked：
- *        ColaNasOs_Rust.exe                     （托盘壳，不是 Electron）
- *        resources/rust/colanas-server_Rust.exe + onnxruntime.dll
+ *        ColaNasOs.exe                     （托盘壳，不是 Electron）
+ *        resources/rust/colanas-server.exe + onnxruntime.dll
  *        resources/{web,contracts,geo,transmission-daemon,transmission-web,sidecars/gpu,models,llama,voices,ffmpeg,cli/colanas.exe+SKILL.md,icon.*}
  *   3. 可选 --sign：用 .devcert/colanas-codesign.pfx 签名 shell / 内核 / 最终安装器
  *   4. 默认用 makensis 编译 resources/installer-rust.nsi，产出正式文件名
@@ -191,8 +191,8 @@ function stagePackage({ lite, skipBuild, sign }) {
   }
 
   const exeSuffix = process.platform === 'win32' ? '.exe' : '';
-  const builtShell = path.join(root, 'Rust', 'target', 'release', `ColaNasOs_Rust${exeSuffix}`);
-  const builtServer = path.join(root, 'Rust', 'target', 'release', `colanas-server_Rust${exeSuffix}`);
+  const builtShell = path.join(root, 'Rust', 'target', 'release', `ColaNasOs${exeSuffix}`);
+  const builtServer = path.join(root, 'Rust', 'target', 'release', `colanas-server${exeSuffix}`);
   const builtCli = path.join(root, 'Rust', 'target', 'release', `colanas${exeSuffix}`);
   if (!fs.existsSync(builtShell)) fail(`找不到构建产物 ${builtShell}`);
   if (!fs.existsSync(builtServer)) fail(`找不到构建产物 ${builtServer}`);
@@ -209,8 +209,8 @@ function stagePackage({ lite, skipBuild, sign }) {
   const stageDir = path.join(outDir, 'win-unpacked');
   fs.rmSync(stageDir, { recursive: true, force: true });
   fs.mkdirSync(path.join(stageDir, 'resources', 'rust'), { recursive: true });
-  fs.copyFileSync(builtShell, path.join(stageDir, 'ColaNasOs_Rust.exe'));
-  fs.copyFileSync(builtServer, path.join(stageDir, 'resources', 'rust', 'colanas-server_Rust.exe'));
+  fs.copyFileSync(builtShell, path.join(stageDir, 'ColaNasOs.exe'));
+  fs.copyFileSync(builtServer, path.join(stageDir, 'resources', 'rust', 'colanas-server.exe'));
 
   const ortDll = path.join(
     root,
@@ -257,6 +257,16 @@ function stagePackage({ lite, skipBuild, sign }) {
     path.join(res, 'transmission-web'),
     null,
     'transmission-web',
+  );
+  const aiMemoryDir = path.join(root, 'vendor', 'ai-memory-win');
+  if (!fs.existsSync(path.join(aiMemoryDir, 'ai-memory.exe'))) {
+    fail(`缺少 ${path.join(aiMemoryDir, 'ai-memory.exe')}；先运行 node tool/fetch-ai-memory-win.js`);
+  }
+  copyFiltered(
+    aiMemoryDir,
+    path.join(res, 'ai-memory'),
+    (rel) => ['ai-memory.exe', 'LICENSE', 'VERSION'].includes(rel),
+    'ai-memory',
   );
   copyFiltered(
     path.join(root, 'vendor', 'geo'),
@@ -307,8 +317,8 @@ function stagePackage({ lite, skipBuild, sign }) {
   }
 
   if (sign) {
-    signFile(path.join(stageDir, 'ColaNasOs_Rust.exe'));
-    signFile(path.join(stageDir, 'resources', 'rust', 'colanas-server_Rust.exe'));
+    signFile(path.join(stageDir, 'ColaNasOs.exe'));
+    signFile(path.join(stageDir, 'resources', 'rust', 'colanas-server.exe'));
   }
   return { stageDir, outShell, outServer };
 }

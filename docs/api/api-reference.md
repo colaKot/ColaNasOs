@@ -1,7 +1,7 @@
 # API 参考
 
 > 由 `tool/gen-api-doc.js` 从 `contracts/openapi.json` 生成，**请勿手改**；改契约后执行 `npm run api:doc`。
-> 当前：**483 个路径 / 517 个操作 / 18 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
+> 当前：**492 个路径 / 527 个操作 / 18 个域**。鉴权统一为 `Authorization: Bearer <jwt>`，媒体直链另支持 `?token=`（5 分钟）。
 
 ## 域索引
 
@@ -19,7 +19,7 @@
 - **pt**（`pt`）· 29 个操作 · [跳转](#pt)
 - **RSS 订阅**（`rss`）· 16 个操作 · [跳转](#rss)
 - **同步**（`sync`）· 23 个操作 · [跳转](#sync)
-- **系统监控**（`system`）· 32 个操作 · [跳转](#system)
+- **系统监控**（`system`）· 42 个操作 · [跳转](#system)
 - **tasks**（`tasks`）· 5 个操作 · [跳转](#tasks)
 - **transfer**（`transfer`）· 10 个操作 · [跳转](#transfer)
 - **影视**（`video`）· 83 个操作 · [跳转](#video)
@@ -2729,6 +2729,70 @@ RSS 自动下载规则（按账号隔离） · `rssRuleList`
 AI 接入状态：AI 工具技能 / launcher / PATH / CLI 连接配置 · `aiAccessStatus`
 
 - 响应：200 object · 错误 500
+
+#### `GET /api/v1/ai-memory/config`
+
+读取 AI 记忆配置（脱敏） · `aiMemoryGetConfig`
+
+- 响应：200 object
+
+#### `PUT /api/v1/ai-memory/config`
+
+保存 AI 记忆配置并应用 · `aiMemorySetConfig`
+
+- 请求体：（空对象）
+- 响应：200 object
+
+#### `GET /api/v1/ai-memory/logs`
+
+AI 记忆 sidecar 日志尾部 · `aiMemoryLogs`
+
+- 参数：`lines` · 查询 · integer · 可选
+- 响应：200 object
+
+#### `GET /api/v1/ai-memory/overview`
+
+AI 记忆概览（页数/项目/最近页） · `aiMemoryOverview`
+
+- 响应：200 object
+
+#### `GET /api/v1/ai-memory/page`
+
+读取 AI 记忆页正文 · `aiMemoryPage`
+
+- 参数：`workspace` · 查询 · string · 可选<br>`project` · 查询 · string · 可选<br>`path` · 查询 · string · 可选
+- 响应：200 object
+
+#### `POST /api/v1/ai-memory/restart`
+
+重启 AI 记忆 sidecar · `aiMemoryRestart`
+
+- 响应：200 object
+
+#### `GET /api/v1/ai-memory/search`
+
+搜索 AI 记忆（跨项目） · `aiMemorySearch`
+
+- 参数：`q` · 查询 · string · **必填**<br>`limit` · 查询 · integer · 可选
+- 响应：200 object
+
+#### `POST /api/v1/ai-memory/start`
+
+启动 AI 记忆 sidecar · `aiMemoryStart`
+
+- 响应：200 object
+
+#### `GET /api/v1/ai-memory/status`
+
+AI 记忆 sidecar 状态 · `aiMemoryStatus`
+
+- 响应：200 object
+
+#### `POST /api/v1/ai-memory/stop`
+
+停止 AI 记忆 sidecar · `aiMemoryStop`
+
+- 响应：200 object
 
 #### `POST /api/v1/system/cache/clear`
 

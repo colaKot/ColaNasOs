@@ -340,6 +340,22 @@ const Map<String, AppNavSpec> kAppNavSpecs = <String, AppNavSpec>{
     ],
     mobileTabs: <String>['download', 'rss', 'settings'],
   ),
+  'ai': AppNavSpec(
+    appId: 'ai',
+    style: NavStyle.side,
+    sections: <NavSectionSpec>[
+      NavSectionSpec(
+        id: 'ai',
+        titleKey: 'ai.nav.group',
+        icon: 'sparkles',
+        items: <NavItemSpec>[
+          NavItemSpec(id: 'memory', labelKey: 'ai.nav.memory', icon: 'auto_awesome_outlined'),
+          NavItemSpec(id: 'access', labelKey: 'settings.aiAccess.title', icon: 'hub_outlined'),
+        ],
+      ),
+    ],
+    mobileTabs: <String>['memory', 'access'],
+  ),
 };
 
 /// 取某个 App 的菜单结构（没有二级菜单时返回 null）

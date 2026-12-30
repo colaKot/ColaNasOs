@@ -15,6 +15,7 @@ import '../core/session.dart';
 import '../core/settings_store.dart';
 import '../features/accounts/accounts_page.dart';
 import '../features/accounts/account_switcher_panel.dart';
+import '../features/ai/ai_shell_page.dart';
 import '../features/blog/blog_shell.dart';
 import '../features/discover/discover_shell.dart';
 import '../features/discover/shell/discover_shell_view.dart';
@@ -240,7 +241,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// App id → 页面。契约里有、这里没有的 App 不会出现在导航（例如 `ai` 仍是占位）
+  /// App id → 页面。契约里有、这里没有的 App 不会出现在导航
   static final Map<String, Widget> _pageById = {
     'photo': const PhotoShellPage(),
     'files': const FilesPage(),
@@ -252,6 +253,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     // 兼容适配实现；置 kMusicShell=false 可回退到基础页。
     'music': kMusicShell ? const MusicShellView() : const MusicShellPage(),
     'blog': const BlogShellPage(),
+    'ai': const AiShellPage(),
     'monitor': const MonitorPage(),
     'terminal': const TerminalPage(),
     'sync': const SyncPage(),
@@ -835,11 +837,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               label: tr('settings.nav.logs'),
               icon: Icons.receipt_long_outlined,
             ),
-          NasNavEntry(
-            id: 'mcp',
-            label: tr('settings.aiAccess.title'),
-            icon: Icons.hub_outlined,
-          ),
           NasNavEntry(
             id: 'other',
             label: tr('settings.nav.other'),

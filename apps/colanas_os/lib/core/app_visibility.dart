@@ -57,7 +57,6 @@ const Map<String, String> kAppScopeDomain = <String, String>{
   'discover': 'discover',
   'music': 'music',
   'blog': 'blog',
-  'ai': 'photo',
   'monitor': 'system',
   'sync': 'sync',
   'transfer': 'pt',

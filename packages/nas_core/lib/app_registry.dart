@@ -117,16 +117,6 @@ class AppRegistry {
       available: true,
     ),
     AppDescriptor(
-      id: 'ai',
-      nameKey: 'app.ai',
-      route: '/ai',
-      icon: 'sparkles',
-      group: AppGroup.system,
-      accent: <int>[0xFFA855F7, 0xFF6366F1],
-      endpoints: <ClientEndpoint>{ClientEndpoint.desktop, ClientEndpoint.tablet, ClientEndpoint.web},
-      available: false,
-    ),
-    AppDescriptor(
       id: 'monitor',
       nameKey: 'app.monitor',
       route: '/monitor',
@@ -164,6 +154,16 @@ class AppRegistry {
       group: AppGroup.service,
       accent: <int>[0xFF0EA5E9, 0xFF22D3EE],
       endpoints: <ClientEndpoint>{ClientEndpoint.desktop, ClientEndpoint.tablet, ClientEndpoint.mobile, ClientEndpoint.web},
+      available: true,
+    ),
+    AppDescriptor(
+      id: 'ai',
+      nameKey: 'app.ai',
+      route: '/ai',
+      icon: 'sparkles',
+      group: AppGroup.service,
+      accent: <int>[0xFFA855F7, 0xFF6366F1],
+      endpoints: <ClientEndpoint>{ClientEndpoint.desktop, ClientEndpoint.tablet, ClientEndpoint.web},
       available: true,
     ),
     AppDescriptor(

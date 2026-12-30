@@ -1,0 +1,20 @@
+[package]
+name = "colanas-ai-memory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "AI 记忆（ai-memory 独立二进制 sidecar 的守护与内核代理）"
+
+[dependencies]
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+colanas-core.workspace = true
+colanas-http.workspace = true
+ureq = "2"
+uuid.workspace = true
+
+[lints]
+workspace = true

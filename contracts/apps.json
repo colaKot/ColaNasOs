@@ -611,23 +611,6 @@
       }
     },
     {
-      "id": "ai",
-      "nameKey": "app.ai",
-      "route": "/ai",
-      "icon": "sparkles",
-      "endpoints": [
-        "desktop",
-        "tablet",
-        "web"
-      ],
-      "available": false,
-      "group": "system",
-      "accent": [
-        "#A855F7",
-        "#6366F1"
-      ]
-    },
-    {
       "id": "monitor",
       "nameKey": "app.monitor",
       "route": "/monitor",
@@ -759,6 +742,51 @@
             "download",
             "rss",
             "settings"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ai",
+      "nameKey": "app.ai",
+      "route": "/ai",
+      "icon": "sparkles",
+      "endpoints": [
+        "desktop",
+        "tablet",
+        "web"
+      ],
+      "available": true,
+      "group": "service",
+      "accent": [
+        "#A855F7",
+        "#6366F1"
+      ],
+      "nav": {
+        "style": "side",
+        "sections": [
+          {
+            "id": "ai",
+            "titleKey": "ai.nav.group",
+            "icon": "sparkles",
+            "items": [
+              {
+                "id": "memory",
+                "labelKey": "ai.nav.memory",
+                "icon": "auto_awesome_outlined"
+              },
+              {
+                "id": "access",
+                "labelKey": "settings.aiAccess.title",
+                "icon": "hub_outlined"
+              }
+            ]
+          }
+        ],
+        "mobile": {
+          "tabs": [
+            "memory",
+            "access"
           ]
         }
       }

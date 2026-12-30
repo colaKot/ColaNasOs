@@ -62,6 +62,56 @@ export class ColanasClient {
     return this.request('GET', '/api/v1/ai-access/status', params, 'query');
   }
 
+  /** 读取 AI 记忆配置（脱敏） */
+  async aiMemoryGetConfig(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/ai-memory/config', params, 'query');
+  }
+
+  /** AI 记忆 sidecar 日志尾部 */
+  async aiMemoryLogs(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/ai-memory/logs', params, 'query');
+  }
+
+  /** AI 记忆概览（页数/项目/最近页） */
+  async aiMemoryOverview(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/ai-memory/overview', params, 'query');
+  }
+
+  /** 读取 AI 记忆页正文 */
+  async aiMemoryPage(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/ai-memory/page', params, 'query');
+  }
+
+  /** 重启 AI 记忆 sidecar */
+  async aiMemoryRestart(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/ai-memory/restart', params, 'body');
+  }
+
+  /** 搜索 AI 记忆（跨项目） */
+  async aiMemorySearch(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/ai-memory/search', params, 'query');
+  }
+
+  /** 保存 AI 记忆配置并应用 */
+  async aiMemorySetConfig(params: Record<string, any> = {}): Promise<any> {
+    return this.request('PUT', '/api/v1/ai-memory/config', params, 'body');
+  }
+
+  /** 启动 AI 记忆 sidecar */
+  async aiMemoryStart(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/ai-memory/start', params, 'body');
+  }
+
+  /** AI 记忆 sidecar 状态 */
+  async aiMemoryStatus(params: Record<string, any> = {}): Promise<any> {
+    return this.request('GET', '/api/v1/ai-memory/status', params, 'query');
+  }
+
+  /** 停止 AI 记忆 sidecar */
+  async aiMemoryStop(params: Record<string, any> = {}): Promise<any> {
+    return this.request('POST', '/api/v1/ai-memory/stop', params, 'body');
+  }
+
   /** 创建长期访问令牌（明文只返回一次） */
   async apiTokenCreate(params: Record<string, any> = {}): Promise<any> {
     return this.request('POST', '/api/v1/accounts/tokens', params, 'body');

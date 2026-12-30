@@ -245,6 +245,19 @@ SectionEnd
     console.error(`[client-installer] 找不到 ${path.join(releaseDir, exeName)}，先跑 flutter build windows --release`);
     process.exit(1);
   }
+  // AI 记忆桥的 hook / 一键接线需要客户端随包携带同一版 ai-memory.exe（MIT）
+  const aiMemorySrc = path.join(root, 'vendor', 'ai-memory-win');
+  if (!fs.existsSync(path.join(aiMemorySrc, 'ai-memory.exe'))) {
+    console.error('[client-installer] 缺少 vendor/ai-memory-win/ai-memory.exe；先运行 node tool/fetch-ai-memory-win.js');
+    process.exit(1);
+  }
+  const aiMemoryDst = path.join(releaseDir, 'ai-memory');
+  fs.mkdirSync(aiMemoryDst, { recursive: true });
+  for (const f of ['ai-memory.exe', 'LICENSE', 'VERSION']) {
+    if (fs.existsSync(path.join(aiMemorySrc, f))) {
+      fs.copyFileSync(path.join(aiMemorySrc, f), path.join(aiMemoryDst, f));
+    }
+  }
   fs.mkdirSync(distDir, { recursive: true });
 
   const makensis = findMakensis();

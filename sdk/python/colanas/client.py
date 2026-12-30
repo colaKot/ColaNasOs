@@ -59,6 +59,46 @@ class ColanasClient:
         """AI 接入状态：AI 工具技能 / launcher / PATH / CLI 连接配置"""
         return self._request("GET", "/api/v1/ai-access/status", params, "query")
 
+    def ai_memory_get_config(self, **params):
+        """读取 AI 记忆配置（脱敏）"""
+        return self._request("GET", "/api/v1/ai-memory/config", params, "query")
+
+    def ai_memory_logs(self, **params):
+        """AI 记忆 sidecar 日志尾部"""
+        return self._request("GET", "/api/v1/ai-memory/logs", params, "query")
+
+    def ai_memory_overview(self, **params):
+        """AI 记忆概览（页数/项目/最近页）"""
+        return self._request("GET", "/api/v1/ai-memory/overview", params, "query")
+
+    def ai_memory_page(self, **params):
+        """读取 AI 记忆页正文"""
+        return self._request("GET", "/api/v1/ai-memory/page", params, "query")
+
+    def ai_memory_restart(self, **params):
+        """重启 AI 记忆 sidecar"""
+        return self._request("POST", "/api/v1/ai-memory/restart", params, "body")
+
+    def ai_memory_search(self, **params):
+        """搜索 AI 记忆（跨项目）"""
+        return self._request("GET", "/api/v1/ai-memory/search", params, "query")
+
+    def ai_memory_set_config(self, **params):
+        """保存 AI 记忆配置并应用"""
+        return self._request("PUT", "/api/v1/ai-memory/config", params, "body")
+
+    def ai_memory_start(self, **params):
+        """启动 AI 记忆 sidecar"""
+        return self._request("POST", "/api/v1/ai-memory/start", params, "body")
+
+    def ai_memory_status(self, **params):
+        """AI 记忆 sidecar 状态"""
+        return self._request("GET", "/api/v1/ai-memory/status", params, "query")
+
+    def ai_memory_stop(self, **params):
+        """停止 AI 记忆 sidecar"""
+        return self._request("POST", "/api/v1/ai-memory/stop", params, "body")
+
     def api_token_create(self, **params):
         """创建长期访问令牌（明文只返回一次）"""
         return self._request("POST", "/api/v1/accounts/tokens", params, "body")

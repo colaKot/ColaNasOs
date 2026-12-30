@@ -32,6 +32,8 @@ const SHELL_OF = {
   sync: 'apps/colanas_os/lib/features/sync/sync_page.dart',
   // 下载也没有单独壳：菜单在 transmission_page.dart，RSS 由 features/rss 提供
   transmission: 'apps/colanas_os/lib/features/transmission/transmission_page.dart',
+  // AI 一级菜单：壳在 ai_shell_page.dart（AI 记忆 / AI 接入）
+  ai: 'apps/colanas_os/lib/features/ai/ai_shell_page.dart',
 };
 
 /** 取出 `_content(...)` 方法体（到下一个同类方法或类结束） */

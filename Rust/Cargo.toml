@@ -9,6 +9,7 @@ members = [
   "crates/colanas-ai",
   "crates/colanas-indexer",
   "crates/colanas-llm",
+  "crates/colanas-ai-memory",
   "crates/colanas-domains",
   "crates/colanas-server",
   "crates/colanas-shell",
@@ -17,7 +18,7 @@ members = [
 default-members = ["crates/colanas-server"]
 
 [workspace.package]
-version = "2.0.0"
+version = "2.1.0"
 edition = "2024"
 license = "GPL-3.0"
 rust-version = "1.101"
@@ -56,6 +57,7 @@ colanas-indexer = { path = "crates/colanas-indexer" }
 colanas-contract = { path = "crates/colanas-contract" }
 colanas-http = { path = "crates/colanas-http" }
 colanas-domains = { path = "crates/colanas-domains" }
+colanas-ai-memory = { path = "crates/colanas-ai-memory" }
 colanas-cli = { path = "crates/colanas-cli" }
 
 [workspace.lints.clippy]
@@ -66,5 +68,7 @@ all = { level = "warn", priority = -1 }
 opt-level = 3
 lto = "fat"
 codegen-units = 1
-panic = "abort"
+# 任务里的 panic 不能把整个 NAS 内核带走：用 unwind，由 TaskQueue/photo AI/video scan 捕获并记错，
+# 避免某个坏媒体或 AI 运行时异常导致进程反复重启、人脸/视频扫描永远跑不完。
+panic = "unwind"
 strip = "symbols"

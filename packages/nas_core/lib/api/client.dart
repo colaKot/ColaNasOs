@@ -3848,4 +3848,76 @@ class ApiClient {
     return PlayerSessionCreated.fromJson(_asMap(_decode(res)));
   }
 
+  /// AI 记忆 sidecar 状态
+  Future<Map<String, dynamic>> aiMemoryStatus() async {
+    final res = await transport.send('GET', _uri('/api/v1/ai-memory/status'), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// 读取 AI 记忆配置（脱敏）
+  Future<Map<String, dynamic>> aiMemoryGetConfig() async {
+    final res = await transport.send('GET', _uri('/api/v1/ai-memory/config'), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// 保存 AI 记忆配置并应用
+  Future<Map<String, dynamic>> aiMemorySetConfig({required Map<String, dynamic> body}) async {
+    final res = await transport.send('PUT', _uri('/api/v1/ai-memory/config'), headers: await _headers(jsonBody: true), body: utf8.encode(jsonEncode(body)));
+    return _asMap(_decode(res));
+  }
+
+  /// 启动 AI 记忆 sidecar
+  Future<Map<String, dynamic>> aiMemoryStart() async {
+    final res = await transport.send('POST', _uri('/api/v1/ai-memory/start'), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// 停止 AI 记忆 sidecar
+  Future<Map<String, dynamic>> aiMemoryStop() async {
+    final res = await transport.send('POST', _uri('/api/v1/ai-memory/stop'), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// 重启 AI 记忆 sidecar
+  Future<Map<String, dynamic>> aiMemoryRestart() async {
+    final res = await transport.send('POST', _uri('/api/v1/ai-memory/restart'), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// AI 记忆 sidecar 日志尾部
+  Future<Map<String, dynamic>> aiMemoryLogs({int? lines}) async {
+    final query = <String, String>{
+      if (lines != null) 'lines': '$lines',
+    };
+    final res = await transport.send('GET', _uri('/api/v1/ai-memory/logs', query), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// AI 记忆概览（页数/项目/最近页）
+  Future<Map<String, dynamic>> aiMemoryOverview() async {
+    final res = await transport.send('GET', _uri('/api/v1/ai-memory/overview'), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// 搜索 AI 记忆（跨项目）
+  Future<Map<String, dynamic>> aiMemorySearch({required String q, int? limit}) async {
+    final query = <String, String>{
+      'q': q,
+      if (limit != null) 'limit': '$limit',
+    };
+    final res = await transport.send('GET', _uri('/api/v1/ai-memory/search', query), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
+  /// 读取 AI 记忆页正文
+  Future<Map<String, dynamic>> aiMemoryPage({String? workspace, String? project, String? path}) async {
+    final query = <String, String>{
+      if (workspace != null) 'workspace': workspace,
+      if (project != null) 'project': project,
+      if (path != null) 'path': path,
+    };
+    final res = await transport.send('GET', _uri('/api/v1/ai-memory/page', query), headers: await _headers());
+    return _asMap(_decode(res));
+  }
+
 }

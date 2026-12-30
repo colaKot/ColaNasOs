@@ -19,6 +19,7 @@ import '../core/session.dart';
 import '../core/settings_store.dart';
 import '../core/tv_mode.dart';
 import '../core/video_render.dart';
+import '../features/ai/bridge/ai_bridge_controller.dart';
 import '../features/login/login_page.dart';
 import '../features/music/music_page.dart';
 import '../features/photo/backup/photo_backup_bootstrap.dart';
@@ -176,6 +177,10 @@ Future<void> runColanasApp({
   // 独立端里只有完整客户端与相册端需要它。
   if (mode == AppLaunchMode.full || mode == AppLaunchMode.photo) {
     unawaited(startPhotoBackupService());
+  }
+  // AI 记忆桥（PC 客户端）：随登录状态自动起停本机 / 远程 MCP 桥（仅桌面端生效，Web/移动端为空实现）
+  if (mode == AppLaunchMode.full && !tvEntry) {
+    unawaited(AiBridgeController.instance.init());
   }
 }
 

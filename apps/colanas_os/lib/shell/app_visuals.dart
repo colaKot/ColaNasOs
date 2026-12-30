@@ -48,6 +48,7 @@ class AppVisuals {
     'home': Icons.dashboard_outlined,
     'home_outlined': Icons.home_outlined,
     'help_outline': Icons.help_outline,
+    'hub_outlined': Icons.hub_outlined,
     'donut_large_outlined': Icons.donut_large_outlined,
     'landscape_outlined': Icons.landscape_outlined,
     'leaderboard_outlined': Icons.leaderboard_outlined,

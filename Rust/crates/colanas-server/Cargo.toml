@@ -1,6 +1,6 @@
 [package]
 name = "colanas-server"
-description = "ColaNasOs 服务端（Rust 重构版，过渡期二进制名 colanas-server_Rust.exe）"
+description = "ColaNasOs 服务端（Rust 重构版，过渡期二进制名 colanas-server.exe）"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,7 +8,7 @@ rust-version.workspace = true
 authors.workspace = true
 
 [[bin]]
-name = "colanas-server_Rust"
+name = "colanas-server"
 path = "src/main.rs"
 
 [dependencies]
@@ -18,6 +18,8 @@ colanas-indexer = { workspace = true }
 colanas-contract = { workspace = true }
 colanas-http = { workspace = true }
 colanas-domains = { workspace = true }
+colanas-ai = { path = "../colanas-ai" }
+colanas-ai-memory = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }

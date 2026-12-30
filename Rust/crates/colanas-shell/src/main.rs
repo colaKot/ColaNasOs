@@ -1,10 +1,10 @@
-//! ColaNasOs 服务端 Rust 托盘外壳（过渡期 exe `ColaNasOs_Rust.exe`）。
+//! ColaNasOs 服务端 Rust 托盘外壳（过渡期 exe `ColaNasOs.exe`）。
 //!
 //! 对应原 Electron 外壳（`electron/main.ts` + `kernel-host.ts` + `autostart.ts`）的核心能力：
 //!   - 托盘图标 + 右键菜单：版本、打开 Web 页面、开机自动启动、检查更新、退出；
 //!   - 命名互斥单实例：第二次启动探活已运行端口并直接打开 Web 页面；
-//!   - 开机自启：写 HKCU\...\Run（值名 `ColaNasOs_Rust`），开关状态落 `config.json#autostart`；
-//!   - 内核守护：拉起 `colanas-server_Rust.exe serve`，解析 `LISTENING <port>`，异常退出自动重启
+//!   - 开机自启：写 HKCU\...\Run（值名 `ColaNasOs`），开关状态落 `config.json#autostart`；
+//!   - 内核守护：拉起 `colanas-server.exe serve`，解析 `LISTENING <port>`，异常退出自动重启
 //!     （最多 5 次），退出时通过 `POST /__colanas/shutdown` 优雅收尾；
 //!   - 生命周期日志：`<dataDir>/logs/lifecycle.log`，可选用 `COLANAS_LAUNCH_LOG` 记录启动阶段。
 
@@ -29,10 +29,13 @@ mod boot;
 mod sentinel;
 mod supervisor;
 
-const APP_TITLE: &str = "ColaNasOs 服务端_Rust";
+const APP_TITLE: &str = "ColaNasOs 服务端";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const DEFAULT_PORT: u16 = 7788;
 const MAX_RESTARTS: u32 = 5;
+/// 内核监听后稳定运行这么久才清零崩溃计数 / 标记健康；否则「启动→监听→几秒后崩溃」
+/// 会在每次监听时把计数清零，变成无限重启（人脸/视频扫描永远 pending）。
+const KERNEL_HEALTHY_SECS: u64 = 60;
 const OPEN_DEFER_MS: u64 = 20_000;
 
 const MENU_OPEN: &str = "open";
@@ -97,15 +100,15 @@ fn data_dir() -> PathBuf {
     if let Ok(appdata) = std::env::var("APPDATA")
         && !appdata.trim().is_empty()
     {
-        return PathBuf::from(appdata).join("colanas_os_server_rust");
+        return PathBuf::from(appdata).join("colanas_os_server");
     }
     std::env::current_dir()
         .unwrap_or_else(|_| PathBuf::from("."))
-        .join(".colanas_os_server_rust")
+        .join(".colanas_os_server")
 }
 
 fn exe_path() -> PathBuf {
-    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("ColaNasOs_Rust.exe"))
+    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("ColaNasOs.exe"))
 }
 
 fn trace(stage: &str) {
@@ -233,12 +236,12 @@ fn autostart_value_name() -> String {
     std::env::var("COLANAS_AUTOSTART_NAME")
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "ColaNasOs_Rust".to_string())
+        .unwrap_or_else(|| "ColaNasOs".to_string())
 }
 
 #[cfg(windows)]
 fn autostart_legacy_names() -> &'static [&'static str] {
-    &["electron.app.ColaNasOs 服务端_Rust"]
+    &["ColaNasOs_Rust", "electron.app.ColaNasOs 服务端_Rust"]
 }
 
 #[cfg(windows)]
@@ -424,21 +427,21 @@ impl ShellPaths {
         {
             server_candidates.push(PathBuf::from(v));
         }
-        server_candidates.push(resources_dir.join("rust").join("colanas-server_Rust.exe"));
+        server_candidates.push(resources_dir.join("rust").join("colanas-server.exe"));
         if let Some(repo) = &repo_root {
             for prof in ["release", "debug"] {
                 server_candidates.push(
                     repo.join("Rust")
                         .join("target")
                         .join(prof)
-                        .join("colanas-server_Rust.exe"),
+                        .join("colanas-server.exe"),
                 );
             }
         }
         let server_exe = server_candidates
             .into_iter()
             .find(|p| p.exists())
-            .unwrap_or_else(|| resources_dir.join("rust").join("colanas-server_Rust.exe"));
+            .unwrap_or_else(|| resources_dir.join("rust").join("colanas-server.exe"));
         let icon_path = if resources_dir.join("tray.png").exists() {
             resources_dir.join("tray.png")
         } else {
@@ -497,19 +500,32 @@ impl ShellPaths {
         {
             return PathBuf::from(v.trim());
         }
+        let mut source = self.server_exe.clone();
         if let Some(vdir) = self.active_version_dir() {
             for rel in [
-                "kernel/colanas-server_Rust.exe",
-                "resources/rust/colanas-server_Rust.exe",
-                "colanas-server_Rust.exe",
+                "kernel/colanas-server.exe",
+                "resources/rust/colanas-server.exe",
+                "colanas-server.exe",
             ] {
                 let p = vdir.join(rel);
                 if p.is_file() {
-                    return p;
+                    source = p;
+                    break;
                 }
             }
         }
-        self.server_exe.clone()
+        // 固定路径启动：避免每个版本换目录（versions/D2000x/kernel/...）导致 Windows 防火墙
+        // 把新 exe 当新程序反复弹许可；同一路径允许一次后，升级/重装只需替换该文件。
+        match boot::materialize_stable_kernel(&self.data_dir, &source) {
+            Ok(stable) => stable,
+            Err(err) => {
+                trace(&format!(
+                    "stable kernel fallback to {}: {err}",
+                    source.display()
+                ));
+                source
+            }
+        }
     }
 
     fn active_resources_dir(&self) -> PathBuf {
@@ -598,6 +614,10 @@ impl ShellPaths {
         push_if_exists(
             "COLANAS_TRANSMISSION_WEB_DIR",
             self.template_dir("transmission-web", "vendor/transmission-web"),
+        );
+        push_if_exists(
+            "COLANAS_AI_MEMORY_BIN_DIR",
+            self.template_dir("ai-memory", "vendor/ai-memory-win"),
         );
         push_if_exists(
             "COLANAS_MODEL_DIR",
@@ -758,6 +778,7 @@ struct Shell {
     ready: bool,
     quitting: bool,
     crashes: u32,
+    listening_at: Option<Instant>,
     restart_at: Option<Instant>,
     pending_open: bool,
     pending_open_at: Option<Instant>,
@@ -783,6 +804,7 @@ impl Shell {
             ready: false,
             quitting: false,
             crashes: 0,
+            listening_at: None,
             restart_at: None,
             pending_open: false,
             pending_open_at: None,
@@ -883,6 +905,7 @@ impl Shell {
             Ok(mut child) => {
                 let pid = child.id();
                 self.kernel_pid = pid;
+                self.listening_at = None;
                 self.supervisor.reset_after_spawn();
                 sentinel::update_kernel_pid(&self.paths.data_dir, std::process::id(), pid);
                 if let Some(stdout) = child.stdout.take() {
@@ -1053,6 +1076,7 @@ impl Shell {
             self.child = None;
             self.ready = false;
             self.kernel_pid = 0;
+            self.listening_at = None;
             lifecycle(&self.paths.data_dir, "kernel-exit", json!({"code": code}));
             let rolled = self.heal_before_restart();
             if code == 0 {
@@ -1098,6 +1122,26 @@ impl Shell {
                     ),
                 );
             }
+        }
+        // 稳定运行满 KERNEL_HEALTHY_SECS 秒才清零崩溃计数 / 给当前版本记健康，
+        // 避免启动即崩的内核靠每次监听重置 crash 计数无限重启。
+        if self.child.is_some()
+            && let Some(since) = self.listening_at
+            && since.elapsed() >= Duration::from_secs(KERNEL_HEALTHY_SECS)
+        {
+            self.crashes = 0;
+            self.listening_at = None;
+            if self.paths.active_version_dir().is_some()
+                && let Some(id) = boot::current_pointer_id(&self.paths.data_dir)
+            {
+                boot::mark_healthy(&self.paths.data_dir, &id);
+            }
+            lifecycle(
+                &self.paths.data_dir,
+                "kernel-stable",
+                json!({"uptimeSecs": KERNEL_HEALTHY_SECS}),
+            );
+            self.update_tooltip("运行中");
         }
         // 外壳心跳监督（5s 一次）：5 分钟无心跳（或 always 模式 CPU 持续 95%）→ 杀进程树重启
         if self.child.is_some()
@@ -1173,14 +1217,9 @@ impl Shell {
     fn on_listening(&mut self, port: u16) {
         self.port = port;
         self.ready = true;
-        self.crashes = 0;
-        // 只有当前指针指向的版本目录是“完整可用”的，才给这个版本记健康；
-        // 目录残缺退回安装目录内核时不能把坏版本标成 healthy。
-        if self.paths.active_version_dir().is_some()
-            && let Some(id) = boot::current_pointer_id(&self.paths.data_dir)
-        {
-            boot::mark_healthy(&self.paths.data_dir, &id);
-        }
+        // 注意：这里不清零 crashes、不标健康——必须先稳定运行 KERNEL_HEALTHY_SECS 秒，
+        // 否则「启动→监听→崩溃」会无限循环重启。
+        self.listening_at = Some(Instant::now());
         lifecycle(
             &self.paths.data_dir,
             "kernel-listening",
@@ -1363,7 +1402,7 @@ fn single_instance_name() -> String {
     {
         return v;
     }
-    let mut name = "ColaNasOs_Rust".to_string();
+    let mut name = "ColaNasOs".to_string();
     if let Ok(ud) = std::env::var("COLANAS_USER_DATA_DIR")
         && !ud.trim().is_empty()
     {
@@ -1379,7 +1418,7 @@ fn single_instance_name() -> String {
 fn print_help() {
     println!(
         "{APP_TITLE} v{VERSION}\n\
-         用法: ColaNasOs_Rust [--version] [--help]\n\
+         用法: ColaNasOs [--version] [--help]\n\
          环境变量: COLANAS_DATA_DIR / COLANAS_RESOURCES_DIR / COLANAS_RUST_SERVER_EXE / PORT / COLANAS_USER_DATA_DIR"
     );
 }
@@ -1569,8 +1608,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn run_registry_value_roundtrip() {
-        let name = format!("ColaNasOs_Rust_Test_{}", std::process::id());
-        set_run_value(&name, "\"C:\\test\\ColaNasOs_Rust.exe\"").unwrap();
+        let name = format!("ColaNasOs_Test_{}", std::process::id());
+        set_run_value(&name, "\"C:\\test\\ColaNasOs.exe\"").unwrap();
         let out = Command::new("reg")
             .args([
                 "query",
@@ -1581,7 +1620,7 @@ mod tests {
             .output()
             .unwrap();
         assert!(out.status.success());
-        assert!(String::from_utf8_lossy(&out.stdout).contains("ColaNasOs_Rust.exe"));
+        assert!(String::from_utf8_lossy(&out.stdout).contains("ColaNasOs.exe"));
         delete_run_value(&name);
         let after = Command::new("reg")
             .args([

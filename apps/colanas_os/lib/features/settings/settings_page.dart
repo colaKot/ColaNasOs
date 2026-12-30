@@ -26,10 +26,10 @@ import '../update/changelog_view.dart';
 import '../update/update_section.dart';
 import 'help_page.dart';
 import 'legal_dialog.dart';
-import 'ai_access_page.dart';
 import 'style_thumb.dart';
 import '../../shell/mobile_frame.dart';
 import '../../shell/app_nav_shell.dart';
+import '../../shell/app_shell.dart';
 import '../../shell/desktop_tray.dart';
 
 /// 设置（配置中心）：左侧二级导航分组 —— 服务器（服务器配置 + AI 服务）、
@@ -87,7 +87,7 @@ class _SettingsPageState extends State<SettingsPage> {
   /// 二级导航当前分组：server / account / appearance / logs / other / about
   String _tab = _initialTab();
 
-  static const _tabs = {'server', 'account', 'appearance', 'logs', 'mcp', 'other', 'about'};
+  static const _tabs = {'server', 'account', 'appearance', 'logs', 'other', 'about'};
 
   /// 能不能看「服务端」相关分组（服务器配置 / 日志）。
   ///
@@ -135,6 +135,15 @@ class _SettingsPageState extends State<SettingsPage> {
     if (_canSystem) _loadServer();
     if (_canSystem) _loadCache();
     if (_tab == 'logs') _loadLogs();
+    // 旧版「设置 → AI 接入」已迁到一级菜单 AI → AI 接入：旧 tab 记录直接跳过去
+    if (SettingsStore.instance.getString('ui.settings.tab') == 'mcp') {
+      SettingsStore.instance.setString('ui.settings.tab', 'account');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        AppNavBridge.select('ai', 'access');
+        AppShell.openApp('ai');
+      });
+    }
   }
 
   /// sideFlyout 布局：设置自己的二级菜单浮层是否展开
@@ -2395,8 +2404,6 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case 'logs':
         return [_logsSection(), const SizedBox(height: NasTokens.spaceLg)];
-      case 'mcp':
-        return [const AiAccessPage(embedded: true)];
       case 'about':
         return [_about(), const SizedBox(height: NasTokens.spaceLg)];
       case 'other':
@@ -2447,11 +2454,6 @@ class _SettingsPageState extends State<SettingsPage> {
           label: tr('settings.nav.logs'),
           icon: Icons.receipt_long_outlined,
         ),
-      NasTabItem(
-        id: 'mcp',
-        label: tr('settings.aiAccess.title'),
-        icon: Icons.hub_outlined,
-      ),
       NasTabItem(
         id: 'other',
         label: tr('settings.nav.other'),
