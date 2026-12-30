@@ -11,6 +11,7 @@ pub const LIVE_MIN_BYTES: u64 = 64 * 1024;
 pub const PAIR_MIN_BYTES: u64 = 32 * 1024;
 pub const TAIL_SCAN_BYTES: u64 = 4 * 1024 * 1024;
 const HEAD_BYTES: u64 = 256 * 1024;
+const EXIF_PARSE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1500);
 
 fn mime_by_ext(ext: &str) -> Option<&'static str> {
     Some(match ext {
@@ -422,6 +423,23 @@ struct ParsedImage {
     focal_length: Option<f64>,
 }
 
+impl ParsedImage {
+    fn is_empty(&self) -> bool {
+        self.taken_at.is_none()
+            && self.latitude.is_none()
+            && self.longitude.is_none()
+            && self.camera.is_none()
+            && self.make.is_none()
+            && self.lens.is_none()
+            && self.software.is_none()
+            && self.orientation.is_none()
+            && self.iso.is_none()
+            && self.f_number.is_none()
+            && self.exposure_time.is_none()
+            && self.focal_length.is_none()
+    }
+}
+
 /// JPEG SOF 宽高（返回 (width, height)）。
 fn jpeg_dimensions(buf: &[u8]) -> (Option<i64>, Option<i64>) {
     let mut off = 2usize;
@@ -468,12 +486,13 @@ fn png_dimensions(buf: &[u8]) -> (Option<i64>, Option<i64>) {
 
 /// 按扩展名读取容器 EXIF：JPEG/TIFF 走已读入的内存缓冲，PNG/WebP/HEIC 走文件 + 超时。
 async fn parse_container_exif(path: &str, ext: &str, head: &[u8], jb: Option<&[u8]>) -> ParsedImage {
-    match ext {
+    let started = std::time::Instant::now();
+    let (parsed, outcome) = match ext {
         "jpg" | "jpeg" => {
             let buf = jb.unwrap_or(head);
-            parse_exif_from_reader(&mut std::io::Cursor::new(buf))
+            (parse_exif_from_reader(&mut std::io::Cursor::new(buf)), "mem")
         }
-        "tif" | "tiff" => parse_exif_from_reader(&mut std::io::Cursor::new(head)),
+        "tif" | "tiff" => (parse_exif_from_reader(&mut std::io::Cursor::new(head)), "mem"),
         "png" | "webp" | "heic" | "heif" | "avif" => {
             let p = path.to_string();
             let job = tokio::task::spawn_blocking(move || {
@@ -481,13 +500,27 @@ async fn parse_container_exif(path: &str, ext: &str, head: &[u8], jb: Option<&[u
                 let mut br = std::io::BufReader::with_capacity(64 * 1024, f);
                 Some(parse_exif_from_reader(&mut br))
             });
-            match tokio::time::timeout(std::time::Duration::from_millis(1500), job).await {
-                Ok(Ok(Some(m))) => m,
-                _ => ParsedImage::default(),
+            match tokio::time::timeout(EXIF_PARSE_TIMEOUT, job).await {
+                Ok(Ok(Some(m))) => (m, "file"),
+                Ok(Ok(None)) => (ParsedImage::default(), "err"),
+                Ok(Err(_)) => (ParsedImage::default(), "err"),
+                Err(_) => (ParsedImage::default(), "timeout"),
             }
         }
-        _ => ParsedImage::default(),
-    }
+        _ => (ParsedImage::default(), "skip"),
+    };
+    let outcome = match outcome {
+        "mem" | "file" if parsed.is_empty() => "empty",
+        "mem" | "file" => "ok",
+        other => other,
+    };
+    tracing::debug!(
+        ext,
+        ms = started.elapsed().as_millis() as u64,
+        outcome,
+        "exif parse"
+    );
+    parsed
 }
 fn find_sub(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     if needle.is_empty() || hay.len() < needle.len() || from >= hay.len() {
@@ -1587,5 +1620,63 @@ mod tests {
         assert_eq!(parse_container_exif("Z:\\nope\\x.heic", "heic", b"", None).await.taken_at, None);
         let m = parse_container_exif("x.bmp", "bmp", b"BM...", None).await;
         assert!(m.taken_at.is_none() && m.camera.is_none());
+    }
+
+    // ---------- Task 4 tests ----------
+
+    fn parse_bounded(jpeg: Vec<u8>) -> (ParsedImage, u128) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let start = std::time::Instant::now();
+        let handle = std::thread::spawn(move || {
+            let m = parse_exif_from_reader(&mut std::io::Cursor::new(&jpeg));
+            let _ = tx.send(m);
+        });
+        let m = rx
+            .recv_timeout(std::time::Duration::from_millis(1000))
+            .expect("parser hung on malformed input");
+        let _ = handle.join();
+        (m, start.elapsed().as_millis())
+    }
+
+    #[test]
+    fn malformed_tiff_never_panics() {
+        // 1) truncated TIFF
+        let truncated = jpeg_with_exif(b"II*\x00\x08\x00\x00\x00\x02\x00");
+        let (m, _) = parse_bounded(truncated);
+        assert!(m.is_empty());
+
+        // 2) huge IFD count without entry data
+        let huge = jpeg_with_exif(b"II*\x00\x08\x00\x00\x00\xff\xff");
+        let (m, ms) = parse_bounded(huge);
+        assert!(m.is_empty());
+        assert!(ms < 500, "huge count took {ms}ms");
+
+        // 3) self-referencing Exif IFD pointer (0x8769 -> offset 8 itself)
+        let self_ref = jpeg_with_exif(
+            b"II*\x00\x08\x00\x00\x00\x01\x00\x69\x87\x04\x00\x01\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00",
+        );
+        let (m, ms) = parse_bounded(self_ref);
+        assert!(m.is_empty());
+        assert!(ms < 500, "self-ref IFD took {ms}ms");
+    }
+
+    #[tokio::test]
+    async fn parse_container_exif_bounded_time() {
+        assert_eq!(EXIF_PARSE_TIMEOUT, std::time::Duration::from_millis(1500));
+        let mut fake = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic".to_vec();
+        fake.resize(256 * 1024, 0);
+        for (i, b) in fake.iter_mut().enumerate().skip(24) {
+            *b = (i.wrapping_mul(37) & 0xff) as u8;
+        }
+        let dir = std::env::temp_dir().join(format!("colanas_exif_t4_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("fake.heic");
+        std::fs::write(&path, &fake).unwrap();
+        let start = std::time::Instant::now();
+        let m = parse_container_exif(path.to_str().unwrap(), "heic", &[], None).await;
+        let elapsed = start.elapsed();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(elapsed < std::time::Duration::from_secs(3), "took {elapsed:?}");
+        assert!(m.is_empty());
     }
 }
