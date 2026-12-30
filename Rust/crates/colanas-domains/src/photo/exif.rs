@@ -206,11 +206,6 @@ fn parse_exif_date_parts(text: &str) -> Option<(i64, i64, i64, i64, i64, i64)> {
     Some((y, mo, d, h, mi, s))
 }
 
-fn parse_exif_date(text: &str) -> Option<i64> {
-    let (y, mo, d, h, mi, s) = parse_exif_date_parts(text)?;
-    Some(local_epoch(y, mo, d, h, mi, s))
-}
-
 /// EXIF OffsetTime*：`±HH:MM` → 相对 UTC 的秒数（`+09:00` → 32400）。
 fn parse_offset_time(text: &str) -> Option<i64> {
     let t = text.trim();
@@ -401,310 +396,6 @@ pub fn parse_file_name_date(file: &str) -> Option<i64> {
     None
 }
 
-fn s_or_zero(v: i64) -> i64 {
-    v
-}
-
-struct Tiff<'a> {
-    buf: &'a [u8],
-    little: bool,
-}
-
-impl<'a> Tiff<'a> {
-    fn u16_at(&self, p: usize) -> Option<u16> {
-        let b = self.buf.get(p..p + 2)?;
-        Some(if self.little {
-            u16::from_le_bytes([b[0], b[1]])
-        } else {
-            u16::from_be_bytes([b[0], b[1]])
-        })
-    }
-    fn u32_at(&self, p: usize) -> Option<u32> {
-        let b = self.buf.get(p..p + 4)?;
-        Some(if self.little {
-            u32::from_le_bytes([b[0], b[1], b[2], b[3]])
-        } else {
-            u32::from_be_bytes([b[0], b[1], b[2], b[3]])
-        })
-    }
-}
-
-fn tiff_view(buf: &[u8], tiff_start: usize) -> Option<Tiff<'_>> {
-    if tiff_start + 8 > buf.len() {
-        return None;
-    }
-    let order = &buf[tiff_start..tiff_start + 2];
-    let little = match order {
-        b"II" => true,
-        b"MM" => false,
-        _ => return None,
-    };
-    Some(Tiff { buf, little })
-}
-
-fn ascii_value(buf: &[u8], v: &Tiff<'_>, entry: usize, tiff_start: usize) -> String {
-    let Some(count) = v.u32_at(entry + 4) else {
-        return String::new();
-    };
-    let count = count as usize;
-    if count == 0 {
-        return String::new();
-    }
-    let start = if count <= 4 {
-        section(entry + 8, count)
-    } else {
-        let off = v.u32_at(entry + 8).unwrap_or(0) as usize;
-        section(tiff_start + off, count)
-    };
-    let Some(raw) = start.and_then(|(s, c)| buf.get(s..s + c)) else {
-        return String::new();
-    };
-    let text: String = raw
-        .iter()
-        .map(|&b| b as char)
-        .collect::<String>()
-        .trim_end_matches('\0')
-        .trim()
-        .to_string();
-    text
-}
-
-fn section(start: usize, count: usize) -> Option<(usize, usize)> {
-    if count == 0 {
-        None
-    } else {
-        Some((start, count))
-    }
-}
-
-fn rational_at(buf: &[u8], v: &Tiff<'_>, offset: usize) -> f64 {
-    let Some(num) = v.u32_at(offset) else {
-        return 0.0;
-    };
-    let Some(den) = v.u32_at(offset + 4) else {
-        return 0.0;
-    };
-    if den == 0 {
-        0.0
-    } else {
-        num as f64 / den as f64
-    }
-}
-
-fn dms_to_deg(buf: &[u8], v: &Tiff<'_>, entry: usize, tiff_start: usize) -> Option<f64> {
-    let count = v.u32_at(entry + 4)?;
-    if count < 3 {
-        return None;
-    }
-    let base = tiff_start + v.u32_at(entry + 8)? as usize;
-    let deg = rational_at(buf, v, base);
-    let min = rational_at(buf, v, base + 8);
-    let sec = rational_at(buf, v, base + 16);
-    if !deg.is_finite() || !min.is_finite() || !sec.is_finite() {
-        return None;
-    }
-    let value = deg + min / 60.0 + sec / 3600.0;
-    if value.is_finite() && value >= 0.0 {
-        Some(value)
-    } else {
-        None
-    }
-}
-
-fn read_tiff_gps(buf: &[u8], tiff_start: usize, ifd0_off: usize) -> Option<(f64, f64)> {
-    let v = tiff_view(buf, tiff_start)?;
-    let ifd0 = tiff_start + ifd0_off;
-    let count = v.u16_at(ifd0)? as usize;
-    let mut gps_ifd = 0usize;
-    for i in 0..count {
-        let entry = ifd0 + 2 + i * 12;
-        if entry + 12 > buf.len() {
-            return None;
-        }
-        if v.u16_at(entry)? == 0x8825 {
-            gps_ifd = v.u32_at(entry + 8)? as usize;
-            break;
-        }
-    }
-    if gps_ifd == 0 {
-        return None;
-    }
-    let gps = tiff_start + gps_ifd;
-    let gps_count = v.u16_at(gps)? as usize;
-    let (mut lat_ref, mut lng_ref) = (String::new(), String::new());
-    let (mut lat, mut lng) = (None, None);
-    for i in 0..gps_count {
-        let entry = gps + 2 + i * 12;
-        if entry + 12 > buf.len() {
-            break;
-        }
-        match v.u16_at(entry)? {
-            0x0001 => lat_ref = ascii_value(buf, &v, entry, tiff_start).to_uppercase(),
-            0x0003 => lng_ref = ascii_value(buf, &v, entry, tiff_start).to_uppercase(),
-            0x0002 => lat = dms_to_deg(buf, &v, entry, tiff_start),
-            0x0004 => lng = dms_to_deg(buf, &v, entry, tiff_start),
-            _ => {}
-        }
-    }
-    let mut lat = lat?;
-    let mut lng = lng?;
-    if lat_ref == "S" {
-        lat = -lat;
-    }
-    if lng_ref == "W" {
-        lng = -lng;
-    }
-    if lat.abs() > 90.0 || lng.abs() > 180.0 || (lat == 0.0 && lng == 0.0) {
-        return None;
-    }
-    Some((lat, lng))
-}
-
-fn ifd_entries(buf: &[u8], v: &Tiff<'_>, ifd: usize) -> Option<usize> {
-    if ifd + 2 > buf.len() {
-        return None;
-    }
-    v.u16_at(ifd).map(|n| n as usize)
-}
-
-fn read_tiff_date(buf: &[u8], tiff_start: usize, ifd0_off: usize) -> Option<i64> {
-    let v = tiff_view(buf, tiff_start)?;
-    let ifd0 = tiff_start + ifd0_off;
-    let count = ifd_entries(buf, &v, ifd0)?;
-    let mut exif_ifd = 0usize;
-    for i in 0..count {
-        let entry = ifd0 + 2 + i * 12;
-        if entry + 12 > buf.len() {
-            return None;
-        }
-        if v.u16_at(entry)? == 0x8769 {
-            exif_ifd = v.u32_at(entry + 8)? as usize;
-            break;
-        }
-    }
-    if exif_ifd == 0 {
-        return None;
-    }
-    let exif = tiff_start + exif_ifd;
-    let ec = ifd_entries(buf, &v, exif)?;
-    for i in 0..ec {
-        let entry = exif + 2 + i * 12;
-        if entry + 12 > buf.len() {
-            return None;
-        }
-        let tag = v.u16_at(entry)?;
-        if tag != 0x9003 && tag != 0x9004 {
-            continue;
-        }
-        let off = tiff_start + v.u32_at(entry + 8)? as usize;
-        if off + 19 > buf.len() {
-            return None;
-        }
-        let text: String = buf[off..off + 19].iter().map(|&b| b as char).collect();
-        return parse_exif_date(&text);
-    }
-    None
-}
-
-fn read_tiff_ascii(buf: &[u8], tiff_start: usize, ifd0_off: usize, tag: u16) -> Option<String> {
-    let v = tiff_view(buf, tiff_start)?;
-    let ifd0 = tiff_start + ifd0_off;
-    let count = ifd_entries(buf, &v, ifd0)?;
-    for i in 0..count {
-        let entry = ifd0 + 2 + i * 12;
-        if entry + 12 > buf.len() {
-            return None;
-        }
-        if v.u16_at(entry)? == tag {
-            let s = ascii_value(buf, &v, entry, tiff_start);
-            return if s.is_empty() { None } else { Some(s) };
-        }
-    }
-    None
-}
-
-fn tiff_short(v: &Tiff<'_>, entry: usize) -> Option<i64> {
-    if v.u16_at(entry + 2)? != 3 {
-        return None;
-    }
-    v.u16_at(entry + 8).map(|x| x as i64)
-}
-
-fn tiff_rational(buf: &[u8], v: &Tiff<'_>, entry: usize, tiff_start: usize) -> Option<f64> {
-    if v.u16_at(entry + 2)? != 5 {
-        return None;
-    }
-    let off = tiff_start + v.u32_at(entry + 8)? as usize;
-    let value = rational_at(buf, v, off);
-    if value.is_finite() && value > 0.0 {
-        Some(value)
-    } else {
-        None
-    }
-}
-
-#[derive(Default)]
-struct TiffDetails {
-    make: Option<String>,
-    lens: Option<String>,
-    software: Option<String>,
-    orientation: Option<i64>,
-    iso: Option<i64>,
-    f_number: Option<f64>,
-    exposure_time: Option<f64>,
-    focal_length: Option<f64>,
-}
-
-fn read_tiff_details(buf: &[u8], tiff_start: usize, ifd0_off: usize) -> Option<TiffDetails> {
-    let v = tiff_view(buf, tiff_start)?;
-    let ifd0 = tiff_start + ifd0_off;
-    let count = ifd_entries(buf, &v, ifd0)?;
-    let mut out = TiffDetails::default();
-    let mut exif_ifd = 0usize;
-    for i in 0..count {
-        let entry = ifd0 + 2 + i * 12;
-        if entry + 12 > buf.len() {
-            break;
-        }
-        match v.u16_at(entry)? {
-            0x010f => {
-                let s = ascii_value(buf, &v, entry, tiff_start);
-                out.make = if s.is_empty() { None } else { Some(s) };
-            }
-            0x0131 => {
-                let s = ascii_value(buf, &v, entry, tiff_start);
-                out.software = if s.is_empty() { None } else { Some(s) };
-            }
-            0x0112 => out.orientation = tiff_short(&v, entry),
-            0x8769 => exif_ifd = v.u32_at(entry + 8)? as usize,
-            _ => {}
-        }
-    }
-    if exif_ifd == 0 {
-        return Some(out);
-    }
-    let exif = tiff_start + exif_ifd;
-    let ec = ifd_entries(buf, &v, exif)?;
-    for i in 0..ec {
-        let entry = exif + 2 + i * 12;
-        if entry + 12 > buf.len() {
-            break;
-        }
-        match v.u16_at(entry)? {
-            0x829d => out.f_number = tiff_rational(buf, &v, entry, tiff_start),
-            0x829a => out.exposure_time = tiff_rational(buf, &v, entry, tiff_start),
-            0x8827 => out.iso = tiff_short(&v, entry),
-            0x920a => out.focal_length = tiff_rational(buf, &v, entry, tiff_start),
-            0xa434 => {
-                let s = ascii_value(buf, &v, entry, tiff_start);
-                out.lens = if s.is_empty() { None } else { Some(s) };
-            }
-            _ => {}
-        }
-    }
-    Some(out)
-}
-
 fn be_u16(b: &[u8], p: usize) -> Option<u16> {
     let s = b.get(p..p + 2)?;
     Some(u16::from_be_bytes([s[0], s[1]]))
@@ -717,8 +408,6 @@ fn be_u32(b: &[u8], p: usize) -> Option<u32> {
 
 #[derive(Default)]
 struct ParsedImage {
-    width: Option<i64>,
-    height: Option<i64>,
     taken_at: Option<i64>,
     latitude: Option<f64>,
     longitude: Option<f64>,
@@ -733,8 +422,8 @@ struct ParsedImage {
     focal_length: Option<f64>,
 }
 
-fn parse_jpeg(buf: &[u8]) -> ParsedImage {
-    let mut out = ParsedImage::default();
+/// JPEG SOF 宽高（返回 (width, height)）。
+fn jpeg_dimensions(buf: &[u8]) -> (Option<i64>, Option<i64>) {
     let mut off = 2usize;
     while off + 4 <= buf.len() {
         if buf[off] != 0xff {
@@ -753,40 +442,10 @@ fn parse_jpeg(buf: &[u8]) -> ParsedImage {
         let seg = off + 4;
         if (0xc0..=0xcf).contains(&marker) && marker != 0xc4 && marker != 0xc8 && marker != 0xcc {
             if seg + 7 <= buf.len() {
-                out.height = be_u16(buf, seg + 1).map(|x| x as i64);
-                out.width = be_u16(buf, seg + 3).map(|x| x as i64);
-            }
-        }
-        if marker == 0xe1 && seg + 6 <= buf.len() && &buf[seg..seg + 4] == b"Exif" {
-            let tiff_start = seg + 6;
-            if tiff_start + 8 <= buf.len() {
-                let little = &buf[tiff_start..tiff_start + 2] == b"II";
-                let ifd0 = if little {
-                    be_u32_le(buf, tiff_start + 4)
-                } else {
-                    be_u32(buf, tiff_start + 4)
-                }
-                .unwrap_or(0) as usize;
-                if let Some(t) = read_tiff_date(buf, tiff_start, ifd0) {
-                    out.taken_at = Some(t);
-                }
-                if let Some((lat, lng)) = read_tiff_gps(buf, tiff_start, ifd0) {
-                    out.latitude = Some(lat);
-                    out.longitude = Some(lng);
-                }
-                if let Some(cam) = read_tiff_ascii(buf, tiff_start, ifd0, 0x0110) {
-                    out.camera = Some(cam);
-                }
-                if let Some(d) = read_tiff_details(buf, tiff_start, ifd0) {
-                    out.make = d.make;
-                    out.lens = d.lens;
-                    out.software = d.software;
-                    out.orientation = d.orientation;
-                    out.iso = d.iso;
-                    out.f_number = d.f_number;
-                    out.exposure_time = d.exposure_time;
-                    out.focal_length = d.focal_length;
-                }
+                return (
+                    be_u16(buf, seg + 3).map(|x| x as i64),
+                    be_u16(buf, seg + 1).map(|x| x as i64),
+                );
             }
         }
         if marker == 0xda {
@@ -794,25 +453,42 @@ fn parse_jpeg(buf: &[u8]) -> ParsedImage {
         }
         off += 2 + length;
     }
-    out
+    (None, None)
 }
 
-fn be_u32_le(b: &[u8], p: usize) -> Option<u32> {
-    let s = b.get(p..p + 4)?;
-    Some(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
-}
-
-fn parse_png(buf: &[u8]) -> ParsedImage {
+fn png_dimensions(buf: &[u8]) -> (Option<i64>, Option<i64>) {
     if buf.len() < 24 || be_u32(buf, 0) != Some(0x89504e47) {
-        return ParsedImage::default();
+        return (None, None);
     }
-    ParsedImage {
-        width: be_u32(buf, 16).map(|x| x as i64),
-        height: be_u32(buf, 20).map(|x| x as i64),
-        ..Default::default()
-    }
+    (
+        be_u32(buf, 16).map(|x| x as i64),
+        be_u32(buf, 20).map(|x| x as i64),
+    )
 }
 
+/// 按扩展名读取容器 EXIF：JPEG/TIFF 走已读入的内存缓冲，PNG/WebP/HEIC 走文件 + 超时。
+async fn parse_container_exif(path: &str, ext: &str, head: &[u8], jb: Option<&[u8]>) -> ParsedImage {
+    match ext {
+        "jpg" | "jpeg" => {
+            let buf = jb.unwrap_or(head);
+            parse_exif_from_reader(&mut std::io::Cursor::new(buf))
+        }
+        "tif" | "tiff" => parse_exif_from_reader(&mut std::io::Cursor::new(head)),
+        "png" | "webp" | "heic" | "heif" | "avif" => {
+            let p = path.to_string();
+            let job = tokio::task::spawn_blocking(move || {
+                let f = std::fs::File::open(&p).ok()?;
+                let mut br = std::io::BufReader::with_capacity(64 * 1024, f);
+                Some(parse_exif_from_reader(&mut br))
+            });
+            match tokio::time::timeout(std::time::Duration::from_millis(1500), job).await {
+                Ok(Ok(Some(m))) => m,
+                _ => ParsedImage::default(),
+            }
+        }
+        _ => ParsedImage::default(),
+    }
+}
 fn find_sub(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     if needle.is_empty() || hay.len() < needle.len() || from >= hay.len() {
         return None;
@@ -1089,6 +765,7 @@ pub async fn read_image_meta(file: &str, file_size: Option<u64>) -> ImageMeta {
     let mut head = Vec::new();
     let mut tail: Option<Vec<u8>> = None;
     let mut trailing: Option<(u64, u64, String)> = None;
+    let mut jb: Option<Vec<u8>> = None;
     let read_res: Result<(), std::io::Error> = async {
         let mut f = tokio::fs::File::open(file).await?;
         let mut buf = vec![0u8; HEAD_BYTES as usize];
@@ -1119,18 +796,19 @@ pub async fn read_image_meta(file: &str, file_size: Option<u64>) -> ImageMeta {
         } else if matches!(ext.as_str(), "jpg" | "jpeg") && size > 3 * 1024 * 1024 {
             let want = size.min(4 * 1024 * 1024);
             if want > buf.len() as u64 {
-                let mut jb = vec![0u8; want as usize];
+                let mut jb4 = vec![0u8; want as usize];
                 f.seek(SeekFrom::Start(0)).await?;
                 let mut total = 0usize;
-                while total < jb.len() {
-                    let r = f.read(&mut jb[total..]).await?;
+                while total < jb4.len() {
+                    let r = f.read(&mut jb4[total..]).await?;
                     if r == 0 {
                         break;
                     }
                     total += r;
                 }
-                jb.truncate(total);
-                trailing = detect_trailing_jpeg_mp4(&jb, size);
+                jb4.truncate(total);
+                trailing = detect_trailing_jpeg_mp4(&jb4, size);
+                jb = Some(jb4);
             } else {
                 trailing = detect_trailing_jpeg_mp4(&buf, size);
             }
@@ -1146,13 +824,14 @@ pub async fn read_image_meta(file: &str, file_size: Option<u64>) -> ImageMeta {
     let is_jpeg = matches!(ext.as_str(), "jpg" | "jpeg")
         || (head.first() == Some(&0xff) && head.get(1) == Some(&0xd8));
     let is_png = ext == "png" || (head.len() >= 8 && be_u32(&head, 0) == Some(0x89504e47));
-    let parsed = if is_jpeg {
-        parse_jpeg(&head)
+    let (width, height) = if is_jpeg {
+        jpeg_dimensions(&head)
     } else if is_png {
-        parse_png(&head)
+        png_dimensions(&head)
     } else {
-        ParsedImage::default()
+        (None, None)
     };
+    let parsed = parse_container_exif(file, &ext, &head, jb.as_deref()).await;
     let live = if let Some(t) = trailing {
         Some(t)
     } else {
@@ -1163,8 +842,8 @@ pub async fn read_image_meta(file: &str, file_size: Option<u64>) -> ImageMeta {
         None => (None, None, String::new()),
     };
     ImageMeta {
-        width: parsed.width,
-        height: parsed.height,
+        width,
+        height,
         taken_at: parsed.taken_at.or_else(|| parse_file_name_date(file)),
         mime: mime_of(file),
         latitude: parsed.latitude,
@@ -1632,6 +1311,27 @@ mod tests {
         v
     }
 
+    fn png_with_exif(tiff: &[u8]) -> Vec<u8> {
+        fn chunk(out: &mut Vec<u8>, ty: &[u8; 4], data: &[u8]) {
+            out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            out.extend_from_slice(ty);
+            out.extend_from_slice(data);
+            let mut c = flate2::Crc::new();
+            c.update(ty);
+            c.update(data);
+            out.extend_from_slice(&c.sum().to_be_bytes());
+        }
+        let mut out = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        let mut ihdr = Vec::new();
+        ihdr.extend_from_slice(&800u32.to_be_bytes());
+        ihdr.extend_from_slice(&600u32.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+        chunk(&mut out, b"IHDR", &ihdr);
+        chunk(&mut out, b"eXIf", tiff);
+        chunk(&mut out, b"IEND", &[]);
+        out
+    }
+
     #[test]
     fn exif_maps_camera_fields_le_and_be() {
         let model = b"iPhone 15 Pro\0";
@@ -1769,5 +1469,62 @@ mod tests {
         assert_eq!(m.iso, None);
         assert_eq!(m.f_number, None);
         assert_eq!(m.exposure_time, None);
+    }
+
+    // ---------- Task 2 tests ----------
+
+    #[test]
+    fn jpeg_and_png_dimensions_read_from_headers() {
+        let tiff = TiffBuilder::new(true).build();
+        assert_eq!(jpeg_dimensions(&jpeg_with_exif(&tiff)), (Some(1920), Some(1080)));
+        assert_eq!(png_dimensions(&png_with_exif(&tiff)), (Some(800), Some(600)));
+    }
+
+    #[tokio::test]
+    async fn read_image_meta_jpeg_parses_exif_and_dims() {
+        let model = b"iPhone 15 Pro\0";
+        let dt = b"2024:01:02 12:00:00\0";
+        let mut tb = TiffBuilder::new(true);
+        tb.ifd0(0x0110, 2, model.len() as u32, model)
+            .exif(0x9003, 2, dt.len() as u32, dt);
+        let dir = std::env::temp_dir().join(format!("colanas_exif_t1_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.jpg");
+        std::fs::write(&path, jpeg_with_exif(&tb.build())).unwrap();
+        let m = read_image_meta(path.to_str().unwrap(), None).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(m.width, Some(1920));
+        assert_eq!(m.height, Some(1080));
+        assert_eq!(m.camera.as_deref(), Some("iPhone 15 Pro"));
+        assert_eq!(m.taken_at, Some(local_epoch(2024, 1, 2, 12, 0, 0)));
+        assert_eq!(m.mime, "image/jpeg");
+    }
+
+    #[tokio::test]
+    async fn read_image_meta_jpeg_falls_back_to_filename_date() {
+        let h: u16 = 1080;
+        let w: u16 = 1920;
+        let sof = [8u8, (h >> 8) as u8, (h & 0xff) as u8, (w >> 8) as u8, (w & 0xff) as u8, 1, 1, 0x11, 0];
+        let mut jpeg = vec![0xFFu8, 0xD8, 0xFF, 0xC0];
+        jpeg.extend_from_slice(&((sof.len() + 2) as u16).to_be_bytes());
+        jpeg.extend_from_slice(&sof);
+        jpeg.extend_from_slice(&[0xFF, 0xD9]);
+        let dir = std::env::temp_dir().join(format!("colanas_exif_t2_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("IMG_20240102_123456.jpg");
+        std::fs::write(&path, &jpeg).unwrap();
+        let m = read_image_meta(path.to_str().unwrap(), None).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(m.taken_at, Some(local_epoch(2024, 1, 2, 12, 34, 56)));
+    }
+
+    #[test]
+    fn motion_photo_detection_still_works_after_refactor() {
+        let mut head = vec![0u8; 64];
+        head.extend_from_slice(b"GCamera:MicroVideoOffset=\"100000\"");
+        assert_eq!(
+            detect_embedded_video(&head, 200_000, None, "jpg"),
+            Some((100_000, 100_000, "google".into()))
+        );
     }
 }
