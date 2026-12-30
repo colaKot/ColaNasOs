@@ -16,6 +16,6 @@
 - 不要手敲 `npm run dev` / `npm start` / `flutter build web`：用 `dev.bat` / `start.bat` / `build-web.bat`。
 - 日常不要跑全量 `npm run verify`（除非提交前或跨域改动），更不要等 CI。
 - CI 只在打 `v*` tag 或手动 `workflow_dispatch` 时跑，日常 `git push` 不触发。
-- release 构建必须带 `--no-wasm-dry-run`（`build-web.bat` 已内置）。
+- release 构建必须带 `--wasm --no-wasm-dry-run`（`build-web.bat` 已内置；Web 为 dart2wasm + skwasm 双构建，旧浏览器自动回退 JS）。
 - UI 文案禁止硬编码：键写 `contracts/i18n.json`，译文写 `contracts/messages/<locale>.json`，然后 `npm run gen:i18n`。
 - 端口：内核 7788（`GET /health`），开发页面 5173。

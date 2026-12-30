@@ -11,16 +11,16 @@ dev.bat
 - 开两个窗口：`tool/dev/watch-kernel.js`（`tsc --watch` + 自动重启内核，**7888**）+ `tool/dev/flutter-dev.js`（托管 `flutter run -d chrome --web-port 5173`，Dart 热重载）。
 - 改服务端 1s 内自动重启，改 Flutter 保存即热重载，不需要反复 release 构建。
 - `dev.bat` 会显式设置 `COLANAS_DEV_TOKEN=1` 与开发期 CORS；测试联调就用它。
-- ⚠️ **服务端主实现已切换为 Rust（2026-12-27，P6 / ADR-0010）**：`dev.bat` 里的 `watch-kernel.js`
+- ⚠️ **服务端主实现为 Rust（2026-12-27，P6 / ADR-0010）**：`dev.bat` 里的 `watch-kernel.js`
   仍是旧 TS 内核（`COLANAS_KERNEL=ts` 回退链路）；Electron 过渡外壳与 `electron/kernel-host.ts`
-  默认 `KERNEL_MODE=rust`（数据目录 `%APPDATA%\colanas_os_server_rust`、端口 **7789**），
-  只有显式 `COLANAS_KERNEL=ts` 才回退 TS 内核（旧数据目录 `colanas_os_server`、端口 7788）。
-  Rust 主实现的服务端安装包统一为 `dist_installer\ColaNasOs-Server-<版本>-Setup.exe`（无 Electron；2026-12-29 起发版转正，文件名不再带 `_Rust`）。旧 TS/Electron 服务端源码暂留仓库，但不再发布其 exe，仅可用 `node tool/build-pack.js --legacy-ts` 本地回退构建。内部托盘壳/内核/安装目录/数据目录/端口的 `_Rust` 名字暂不切换，待 72h soak + 一周使用门禁后再按计划书 §12 统一改名。
+  默认 `KERNEL_MODE=rust`（数据目录 `%APPDATA%\colanas_os_server`、端口 **7788**），
+  只有显式 `COLANAS_KERNEL=ts` 才回退 TS 内核。
+  **2026-12-30（2.0.3 起）已完成去过渡期 `_Rust` 命名**：安装包 `dist_installer\ColaNasOs-Server-<版本>-Setup.exe`、产品/快捷方式/卸载显示名 `ColaNasOs 服务端`、安装目录 `%LOCALAPPDATA%\Programs\ColaNasOsServer`、托盘壳 `ColaNasOs.exe`、内核 `colanas-server.exe`、数据目录 `%APPDATA%\colanas_os_server`、注册表/自启/互斥量 `ColaNasOs`；旧 `_Rust` 安装目录/注册表/快捷方式/自启由新安装器清理，旧版本目录里的 `colanas-server_Rust.exe` 仍可由 boot 识别回滚。旧 TS/Electron 服务端源码暂留仓库作回退（`node tool/build-pack.js --legacy-ts`），不发布。
 
 ### 1.2 Rust 服务端常用命令（主实现）
 
 ```bash
-cd Rust && cargo build                    # debug 内核：Rust/target/debug/colanas-server_Rust.exe
+cd Rust && cargo build                    # debug 内核：Rust/target/debug/colanas-server.exe
 node tool/verify-rust.js                  # Rust 门禁：parity 冻结 / fmt / clippy -D warnings / cargo test / kernel-diff
 node tool/parity/kernel-diff.js --verbose # TS oracle ↔ Rust 逐接口对照（2237 条，mock 端口 45917）
 npm run dist                           # Rust 服务端安装包（默认，产物 ColaNasOs-Server-<版本>-Setup.exe）
@@ -31,7 +31,7 @@ COLANAS_KERNEL=ts npm run dev           # soak 期紧急回退到旧 TS 内核
 
 - Rust workspace 在 `Rust/`（14 个 crate：`colanas-server`/`colanas-shell`/`colanas-cli`/`colanas-core`/`colanas-db`/`colanas-http`/`colanas-contract`/`colanas-domains`/`colanas-ai`/`colanas-media`/`colanas-indexer`/`colanas-llm`/`colanas-update`/`colanas-sys`）。
 - `colanas-ai` 动态加载与旧侧车相同的 `onnxruntime.dll`（ORT 1.20，`ort 2.0.0-rc.15` `load-dynamic + api-20`），**不要**换成默认下载的 ORT 1.31，否则量化算子精度会漂移。
-- 默认切换后需完成 **72h soak + 一周日常使用** 才能执行计划书 §12 的 TS 删除/内部去 `_Rust` 改名；2026-12-29 已先把**发版链路转正为 Rust**（`npm run dist` / `dist:signed` / `release.js` 只产出 Rust 服务端，安装包对外文件名去 `_Rust`），但内部二进制名/安装目录/数据目录/端口仍保留 `_Rust` 隔离名，完成门禁前不要删 `kernel/`、`src/modules/`、`sidecars/`、`electron/` 或改 Rust 二进制名。
+- 去 `_Rust` 改名已于 2026-12-30 随 2.0.3 完成（安装器显示名 / 安装目录 `ColaNasOsServer` / 二进制 `ColaNasOs.exe` + `colanas-server.exe` / 数据目录 `colanas_os_server` / 自启与互斥量 `ColaNasOs`）；旧 TS 回退源码（`kernel/`、`src/modules/`、`sidecars/`、`electron/`）仍保留在仓库，暂不删除。
 - 迁移/架构现状文档：`docs/01-架构总览.md` §4.2、`docs/02-服务端内核.md` §5.0、`docs/03-契约与接口.md` §9.0、`docs/adr/0010-rust-server-cutover.md`。
 
 ### 1.1 「按 R」不用人敲（`tool/dev/flutter-dev.js`）
@@ -67,7 +67,7 @@ curl -s -X POST "http://127.0.0.1:5174/hot-reload?token=colanas-dev-ctl"    # �
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `dev.bat`       | 双窗口：`tool/dev/watch-kernel.js` + `tool/dev/flutter-dev.js`（托管 flutter，带 5174 控制口）                                                    | **默认**：本地调试、联调、跑手工验收                                                   |
 | `start.bat`     | `npm start` → Electron 外壳 + 内核（默认 Rust，端口 7789；`COLANAS_KERNEL=ts` 回退 TS 7788）；窗口直接加载 `http://127.0.0.1:<port>/`（不再是 `/health`）；TS 回退缺 `dist/kernel/index.js` 会先自动 `npm run build`；Rust 需先有 `Rust/target/{release,debug}` 内核 | 只在需要验证「桌面形态 / 生产配置（无 dev-token、无 CORS）」时用 |
-| `build-web.bat` | `flutter build web --release --no-wasm-dry-run` → `apps/colanas_os/build/web`                                                                     | **只在交付 / 打包 / 验收**需要刷新 7788 的正式产物时用；`dev.bat` 在跑时**不要**跑它（全量 30s，开发循环靠 5173 热重载） |
+| `build-web.bat` | `flutter build web --release --wasm --no-wasm-dry-run` → `apps/colanas_os/build/web`（dart2wasm + skwasm 与 JS 回退双构建）                                                                    | **只在交付 / 打包 / 验收**需要刷新 7788 的正式产物时用；`dev.bat` 在跑时**不要**跑它（冷构建 ~95s，开发循环靠 5173 热重载） |
 | `pack.bat`      | `npm run pack` → `dist_installer/win-unpacked`，随后跑 `installer.check`                                                                          | 只需验证打包形态、做安装前自检时用                                                     |
 | `dist.bat`      | `npm run dist` → `dist_installer/ColaNasOs-Server-<版本>-Setup.exe`（**Rust 服务端**：托盘 + 内核 + Web，含本地模型；2026-12-29 起默认且唯一发布链路），随后跑 `installer.check` | 交付服务端安装器时用；出包前先跑 `build-web.bat`，正式发版用 `npm run dist:signed` |
 | （精简包）      | `npm run dist:lite` → `dist_installer/ColaNasOs-Server-<版本>-x64-lite-setup.exe`（Rust，不含 `vendor/models`）                            | 不需要本地 AI / 体积敏感时用                                                           |
@@ -88,19 +88,19 @@ curl -s -X POST "http://127.0.0.1:5174/hot-reload?token=colanas-dev-ctl"    # �
 打包冒烟：`npm run smoke:packaged`（独立端口 7799 + 隔离数据目录，校验 health / Web 首页 / 未登录 401 / 首启数据初始化）。
 **排查"安装包点了没反应"先看 `ELECTRON_RUN_AS_NODE`**：该变量为 `1` 时 Electron 会退化成 Node，无脚本参数直接 exit 0。
 
-## 2. 构建：release 构建必须带 `--no-wasm-dry-run`
+## 2. 构建：release 构建必须带 `--no-wasm-dry-run`，Web 走 `--wasm` 双构建
 
-`flutter build web --release --no-wasm-dry-run`（`build-web.bat` 已内置，出正式包就跑脚本，别手敲 `flutter build web`）。
+`flutter build web --release --wasm --no-wasm-dry-run`（`build-web.bat` 已内置，出正式包就跑脚本，别手敲 `flutter build web`）。
 
-- 手敲容易漏 `--no-wasm-dry-run`，白花 25~30s；脚本还负责定位 flutter 可执行文件与失败时报错。
-- 脚本跑完会调 `tool/stamp-web.js`（`npm run web:stamp`）写构建号：`main.dart.js?v=<buildId>`、
-  `canvaskit/<hash>/` 这些 URL 是内核给 `immutable` 长缓存的前提，手敲 `flutter build web` 会漏掉，
-  结果就是每次打开都全量重下并重新编译约 12MB（`docs/进度与下一步.md` §161）。
-- 同一个脚本还给 29 个可压资源生成 `.br` / `.gz`（brotli q9，幂等）：内核只按
+- `--wasm` 产出 dart2wasm + skwasm（wasm 路径）与 JS 回退（`main.dart.js`）双构建，冷构建约 95s；`--no-wasm-dry-run` 抑制多余的 wasm 演练检查。手敲容易漏参数，脚本还负责定位 flutter 可执行文件与失败时报错。
+- 脚本跑完会调 `tool/stamp-web.js`（`npm run web:stamp`）写构建号：`main.dart.wasm?v=<buildId>`、`main.dart.mjs?v=<buildId>`、`main.dart.js?v=<buildId>`、
+  `canvaskit/<hash>/skwasm*.wasm`、`canvaskit/<hash>/…` 这些 URL 是内核给 `immutable` 长缓存的前提，手敲 `flutter build web` 会漏掉，
+  结果就是每次打开都全量重下并重新编译约 14MB（`docs/进度与下一步.md` §161）。
+- 同一个脚本还给可压资源（含 `.wasm` / `.mjs` / `.ttf`）生成 `.br` / `.gz`（brotli q9，幂等）：内核只按
   `Accept-Encoding` 选预压件并加 `vary`，运行期不压。手敲构建会丢掉这些东西 ——
-  `main.dart.js` 会从 1.5MB 退回 6.1MB（§162）。新增可压扩展名要同步改
+  `main.dart.wasm` 会从 1.9MB 退回 6.2MB（§162）。新增可压扩展名要同步改
   `kernel/static-web.ts` 的 `COMPRESSIBLE` 与 `tool/stamp-web.js` 的同名集合。
-- Flutter 3.47 默认会在 dart2js 之后额外跑一遍 dart2wasm 演练编译，本仓库不发 wasm，实测白花 25~30s（37s → 9s）。
+- 现在 Web 用 `--wasm` 主动产出 dart2wasm + skwasm 与 JS 回退双构建（冷构建约 95s）；`--no-wasm-dry-run` 继续保留，用于抑制多余的 wasm 演练检查（3.47 引入演练编译时实测白花 25~30s）。
 - 实测基线与说明见 `docs/进度与下一步.md` §66。
 
 ### 2.1 Kotlin / AGP：现在**不要**开 `android.builtInKotlin=true`
@@ -121,10 +121,10 @@ Flutter **3.47.8** 的 Gradle 校验会读 AGP 内置 Kotlin 的版本，而 AGP
 
 ## 3. 端口与同源
 
-- **Rust 默认内核（P6 起）**：过渡期端口 **7789**（`PORT` 可改），数据目录 `%APPDATA%\colanas_os_server_rust`；`GET /health` 探活；`http://127.0.0.1:7789/` 由内核托管 `apps/colanas_os/build/web`。旧 Electron 服务端（7788 / `colanas_os_server`）在切换前仍可能与它并行运行，互不共用数据库。
+- **Rust 默认内核（P6 起）**：端口 **7788**（`PORT` 可改），数据目录 `%APPDATA%\colanas_os_server`（2.0.3 起去 `_Rust` 后与旧 TS 数据目录同名；旧 TS 数据已备份为 `colanas_os_server.bak-ts-*`）；`GET /health` 探活；`http://127.0.0.1:7788/` 由内核托管 `apps/colanas_os/build/web`。
 - **零 Node 运行时（P0-B）**：Rust 服务端与 `colanas` CLI 不再调用 Node；模型下载（MT/TTS）在 `colanas-llm` 内纯 Rust 实现，AI 接入/CLI 在 `colanas-cli` crate（`colanas.exe`）。Rust 安装包不含 `resources/node`、`tool/*.js`、JS sidecar；源码仓库 `tool/cli` 的 dev/test 组仅作研发工具。
-- **TS 回退（`COLANAS_KERNEL=ts`）**：内核 **7788**（`PORT` 可改），数据目录 `%APPDATA%\colanas_os_server`；`dev.bat` 的 7888 仍走 TS 开发内核。
-- 开发期页面在 **5173**，客户端默认服务地址取「页面同源」；`dev.bat` 用 `--dart-define=COLANAS_API_BASE=http://127.0.0.1:7888` 把 API 固定到开发内核（正式服务端仍是 7788/7789，两套可同时开）。
+- **TS 回退（`COLANAS_KERNEL=ts`）**：仅开发/回退用；`dev.bat` 的 7888 仍走 TS 开发内核（TS 代码里仍写旧路径 `colanas_os_server_rust`，与 Rust 正式数据目录隔离）。
+- 开发期页面在 **5173**，客户端默认服务地址取「页面同源」；`dev.bat` 用 `--dart-define=COLANAS_API_BASE=http://127.0.0.1:7888` 把 API 固定到开发内核（正式服务端仍是 7788，两套可同时开）。
 
 ### 3.1 客户端本地日志与卡死看门狗（2026-11-30 起）
 
@@ -197,6 +197,8 @@ npm run gen:template     # 重建内核迁移模板（迁移改了会自动失�
 
 涉及 Web 产物时再跑 `npm run smoke:web`（11 项）与 `npm run fonts:check`（115 项）。
 
+- 内置中文字体 `ColanasSans`（`apps/colanas_os/assets/fonts/`）是 **UI 子集**（界面文案字符 + GB2312 一级常用字 3755 + 源字体全部非 CJK 字符），由 `python tool/subset-fonts.py` 从 `resources/fonts-src/` 的 GB2312 全量版生成（Web 首屏字体 br 3.96 → 2.39 MB，三个字重原始 7.18 → 4.23 MB）。新增界面中文文案后跑一次 `npm run fonts:subset`（`npm run fonts:subset.check` 只查覆盖）；生僻字（GB2312 二级字等）由 Flutter 字体回退兜底（Web 是本地 Noto 镜像 `fonts_fallback/`，桌面/安卓是系统字体）。
+
 ### 4.1 安卓 release 现在是正式签名（2026-12-09 起）
 
 `apps/colanas_os/android/app/build.gradle.kts` 不再用 `signingConfigs.debug`：它读
@@ -230,7 +232,7 @@ node tool/dist-signed.js --verify-only   # 只校验已有 Rust 服务端安装�
 # 旧 TS/Electron 过渡包仅本地回退：node tool/build-pack.js --legacy-ts（不再发布）
 ```
 
-- **Rust 签名顺序**：`signFile` 在 NSIS 打包前先签 `ColaNasOs_Rust.exe` 和 `colanas-server_Rust.exe`，NSIS 产出安装器后再签安装器；`tool/dist-signed.js` 用 `pwsh` 读取 Authenticode 状态与指纹，要求全部 `Valid` 且与 `.devcert/sign.json` 的 thumbprint 一致。
+- **Rust 签名顺序**：`signFile` 在 NSIS 打包前先签 `ColaNasOs.exe` 和 `colanas-server.exe`，NSIS 产出安装器后再签安装器；`tool/dist-signed.js` 用 `pwsh` 读取 Authenticode 状态与指纹，要求全部 `Valid` 且与 `.devcert/sign.json` 的 thumbprint 一致。
 - 旧 Electron 过渡包（仅在显式 `--legacy-ts` 时）仍由 electron-builder 内部签名并核对 `latest.yml`，不再用于发布；不要为了转正去改 `electron-builder.js` 的旧配置。
 - `.devcert/` 已 gitignore，**私钥绝不入库**；给别人的包要一并发 `colanas-codesign.cer`，对方导入「受信任的根证书颁发机构」后才认这个发布者。
 - 想「谁装都认」只能靠公共 CA：开源项目可申请 SignPath Foundation（免费，需审核，签名只能在他们服务里做，本地 `npm run dist` 仍是未签名）。
@@ -243,3 +245,7 @@ node tool/dist-signed.js --verify-only   # 只校验已有 Rust 服务端安装�
 - 测试台实例状态落盘 `%LOCALAPPDATA%/ColaNasOs/cli/test-kernels.json`，停实例用 `colanas test kernel-stop --all`。
 - 设置页「设置 → AI 接入」的一键接入接口：`GET /api/v1/ai-access/status`、`POST /api/v1/ai-access/install`（管理员 `*`，服务端模块 `src/modules/ai-access`）。
 - 内容 / 相册命令走内核 REST + 标准 scoped API 令牌（`cnt_`）；AI 接入安装器在 `tool/cli/ai_install.js`，安装包把 `tool/cli` 放到 `resources/cli`。
+- AI 一级菜单（位于「下载」下方）：`AI 记忆` + `AI 接入`（原「设置 → AI 接入」迁入，旧 `ui.settings.tab == 'mcp'` 自动跳转）。设计见 `docs/design/AI一级菜单与AI记忆-设计-2026-12-29.md`。
+- AI 记忆 = 独立二进制 sidecar（`ai-memory` 3.8.4，MIT，`vendor/ai-memory-win/` 不入库，用 `node tool/fetch-ai-memory-win.js` 拉取/离线 `AI_MEMORY_ZIP=<zip>`）。内核 crate `colanas-ai-memory` 托管进程（数据 `<dataDir>/ai-memory`，`127.0.0.1:49374` 起，冲突顺延到 49383），仅当 `COLANAS_SHELL_EXE` 非空时随内核自启（测试 `COLANAS_AI_MEMORY_DISABLE=1` 可关）；路由 `/api/v1/ai-memory/{status,config,start,stop,restart,logs,overview,search,page,mcp,proxy/{*path}}`，默认零 LLM（`llmProvider=off`）且不下载 embedding 模型（`embeddingModel=none`，首次启动不联网）。
+- 打包：`tool/build-pack-rust.js` 把 `ai-memory.exe/LICENSE/VERSION` 放进服务端 `resources/ai-memory`，`tool/build-client-installer.js` 放进客户端 `ai-memory/`；`colanas-shell` 注入 `COLANAS_AI_MEMORY_BIN_DIR`。
+- PC 客户端桥（`apps/colanas_os/lib/features/ai/bridge/`，仅桌面端）：登录态起停，默认只听 `127.0.0.1:47811`（冲突顺延 47820），`/mcp` `/hook*` `/recap` `/api/v1/*` `/web*` → 内核 `/api/v1/ai-memory/proxy/*`；`cbl_` 令牌仅回环、`cbr_` 仅开启远程监听时可用；拒绝 `/admin/*` 与 `..`；令牌存 `%LOCALAPPDATA%/ColaNasOs/ai-memory-bridge/bridge.json`，本机工具一键接入用随包 `ai-memory.exe install-mcp/install-hooks/install-skills`（CLI 数据目录 `%LOCALAPPDATA%/ColaNasOs/ai-memory-client`）。远程工具也可走服务端直连 `POST /api/v1/ai-memory/mcp`（`ai-memory:read` / `ai-memory:write` scoped 令牌，MCP 代理统一补齐 `Accept: application/json, text/event-stream`）。
