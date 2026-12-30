@@ -1332,6 +1332,22 @@ mod tests {
         out
     }
 
+    fn webp_with_exif(tiff: &[u8]) -> Vec<u8> {
+        let padded = tiff.len() + (tiff.len() % 2);
+        let riff_payload_len = 4 + 8 + padded;
+        let mut out = Vec::new();
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(riff_payload_len as u32).to_le_bytes());
+        out.extend_from_slice(b"WEBP");
+        out.extend_from_slice(b"EXIF");
+        out.extend_from_slice(&(tiff.len() as u32).to_le_bytes());
+        out.extend_from_slice(tiff);
+        if tiff.len() % 2 == 1 {
+            out.push(0);
+        }
+        out
+    }
+
     #[test]
     fn exif_maps_camera_fields_le_and_be() {
         let model = b"iPhone 15 Pro\0";
@@ -1526,5 +1542,50 @@ mod tests {
             detect_embedded_video(&head, 200_000, None, "jpg"),
             Some((100_000, 100_000, "google".into()))
         );
+    }
+
+    // ---------- Task 3 tests ----------
+
+    #[tokio::test]
+    async fn parse_container_exif_png_and_webp_via_file() {
+        let model = b"iPhone 15 Pro\0";
+        let dt = b"2024:01:02 12:00:00\0";
+        let mut tb = TiffBuilder::new(true);
+        tb.ifd0(0x0110, 2, model.len() as u32, model)
+            .exif(0x9003, 2, dt.len() as u32, dt);
+        let tiff = tb.build();
+        let dir = std::env::temp_dir().join(format!("colanas_exif_t3_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let png_path = dir.join("a.png");
+        let webp_path = dir.join("a.webp");
+        std::fs::write(&png_path, png_with_exif(&tiff)).unwrap();
+        std::fs::write(&webp_path, webp_with_exif(&tiff)).unwrap();
+        let mp = parse_container_exif(png_path.to_str().unwrap(), "png", &[], None).await;
+        let mw = parse_container_exif(webp_path.to_str().unwrap(), "webp", &[], None).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(mp.camera.as_deref(), Some("iPhone 15 Pro"));
+        assert!(mp.taken_at.is_some());
+        assert_eq!(mw.camera.as_deref(), Some("iPhone 15 Pro"));
+        assert!(mw.taken_at.is_some());
+    }
+
+    #[tokio::test]
+    async fn parse_container_exif_heic_fixture_parsed() {
+        let p = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/exif/sample_heic.heic");
+        let m = parse_container_exif(p, "heic", &[], None).await;
+        assert_eq!(m.camera.as_deref(), Some("iPhone 15 Pro"));
+        assert_eq!(m.taken_at, Some(civil_to_days(2024, 1, 2) * 86400 + 3 * 3600));
+        let lat = m.latitude.unwrap();
+        let lng = m.longitude.unwrap();
+        assert!((lat - (31.0 + 14.0 / 60.0 + 15.0 / 3600.0)).abs() < 1e-6);
+        assert!((lng - (121.0 + 28.0 / 60.0 + 30.0 / 3600.0)).abs() < 1e-6);
+    }
+
+    #[tokio::test]
+    async fn parse_container_exif_unknown_ext_and_missing_file_default() {
+        assert_eq!(parse_container_exif("Z:\\nope\\x.jpg", "jpg", b"", None).await.camera, None);
+        assert_eq!(parse_container_exif("Z:\\nope\\x.heic", "heic", b"", None).await.taken_at, None);
+        let m = parse_container_exif("x.bmp", "bmp", b"BM...", None).await;
+        assert!(m.taken_at.is_none() && m.camera.is_none());
     }
 }
