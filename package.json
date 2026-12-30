@@ -1,6 +1,6 @@
 {
   "name": "colanas_os_server",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "private": true,
   "description": "ColaNasOs - an independent personal NAS operating system",
   "license": "GPL-3.0",
