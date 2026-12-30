@@ -293,6 +293,66 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('父级外部更新 exclude 后，测试匹配与规则文本框同步刷新', (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    late StateSetter setHost;
+    var exclude = <String>['*.log'];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 1040,
+              height: 620,
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  setHost = setState;
+                  return SyncFilterEditor(
+                    localDir: '',
+                    include: const <String>[],
+                    exclude: exclude,
+                    filter: const SyncFilterConfig(),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.text(tr('sync.filter.mode.advanced')));
+    await tester.pump();
+    final testField = find.byWidgetPredicate(
+      (w) =>
+          w is TextField &&
+          w.decoration?.labelText == tr('sync.filter.test.label'),
+    );
+    await tester.enterText(testField, 'dist/a.js');
+    await tester.pump();
+    expect(find.textContaining(tr('sync.filter.test.synced')), findsOneWidget);
+
+    setHost(() {
+      exclude = <String>['*.log', '/dist/'];
+    });
+    await tester.pump();
+
+    expect(
+      find.textContaining(tr('sync.filter.test.excluded')),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is EditableText && w.controller.text.contains('/dist/'),
+      ),
+      findsWidgets,
+    );
+  });
+
   testWidgets('辅助过滤是独立弹窗，内容不铺在规则框外面', (tester) async {    await pumpDialog(tester, localDir: '');
 
     await tester.tap(find.text(tr('sync.filter.mode.advanced')));

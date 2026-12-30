@@ -211,6 +211,44 @@ class _SyncFilterEditorState extends State<SyncFilterEditor> {
   @override
   void didUpdateWidget(SyncFilterEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // 向导自动导入忽略规则后会从外部换掉规则列表：采纳外部值并刷新规则集/控制器。
+    var rulesChanged = false;
+    bool differs(List<String> a, List<String> b) {
+      if (a.length != b.length) return true;
+      for (var i = 0; i < a.length; i += 1) {
+        if (a[i].trim() != b[i].trim()) return true;
+      }
+      return false;
+    }
+
+    if (differs(widget.include, _include)) {
+      _include = <String>[...widget.include];
+      _includeCtrl.text = joinRuleLines(_include);
+      rulesChanged = true;
+    }
+    if (differs(widget.exclude, _exclude)) {
+      _exclude = <String>[...widget.exclude];
+      _excludeCtrl.text = joinRuleLines(_exclude);
+      rulesChanged = true;
+    }
+    // 远端两个 props 都为空表示「沿用本地规则」（老任务/未传远端规则），不据此清空内部值。
+    if ((widget.includeRemote.isNotEmpty || widget.excludeRemote.isNotEmpty) &&
+        differs(widget.includeRemote, _includeRemote)) {
+      _includeRemote = <String>[...widget.includeRemote];
+      _includeRemoteCtrl.text = joinRuleLines(_includeRemote);
+      rulesChanged = true;
+    }
+    if ((widget.includeRemote.isNotEmpty || widget.excludeRemote.isNotEmpty) &&
+        differs(widget.excludeRemote, _excludeRemote)) {
+      _excludeRemote = <String>[...widget.excludeRemote];
+      _excludeRemoteCtrl.text = joinRuleLines(_excludeRemote);
+      rulesChanged = true;
+    }
+    if (rulesChanged) {
+      _refreshRuleSet();
+      _schedulePreview();
+      _scheduleRemotePreview();
+    }
     // 向导里本地目录可能在这一步才选：换目录就重扫索引
     if (oldWidget.localDir != widget.localDir) {
       _index = null;
