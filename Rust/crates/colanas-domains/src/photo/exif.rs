@@ -1,7 +1,8 @@
-//! 零依赖图片元数据解析（EXIF/GPS/文件名日期/配对视频/内嵌动态照片）+ 视频 ffprobe + geohash。
+//! 图片元数据解析（EXIF 经 kamadak-exif；GPS/文件名日期/配对视频/内嵌动态照片）+ 视频 ffprobe + geohash。
 use std::collections::HashMap;
 use std::path::Path;
 
+use exif::Tag;
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
 
@@ -180,10 +181,11 @@ fn valid_date(y: i64, mo: i64, d: i64, h: i64, mi: i64, s: i64) -> bool {
     d <= maxd
 }
 
-fn parse_exif_date(text: &str) -> Option<i64> {
+fn parse_exif_date_parts(text: &str) -> Option<(i64, i64, i64, i64, i64, i64)> {
     let t = text.trim();
     let b = t.as_bytes();
     if b.len() < 19
+        || !b[..19].iter().all(|c| c.is_ascii())
         || b[4] != b':'
         || b[7] != b':'
         || (b[10] != b' ' && b[10] != b'T')
@@ -201,7 +203,127 @@ fn parse_exif_date(text: &str) -> Option<i64> {
     if !valid_date(y, mo, d, h, mi, s) {
         return None;
     }
+    Some((y, mo, d, h, mi, s))
+}
+
+fn parse_exif_date(text: &str) -> Option<i64> {
+    let (y, mo, d, h, mi, s) = parse_exif_date_parts(text)?;
     Some(local_epoch(y, mo, d, h, mi, s))
+}
+
+/// EXIF OffsetTime*：`±HH:MM` → 相对 UTC 的秒数（`+09:00` → 32400）。
+fn parse_offset_time(text: &str) -> Option<i64> {
+    let t = text.trim();
+    let b = t.as_bytes();
+    if b.len() != 6 || !b.iter().all(|c| c.is_ascii()) || (b[0] != b'+' && b[0] != b'-') || b[3] != b':' {
+        return None;
+    }
+    let hh: i64 = t[1..3].parse().ok()?;
+    let mm: i64 = t[4..6].parse().ok()?;
+    if hh > 14 || mm > 59 {
+        return None;
+    }
+    let secs = hh * 3600 + mm * 60;
+    Some(if b[0] == b'-' { -secs } else { secs })
+}
+
+fn exif_field<'a>(e: &'a exif::Exif, tag: Tag) -> Option<&'a exif::Field> {
+    e.fields().find(|f| f.tag == tag)
+}
+
+fn exif_ascii_trim(e: &exif::Exif, tag: Tag) -> Option<String> {
+    let f = exif_field(e, tag)?;
+    let exif::Value::Ascii(v) = &f.value else { return None };
+    let s = String::from_utf8_lossy(v.first()?);
+    let t = s.trim_matches(|c: char| c == '\0' || c.is_whitespace());
+    if t.is_empty() { None } else { Some(t.to_string()) }
+}
+
+fn exif_uint(e: &exif::Exif, tag: Tag) -> Option<i64> {
+    let f = exif_field(e, tag)?;
+    f.value.get_uint(0).map(|v| v as i64)
+}
+
+fn exif_rational_f64(e: &exif::Exif, tag: Tag) -> Option<f64> {
+    let f = exif_field(e, tag)?;
+    let exif::Value::Rational(v) = &f.value else { return None };
+    let x = v.first()?.to_f64();
+    if x.is_finite() && x > 0.0 { Some(x) } else { None }
+}
+
+fn exif_gps_coord(e: &exif::Exif, val_tag: Tag, ref_tag: Tag) -> Option<f64> {
+    let f = exif_field(e, val_tag)?;
+    let exif::Value::Rational(v) = &f.value else { return None };
+    if v.len() < 3 {
+        return None;
+    }
+    let (d, m, s) = (v[0].to_f64(), v[1].to_f64(), v[2].to_f64());
+    if !(d.is_finite() && m.is_finite() && s.is_finite()) {
+        return None;
+    }
+    let mut deg = d + m / 60.0 + s / 3600.0;
+    if exif_ascii_trim(e, ref_tag)
+        .map(|r| r.eq_ignore_ascii_case("S") || r.eq_ignore_ascii_case("W"))
+        .unwrap_or(false)
+    {
+        deg = -deg;
+    }
+    Some(deg)
+}
+
+fn exif_taken_at(e: &exif::Exif) -> Option<i64> {
+    let mut parts = None;
+    for tag in [Tag::DateTimeOriginal, Tag::DateTimeDigitized, Tag::DateTime] {
+        if let Some(s) = exif_ascii_trim(e, tag) {
+            if let Some(p) = parse_exif_date_parts(&s) {
+                parts = Some(p);
+                break;
+            }
+        }
+    }
+    let (y, mo, d, h, mi, s) = parts?;
+    let offset = [Tag::OffsetTimeOriginal, Tag::OffsetTime]
+        .into_iter()
+        .find_map(|t| exif_ascii_trim(e, t).and_then(|s| parse_offset_time(&s)));
+    match offset {
+        Some(off) => Some(civil_to_days(y, mo, d) * 86400 + h * 3600 + mi * 60 + s - off),
+        None => Some(local_epoch(y, mo, d, h, mi, s)),
+    }
+}
+
+/// 用 kamadak-exif 从容器/原始 EXIF 流读取字段，映射到 ParsedImage（width/height 由调用方填）。
+fn parse_exif_from_reader<R: std::io::BufRead + std::io::Seek>(r: &mut R) -> ParsedImage {
+    let exif = match exif::Reader::new().continue_on_error(true).read_from_container(r) {
+        Ok(e) => e,
+        Err(e) => match e.distill_partial_result(|_| {}) {
+            Ok(p) => p,
+            Err(_) => return ParsedImage::default(),
+        },
+    };
+    let mut out = ParsedImage::default();
+    if let (Some(lat), Some(lng)) = (
+        exif_gps_coord(&exif, Tag::GPSLatitude, Tag::GPSLatitudeRef),
+        exif_gps_coord(&exif, Tag::GPSLongitude, Tag::GPSLongitudeRef),
+    ) {
+        if (-90.0..=90.0).contains(&lat)
+            && (-180.0..=180.0).contains(&lng)
+            && !(lat == 0.0 && lng == 0.0)
+        {
+            out.latitude = Some(lat);
+            out.longitude = Some(lng);
+        }
+    }
+    out.taken_at = exif_taken_at(&exif);
+    out.camera = exif_ascii_trim(&exif, Tag::Model);
+    out.make = exif_ascii_trim(&exif, Tag::Make);
+    out.lens = exif_ascii_trim(&exif, Tag::LensModel).or_else(|| exif_ascii_trim(&exif, Tag::LensMake));
+    out.software = exif_ascii_trim(&exif, Tag::Software);
+    out.orientation = exif_uint(&exif, Tag::Orientation).filter(|v| (1..=8).contains(v));
+    out.iso = exif_uint(&exif, Tag::PhotographicSensitivity).filter(|v| *v > 0);
+    out.f_number = exif_rational_f64(&exif, Tag::FNumber);
+    out.exposure_time = exif_rational_f64(&exif, Tag::ExposureTime);
+    out.focal_length = exif_rational_f64(&exif, Tag::FocalLength);
+    out
 }
 
 /// 文件名日期：IMG_20240102_123456 / 2024-01-02 12.34.56 / 20240102
@@ -1358,5 +1480,294 @@ mod tests {
         assert_eq!(mime_of("a/B.JPG"), "image/jpeg");
         assert!(is_media_file("x.mp4"));
         assert!(!is_media_file("x.insv"));
+    }
+
+    // ---------- EXIF fixture builders ----------
+
+    fn u16_b(le: bool, v: u16) -> [u8; 2] {
+        if le { v.to_le_bytes() } else { v.to_be_bytes() }
+    }
+
+    fn u32_b(le: bool, v: u32) -> [u8; 4] {
+        if le { v.to_le_bytes() } else { v.to_be_bytes() }
+    }
+
+    fn rat_b(le: bool, n: u32, d: u32) -> [u8; 8] {
+        let mut out = [0u8; 8];
+        out[..4].copy_from_slice(&u32_b(le, n));
+        out[4..].copy_from_slice(&u32_b(le, d));
+        out
+    }
+
+    struct TiffBuilder {
+        le: bool,
+        ifd0: Vec<(u16, u16, u32, Vec<u8>)>,
+        exif: Vec<(u16, u16, u32, Vec<u8>)>,
+        gps: Vec<(u16, u16, u32, Vec<u8>)>,
+    }
+
+    impl TiffBuilder {
+        fn new(le: bool) -> Self {
+            Self { le, ifd0: Vec::new(), exif: Vec::new(), gps: Vec::new() }
+        }
+
+        fn ifd0(&mut self, tag: u16, ty: u16, count: u32, data: &[u8]) -> &mut Self {
+            self.ifd0.push((tag, ty, count, data.to_vec()));
+            self
+        }
+
+        fn exif(&mut self, tag: u16, ty: u16, count: u32, data: &[u8]) -> &mut Self {
+            self.exif.push((tag, ty, count, data.to_vec()));
+            self
+        }
+
+        fn gps(&mut self, tag: u16, ty: u16, count: u32, data: &[u8]) -> &mut Self {
+            self.gps.push((tag, ty, count, data.to_vec()));
+            self
+        }
+
+        fn build(&self) -> Vec<u8> {
+            let le = self.le;
+            let mut ifd0 = self.ifd0.clone();
+            let has_exif = !self.exif.is_empty();
+            let has_gps = !self.gps.is_empty();
+            if has_exif {
+                ifd0.push((0x8769, 4, 1, Vec::new()));
+            }
+            if has_gps {
+                ifd0.push((0x8825, 4, 1, Vec::new()));
+            }
+            let dir_size = |n: usize| 2 + n * 12 + 4;
+            let ifd0_off = 8usize;
+            let exif_off = if has_exif { ifd0_off + dir_size(ifd0.len()) } else { 0 };
+            let gps_off = if has_gps {
+                ifd0_off + dir_size(ifd0.len()) + if has_exif { dir_size(self.exif.len()) } else { 0 }
+            } else {
+                0
+            };
+            let data_base = ifd0_off
+                + dir_size(ifd0.len())
+                + if has_exif { dir_size(self.exif.len()) } else { 0 }
+                + if has_gps { dir_size(self.gps.len()) } else { 0 };
+
+            let mut data: Vec<u8> = Vec::new();
+            let encode = |entries: &[(u16, u16, u32, Vec<u8>)],
+                          ptrs: &[(u16, u32)],
+                          data: &mut Vec<u8>|
+             -> Vec<u8> {
+                let mut out = Vec::new();
+                out.extend_from_slice(&u16_b(le, entries.len() as u16));
+                for (tag, ty, count, val) in entries {
+                    out.extend_from_slice(&u16_b(le, *tag));
+                    out.extend_from_slice(&u16_b(le, *ty));
+                    out.extend_from_slice(&u32_b(le, *count));
+                    if let Some((_, off)) = ptrs.iter().find(|(t, _)| t == tag) {
+                        out.extend_from_slice(&u32_b(le, *off));
+                    } else if val.len() <= 4 && !val.is_empty() {
+                        let mut v = val.clone();
+                        v.resize(4, 0);
+                        out.extend_from_slice(&v);
+                    } else {
+                        let off = data_base + data.len();
+                        out.extend_from_slice(&u32_b(le, off as u32));
+                        data.extend_from_slice(val);
+                        if data.len() % 2 == 1 {
+                            data.push(0);
+                        }
+                    }
+                }
+                out.extend_from_slice(&u32_b(le, 0));
+                out
+            };
+
+            let mut ptrs0: Vec<(u16, u32)> = Vec::new();
+            if has_exif {
+                ptrs0.push((0x8769, exif_off as u32));
+            }
+            if has_gps {
+                ptrs0.push((0x8825, gps_off as u32));
+            }
+            let e0 = encode(&ifd0, &ptrs0, &mut data);
+            let e1 = if has_exif { encode(&self.exif, &[], &mut data) } else { Vec::new() };
+            let e2 = if has_gps { encode(&self.gps, &[], &mut data) } else { Vec::new() };
+
+            let mut out = Vec::new();
+            if le {
+                out.extend_from_slice(&[b'I', b'I', 0x2A, 0x00]);
+            } else {
+                out.extend_from_slice(&[b'M', b'M', 0x00, 0x2A]);
+            }
+            out.extend_from_slice(&u32_b(le, 8));
+            out.extend_from_slice(&e0);
+            out.extend_from_slice(&e1);
+            out.extend_from_slice(&e2);
+            out.extend_from_slice(&data);
+            out
+        }
+    }
+
+    fn jpeg_with_exif(tiff: &[u8]) -> Vec<u8> {
+        let mut j = vec![0xFFu8, 0xD8];
+        let len = 2 + 6 + tiff.len();
+        j.extend_from_slice(&[0xFF, 0xE1]);
+        j.extend_from_slice(&(len as u16).to_be_bytes());
+        j.extend_from_slice(b"Exif\0\0");
+        j.extend_from_slice(tiff);
+        // SOF0: 8-bit, height=1080, width=1920, 1 component
+        let h: u16 = 1080;
+        let w: u16 = 1920;
+        let sof = [8u8, (h >> 8) as u8, (h & 0xff) as u8, (w >> 8) as u8, (w & 0xff) as u8, 1, 1, 0x11, 0];
+        j.extend_from_slice(&[0xFF, 0xC0]);
+        j.extend_from_slice(&((sof.len() + 2) as u16).to_be_bytes());
+        j.extend_from_slice(&sof);
+        j.extend_from_slice(&[0xFF, 0xD9]);
+        j
+    }
+
+    fn gps_triple(le: bool, d: u32, m: u32, s: u32) -> Vec<u8> {
+        let mut v = Vec::new();
+        v.extend_from_slice(&rat_b(le, d, 1));
+        v.extend_from_slice(&rat_b(le, m, 1));
+        v.extend_from_slice(&rat_b(le, s, 1));
+        v
+    }
+
+    #[test]
+    fn exif_maps_camera_fields_le_and_be() {
+        let model = b"iPhone 15 Pro\0";
+        let lens = b"iPhone 15 Pro back triple camera\0";
+        let software = b"17.5.1\0";
+        let make = b"Apple\0";
+        let dt = b"2024:01:02 12:00:00\0";
+        for le in [true, false] {
+            let mut tb = TiffBuilder::new(le);
+            tb.ifd0(0x010F, 2, make.len() as u32, make)
+                .ifd0(0x0110, 2, model.len() as u32, model)
+                .ifd0(0x0131, 2, software.len() as u32, software)
+                .ifd0(0x0112, 3, 1, &u16_b(le, 6))
+                .exif(0x8827, 3, 1, &u16_b(le, 100))
+                .exif(0xA434, 2, lens.len() as u32, lens)
+                .exif(0x829D, 5, 1, &rat_b(le, 178, 100))
+                .exif(0x829A, 5, 1, &rat_b(le, 1, 120))
+                .exif(0x920A, 5, 1, &rat_b(le, 6765, 1000))
+                .exif(0x9003, 2, dt.len() as u32, dt);
+            let m = parse_exif_from_reader(&mut std::io::Cursor::new(jpeg_with_exif(&tb.build())));
+            assert_eq!(m.camera.as_deref(), Some("iPhone 15 Pro"));
+            assert_eq!(m.make.as_deref(), Some("Apple"));
+            assert_eq!(m.software.as_deref(), Some("17.5.1"));
+            assert_eq!(m.lens.as_deref(), Some("iPhone 15 Pro back triple camera"));
+            assert_eq!(m.orientation, Some(6));
+            assert_eq!(m.iso, Some(100));
+            assert!((m.f_number.unwrap() - 1.78).abs() < 1e-9);
+            assert!((m.exposure_time.unwrap() - 1.0 / 120.0).abs() < 1e-9);
+            assert!((m.focal_length.unwrap() - 6.765).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn exif_ascii_trims_nul_and_blank() {
+        let model = b"Pixel 8 \0";
+        let blank = b"   \0";
+        let nul = b"\0";
+        let mut tb = TiffBuilder::new(true);
+        tb.ifd0(0x0110, 2, model.len() as u32, model)
+            .ifd0(0x0131, 2, blank.len() as u32, blank)
+            .exif(0xA434, 2, nul.len() as u32, nul);
+        let m = parse_exif_from_reader(&mut std::io::Cursor::new(jpeg_with_exif(&tb.build())));
+        assert_eq!(m.camera.as_deref(), Some("Pixel 8"));
+        assert_eq!(m.software, None);
+        assert_eq!(m.lens, None);
+    }
+
+    #[test]
+    fn exif_maps_gps_and_negative_ref() {
+        for le in [true, false] {
+            let lat = gps_triple(le, 31, 14, 15);
+            let lng = gps_triple(le, 121, 28, 30);
+            let mut tb = TiffBuilder::new(le);
+            tb.gps(0x0001, 2, 2, b"N\0")
+                .gps(0x0002, 5, 3, &lat)
+                .gps(0x0003, 2, 2, b"W\0")
+                .gps(0x0004, 5, 3, &lng);
+            let m = parse_exif_from_reader(&mut std::io::Cursor::new(jpeg_with_exif(&tb.build())));
+            let want_lat = 31.0 + 14.0 / 60.0 + 15.0 / 3600.0;
+            let want_lng = -(121.0 + 28.0 / 60.0 + 30.0 / 3600.0);
+            assert!((m.latitude.unwrap() - want_lat).abs() < 1e-6);
+            assert!((m.longitude.unwrap() - want_lng).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn exif_rejects_zero_gps_and_out_of_range() {
+        for le in [true, false] {
+            // (0,0) → 都 None
+            let zero = gps_triple(le, 0, 0, 0);
+            let mut tb = TiffBuilder::new(le);
+            tb.gps(0x0001, 2, 2, b"N\0")
+                .gps(0x0002, 5, 3, &zero)
+                .gps(0x0003, 2, 2, b"E\0")
+                .gps(0x0004, 5, 3, &zero);
+            let m = parse_exif_from_reader(&mut std::io::Cursor::new(jpeg_with_exif(&tb.build())));
+            assert_eq!(m.latitude, None);
+            assert_eq!(m.longitude, None);
+
+            // lat=91 越界，lng=10 合法 → 两者都 None
+            let lat91 = gps_triple(le, 91, 0, 0);
+            let lng10 = gps_triple(le, 10, 0, 0);
+            let mut tb = TiffBuilder::new(le);
+            tb.gps(0x0001, 2, 2, b"N\0")
+                .gps(0x0002, 5, 3, &lat91)
+                .gps(0x0003, 2, 2, b"E\0")
+                .gps(0x0004, 5, 3, &lng10);
+            let m = parse_exif_from_reader(&mut std::io::Cursor::new(jpeg_with_exif(&tb.build())));
+            assert_eq!(m.latitude, None);
+            assert_eq!(m.longitude, None);
+        }
+    }
+
+    #[test]
+    fn exif_taken_at_uses_offset_time_when_present() {
+        let dt = b"2024:01:02 12:00:00\0";
+        let off = b"+09:00\0";
+        let mut tb = TiffBuilder::new(true);
+        tb.exif(0x9003, 2, dt.len() as u32, dt)
+            .exif(0x9011, 2, off.len() as u32, off);
+        let m = parse_exif_from_reader(&mut std::io::Cursor::new(jpeg_with_exif(&tb.build())));
+        assert_eq!(m.taken_at, Some(civil_to_days(2024, 1, 2) * 86400 + 3 * 3600));
+    }
+
+    #[test]
+    fn exif_taken_at_without_offset_matches_local_epoch() {
+        let dt = b"2024:01:02 12:00:00\0";
+        let mut tb = TiffBuilder::new(true);
+        tb.exif(0x9003, 2, dt.len() as u32, dt);
+        let m = parse_exif_from_reader(&mut std::io::Cursor::new(jpeg_with_exif(&tb.build())));
+        assert_eq!(m.taken_at, Some(local_epoch(2024, 1, 2, 12, 0, 0)));
+    }
+
+    #[test]
+    fn exif_bad_date_rejected() {
+        for raw in [
+            &b"1899:01:01 00:00:00\0"[..],
+            &b"2024:13:01 00:00:00\0"[..],
+            &b"2024:02:30 00:00:00\0"[..],
+        ] {
+            let mut tb = TiffBuilder::new(true);
+            tb.exif(0x9003, 2, raw.len() as u32, raw);
+            let m = parse_exif_from_reader(&mut std::io::Cursor::new(jpeg_with_exif(&tb.build())));
+            assert_eq!(m.taken_at, None);
+        }
+    }
+
+    #[test]
+    fn exif_iso_zero_becomes_none() {
+        let mut tb = TiffBuilder::new(true);
+        tb.exif(0x8827, 3, 1, &u16_b(true, 0))
+            .exif(0x829D, 5, 1, &rat_b(true, 0, 1))
+            .exif(0x829A, 5, 1, &rat_b(true, 1, 0));
+        let m = parse_exif_from_reader(&mut std::io::Cursor::new(jpeg_with_exif(&tb.build())));
+        assert_eq!(m.iso, None);
+        assert_eq!(m.f_number, None);
+        assert_eq!(m.exposure_time, None);
     }
 }
