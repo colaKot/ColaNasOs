@@ -184,6 +184,13 @@ abstract class SyncFs {
   Future<void> deleteLocal(String path);
 
   Future<bool> exists(String path);
+
+  /// 读取绝对路径文本文件（UTF-8，允许坏字节替换）。
+  /// 不存在、不可读或当前端没有本机文件能力时返回 null。
+  Future<String?> readTextFile(String absPath, {int maxBytes = 262144});
+
+  /// 读取目录的 svn:ignore 属性；非 SVN 工作副本或本机没有 svn 命令时返回 null。
+  Future<String?> svnIgnoreProperty(String rootDir);
 }
 
 class SyncLocalEntry {

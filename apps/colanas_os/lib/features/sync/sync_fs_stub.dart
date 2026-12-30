@@ -72,6 +72,13 @@ class StubSyncFs implements SyncFs {
 
   @override
   Future<bool> exists(String path) async => false;
+
+  @override
+  Future<String?> readTextFile(String absPath, {int maxBytes = 262144}) async =>
+      null;
+
+  @override
+  Future<String?> svnIgnoreProperty(String rootDir) async => null;
 }
 
 SyncFs createPlatformSyncFs() => const StubSyncFs();

@@ -247,6 +247,13 @@ class WebSyncFs implements SyncFs {
     final r = await _invoke('exists', {'path': path});
     return r['exists'] == true;
   }
+
+  @override
+  Future<String?> readTextFile(String absPath, {int maxBytes = 262144}) async =>
+      null;
+
+  @override
+  Future<String?> svnIgnoreProperty(String rootDir) async => null;
 }
 
 SyncFs createPlatformSyncFs() => const WebSyncFs();

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -320,6 +321,47 @@ class IoSyncFs implements SyncFs {
 
   @override
   Future<bool> exists(String path) => File(path).exists();
+
+  @override
+  Future<String?> readTextFile(String absPath, {int maxBytes = 262144}) async {
+    RandomAccessFile? raf;
+    try {
+      final f = File(absPath);
+      if (!await f.exists()) return null;
+      final length = await f.length();
+      final toRead = length > maxBytes ? maxBytes : length;
+      raf = await f.open();
+      final bytes = await raf.read(toRead);
+      return utf8.decode(bytes, allowMalformed: true);
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        await raf?.close();
+      } catch (_) {}
+    }
+  }
+
+  @override
+  Future<String?> svnIgnoreProperty(String rootDir) async {
+    try {
+      final root = rootDir.trim().replaceAll(RegExp(r'[/\\]+$'), '');
+      if (root.isEmpty) return null;
+      final dotSvn = Directory('$root${Platform.pathSeparator}.svn');
+      if (!await dotSvn.exists()) return null;
+      final r = await Process.run(
+        'svn',
+        ['propget', '--non-interactive', 'svn:ignore', root],
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+      ).timeout(const Duration(seconds: 4));
+      if (r.exitCode != 0) return null;
+      final text = '${r.stdout}'.trim();
+      return text.isEmpty ? null : text;
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 class _SyncCancelled implements Exception {
