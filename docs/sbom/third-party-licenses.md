@@ -2,7 +2,7 @@
 
 > 自动生成，请勿手改；更新依赖后执行 `npm run sbom`。
 
-- 组件总数：**870**（npm 538：运行时 173 / 开发期 365；Rust 332：Windows x64 依赖图）
+- 组件总数：**872**（npm 538：运行时 173 / 开发期 365；Rust 334：Windows x64 依赖图）
 - 许可未知：**0**
 
 ## 按许可汇总
@@ -17,8 +17,8 @@
 | BSD-3-Clause | 23 |
 | Unicode-3.0 | 22 |
 | MIT/Apache-2.0 | 18 |
+| BSD-2-Clause | 13 |
 | GPL-3.0 | 12 |
-| BSD-2-Clause | 11 |
 | BlueOak-1.0.0 | 8 |
 | Unlicense OR MIT | 6 |
 | Unlicense/MIT | 4 |
@@ -196,6 +196,7 @@
 | jiff | 1.1.1 | Unlicense OR MIT | cargo | runtime |
 | jiff-core | 1.1.1 | Unlicense OR MIT | cargo | runtime |
 | jobserver | 0.1.36 | MIT OR Apache-2.0 | cargo | runtime |
+| kamadak-exif | 0.6.2 | BSD-2-Clause | cargo | runtime |
 | keyboard-types | 0.8.3 | MIT OR Apache-2.0 | cargo | runtime |
 | lazy_static | 1.5.1 | MIT OR Apache-2.0 | cargo | runtime |
 | libc | 0.2.192 | MIT OR Apache-2.0 | cargo | runtime |
@@ -214,6 +215,7 @@
 | mio | 1.2.6 | MIT | cargo | runtime |
 | moxcms | 0.8.2 | BSD-3-Clause OR Apache-2.0 | cargo | runtime |
 | muda | 0.22.3 | Apache-2.0 OR MIT | cargo | runtime |
+| mutate_once | 0.1.2 | BSD-2-Clause | cargo | runtime |
 | ndarray | 0.17.2 | MIT OR Apache-2.0 | cargo | runtime |
 | nix | 0.28.0 | MIT | cargo | runtime |
 | nom | 7.1.3 | MIT | cargo | runtime |

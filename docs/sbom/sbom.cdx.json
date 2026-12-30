@@ -2103,6 +2103,21 @@
     },
     {
       "type": "library",
+      "bom-ref": "cargo:kamadak-exif@0.6.2",
+      "name": "kamadak-exif",
+      "version": "0.6.2",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "purl": "pkg:cargo/kamadak-exif@0.6.2"
+    },
+    {
+      "type": "library",
       "bom-ref": "cargo:keyboard-types@0.8.3",
       "name": "keyboard-types",
       "version": "0.8.3",
@@ -2370,6 +2385,21 @@
         }
       ],
       "purl": "pkg:cargo/muda@0.22.3"
+    },
+    {
+      "type": "library",
+      "bom-ref": "cargo:mutate_once@0.1.2",
+      "name": "mutate_once",
+      "version": "0.1.2",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "purl": "pkg:cargo/mutate_once@0.1.2"
     },
     {
       "type": "library",
